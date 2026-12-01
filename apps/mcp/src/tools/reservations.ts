@@ -15,7 +15,7 @@ export function registerReservationTools(server: McpServer) {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string().describe("The venue id."),
-        date: z.string().describe("Date as YYYY-MM-DD."),
+        date: z.iso.date().describe("Date as YYYY-MM-DD."),
         partySize: z.number().int().positive().describe("Number of guests."),
       }),
     },
@@ -40,7 +40,7 @@ export function registerReservationTools(server: McpServer) {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        date: z.string().describe("Date as YYYY-MM-DD."),
+        date: z.iso.date().describe("Date as YYYY-MM-DD."),
       }),
     },
     async ({ venueId, date }) => {
@@ -77,8 +77,8 @@ export function registerReservationTools(server: McpServer) {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        dateStart: z.string().describe("Inclusive start date as YYYY-MM-DD."),
-        dateEnd: z.string().describe("Exclusive end date as YYYY-MM-DD."),
+        dateStart: z.iso.date().describe("Inclusive start date as YYYY-MM-DD."),
+        dateEnd: z.iso.date().describe("Exclusive end date as YYYY-MM-DD."),
         status: z
           .array(z.enum(["booked", "seated", "attended", "no_show", "cancelled"]))
           .optional(),
@@ -123,8 +123,8 @@ export function registerReservationTools(server: McpServer) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        date: z.string().describe("Date as YYYY-MM-DD."),
-        time: z.string().describe("Time as HH:MM in the venue timezone."),
+        date: z.iso.date().describe("Date as YYYY-MM-DD."),
+        time: z.iso.time({ precision: -1 }).describe("Time as HH:MM in the venue timezone."),
         partySize: z.number().int().positive(),
         tables: z
           .array(z.string())
@@ -180,8 +180,8 @@ export function registerReservationTools(server: McpServer) {
       inputSchema: z.object({
         venueId: z.string(),
         partySize: z.number().int().positive(),
-        date: z.string().optional().describe("Date as YYYY-MM-DD. Defaults to today."),
-        time: z.string().optional().describe("Time as HH:MM. Defaults to now."),
+        date: z.iso.date().optional().describe("Date as YYYY-MM-DD. Defaults to today."),
+        time: z.iso.time({ precision: -1 }).optional().describe("Time as HH:MM. Defaults to now."),
         tables: z.array(z.string()).optional().describe("Table ids. Omit to auto-assign."),
         zone: z.string().optional(),
         guestName: z.string().optional(),

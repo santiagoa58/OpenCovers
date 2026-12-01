@@ -145,22 +145,25 @@ export function normalizeOrigin(v: unknown): string | null {
   }
 }
 
-/**
- * True for an `https` URL with a host, no credentials, no whitespace or control character, up to 2048 characters. The
- * scheme may be in any case (`HTTPS://` reads as `https`), and the value is stored as sent.
+/** URL normalizes raw whitespace/control characters, so reject them before using the platform parser.
+ * The same rule applies to privacy notices and theme logos. A null result is not a valid URL.
  */
-export function isPrivacyNoticeUrl(v: unknown): v is string {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in user-supplied URLs.
-  if (typeof v !== "string" || v.length > MAX_LOGO_URL || /[\s\x00-\x1f\x7f]/.test(v)) return false;
-  if (!/^https:\/\//i.test(v)) return false;
-  const authority = v.slice(8).split(/[/?#]/, 1)[0]!;
-  if (authority === "" || authority.includes("@")) return false;
+function parseHttpsUrl(value: unknown): URL | null {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject raw controls the URL parser can normalize.
+  if (typeof value !== "string" || value.length > MAX_LOGO_URL || /[\s\x00-\x1f\x7f]/.test(value)) return null;
   try {
-    const u = new URL(v);
-    return u.protocol === "https:" && u.hostname !== "" && u.username === "" && u.password === "";
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Privacy notices additionally require an explicit HTTPS authority, not a normalized relative-looking URL. */
+export function isPrivacyNoticeUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value.toLowerCase().startsWith("https://")) return false;
+  const authority = value.slice(8).split(/[/?#]/, 1)[0]!;
+  return authority !== "" && !authority.includes("@") && parseHttpsUrl(value) !== null;
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -192,14 +195,7 @@ function parseTheme(v: unknown): Theme | null {
       out[k] = val as (typeof FONTS)[number];
     } else if (k === "logoUrl") {
       if (val === null) continue;
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in user-supplied URLs.
-      if (typeof val !== "string" || val.length > MAX_LOGO_URL || /[\s\x00-\x1f\x7f]/.test(val)) return null;
-      try {
-        const u = new URL(val);
-        if (u.protocol !== "https:" || u.username !== "" || u.password !== "" || u.hostname === "") return null;
-      } catch {
-        return null;
-      }
+      if (typeof val !== "string" || !parseHttpsUrl(val)) return null;
       out.logoUrl = val;
     } else return null;
   }

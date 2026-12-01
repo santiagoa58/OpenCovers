@@ -71,7 +71,7 @@ export function canSendEmail(apiKey: string | null, from: string): boolean {
 }
 
 export async function sendEmail(
-  apiKey: string,
+  apiKey: string | null,
   from: string,
   to: string,
   subject: string,

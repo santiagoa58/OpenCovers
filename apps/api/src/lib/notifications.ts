@@ -84,7 +84,7 @@ export async function notifyReservation(
       },
       locale,
     );
-    await sendEmail(venue.resendApiKey ?? "", venue.fromEmail, to, subject, text, html, attachments);
+    await sendEmail(venue.resendApiKey, venue.fromEmail, to, subject, text, html, attachments);
     await db
       .insert(sentEmails)
       .values({ id: crypto.randomUUID(), venueId, reservationId, kind, version })

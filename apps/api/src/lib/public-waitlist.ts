@@ -349,7 +349,7 @@ export async function sendJoinEmail(
       resolveEmailLocale(input.locale, settings.locale),
       emailVenue(venue, settings.theme),
     );
-    await sendEmail(venue.resendApiKey ?? "", venue.fromEmail, input.contact, subject, text, html);
+    await sendEmail(venue.resendApiKey, venue.fromEmail, input.contact, subject, text, html);
   } catch (err) {
     // The message only: a provider's answer could quote the email, and the email holds the token.
     console.error("notification waitlist_join failed:", err instanceof Error ? err.message.split(":")[0] : "unknown");

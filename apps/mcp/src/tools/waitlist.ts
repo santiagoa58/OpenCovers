@@ -15,9 +15,7 @@ export function registerWaitlistTools(server: McpServer) {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        date: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+        date: z.iso.date()
           .optional()
           .describe("A local date, YYYY-MM-DD. Omit it for today's queue."),
       }),
