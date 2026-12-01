@@ -22,6 +22,7 @@ import {
 } from "./lib/membership-audit";
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { getReservationTrace } from "./lib/reservation-trace";
+import { applySeatingPlan, seatingPlanSchema } from "./lib/seating-plan";
 import { registerRoomRoutes } from "./http/room-routes";
 import { staffReservationSchema, staffWalkInSchema, staffWaitlistSchema, staffModifySchema, staffStatusSchema } from "./http/staff-reservation-schemas";
 import { createVenueSchema, transferCreatorSchema, invitationSchema, roleChangeSchema, invitationTokenSchema, instanceKeySchema, instanceKeyRevokeSchema, venueKeySchema, venueKeyRevokeSchema, mergeGuestSchema, erasureSchema, blocklistAddSchema, blocklistSubjectSchema } from "./http/admin-schemas";
@@ -951,6 +952,19 @@ app.post("/v1/venues/:venueId/waitlist/:id/cancel", async (c) => {
   if (!result.ok) return error(c, result.code);
   const entries = await listWaitlist(db, venueId);
   return c.json({ entries });
+});
+
+app.post("/v1/venues/:venueId/seating-plan", async (c) => {
+  const venueId = c.req.param("venueId");
+  const key = c.req.header("Idempotency-Key");
+  const parsed = seatingPlanSchema.safeParse(await c.req.json().catch(() => null));
+  if (!key || !parsed.success) return error(c, "invalid_request");
+  const result = await applySeatingPlan(db, venueId, parsed.data.changes, key, c.get("origin"));
+  if (!result.ok) return error(c, result.code);
+  for (const change of result.changed) {
+    void notifyReservation(db, venueId, change.id, change.version, "confirmation");
+  }
+  return c.json({ applied: true });
 });
 
 app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {

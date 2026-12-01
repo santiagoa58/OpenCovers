@@ -5,6 +5,7 @@ import { PlusIcon, PrinterIcon, UserRoundCheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
+import { useNavigation } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { TimeField } from "@/components/time-field";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
@@ -14,6 +15,7 @@ import { PacingView } from "@/components/pacing/pacing-view";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { MoveDialog } from "@/components/floor/move-dialog";
+import { SeatingPlanDialog } from "@/components/floor/seating-plan-dialog";
 import { FloorRoom } from "@/components/floor/floor-room";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
@@ -24,6 +26,7 @@ import { setUrlParams, useUrlDate, useUrlTime } from "@/lib/url-state";
 
 export function FloorView({ venueId, timezone }: { venueId: string; timezone?: string }) {
   const t = useT();
+  const nav = useNavigation();
   const clock = timezone ? venueNow(timezone) : { date: todayIso(), time: nowTime() };
   const [date, setDate] = useUrlDate(clock.date);
   const [time, setTime] = useUrlTime(clock.time);
@@ -32,6 +35,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [moveFrom, setMoveFrom] = useState<FloorTable | null>(null);
+  const [planDate, setPlanDate] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time);
   const { data: itemsData } = useFloorItems(venueId);
@@ -72,6 +76,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                 <PlusIcon className="size-4" />
                 {t("floor.plan.addReservation")}
               </Button>
+              {nav?.role !== "read" && <Button variant="outline" onClick={() => setPlanDate(date)}>{t("floor.draft.open")}</Button>}
               <Button variant="outline" onClick={() => setWalkInOpen(true)}>
                 <UserRoundCheckIcon className="size-4" />
                 {t("floor.plan.walkInNow")}
@@ -157,6 +162,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           onClose={() => setPrintOpen(false)}
         />
       )}
+
+      {planDate && <SeatingPlanDialog venueId={venueId} date={planDate} onClose={() => setPlanDate(null)} />}
 
       <MoveDialog
         source={moveFrom}

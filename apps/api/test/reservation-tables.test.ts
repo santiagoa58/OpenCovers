@@ -157,3 +157,68 @@ describe("tables on every reservation read", () => {
     ).toEqual(expected);
   });
 });
+
+describe("atomic seating plan", () => {
+  const change = (row: { id: string; version: number }, partySize: number, tables: string[]) =>
+    ({ id: row.id, expectedVersion: row.version, partySize, tables });
+
+  it("swaps occupied tables and increases a party atomically, keeping stored times", async () => {
+    const a = await create({ date: "2026-11-23", tables: ["1"], partySize: 2 });
+    const b = await create({ date: "2026-11-23", tables: ["2"], partySize: 2 });
+    const res = await post("/seating-plan", { changes: [change(a, 4, ["2"]), change(b, 2, ["1"])] });
+    expect(res.status).toBe(200);
+    expect(await get(`/reservations/${a.id}`)).toMatchObject({
+      tables: ["2"], partySize: 4, date: a.date, time: a.time, durationMinutes: a.durationMinutes, version: a.version + 1,
+    });
+    expect(await get(`/reservations/${b.id}`)).toMatchObject({ tables: ["1"], partySize: 2, version: b.version + 1 });
+  });
+
+  it("rolls back every edit if an unchanged reservation still occupies a destination", async () => {
+    const a = await create({ date: "2026-11-24", tables: ["1"] });
+    const b = await create({ date: "2026-11-24", tables: ["2"] });
+    await create({ date: "2026-11-24", tables: ["3"] });
+    const res = await post("/seating-plan", { changes: [change(a, 3, ["2"]), change(b, 2, ["3"])] });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "slot_taken" });
+    expect(await get(`/reservations/${a.id}`)).toMatchObject({ tables: ["1"], partySize: 2, version: a.version });
+    expect(await get(`/reservations/${b.id}`)).toMatchObject({ tables: ["2"], version: b.version });
+  });
+
+  it("rejects stale versions, insufficient capacity and unknown or duplicate tables", async () => {
+    const a = await create({ date: "2026-11-25", tables: ["1"] });
+    const b = await create({ date: "2026-11-25", tables: ["2"] });
+    for (const [edits, code] of [
+      [[change(a, 2, ["2"]), { ...change(b, 2, ["1"]), expectedVersion: b.version + 1 }], "reservation_changed"],
+      [[change(a, 5, ["1"])], "party_size_too_large"],
+      [[change(a, 2, ["unknown"])], "invalid_request"],
+      [[change(a, 2, ["1", "1"])], "invalid_request"],
+      [[change(a, 2, ["1"]), change(a, 3, ["2"])], "invalid_request"],
+    ] as const) {
+      const res = await post("/seating-plan", { changes: edits });
+      expect(await res.json()).toMatchObject({ code });
+      expect(await get(`/reservations/${a.id}`)).toMatchObject({ tables: ["1"], partySize: 2, version: a.version });
+    }
+  });
+
+  it("accepts combined physical tables, and replays an identical request without another version change", async () => {
+    const a = await create({ date: "2026-11-26", tables: ["1"] });
+    const body = { changes: [change(a, 6, ["2", "3"])] };
+    const send = (payload: unknown) => app.request(`/v1/venues/${VENUE}/seating-plan`, {
+      method: "POST", headers: { ...headers, "Idempotency-Key": "plan-replay" }, body: JSON.stringify(payload),
+    });
+    expect((await send(body)).status).toBe(200);
+    expect((await send(body)).status).toBe(200);
+    expect((await send({ changes: [change(a, 2, ["4"])] })).status).toBe(400);
+    expect(await get(`/reservations/${a.id}`)).toMatchObject({ tables: ["2", "3"], partySize: 6, version: a.version + 1 });
+  });
+
+  it("permits only one concurrent draft based on the same version", async () => {
+    const a = await create({ date: "2026-11-27", tables: ["1"] });
+    const results = await Promise.all([
+      post("/seating-plan", { changes: [change(a, 3, ["2"])] }),
+      post("/seating-plan", { changes: [change(a, 4, ["3"])] }),
+    ]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    expect((await get(`/reservations/${a.id}`)).version).toBe(a.version + 1);
+  });
+});
