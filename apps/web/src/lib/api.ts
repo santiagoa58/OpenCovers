@@ -197,6 +197,13 @@ export interface Reservation {
   tables?: string[];
 }
 
+export interface SeatingPlanChange {
+  id: string;
+  expectedVersion: number;
+  partySize: number;
+  tables: string[];
+}
+
 export interface AvailabilitySlot {
   time: string;
   available: boolean;
@@ -519,6 +526,13 @@ export const api = {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify(body),
+    }),
+
+  applySeatingPlan: (venueId: string, changes: SeatingPlanChange[], key: string) =>
+    request<{ applied: true }>(`/v1/venues/${venueId}/seating-plan`, {
+      method: "POST",
+      headers: { "Idempotency-Key": key },
+      body: JSON.stringify({ changes }),
     }),
 
   modifyReservation: (

@@ -20,6 +20,7 @@ import { PacingView } from "@/components/pacing/pacing-view";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { MoveDialog } from "@/components/floor/move-dialog";
+import { SeatingPlanDialog } from "@/components/floor/seating-plan-dialog";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { api, type FloorTable } from "@/lib/api";
@@ -40,6 +41,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [moveFrom, setMoveFrom] = useState<FloorTable | null>(null);
+  const [planDate, setPlanDate] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time);
   const { data: itemsData } = useFloorItems(venueId);
@@ -84,6 +86,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                 <PlusIcon className="size-4" />
                 {t("floor.plan.addReservation")}
               </Button>
+              {nav?.role !== "read" && <Button variant="outline" onClick={() => setPlanDate(date)}>{t("floor.draft.open")}</Button>}
               <Button variant="outline" onClick={() => setWalkInOpen(true)}>
                 <UserRoundCheckIcon className="size-4" />
                 {t("floor.plan.walkInNow")}
@@ -214,6 +217,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           onClose={() => setPrintOpen(false)}
         />
       )}
+
+      {planDate && <SeatingPlanDialog venueId={venueId} date={planDate} onClose={() => setPlanDate(null)} />}
 
       <MoveDialog
         source={moveFrom}
