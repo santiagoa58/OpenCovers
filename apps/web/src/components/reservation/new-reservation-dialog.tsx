@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";
 import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
+import { longDate } from "@/lib/date";
 import { bookingMinutes } from "@/lib/planning-conflicts";
 import { useT } from "@/i18n";
 import { api, COMMENTARY_MAX } from "@/lib/api";
@@ -152,11 +153,20 @@ export function NewReservationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+        // The first field is the date: focusing it on open would pop a phone's date picker before the form is read.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("reservation.new.title")}</DialogTitle>
           <DialogDescription>
-            {t("reservation.new.description", { date, time: displayTime(time) })}
+            <span className="first-letter:uppercase">
+              {t("reservation.new.description", { date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? longDate(date) : date, time: displayTime(time) })}
+            </span>
             <span className="mt-1 block font-medium">{t("reservation.new.duration", { minutes: duration })}</span>
           </DialogDescription>
         </DialogHeader>

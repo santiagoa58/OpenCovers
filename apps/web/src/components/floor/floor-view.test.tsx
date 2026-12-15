@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FloorTable } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { todayIso } from "@/lib/date";
+import { longDate, todayIso } from "@/lib/date";
 import { NavigationProvider } from "@/components/layout/navigation";
 import { FloorView } from "./floor-view";
 
@@ -191,7 +191,7 @@ describe("FloorView", () => {
     free.focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("dialog", { name: "New reservation" })).toBeInTheDocument();
-    expect(screen.getByText("2026-11-21 at 18:00")).toBeInTheDocument();
+    expect(screen.getByText(`${longDate("2026-11-21")} at 18:00`)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Walk-in" })).not.toBeInTheDocument();
   });
 

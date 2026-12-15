@@ -200,7 +200,7 @@ describe("NewReservationDialog", () => {
   it("preselects a table chosen directly from the floor and preserves the arrival time", async () => {
     const { api, user } = setup({}, TABLES, 2, "t2");
     expect(await screen.findByText("4 seats selected for 2 guests.")).toBeInTheDocument();
-    expect(screen.getByText("2026-11-20 at 20:30")).toBeInTheDocument();
+    expect(screen.getByText("Friday, November 20 at 20:30")).toBeInTheDocument();
     await submit(user);
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toMatchObject({ time: "20:30", tables: ["t2"] });

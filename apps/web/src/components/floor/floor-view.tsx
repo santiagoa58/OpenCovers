@@ -1,6 +1,16 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowRightLeftIcon, ListIcon, PlusIcon, PrinterIcon, RadioIcon, UserRoundCheckIcon, XIcon } from "lucide-react";
+import {
+  ArrowRightLeftIcon,
+  LayoutGridIcon,
+  ListIcon,
+  PlusIcon,
+  PrinterIcon,
+  RadioIcon,
+  UserRoundCheckIcon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { useNavigation } from "@/components/layout/navigation";
@@ -25,6 +35,7 @@ import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { api, type FloorTable, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
 import { useFloorMoment } from "@/lib/url-state";
+import { cn } from "cn";
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
@@ -54,6 +65,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [moving, setMoving] = useState<Moving | null>(null);
   const [moveList, setMoveList] = useState(false);
   const [pointed, setPointed] = useState<string[] | null>(null);
+  // Below xl the room and the guest list share the screen one at a time.
+  const [pane, setPane] = useState<"room" | "guests">("room");
 
   const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time, live);
   const { data: itemsData } = useFloorItems(venueId);
@@ -67,6 +80,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
   const tables = data?.tables ?? [];
   const reservations = agenda.data?.reservations ?? [];
+  const inService = reservations.filter((r) => r.status === "booked" || r.status === "seated").length;
   const tableNames = new Map(tables.map((table) => [table.id, table.name]));
   const bookability = new Map((bookingAvailability.data?.tables ?? []).map((table) => [table.id, table.available]));
   const now = minutes(time);
@@ -89,6 +103,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
   function startMove(from: { reservationId: string; guestName?: string; partySize?: number; tables: string[]; source: FloorTable | null }) {
     setOpenId(null);
+    setPane("room");
     // On a phone the plan can be off screen when the move starts from the list or the panel.
     document.querySelector("[data-testid='floor-room']")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
     setMoving({ reservationId: from.reservationId, guestName: from.guestName, partySize: from.partySize, from: from.tables, source: from.source });
@@ -132,11 +147,12 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           description={<span className="max-sm:hidden">{t("floor.intro")}</span>}
           actions={
             <>
-              <Button onClick={() => { setBookingTable(null); setBookingOpen(true); }}>
+              {/* Below lg the + in the bottom bar offers these two. */}
+              <Button className="max-lg:hidden" onClick={() => { setBookingTable(null); setBookingOpen(true); }}>
                 <PlusIcon className="size-4" />
                 {t("floor.plan.addReservation")}
               </Button>
-              <Button variant="outline" onClick={() => setWalkIn({ open: true, table: null })}>
+              <Button variant="outline" className="max-lg:hidden" onClick={() => setWalkIn({ open: true, table: null })}>
                 <UserRoundCheckIcon className="size-4" />
                 {t("floor.plan.walkInNow")}
               </Button>
@@ -178,7 +194,36 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <PlanningConflictsBanner venueId={venueId} date={date} />
       </div>
 
+      {/* One column below xl: a switch keeps the room and the guest list one tap apart instead of a long scroll. */}
+      <fieldset
+        aria-label={t("floor.pane.label")}
+        data-testid="floor-pane-switch"
+        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur xl:hidden print:hidden"
+      >
+        {(["room", "guests"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={pane === id}
+            onClick={() => setPane(id)}
+            className={cn(
+              "inline-flex h-10 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
+              pane === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {id === "room" ? <LayoutGridIcon className="size-4" aria-hidden="true" /> : <UsersIcon className="size-4" aria-hidden="true" />}
+            {t(id === "room" ? "floor.pane.room" : "floor.pane.guests")}
+            {id === "guests" && (
+              <span className={cn("tabular-nums", pane === id ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                {inService}
+              </span>
+            )}
+          </button>
+        ))}
+      </fieldset>
+
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] print:block">
+        <div className={cn("min-w-0", pane !== "room" && "max-xl:hidden print:block")}>
         <FloorRoom
           venueId={venueId}
           time={time}
@@ -251,8 +296,14 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
             )
           }
         />
+        </div>
 
-        <div className="xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:[&>aside]:max-h-[calc(100dvh-6rem)]">
+        <div
+          className={cn(
+            "xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:[&>aside]:max-h-[calc(100dvh-6rem)]",
+            pane !== "guests" && "max-xl:hidden",
+          )}
+        >
           <FloorServiceList
             reservations={reservations}
             time={time}
