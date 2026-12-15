@@ -18,6 +18,12 @@ export const LATE_AFTER_MINUTES = 10;
 const WINDOW_BEFORE = 120;
 const WINDOW_AFTER = 180;
 
+/** The parties the list shows at `time`: the seated ones, and the booked ones that are due, late or never arrived. */
+export function shownInService(reservations: Reservation[], time: string): number {
+  const now = minutes(time);
+  return reservations.filter((r) => r.status === "seated" || (r.status === "booked" && minutes(r.time) <= now + WINDOW_AFTER)).length;
+}
+
 /** When the table is due back: the arrival time plus the minutes the engine holds it. */
 export function dueBack(reservation: Reservation): string | null {
   return reservation.durationMinutes ? clock(minutes(reservation.time) + reservation.durationMinutes) : null;
@@ -54,6 +60,8 @@ export function FloorServiceList({
   const now = minutes(time);
   const booked = reservations.filter((r) => r.status === "booked");
   const arriving = booked.filter((r) => minutes(r.time) >= now - WINDOW_BEFORE && minutes(r.time) <= now + WINDOW_AFTER);
+  // A party two hours past its time has not been seated or marked: it stays in sight until someone decides.
+  const missed = booked.filter((r) => minutes(r.time) < now - WINDOW_BEFORE);
   const later = booked.filter((r) => minutes(r.time) > now + WINDOW_AFTER).length;
   const seated = reservations.filter((r) => r.status === "seated");
 
@@ -68,7 +76,7 @@ export function FloorServiceList({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {arriving.length === 0 && seated.length === 0 ? (
+        {arriving.length === 0 && seated.length === 0 && missed.length === 0 ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">{t("floor.service.none")}</p>
         ) : (
           <>
@@ -95,6 +103,21 @@ export function FloorServiceList({
                   tableNames={tableNames}
                   overdue={live && dueBack(r) !== null && minutes(r.time) + (r.durationMinutes ?? 0) <= now}
                   action={readOnly ? null : "attended"}
+                  pending={pending}
+                  onOpen={onOpen}
+                  onStatus={onStatus}
+                  onPoint={onPoint}
+                />
+              ))}
+            </Group>
+            <Group title={t("floor.service.missed")} count={missed.length}>
+              {missed.map((r) => (
+                <Row
+                  key={r.id}
+                  reservation={r}
+                  tableNames={tableNames}
+                  late
+                  action={readOnly ? null : "seated"}
                   pending={pending}
                   onOpen={onOpen}
                   onStatus={onStatus}

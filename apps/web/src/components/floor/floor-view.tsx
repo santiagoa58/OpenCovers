@@ -26,7 +26,7 @@ import { PacingView } from "@/components/pacing/pacing-view";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { FloorRoom } from "@/components/floor/floor-room";
-import { FloorServiceList, LATE_AFTER_MINUTES } from "@/components/floor/floor-service-list";
+import { FloorServiceList, LATE_AFTER_MINUTES, shownInService } from "@/components/floor/floor-service-list";
 import { FreeTableDialog } from "@/components/floor/free-table-dialog";
 import { MoveDialog } from "@/components/floor/move-dialog";
 import { SeatingPlanDialog } from "@/components/floor/seating-plan-dialog";
@@ -84,7 +84,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
   const tables = data?.tables ?? [];
   const reservations = agenda.data?.reservations ?? [];
-  const inService = reservations.filter((r) => r.status === "booked" || r.status === "seated").length;
+  const inService = shownInService(reservations, time);
   const tableNames = new Map(tables.map((table) => [table.id, table.name]));
   const bookability = new Map((bookingAvailability.data?.tables ?? []).map((table) => [table.id, table.available]));
   const now = minutes(time);

@@ -395,6 +395,26 @@ describe("FloorView", () => {
       expect(rail.getByText("over time since 19:30")).toBeInTheDocument();
     });
 
+    it("keeps a party that never arrived in sight, and counts only the parties the list shows", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 21, 20, 12) });
+      const missed = { ...arriving, id: "r9", time: "17:30", guest: { name: "Nora Vidal" }, tables: ["t2"] };
+      const muchLater = { ...arriving, id: "r8", time: "23:30", guest: { name: "Ivo Sanz" } };
+      mockApi({
+        [FLOOR]: { body: { tables: room, live: true } },
+        [ITEMS]: { body: { items: [] } },
+        "GET /v1/venues/v1/agenda": { body: { reservations: [arriving, seatedParty, missed, muchLater] } },
+        "GET /v1/venues/v1/tables": { body: { tables: room } },
+      });
+      renderWithApp(<FloorView venueId="v1" />);
+      const rail = within(await screen.findByTestId("floor-service"));
+      const group = (await rail.findByRole("heading", { name: /Did not arrive/ })).closest("section") as HTMLElement;
+      expect(within(group).getByRole("button", { name: "Open the 17:30 reservation, Nora Vidal" })).toBeInTheDocument();
+      expect(within(group).getByRole("button", { name: "Seat Nora Vidal" })).toBeInTheDocument();
+      expect(rail.queryByText("Ivo Sanz")).not.toBeInTheDocument();
+      expect(rail.getByText("1 more party arrives later today")).toBeInTheDocument();
+      expect(within(screen.getByTestId("floor-pane-switch")).getByRole("button", { name: /Guests/ })).toHaveTextContent("3");
+    });
+
     it("seats a booked party and ends a visit with one tap each", async () => {
       const { api, user } = setupService();
       await user.click(await screen.findByRole("button", { name: "Seat Leo Paz" }));
