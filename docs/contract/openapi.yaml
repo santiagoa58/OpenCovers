@@ -1892,6 +1892,112 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/assistant:
+    get:
+      operationId: assistant.status
+      summary: Whether the in-app assistant is set up
+      description: |
+        The staff app asks this before it offers the assistant. `enabled` is
+        true when the instance has a model for it, which the server setting
+        `AI_GATEWAY_API_KEY` provides. Any member of the venue reads it, the
+        `read` role included, through a staff session only: a key of any role
+        fails with `forbidden`. Not exposed through MCP. See ADR-0027.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: Whether the assistant can be used
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/assistant/chat:
+    post:
+      operationId: assistant.chat
+      summary: One turn of the in-app assistant
+      description: |
+        The conversation of the staff app's assistant (ADR-0027, C79). The
+        request carries the whole conversation and the answer streams the
+        assistant's next message. Needs the `write` or `admin` role through a
+        staff session. A `read` role and a key of any role fail with
+        `forbidden`. Without a model on the instance it fails with
+        `assistant_unavailable` (503). Not exposed through MCP: an agent
+        with a key already has the tools of docs/contract/mcp.md.
+
+        The assistant reads and changes the venue of the path only, through
+        the routes of this contract and as the caller: the same role checks,
+        validation, idempotency keys, versions and events as a request from
+        the staff app. It reads reservations, the floor, table and time
+        availability, tables, services and the waitlist without asking. It
+        proposes a create, a modify, a status change, a cancel, a walk-in, a
+        waitlist add or a seat from the waitlist, and applies none of them
+        until the conversation sent back carries the person's approval of
+        that exact proposal. An approval sent again applies nothing twice,
+        because the write's `Idempotency-Key` is derived from the proposal.
+        A refused write comes back inside the stream as
+        `{ "ok": false, "code": "<error code>" }`, not as an HTTP error.
+
+        No guest contact (email or phone), consent, guest id or attribution
+        is sent to the model or returned in the stream. Guest names, party
+        sizes, dates, times, tables, statuses and booking notes are.
+
+        The body is strict. `messages` are UI messages of the Vercel AI SDK
+        (`id`, `role` of `user` or `assistant`, and `parts`), at most 60. A
+        message of the person holds text parts only, 4000 characters at most.
+        A `system` message, an unknown field or a malformed part fails with
+        `invalid_request`. The body takes no venue id.
+
+        The answer is a UI message stream of the Vercel AI SDK: server-sent
+        events of JSON chunks, with the header
+        `x-vercel-ai-ui-message-stream: v1`. Its chunks are that protocol's
+        and are not specified further here.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [messages]
+              properties:
+                id:
+                  type: string
+                  maxLength: 100
+                  description: |
+                    The staff app's id of the conversation. It only scopes
+                    the idempotency keys of the writes.
+                messages:
+                  type: array
+                  minItems: 1
+                  maxItems: 60
+                  items:
+                    type: object
+                    description: A UI message of the Vercel AI SDK.
+                locale:
+                  type: string
+                  enum: [en, es]
+                  description: The language the assistant answers in. Default `en`.
+                timeFormat:
+                  type: string
+                  enum: [12h, 24h]
+                  description: How the assistant writes times of day. Default `24h`.
+      responses:
+        "200":
+          description: The assistant's next message, streamed
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default:
+          $ref: "#/components/responses/Error"
+
   /venues/{venueId}/reservations/{reservationId}/self-service-link:
     post:
       operationId: reservation.reissueSelfServiceLink
@@ -4978,3 +5084,4 @@ components:
         - self_service_closed
         - reservation_changed
         - waitlist_unavailable
+        - assistant_unavailable

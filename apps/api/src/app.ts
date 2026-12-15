@@ -23,6 +23,7 @@ import {
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { getReservationTrace } from "./lib/reservation-trace";
 import { applySeatingPlan, seatingPlanSchema } from "./lib/seating-plan";
+import { registerAssistantRoutes } from "./http/assistant-routes";
 import { registerRoomRoutes } from "./http/room-routes";
 import { staffReservationSchema, staffWalkInSchema, staffWaitlistSchema, staffModifySchema, staffStatusSchema } from "./http/staff-reservation-schemas";
 import { createVenueSchema, transferCreatorSchema, invitationSchema, roleChangeSchema, invitationTokenSchema, instanceKeySchema, instanceKeyRevokeSchema, venueKeySchema, venueKeyRevokeSchema, mergeGuestSchema, erasureSchema, blocklistAddSchema, blocklistSubjectSchema } from "./http/admin-schemas";
@@ -1157,6 +1158,7 @@ app.get("/v1/venues/:venueId/pacing", async (c) => {
 });
 
 registerRoomRoutes(app, adminOnly);
+registerAssistantRoutes(app, staffSessionOnly);
 
 app.get("/v1/venues/:venueId/keys", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");

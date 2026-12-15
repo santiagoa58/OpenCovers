@@ -27,6 +27,12 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 - `reservation_changed`: the `version` sent with a self-service modify is not the stored version, because the booking changed after the guest read it. Read it again, then send the change with the new version. `409`. Nothing changed. Not retryable.
 - `waitlist_unavailable`: the public waitlist join cannot take this entry. The venue's waitlist or email is off, the date is closed or outside the booking window, or a cap is reached (per contact, per contact and date, or per date in the venue). One answer for every cause, which does not say which. Public waitlist join only ([ADR-0021](../adr/0021-widget-day-status-zones-waitlist.md), C68 to C71). `409`. Nothing is written and no email is sent. Not retryable.
 
+## Assistant
+
+The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assistant.md).
+
+- `assistant_unavailable`: the instance has no assistant, because no model is configured (`AI_GATEWAY_API_KEY` is not set on the server). `POST /assistant/chat` only. `503`. Nothing is sent to a model and nothing is written. An administrator of the instance turns the assistant on; until then the same request fails the same way. Not retryable.
+
 ## Auth
 
 - `unauthorized`: the caller is not authenticated. Not retryable.

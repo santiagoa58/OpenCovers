@@ -1,0 +1,160 @@
+import { createHash } from "node:crypto";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  generateId,
+  isStepCount,
+  safeValidateUIMessages,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+import type { Context, Hono, MiddlewareHandler } from "hono";
+import { assistantModel } from "../lib/assistant/model";
+import { assistantInstructions } from "../lib/assistant/prompt";
+import { assistantToolApproval, assistantTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
+import { localDateTime } from "../lib/time";
+import { ASSISTANT_MAX_USER_TEXT, assistantChatSchema } from "./assistant-schemas";
+import { sendError } from "./send-error";
+import type { AppEnv } from "./types";
+
+/** Model calls one message of the person may cost: lookups, the proposed changes, and the answer. */
+const MAX_STEPS = 8;
+const MAX_OUTPUT_TOKENS = 1500;
+
+/**
+ * The in-app assistant (ADR-0027). It registers under the venue auth middleware, so a caller is a member of the
+ * venue and the chat, a POST, is refused to the `read` role. Session only: an API key has the MCP server.
+ */
+export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: MiddlewareHandler<AppEnv>) {
+  app.get("/v1/venues/:venueId/assistant", staffSessionOnly, (c) => c.json({ enabled: assistantModel() !== null }));
+
+  app.post("/v1/venues/:venueId/assistant/chat", staffSessionOnly, async (c) => {
+    const model = assistantModel();
+    if (!model) return sendError(c, "assistant_unavailable");
+    const parsed = assistantChatSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return sendError(c, "invalid_request");
+    const { locale = "en", timeFormat = "24h" } = parsed.data;
+
+    const venueId = c.req.param("venueId");
+    const venue = await venueOf(app, c, venueId);
+    if (!venue) return sendError(c, "venue_not_found");
+
+    const api = venueApi(app, c, venueId, parsed.data.id ?? "");
+    const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date });
+    const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
+    if (!validated.success || !validated.data.every(acceptable)) return sendError(c, "invalid_request");
+    const messages = validated.data;
+
+    const result = streamText({
+      model,
+      instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, locale, timeFormat }),
+      // A tool call cut short by Stop has no result, and a model rejects a history that holds one.
+      messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
+      tools,
+      toolApproval: assistantToolApproval,
+      stopWhen: isStepCount(MAX_STEPS),
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      maxRetries: 1,
+      abortSignal: c.req.raw.signal,
+      onError: ({ error }) => logFailure(error),
+    });
+
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({
+        stream: result.stream,
+        // With the conversation at hand, the answer to an approval continues the assistant message that asked for it.
+        originalMessages: messages,
+        generateMessageId: generateId,
+        sendReasoning: false,
+        // The model reads a failed tool call's own text on the next turn, so the client keeps that text as it is.
+        redactToolErrors: false,
+        onError: () => "assistant_error",
+      }),
+    });
+  });
+}
+
+/** The person's messages are text of a bounded size, and no message claims to be the system. */
+function acceptable(message: UIMessage): boolean {
+  if (message.role === "assistant") return true;
+  if (message.role !== "user") return false;
+  let length = 0;
+  for (const part of message.parts) {
+    if (part.type !== "text") return false;
+    length += part.text.length;
+  }
+  return length > 0 && length <= ASSISTANT_MAX_USER_TEXT;
+}
+
+// The conversation is the venue's guests and the staff's words, so a failure is logged by its kind and never whole:
+// a provider error carries the request it failed on.
+function logFailure(error: unknown) {
+  const name = error instanceof Error ? error.name : typeof error;
+  const status = typeof error === "object" && error !== null && "statusCode" in error ? ` (${String(error.statusCode)})` : "";
+  console.error(`assistant: the model call failed: ${name}${status}`);
+}
+
+/** The session's credentials, and nothing else of the request, for the calls the assistant makes on its behalf. */
+function callerHeaders(c: Context<AppEnv>): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const name of ["cookie", "origin"]) {
+    const value = c.req.header(name);
+    if (value !== undefined) headers[name] = value;
+  }
+  return headers;
+}
+
+async function answerOf(response: Response): Promise<VenueAnswer> {
+  const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  if (response.ok) return { ok: true, data: body };
+  return { ok: false, code: typeof body?.code === "string" ? body.code : "transient" };
+}
+
+/**
+ * The venue's own HTTP routes, called in process as the signed-in caller: the same authentication, role check,
+ * validation, idempotency and events as a request from the staff app. The venue id is the one of the chat's path.
+ */
+function venueApi(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string, chatId: string): VenueApi {
+  const base = `/v1/venues/${encodeURIComponent(venueId)}`;
+  const headers = callerHeaders(c);
+  const principal = c.get("principal");
+  const send = async (path: string, init: RequestInit): Promise<VenueAnswer> => {
+    try {
+      return await answerOf(await app.request(new URL(base + path, c.req.url), init, c.env));
+    } catch {
+      return { ok: false, code: "transient" };
+    }
+  };
+  return {
+    get(path, query = {}) {
+      const params = new URLSearchParams();
+      for (const [name, value] of Object.entries(query)) {
+        if (value !== undefined) params.set(name, String(value));
+      }
+      const search = params.size > 0 ? `?${params}` : "";
+      return send(path + search, { headers });
+    },
+    post(path, toolCallId, body) {
+      // One key per tool call of one conversation of one person, so a repeated approval replays the first outcome.
+      const key = createHash("sha256").update(`${principal}\n${chatId}\n${toolCallId}`).digest("hex");
+      return send(path, {
+        method: "POST",
+        headers: {
+          ...headers,
+          "Idempotency-Key": `assistant-${key}`,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    },
+  };
+}
+
+/** The venue's name and time zone as the caller's own venue list has them. */
+async function venueOf(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string) {
+  const response = await app.request(new URL("/v1/venues", c.req.url), { headers: callerHeaders(c) }, c.env);
+  if (!response.ok) return null;
+  const { venues } = (await response.json()) as { venues: { id: string; name: string; timezone: string }[] };
+  return venues.find((venue) => venue.id === venueId) ?? null;
+}
