@@ -126,7 +126,7 @@ function EntranceShape() {
       <path
         d="M34 2 L44 8 L34 14"
         fill="none"
-        className="stroke-primary"
+        className="stroke-tint"
         strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -172,7 +172,7 @@ function StairsShape() {
       {Array.from({ length: 9 }, (_, i) => (
         <line key={i} x1="1" x2="71" y1={11 + i * 9.5} y2={11 + i * 9.5} className="stroke-muted-foreground/40" vectorEffect="non-scaling-stroke" strokeWidth="1" />
       ))}
-      <path d="M36 86 L36 12 M28 22 L36 12 L44 22" fill="none" className="stroke-primary" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d="M36 86 L36 12 M28 22 L36 12 L44 22" fill="none" className="stroke-tint" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -180,9 +180,9 @@ function StairsShape() {
 function RugShape() {
   return (
     <svg viewBox="0 0 120 80" className="size-full" preserveAspectRatio="none">
-      <rect x="1" y="1" width="118" height="78" rx="4" className="fill-primary/10 stroke-primary/40" {...STROKE} />
-      <rect x="8" y="8" width="104" height="64" rx="2" className="fill-none stroke-primary/40" strokeDasharray="4 3" {...STROKE} />
-      <rect x="18" y="18" width="84" height="44" rx="2" className="fill-primary/10 stroke-primary/20" {...STROKE} />
+      <rect x="1" y="1" width="118" height="78" rx="4" className="fill-primary/10 stroke-tint/40" {...STROKE} />
+      <rect x="8" y="8" width="104" height="64" rx="2" className="fill-none stroke-tint/40" strokeDasharray="4 3" {...STROKE} />
+      <rect x="18" y="18" width="84" height="44" rx="2" className="fill-primary/10 stroke-tint/20" {...STROKE} />
     </svg>
   );
 }
@@ -238,10 +238,10 @@ function BanquetteShape() {
   return (
     <svg viewBox="0 0 160 36" className="size-full" preserveAspectRatio="none">
       <rect x="2" y="4" width="158" height="32" rx="6" className="fill-black/15" />
-      <rect x="1" y="1" width="158" height="32" rx="6" className="fill-primary/30 stroke-primary/55" {...STROKE} />
+      <rect x="1" y="1" width="158" height="32" rx="6" className="fill-primary/30 stroke-tint/55" {...STROKE} />
       <rect x="1" y="1" width="158" height="10" rx="5" className="fill-primary/35" />
       {[40, 80, 120].map((x) => (
-        <line key={x} x1={x} y1="12" x2={x} y2="32" className="stroke-primary/45" vectorEffect="non-scaling-stroke" strokeWidth="1" />
+        <line key={x} x1={x} y1="12" x2={x} y2="32" className="stroke-tint/45" vectorEffect="non-scaling-stroke" strokeWidth="1" />
       ))}
       {[0, 1, 2, 3].map((i) => (
         <rect key={i} x={4 + i * 39.5} y="14" width="33" height="16" rx="4" className="fill-white/20" />

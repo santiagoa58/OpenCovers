@@ -24,7 +24,7 @@ const MAX_PARTY = 99;
 /** A choice drawn as a chip over its (hidden) radio: filled when chosen, ringed when the keyboard is on it. */
 const CHIP =
   "flex cursor-pointer items-center justify-center border bg-card font-medium transition-colors select-none hover:bg-accent " +
-  "peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground " +
+  "peer-checked:border-tint peer-checked:bg-primary peer-checked:text-primary-foreground " +
   "peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50";
 
 /** Take a party that was just added off the list again. It runs from a toast, which outlives the dialog. */

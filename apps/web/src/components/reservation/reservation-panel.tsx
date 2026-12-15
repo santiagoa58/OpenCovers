@@ -275,8 +275,8 @@ function PanelContent({
                 disabled={actions.pending}
               />
               {dirty && (
-                <div className="flex flex-wrap gap-2 rounded-xl border border-primary/30 bg-accent/60 p-2">
-                  <Button variant="outline" className="flex-1 border-primary/40 bg-card font-semibold" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
+                <div className="flex flex-wrap gap-2 rounded-xl border border-tint/30 bg-accent/60 p-2">
+                  <Button variant="outline" className="flex-1 border-tint/40 bg-card font-semibold" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
                     {actions.pending ? t("common.saving") : t("reservation.assign.save")}
                   </Button>
                   <Button variant="ghost" disabled={actions.pending} onClick={() => setSelected(saved)}>

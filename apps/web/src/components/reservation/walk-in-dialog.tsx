@@ -116,7 +116,7 @@ export function WalkInDialog({
             <div className="flex items-start gap-3 rounded-xl border bg-card px-3.5 py-3 text-sm">
               {tableName ? (
                 <>
-                  <ArmchairIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <ArmchairIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-tint" />
                   <p className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <span className="font-semibold">{tableName}</span>
                     {table && <Seats count={table.seats} className="text-muted-foreground" />}
@@ -124,7 +124,7 @@ export function WalkInDialog({
                 </>
               ) : (
                 <>
-                  <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-tint" />
                   <p className="min-w-0">
                     <span className="font-medium">{t("reservation.auto.title")}</span>{" "}
                     <span className="text-muted-foreground">{t("reservation.walkIn.autoHint")}</span>

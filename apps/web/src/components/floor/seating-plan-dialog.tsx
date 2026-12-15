@@ -211,12 +211,12 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
         <div
           className={cn(
             "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm",
-            blocked ? "border-destructive/50 bg-destructive/5" : dirty ? "border-primary/40 bg-primary/5" : "bg-muted/40",
+            blocked ? "border-destructive/50 bg-destructive/5" : dirty ? "border-tint/40 bg-primary/5" : "bg-muted/40",
           )}
         >
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1" role="status">
             {blocked && <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />}
-            {!blocked && dirty && <PencilLineIcon className="size-4 shrink-0 text-primary" aria-hidden />}
+            {!blocked && dirty && <PencilLineIcon className="size-4 shrink-0 text-tint" aria-hidden />}
             <strong className="font-semibold">{dirty ? t("floor.draft.changed", { count: changes.length }) : t("floor.draft.changedNone")}</strong>
             <span className={issues.length || stale ? "font-medium text-destructive" : "text-muted-foreground"}>
               {stale ? t("floor.draft.stale") : issues.length ? t("floor.draft.issues") : dirty ? t("floor.draft.ready") : t("floor.draft.live")}
@@ -249,7 +249,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
               return (
                 <article key={row.id} className={cn(
                   "space-y-2.5 rounded-lg border bg-card p-3 transition-colors",
-                  rowIssues.length ? "border-destructive/60" : picked ? "border-primary ring-2 ring-primary/25" : "",
+                  rowIssues.length ? "border-destructive/60" : picked ? "border-tint ring-2 ring-tint/25" : "",
                 )}>
                   <div className="flex items-center gap-2">
                     <button type="button" disabled={busy} aria-pressed={picked}
@@ -265,7 +265,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                     </button>
                     {draft[row.id] && (
                       <>
-                        <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">{t("floor.draft.edit")}</span>
+                        <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-tint">{t("floor.draft.edit")}</span>
                         <Button type="button" variant="ghost" size="icon-sm" disabled={busy} title={t("floor.draft.reset", { name: guest })}
                           aria-label={t("floor.draft.reset", { name: guest })} onClick={() => resetRow(row.id)}>
                           <RotateCcwIcon aria-hidden />
@@ -321,7 +321,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
           </section>
           <section className="min-w-0 space-y-3" aria-labelledby="draft-tables">
             <h3 id="draft-tables" className="text-sm font-semibold text-muted-foreground">{t("floor.draft.tables")}</h3>
-            <p role="status" className={cn("text-sm", selected && rowById.has(selected) ? "font-medium text-primary" : "text-muted-foreground")}>
+            <p role="status" className={cn("text-sm", selected && rowById.has(selected) ? "font-medium text-tint" : "text-muted-foreground")}>
               {selected && rowById.has(selected) ? t("floor.draft.selected", { name: name(selected) }) : t("floor.draft.chooseParty")}
             </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
@@ -340,8 +340,8 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                       setDragging(false);
                     }}
                     className={cn(
-                      "min-h-16 min-w-0 rounded-lg border p-2 text-left transition-colors disabled:cursor-default enabled:hover:border-primary enabled:hover:bg-accent",
-                      conflict ? "border-destructive/60 bg-destructive/5" : mine ? "border-primary bg-primary/5" : occupants.length ? "bg-card" : "border-dashed bg-transparent",
+                      "min-h-16 min-w-0 rounded-lg border p-2 text-left transition-colors disabled:cursor-default enabled:hover:border-tint enabled:hover:bg-accent",
+                      conflict ? "border-destructive/60 bg-destructive/5" : mine ? "border-tint bg-primary/5" : occupants.length ? "bg-card" : "border-dashed bg-transparent",
                     )}>
                     <span className="sr-only">{t("floor.draft.table", { name: table.name, seats: table.seats })}</span>
                     <span className="flex items-center justify-between gap-2" aria-hidden>

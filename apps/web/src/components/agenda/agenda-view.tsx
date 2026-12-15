@@ -178,7 +178,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
                         "inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-[background-color,color,border-color,transform] duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:h-9",
                         on
                           ? danger
-                            ? "border-destructive bg-destructive text-white"
+                            ? "border-destructive-solid bg-destructive-solid text-white"
                             : "border-primary bg-primary text-primary-foreground"
                           : danger
                             ? "border-transparent bg-danger-soft text-destructive hover:brightness-95"

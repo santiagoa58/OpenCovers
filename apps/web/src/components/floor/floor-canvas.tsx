@@ -132,7 +132,7 @@ const MAX_GROW = 1.6;
 const HANDLE =
   "absolute -top-2 flex size-5 items-center justify-center rounded-full border border-foreground/40 bg-card text-[10px] text-foreground shadow-sm before:absolute before:-top-4 before:-bottom-2 before:content-[''] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const HANDLE_LEFT = "-left-2 z-10 before:-left-4 before:-right-2 hover:bg-accent";
-const HANDLE_RIGHT = "-right-2 before:-left-2 before:-right-4 hover:bg-destructive hover:text-white";
+const HANDLE_RIGHT = "-right-2 before:-left-2 before:-right-4 hover:bg-destructive-solid hover:text-white";
 
 // The floor under the tables: a quiet grid to read the plan against, and dots to snap to while arranging it.
 const FLOOR_GRID = {
@@ -543,10 +543,10 @@ export function FloorCanvas({
                     "shadow-[0_1px_3px_rgb(0_0_0/0.16)]",
                     shape === "round" ? "rounded-full" : shape === "oval" ? "rounded-[50%]" : "rounded-lg",
                     TONE_TOP[mode === "view" ? tone : "free"],
-                    mode === "view" && "group-hover:ring-2 group-hover:ring-primary/50",
-                    seatable && "group-hover:border-primary",
-                    moving && seatable && "border-primary ring-2 ring-primary/60 motion-safe:animate-pulse",
-                    pointedOut && "ring-[3px] ring-primary ring-offset-2 ring-offset-floor",
+                    mode === "view" && "group-hover:ring-2 group-hover:ring-tint/50",
+                    seatable && "group-hover:border-tint",
+                    moving && seatable && "border-tint ring-2 ring-tint/60 motion-safe:animate-pulse",
+                    pointedOut && "ring-[3px] ring-tint ring-offset-2 ring-offset-floor",
                   )}
                   style={{
                     left: NODE / 2 - size.w / 2,

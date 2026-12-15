@@ -24,7 +24,7 @@ export function AssistantToggle() {
       aria-controls={open ? ASSISTANT_PANEL_ID : undefined}
       onClick={toggle}
     >
-      <SparklesIcon aria-hidden="true" className="text-primary" />
+      <SparklesIcon aria-hidden="true" className="text-tint" />
       <span className="sr-only md:not-sr-only">{t("assistant.title")}</span>
     </Button>
   );

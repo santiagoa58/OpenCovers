@@ -136,7 +136,7 @@ export function InviteDialog({
               {(["read", "write", "admin"] as const).map((role) => (
                 <label
                   key={role}
-                  className="flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3 transition-colors has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                  className="flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3 transition-colors has-checked:border-tint has-checked:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
                 >
                   <input type="radio" value={role} {...register("role")} className="mt-0.5 size-4 accent-primary" />
                   <span className="min-w-0 text-sm">

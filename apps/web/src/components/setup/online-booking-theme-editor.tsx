@@ -43,7 +43,7 @@ function Choice({ pressed, onClick, sample, children }: { pressed: boolean; onCl
       onClick={onClick}
       className={cn(
         "flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border bg-card px-2 py-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        pressed ? "border-primary bg-accent text-accent-foreground ring-1 ring-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        pressed ? "border-tint bg-accent text-accent-foreground ring-1 ring-tint" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       {sample}

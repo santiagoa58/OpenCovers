@@ -174,7 +174,7 @@ function DayTimeline({
           tabIndex={0}
           onScroll={updateScrollState}
           data-testid="booking-load-strip"
-          className="flex min-w-0 snap-x snap-proximity divide-x overflow-x-auto overscroll-x-contain rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+          className="flex min-w-0 snap-x snap-proximity divide-x overflow-x-auto overscroll-x-contain rounded-xl focus-visible:outline-2 focus-visible:outline-tint"
         >
           {services.map((service) => {
             const peak = peakSlot(service.slots);
@@ -235,8 +235,8 @@ function SlotColumn({
       aria-label={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
       onClick={() => onSelectTime(slot.time)}
       className={cn(
-        "flex w-14 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary max-sm:w-[3.75rem]",
-        selected && "bg-accent ring-2 ring-primary ring-inset",
+        "flex w-14 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-tint max-sm:w-[3.75rem]",
+        selected && "bg-accent ring-2 ring-tint ring-inset",
       )}
       title={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
     >

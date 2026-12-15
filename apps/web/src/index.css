@@ -8,28 +8,14 @@
   /* Tells the browser which palette to use for what it draws itself: scrollbars, date and time pickers, form controls. */
   color-scheme: light;
   --radius: 0.75rem;
-  --destructive: oklch(0.53 0.22 27);
-  --success: oklch(0.52 0.105 165);
-  --success-soft: oklch(0.95 0.035 165);
   /*
-   * What a table is doing, as a solid colour. Free is the quiet one, mixed from the theme below; the four others are
-   * the same in every theme and in the light and the dark palette, so they are learned once: blue reserved, amber
-   * late, green seated, red over time.
+   * The signal colours (error, success, warning, note) and what a table is doing (blue reserved, amber late, green
+   * seated, red over time) come from the theme: themes.css. Their meaning never changes, only the shade.
    */
-  --state-reserved: oklch(0.5 0.155 255);
-  --state-late: oklch(0.82 0.15 82);
-  --state-late-foreground: oklch(0.27 0.05 70);
-  --state-seated: oklch(0.5 0.115 160);
-  --state-over: oklch(0.55 0.21 27);
   --wood: oklch(0.83 0.065 68);
   --wood-edge: oklch(0.7 0.075 62);
   --tabletop: oklch(0.995 0.002 90);
   --floor-glow: oklch(0.97 0.05 85 / 0.5);
-  --warning: oklch(0.5 0.13 70);
-  --warning-soft: oklch(0.96 0.05 85);
-  --info: oklch(0.5 0.13 255);
-  --info-soft: oklch(0.955 0.025 255);
-  --danger-soft: oklch(0.96 0.03 25);
   --chart-1: oklch(0.52 0.105 165);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -58,6 +44,14 @@
   --state-free: var(--card);
   --state-free-foreground: var(--foreground);
   --state-free-edge: color-mix(in oklab, var(--background), var(--foreground) 30%);
+  /* Red as a fill with white writing on it (a Cancel button). The red of an error message is for reading on the
+     page, and in a dark palette that one is too pale to write on, so the fill is the theme's solid red. */
+  --destructive-solid: var(--state-over);
+  /* The pale wash behind a signal: a little of the signal in the card, so it always belongs to the theme. */
+  --success-soft: color-mix(in srgb, var(--card), var(--success) 13%);
+  --warning-soft: color-mix(in srgb, var(--card), var(--warning) 13%);
+  --info-soft: color-mix(in srgb, var(--card), var(--info) 13%);
+  --danger-soft: color-mix(in srgb, var(--card), var(--destructive) 13%);
   --sidebar-muted-foreground: color-mix(in oklab, var(--sidebar-foreground) 78%, var(--sidebar));
   --sidebar-primary-foreground: var(--sidebar);
   --sidebar-accent-foreground: var(--sidebar-foreground);
@@ -67,21 +61,10 @@
 
 .dark {
   color-scheme: dark;
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.78 0.13 160);
-  --success-soft: oklch(0.3 0.05 165);
-  --state-reserved: oklch(0.56 0.16 255);
-  --state-seated: oklch(0.54 0.12 160);
-  --state-over: oklch(0.58 0.21 27);
   --wood: oklch(0.72 0.06 65);
   --wood-edge: oklch(0.52 0.06 62);
   --floor-glow: oklch(0.55 0.04 80 / 0.22);
   --tabletop: oklch(0.88 0.005 90);
-  --warning: oklch(0.82 0.13 85);
-  --warning-soft: oklch(0.32 0.05 80);
-  --info: oklch(0.78 0.1 255);
-  --info-soft: oklch(0.3 0.05 255);
-  --danger-soft: oklch(0.3 0.06 25);
   --chart-1: oklch(0.72 0.13 160);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.488 0.243 264.376);
@@ -100,6 +83,10 @@
   --floor-line: color-mix(in oklab, var(--background), var(--foreground) 12.5%);
   --state-free: color-mix(in oklab, var(--background), var(--foreground) 24.5%);
   --state-free-edge: color-mix(in oklab, var(--background), var(--foreground) 48%);
+  --success-soft: color-mix(in srgb, var(--card), var(--success) 22%);
+  --warning-soft: color-mix(in srgb, var(--card), var(--warning) 22%);
+  --info-soft: color-mix(in srgb, var(--card), var(--info) 22%);
+  --danger-soft: color-mix(in srgb, var(--card), var(--destructive) 22%);
   --sidebar-border: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
 }
 
@@ -112,6 +99,7 @@
   --muted-foreground: var(--sidebar-muted-foreground);
   --primary: var(--sidebar-primary);
   --primary-foreground: var(--sidebar-primary-foreground);
+  --tint: var(--sidebar-primary);
   --accent: var(--sidebar-accent);
   --accent-foreground: var(--sidebar-accent-foreground);
   --border: var(--sidebar-border);
@@ -165,6 +153,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-tint: var(--tint);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -172,6 +161,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-solid: var(--destructive-solid);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -23,7 +23,9 @@ const SEEDS = [
   "background",
   "brand",
   "card",
+  "destructive",
   "foreground",
+  "info",
   "muted-foreground",
   "primary",
   "primary-foreground",
@@ -32,9 +34,21 @@ const SEEDS = [
   "sidebar-accent",
   "sidebar-foreground",
   "sidebar-primary",
+  "state-late",
+  "state-late-foreground",
+  "state-over",
+  "state-reserved",
+  "state-seated",
+  "success",
+  "tint",
+  "warning",
 ];
 
-/** Text on its surface: [text, surface, least contrast]. The primary colour is also used as text and as icons. */
+/**
+ * Text on its surface: [text, surface, least contrast]. `tint` is the theme's own colour where it is read against
+ * the page (a link, an icon, an outline); `primary` is a fill and only carries `primary-foreground`. The signal
+ * colours are read on the page and on a card; a focus ring and the mark only have to be seen (3 to 1).
+ */
 const PAIRS: [string, string, number][] = [
   ["foreground", "background", 7],
   ["foreground", "card", 7],
@@ -42,16 +56,26 @@ const PAIRS: [string, string, number][] = [
   ["muted-foreground", "card", 4.5],
   ["muted-foreground", "accent", 4.5],
   ["primary-foreground", "primary", 4.5],
-  ["primary", "background", 4.5],
-  ["primary", "card", 4.5],
-  ["primary", "accent", 4.5],
+  ["tint", "background", 4.5],
+  ["tint", "card", 4.5],
+  ["tint", "accent", 4.5],
   ["accent-foreground", "accent", 4.5],
   ["sidebar-foreground", "sidebar", 7],
   ["sidebar-foreground", "sidebar-accent", 4.5],
   ["sidebar-primary", "sidebar", 4.5],
   ["sidebar-primary", "sidebar-accent", 4.5],
   ["brand", "background", 3],
+  ["ring", "background", 3],
+  ["ring", "card", 3],
+  ...["destructive", "success", "warning", "info"].flatMap((signal): [string, string, number][] => [
+    [signal, "background", 4.5],
+    [signal, "card", 4.5],
+  ]),
+  ["state-late-foreground", "state-late", 7],
 ];
+
+/** What a table is doing is a solid fill with white writing on it (amber, the late one, carries its own dark text). */
+const WHITE_ON = ["state-reserved", "state-seated", "state-over"];
 
 describe("colour themes", () => {
   it("has a rule in themes.css for every theme in the picker, and no other", () => {
@@ -73,6 +97,10 @@ describe("colour themes", () => {
       expect(Object.keys(read(theme)).sort()).toEqual(SEEDS);
     });
 
+    it("can write in white on its red in the light palette, where red is also a button", () => {
+      expect(contrast("#ffffff", light(theme).destructive)).toBeGreaterThanOrEqual(4.5);
+    });
+
     it.each([
       ["light", light],
       ["dark", dark],
@@ -81,6 +109,7 @@ describe("colour themes", () => {
       for (const [text, surface, least] of PAIRS) {
         expect(contrast(colors[text], colors[surface]), `${text} on ${surface}`).toBeGreaterThanOrEqual(least);
       }
+      for (const fill of WHITE_ON) expect(contrast("#ffffff", colors[fill]), `white on ${fill}`).toBeGreaterThanOrEqual(4.5);
     });
   });
 });

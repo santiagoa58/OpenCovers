@@ -48,7 +48,7 @@ export function QuickAdd({
           </SheetHeader>
           <SheetBody className="space-y-3">
             <button type="button" className={CHOICE} onClick={() => start("reservation")}>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-primary max-2xs:hidden">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-tint max-2xs:hidden">
                 <CalendarPlusIcon className="size-5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1 break-words">
@@ -58,7 +58,7 @@ export function QuickAdd({
               <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground max-xs:hidden" aria-hidden="true" />
             </button>
             <button type="button" className={CHOICE} onClick={() => start("walkIn")}>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-primary max-2xs:hidden">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-tint max-2xs:hidden">
                 <UserRoundCheckIcon className="size-5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1 break-words">

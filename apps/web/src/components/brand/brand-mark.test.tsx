@@ -21,7 +21,7 @@ describe("BrandMark", () => {
   });
 
   it("takes its color from the text, and gives only the open seat the brand amber", () => {
-    const { container } = render(<BrandMark className="text-primary" />);
+    const { container } = render(<BrandMark className="text-tint" />);
     const svg = container.querySelector("svg");
     expect(svg).toHaveAttribute("fill", "currentColor");
     expect(svg).toHaveAttribute("aria-hidden", "true");

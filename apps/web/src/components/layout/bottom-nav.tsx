@@ -39,7 +39,7 @@ export function BottomNav({
         type="button"
         onClick={() => onSelect(item.id)}
         aria-current={isActive ? "page" : undefined}
-        className={cn(TAB, isActive && "text-primary")}
+        className={cn(TAB, isActive && "text-tint")}
       >
         <span
           className={cn(
@@ -75,7 +75,7 @@ export function BottomNav({
           </div>
         )}
         {tab(TABS[2])}
-        <button type="button" onClick={onMore} aria-current={elsewhere ? "page" : undefined} className={cn(TAB, elsewhere && "text-primary")}>
+        <button type="button" onClick={onMore} aria-current={elsewhere ? "page" : undefined} className={cn(TAB, elsewhere && "text-tint")}>
           <span
             className={cn(
               "flex h-7 w-14 max-w-full items-center justify-center rounded-full transition-colors duration-200",

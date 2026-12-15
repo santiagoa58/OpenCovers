@@ -106,13 +106,13 @@ function Preview({ call }: { call: ToolCall }) {
       aria-labelledby={headingId}
       className={cn(
         "overflow-hidden rounded-xl border-2 bg-card shadow-sm duration-300 animate-in fade-in-0 slide-in-from-bottom-1",
-        destructive ? "border-destructive/50" : "border-primary/45",
+        destructive ? "border-destructive/50" : "border-tint/45",
       )}
     >
       <p
         className={cn(
           "flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold tracking-wide uppercase",
-          destructive ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
+          destructive ? "bg-destructive-solid text-white" : "bg-primary text-primary-foreground",
         )}
       >
         <HourglassIcon aria-hidden="true" className="size-3.5" />

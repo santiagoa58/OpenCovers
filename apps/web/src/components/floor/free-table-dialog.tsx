@@ -61,11 +61,11 @@ export function FreeTableDialog({
 
         <div className="grid gap-2 sm:grid-cols-2">
           <button type="button" className={CHOICE} disabled={pending} onClick={onWalkIn}>
-            <UserRoundCheckIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <UserRoundCheckIcon className="size-5 shrink-0 text-tint" aria-hidden="true" />
             {t("floor.freeTable.walkIn")}
           </button>
           <button type="button" className={CHOICE} disabled={pending} onClick={onReserve}>
-            <CalendarPlusIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <CalendarPlusIcon className="size-5 shrink-0 text-tint" aria-hidden="true" />
             {t("floor.freeTable.reserve")}
           </button>
         </div>

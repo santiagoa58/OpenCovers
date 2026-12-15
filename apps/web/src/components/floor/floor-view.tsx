@@ -325,7 +325,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                 role="status"
                 data-testid="floor-moving"
                 // Stays in view under the top bar while the plan is scrolled, so the way out is always at hand.
-                className="sticky top-[4.5rem] z-[5] flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-accent px-4 py-2.5 text-sm text-accent-foreground shadow-md"
+                className="sticky top-[4.5rem] z-[5] flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tint/40 bg-accent px-4 py-2.5 text-sm text-accent-foreground shadow-md"
               >
                 <span className="inline-flex min-w-0 items-center gap-2 font-medium">
                   <ArrowRightLeftIcon className="size-4 shrink-0" aria-hidden="true" />

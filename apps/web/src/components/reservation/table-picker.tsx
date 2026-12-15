@@ -116,7 +116,7 @@ export function TablePicker({
             <button
               type="button"
               onClick={() => onChange(suggestion)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-primary/30 bg-accent px-3 text-sm font-medium text-accent-foreground transition-colors outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-tint/30 bg-accent px-3 text-sm font-medium text-accent-foreground transition-colors outline-none hover:border-tint focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <SparklesIcon aria-hidden="true" className="size-3.5" />
               {t("reservation.picker.bestFit", { tables: nameOf(suggestion) })}
@@ -162,7 +162,7 @@ export function TablePicker({
                           ? "border-primary bg-primary text-primary-foreground shadow-sm"
                           : hold
                             ? "border-dashed bg-muted/50 text-muted-foreground enabled:hover:border-solid enabled:hover:bg-accent"
-                            : "bg-card hover:border-primary/50 hover:bg-accent disabled:opacity-60",
+                            : "bg-card hover:border-tint/50 hover:bg-accent disabled:opacity-60",
                       )}
                     >
                       <span className="flex items-center justify-between gap-2">

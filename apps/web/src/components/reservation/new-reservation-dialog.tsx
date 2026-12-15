@@ -327,7 +327,7 @@ export function NewReservationDialog({
                   noTableFits ? "border-warning/40 bg-warning-soft" : "bg-card",
                 )}
               >
-                <SparklesIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", noTableFits ? "text-warning" : "text-primary")} />
+                <SparklesIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", noTableFits ? "text-warning" : "text-tint")} />
                 <p className="min-w-0">
                   {noTableFits ? (
                     <span className="font-medium">{t("reservation.auto.noneFits", { guests, time: displayTime(time) })}</span>
