@@ -18,6 +18,9 @@ export default defineMessages({
     "team.members.loadError": "Could not load the members",
     "team.members.empty": "No members.",
     "team.members.removeAria": "Remove {email}",
+    "team.members.you": "You",
+    "team.members.onlyAdmin": "Only admin.",
+    "team.members.onlyAdminHelp": "Make someone else an admin before changing or removing this one.",
     "team.members.removeFailed": "Could not remove the member.",
     "team.remove.title": "Remove member",
     "team.remove.description":
@@ -122,6 +125,9 @@ export default defineMessages({
     "team.members.loadError": "No se pudieron cargar los miembros",
     "team.members.empty": "No hay miembros.",
     "team.members.removeAria": "Quitar a {email}",
+    "team.members.you": "Tú",
+    "team.members.onlyAdmin": "Único administrador.",
+    "team.members.onlyAdminHelp": "Nombra a otro administrador antes de cambiar o quitar a este.",
     "team.members.removeFailed": "No se pudo quitar al miembro.",
     "team.remove.title": "Quitar miembro",
     "team.remove.description":

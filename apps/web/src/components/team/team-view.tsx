@@ -114,6 +114,9 @@ function MembersCard({ venueId }: { venueId: string }) {
   });
   const [target, setTarget] = useState<Member | null>(null);
   const members = data?.members ?? [];
+  const me = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount() }).data?.account.userId;
+  // The engine refuses to remove or demote the last admin. The row says so instead of offering controls that fail.
+  const adminCount = members.filter((m) => m.role === "admin").length;
 
   const remove = useMutation({
     mutationFn: (userId: string) => api.removeMember(venueId, userId),
@@ -143,9 +146,12 @@ function MembersCard({ venueId }: { venueId: string }) {
           </div>
         ) : (
           <ul className="-my-2 divide-y">
-            {members.map((m) => (
+            {members.map((m) => {
+              const onlyAdmin = m.role === "admin" && adminCount === 1;
+              return (
               <li
                 key={m.userId}
+                data-testid="team-member"
                 className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex min-w-0 items-center gap-3">
@@ -155,26 +161,38 @@ function MembersCard({ venueId }: { venueId: string }) {
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="truncate font-medium">{m.name}</div>
+                    <div className="flex min-w-0 items-center gap-2 font-medium">
+                      <span className="truncate">{m.name}</span>
+                      {m.userId === me && <Pill tone="muted">{t("team.members.you")}</Pill>}
+                    </div>
                     <div className="truncate text-sm text-muted-foreground">{m.email}</div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 sm:justify-end">
-                  <RoleSelect venueId={venueId} member={m} />
-                  <div className="flex gap-1">
-                    <MakeCreatorButton member={m} />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t("team.members.removeAria", { email: m.email })}
-                      onClick={() => setTarget(m)}
-                    >
-                      <Trash2Icon className="size-4" />
-                    </Button>
+                {onlyAdmin ? (
+                  <div className="flex items-center gap-2 sm:max-w-xs sm:justify-end sm:text-right">
+                    <p data-testid="team-only-admin" className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">{t("team.members.onlyAdmin")}</span> {t("team.members.onlyAdminHelp")}
+                    </p>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 sm:justify-end">
+                    <RoleSelect venueId={venueId} member={m} />
+                    <div className="flex gap-1">
+                      <MakeCreatorButton member={m} />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("team.members.removeAria", { email: m.email })}
+                        onClick={() => setTarget(m)}
+                      >
+                        <Trash2Icon className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
         <details className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">

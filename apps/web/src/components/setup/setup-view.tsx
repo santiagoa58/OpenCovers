@@ -147,8 +147,9 @@ function SettingsSection({
       hidden={hidden}
       className="scroll-mt-32 space-y-4"
     >
+      {/* The selected tab already names the section, so the heading is for screen readers and one line says what is here. */}
       <div>
-        <h2 className="font-display text-2xl">{t(section.label)}</h2>
+        <h2 className="sr-only">{t(section.label)}</h2>
         <p className="text-sm text-muted-foreground">{t(section.description)}</p>
       </div>
       <div className="space-y-6">{children}</div>

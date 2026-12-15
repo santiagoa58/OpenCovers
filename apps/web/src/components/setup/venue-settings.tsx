@@ -5,13 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
@@ -103,10 +97,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{t("setup.venue.title")}</CardTitle>
-        <CardDescription>{t("setup.venue.description")}</CardDescription>
-      </CardHeader>
+      {/* Each group below has its own title; a card title on top of them was a third heading in a row. */}
+      <h3 className="sr-only">{t("setup.venue.title")}</h3>
       <CardContent className="space-y-6">
         {isPending ? (
           <Skeleton className="h-24 w-full" />
