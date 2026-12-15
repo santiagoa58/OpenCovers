@@ -32,8 +32,20 @@
   --ring: oklch(0.5 0.1 340);
   --success: oklch(0.52 0.105 165);
   --success-soft: oklch(0.95 0.035 165);
-  --floor: oklch(0.915 0.014 75);
-  --floor-line: oklch(0.88 0.016 75);
+  --floor: oklch(0.945 0.008 80);
+  --floor-line: oklch(0.915 0.01 80);
+  /*
+   * What a table is doing, as a solid colour. Free is the quiet one; the four others are the same in the light and
+   * the dark palette, so they are learned once: blue reserved, amber late, green seated, red over time.
+   */
+  --state-free: oklch(0.998 0.002 90);
+  --state-free-foreground: oklch(0.24 0.015 70);
+  --state-free-edge: oklch(0.74 0.014 75);
+  --state-reserved: oklch(0.5 0.155 255);
+  --state-late: oklch(0.82 0.15 82);
+  --state-late-foreground: oklch(0.27 0.05 70);
+  --state-seated: oklch(0.5 0.115 160);
+  --state-over: oklch(0.55 0.21 27);
   --wood: oklch(0.83 0.065 68);
   --wood-edge: oklch(0.7 0.075 62);
   --tabletop: oklch(0.995 0.002 90);
@@ -86,8 +98,14 @@
   --ring: oklch(0.8 0.03 85);
   --success: oklch(0.78 0.13 160);
   --success-soft: oklch(0.3 0.05 165);
-  --floor: oklch(0.27 0.012 75);
-  --floor-line: oklch(0.31 0.012 75);
+  --floor: oklch(0.225 0.012 340);
+  --floor-line: oklch(0.265 0.012 340);
+  --state-free: oklch(0.36 0.014 340);
+  --state-free-foreground: oklch(0.97 0.008 90);
+  --state-free-edge: oklch(0.55 0.016 340);
+  --state-reserved: oklch(0.56 0.16 255);
+  --state-seated: oklch(0.54 0.12 160);
+  --state-over: oklch(0.58 0.21 27);
   --wood: oklch(0.72 0.06 65);
   --wood-edge: oklch(0.52 0.06 62);
   --floor-glow: oklch(0.55 0.04 80 / 0.22);
@@ -143,6 +161,14 @@
   --color-success-soft: var(--success-soft);
   --color-floor: var(--floor);
   --color-floor-line: var(--floor-line);
+  --color-state-free: var(--state-free);
+  --color-state-free-foreground: var(--state-free-foreground);
+  --color-state-free-edge: var(--state-free-edge);
+  --color-state-reserved: var(--state-reserved);
+  --color-state-late: var(--state-late);
+  --color-state-late-foreground: var(--state-late-foreground);
+  --color-state-seated: var(--state-seated);
+  --color-state-over: var(--state-over);
   --color-wood: var(--wood);
   --color-wood-edge: var(--wood-edge);
   --color-tabletop: var(--tabletop);

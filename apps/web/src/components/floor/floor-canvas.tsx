@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MaximizeIcon, MinimizeIcon, RotateCwIcon } from "lucide-react";
+import { ClockAlertIcon, MaximizeIcon, MinimizeIcon, RotateCwIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
@@ -8,7 +8,6 @@ import { useUiStore } from "@/stores/ui-store";
 import { FloorTableCard } from "./floor-table-card";
 import { FloorItemShape } from "./floor-item-shape";
 import { guestsText } from "./guests-text";
-import { FLOOR_SKINS } from "./skins";
 import { GRID_SNAP as SNAP, snap, shapeOf, tableSize, textRoom, chairPositions } from "./geometry";
 
 export interface CanvasTable {
@@ -20,6 +19,8 @@ export interface CanvasTable {
   shape?: string;
   rotation?: number;
   occupied?: boolean;
+  /** The area of the room the table is in. */
+  zone?: string;
   /** Can this table be reserved for the entire configured seating duration? */
   bookable?: boolean;
   reservationId?: string;
@@ -49,18 +50,20 @@ export function toneOf(table: CanvasTable): TableTone {
   return "seated";
 }
 
-const TONE_TOP: Record<Exclude<TableTone, "free">, string> = {
-  reserved: "border-info bg-info-soft text-info",
-  late: "border-warning bg-warning-soft text-warning",
-  seated: "border-success bg-success-soft text-success",
-  overdue: "border-destructive bg-danger-soft text-destructive",
+// A table says what it is doing with its whole top, not with an outline: one solid colour per state.
+const TONE_TOP: Record<TableTone, string> = {
+  free: "border-state-free-edge bg-state-free text-state-free-foreground",
+  reserved: "border-state-reserved bg-state-reserved text-white",
+  late: "border-state-late bg-state-late text-state-late-foreground",
+  seated: "border-state-seated bg-state-seated text-white",
+  overdue: "border-state-over bg-state-over text-white",
 };
-const TONE_SEAT: Record<TableTone, string> = {
-  free: "bg-tabletop",
-  reserved: "bg-info-soft",
-  late: "bg-warning-soft",
-  seated: "bg-success-soft",
-  overdue: "bg-danger-soft",
+const TONE_CHAIR: Record<TableTone, string> = {
+  free: "border-state-free-edge bg-state-free",
+  reserved: "border-state-reserved/70 bg-state-reserved/40",
+  late: "border-state-late/80 bg-state-late/50",
+  seated: "border-state-seated/70 bg-state-seated/40",
+  overdue: "border-state-over/70 bg-state-over/40",
 };
 
 export interface CanvasItem {
@@ -75,11 +78,25 @@ export interface CanvasItem {
 }
 
 const TONE_TAG: Record<TableTone, string> = {
-  free: "",
-  reserved: "border-info/60",
-  late: "border-warning",
-  seated: "border-success/70",
-  overdue: "border-destructive",
+  free: "border-info/50",
+  reserved: "border-state-reserved/60",
+  late: "border-state-late",
+  seated: "border-state-seated/70",
+  overdue: "border-state-over",
+};
+// The words under a table are read on the card colour, so they use the text shade of each state.
+const TONE_TEXT: Record<TableTone, string> = {
+  free: "text-info",
+  reserved: "text-info",
+  late: "text-warning",
+  seated: "text-success",
+  overdue: "text-destructive",
+};
+const TONE_WHEN: Record<Exclude<TableTone, "free">, MessageKey> = {
+  reserved: "floor.tag.due",
+  late: "floor.tag.late",
+  seated: "floor.tag.until",
+  overdue: "floor.tag.over",
 };
 
 const TONE_LABEL: Record<Exclude<TableTone, "free">, MessageKey> = {
@@ -116,9 +133,18 @@ const HANDLE =
 const HANDLE_LEFT = "-left-2 z-10 before:-left-4 before:-right-2 hover:bg-accent";
 const HANDLE_RIGHT = "-right-2 before:-left-2 before:-right-4 hover:bg-destructive hover:text-white";
 
-// Faint grain lines for wooden table tops, drawn with the theme's wood edge colour.
-const WOOD_GRAIN =
-  "repeating-linear-gradient(90deg, transparent 0 6px, color-mix(in oklab, var(--wood-edge) 25%, transparent) 6px 7px)";
+// The floor under the tables: a quiet grid to read the plan against, and dots to snap to while arranging it.
+const FLOOR_GRID = {
+  backgroundImage:
+    "linear-gradient(var(--floor-line) 1px, transparent 1px), linear-gradient(90deg, var(--floor-line) 1px, transparent 1px)",
+  backgroundSize: "96px 96px",
+};
+const FLOOR_DOTS = {
+  backgroundImage: "radial-gradient(circle, var(--floor-line) 1.5px, transparent 1.5px)",
+  backgroundSize: "24px 24px",
+};
+// Room under the lowest table for the tag with the guest's name.
+const TAG_ROOM = 28;
 
 // `last` is the latest position or size of the gesture. It is saved from here when the pointer lifts, because the
 // state that draws it can still be one move behind at that moment.
@@ -183,7 +209,6 @@ export function FloorCanvas({
   const tr = useT();
   const displayTime = useTimeDisplay();
   const compactTime = useCompactTime();
-  const skin = FLOOR_SKINS[useUiStore((s) => s.floorSkin)];
   const canvasRef = useRef<HTMLDivElement>(null);
   const [posOverrides, setPosOverrides] = useState<Record<string, { x: number; y: number }>>({});
   const [sizeOverrides, setSizeOverrides] = useState<Record<string, { w: number; h: number }>>({});
@@ -307,8 +332,19 @@ export function FloorCanvas({
     ...items.map((i) => posOf("item", i.id, i.posX, i.posY).y + sizeOf(i.id, i.width, i.height).h),
     0,
   );
-  const naturalWidth = extentX + MARGIN;
-  const naturalHeight = Math.max(MIN_HEIGHT, extentY + MARGIN);
+  // Looked at, the plan starts at its first table, so no empty strip on the left or above takes room from the tables.
+  // Arranged, it keeps its real origin: positions are saved from there.
+  const cropX =
+    mode === "view" && tables.length + items.length > 0
+      ? Math.max(0, Math.min(...tables.map((t) => t.posX), ...items.map((i) => i.posX)) - MARGIN)
+      : 0;
+  const cropY =
+    mode === "view" && tables.length + items.length > 0
+      ? Math.max(0, Math.min(...tables.map((t) => t.posY), ...items.map((i) => i.posY)) - MARGIN)
+      : 0;
+  const naturalWidth = extentX - cropX + MARGIN;
+  const naturalHeight =
+    mode === "view" ? Math.max(240, extentY - cropY + MARGIN + TAG_ROOM) : Math.max(MIN_HEIGHT, extentY + MARGIN);
   const ratio = frameWidth > 0 ? Math.floor((frameWidth / naturalWidth) * 1000) / 1000 : 1;
   const fit = Math.min(ratio, 1);
   const zoom = zoomChoice ?? (fit >= AUTO_FIT_MIN ? "fit" : "actual");
@@ -335,7 +371,7 @@ export function FloorCanvas({
           ...(scaled
             ? { width: canvasWidth, height: naturalHeight, transform: `scale(${scale})` }
             : { minWidth: naturalWidth, height: naturalHeight }),
-          ...skin.floor(mode),
+          ...(mode === "edit" ? FLOOR_DOTS : FLOOR_GRID),
         }}
       >
         {items.map((item) => {
@@ -345,7 +381,7 @@ export function FloorCanvas({
           return (
             <div
               key={item.id}
-              style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }}
+              style={{ left: pos.x - cropX, top: pos.y - cropY, width: size.w, height: size.h }}
               className={cn("absolute select-none", mode === "edit" && "cursor-move touch-none")}
               onPointerDown={(e) => startDrag(e, "item", item.id, item.posX, item.posY)}
               onPointerMove={onPointerMove}
@@ -353,7 +389,7 @@ export function FloorCanvas({
               onPointerCancel={onPointerUp}
             >
               <div
-                className={cn("absolute inset-0", skin.itemShadow)}
+                className="absolute inset-0"
                 style={{ transform: `rotate(${rotation}deg)` }}
               >
                 <FloorItemShape type={item.type} />
@@ -397,9 +433,9 @@ export function FloorCanvas({
           const shape = shapeOf(t.shape);
           const size = tableSize(shape, t.seats);
           const rotation = t.rotation ?? 0;
-          // A long or oval table is shallow: its name gets one line, and the guest and the party size share the next.
+          // A long or oval table is shallow: its name gets one line.
           const shallow = shape === "long" || shape === "oval";
-          const nameLines = t.occupied || shallow || (t.next && t.bookable === false) ? 1 : 2;
+          const nameLines = shallow ? 1 : 2;
           const room = textRoom(shape, size, rotation, 2);
           const movableInView = mode === "view" && t.occupied;
           const seatable = mode === "view" && !t.occupied;
@@ -419,7 +455,7 @@ export function FloorCanvas({
             >
             {/* biome-ignore lint/a11y: The canvas node is a pointer drag handle in edit mode and a keyboard-operable table target in view mode; role and label depend on mode. */}
             <div
-              style={{ left: pos.x, top: pos.y, width: NODE, height: NODE }}
+              style={{ left: pos.x - cropX, top: pos.y - cropY, width: NODE, height: NODE }}
               className={cn(
                 "group absolute select-none outline-none transition-opacity",
                 mode === "edit" ? "cursor-move touch-none" : "cursor-pointer",
@@ -488,37 +524,22 @@ export function FloorCanvas({
                   <div
                     key={`${c.x}:${c.y}`}
                     className={cn(
-                      "absolute h-[15px] w-[17px] rounded-[5px] border border-wood-edge bg-wood",
-                      skin.chairShadow,
+                      "absolute h-[15px] w-[17px] rounded-[5px] border transition-colors",
+                      TONE_CHAIR[mode === "view" ? tone : "free"],
                     )}
                     style={{
                       left: NODE / 2 + c.x - 8.5,
                       top: NODE / 2 + c.y - 7.5,
                       transform: `rotate(${(Math.atan2(c.y, c.x) * 180) / Math.PI + 90}deg)`,
                     }}
-                  >
-                    <div className="absolute inset-x-0 top-0 h-[4px] rounded-t-[5px] bg-wood-edge" />
-                    <div
-                      className={cn(
-                        "absolute inset-x-[2px] top-[5px] bottom-[1px] rounded-[3px] transition-colors",
-                        mode === "view" ? TONE_SEAT[tone] : "bg-tabletop",
-                      )}
-                    />
-                  </div>
+                  />
                 ))}
                 <div
                   className={cn(
                     "absolute flex flex-col items-center justify-center border-2 text-center transition-colors group-focus-visible:ring-[3px] group-focus-visible:ring-foreground group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background",
-                    skin.tableShadow,
+                    "shadow-[0_1px_3px_rgb(0_0_0/0.16)]",
                     shape === "round" ? "rounded-full" : shape === "oval" ? "rounded-[50%]" : "rounded-lg",
-                    tone !== "free" && mode === "view"
-                      ? TONE_TOP[tone]
-                      : shape === "round"
-                        ? "border-border bg-tabletop text-[oklch(0.25_0.02_70)]"
-                        : "border-wood-edge bg-wood text-[oklch(0.25_0.02_70)]",
-                    // A free table with a party due soon: still free, with a dashed edge and the arrival time on it.
-                    // The table top is light wood in both palettes, so this blue is the same dark one in both.
-                    seatable && t.next && t.bookable === false && "border-dashed border-[oklch(0.45_0.15_255)]",
+                    TONE_TOP[mode === "view" ? tone : "free"],
                     mode === "view" && "group-hover:ring-2 group-hover:ring-primary/50",
                     seatable && "group-hover:border-primary",
                     moving && seatable && "border-primary ring-2 ring-primary/60 motion-safe:animate-pulse",
@@ -529,7 +550,6 @@ export function FloorCanvas({
                     top: NODE / 2 - size.h / 2,
                     width: size.w,
                     height: size.h,
-                    ...(!t.occupied && shape !== "round" ? { backgroundImage: WOOD_GRAIN } : {}),
                   }}
                 >
                   <div
@@ -549,54 +569,52 @@ export function FloorCanvas({
                     >
                       {t.name}
                     </span>
-                    {t.occupied ? (
-                      <span
-                        className={cn(
-                          "flex max-w-full text-[10px] leading-tight",
-                          shallow ? "items-baseline justify-center gap-1" : "flex-col items-center",
-                        )}
-                        style={{ maxWidth: shallow ? room - 4 : room }}
-                      >
-                        {t.guestName && mode !== "view" && <span className="max-w-full truncate font-medium">{t.guestName}</span>}
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
-                          {shownTime
-                            ? `${t.state === "seated" ? "→ " : ""}${compactTime(shownTime)}`
-                            : tr("floor.table.pax", { party: t.partySize ?? "?" })}
-                        </span>
+                    {/* People, always with the icon: the party at the table, or the seats of a free one. */}
+                    <span aria-hidden="true" className="mt-px flex items-center justify-center gap-0.5 text-[10px] leading-none font-medium tabular-nums opacity-90">
+                      <UsersIcon className="size-2.5" strokeWidth={2.5} />
+                      {t.occupied && mode === "view" ? (t.partySize ?? t.seats) : t.seats}
+                    </span>
+                    {seatable && (
+                      <span className="sr-only">
+                        {t.bookable === false
+                          ? tr("floor.table.conflictHint")
+                          : tr("floor.table.seatable", { seats: tr("common.seats", { count: t.seats }) })}
                       </span>
-                    ) : (
-                      <>
-                        <span aria-hidden="true" className="flex items-baseline justify-center gap-1 text-[10px] font-medium tabular-nums">
-                          {t.seats}
-                          {seatable && t.next && t.bookable === false && (
-                            <span className="text-[9px] font-semibold text-[oklch(0.42_0.15_255)]">
-                              {compactTime(t.next.time)}
-                            </span>
-                          )}
-                        </span>
-                        {seatable && (
-                          <span className="sr-only">
-                            {t.bookable === false
-                              ? tr("floor.table.conflictHint")
-                              : tr("floor.table.seatable", { seats: tr("common.seats", { count: t.seats }) })}
-                          </span>
-                        )}
-                      </>
                     )}
                   </div>
                 </div>
               </div>
-              {mode === "view" && t.occupied && t.guestName && (
-                // The guest's name sits under the table, where it has room to be read whole.
+              {mode === "view" && (tone === "late" || tone === "overdue") && (
+                // Late and over time also carry a mark, so they are not told apart by colour alone.
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute top-0.5 right-0.5 z-[2] flex size-[18px] items-center justify-center rounded-full border bg-card shadow-sm",
+                    TONE_TAG[tone],
+                    TONE_TEXT[tone],
+                  )}
+                >
+                  <ClockAlertIcon className="size-3" strokeWidth={2.5} />
+                </span>
+              )}
+              {mode === "view" && (t.occupied || (t.next && t.bookable === false)) && (
+                // Who holds the table and until when, in words, under the table where there is room to read it.
                 <span
                   data-testid="floor-name-tag"
+                  aria-hidden="true"
                   className={cn(
-                    "animate-in fade-in-0 zoom-in-90 duration-300 absolute left-1/2 top-full z-[2] -mt-2 flex max-w-[7.5rem] -translate-x-1/2 items-baseline gap-1 rounded-full border bg-card px-2 py-0.5 text-[11px] leading-tight font-medium text-card-foreground shadow-sm",
+                    "animate-in fade-in-0 zoom-in-95 duration-200 absolute left-1/2 top-full z-[2] -mt-2.5 flex max-w-[8.5rem] -translate-x-1/2 flex-col items-center rounded-lg border bg-card px-2 py-0.5 text-center leading-tight text-card-foreground shadow-sm",
                     TONE_TAG[tone],
                   )}
                 >
-                  <span className="truncate">{t.guestName}</span>
-                  {t.partySize !== undefined && <span className="shrink-0 text-muted-foreground tabular-nums">{t.partySize}</span>}
+                  {t.occupied && t.guestName && <span className="max-w-full truncate text-[11px] font-semibold">{t.guestName}</span>}
+                  <span className={cn("text-[10px] font-medium whitespace-nowrap tabular-nums", TONE_TEXT[tone])}>
+                    {t.occupied
+                      ? shownTime
+                        ? tr(TONE_WHEN[tone as Exclude<TableTone, "free">], { time: compactTime(shownTime) })
+                        : tr("floor.table.reserved")
+                      : tr("floor.tag.next", { time: compactTime(t.next?.time ?? "") })}
+                  </span>
                 </span>
               )}
               {mode === "edit" && (

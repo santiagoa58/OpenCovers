@@ -24,13 +24,13 @@ describe("PacingView in Spanish", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText("Máximo 4/10 a las 20:00")).toBeInTheDocument();
+    expect(await screen.findByText("máximo a las 20:00: 4 de 10 plazas")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Carga de reservas" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: /Carga de reservas para dinner/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Carga de reservas a lo largo del día/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Horas posteriores" })).toBeInTheDocument();
     expect(screen.getByTestId("floor-slot-20:00")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("menos del 50%")).toBeInTheDocument();
-    expect(screen.getByTitle("20:00 — 4/10 cubiertos")).toBeInTheDocument();
+    expect(screen.getByTitle("20:00: 4 comensales reservados de 10 plazas")).toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Pacing" })).not.toBeInTheDocument();
     expect(screen.queryByText("Low")).not.toBeInTheDocument();

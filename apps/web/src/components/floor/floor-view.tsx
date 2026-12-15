@@ -2,8 +2,9 @@ import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeftIcon,
-  LayoutGridIcon,
+  EllipsisIcon,
   ListIcon,
+  MapIcon,
   PlusIcon,
   PrinterIcon,
   RadioIcon,
@@ -15,6 +16,7 @@ import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { useNavigation } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TimeField } from "@/components/time-field";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
@@ -34,6 +36,7 @@ import { useFloorItems } from "@/hooks/use-floor-items";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { api, type FloorTable, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
+import { useTimeDisplay } from "@/lib/time-format";
 import { useFloorMoment } from "@/lib/url-state";
 import { cn } from "cn";
 
@@ -51,6 +54,7 @@ interface Moving {
 
 export function FloorView({ venueId, timezone }: { venueId: string; timezone?: string }) {
   const t = useT();
+  const displayTime = useTimeDisplay();
   const nav = useNavigation();
   const readOnly = nav?.role === "read";
   const { date, time, live, setDate, setTime, goLive } = useFloorMoment(timezone);
@@ -146,7 +150,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       <div data-testid="floor-controls" className="print:hidden">
         <PageHeader
           title={t("floor.title")}
-          description={<span className="max-sm:hidden">{t("floor.intro")}</span>}
+          inline
           actions={
             <>
               {/* Below lg the + in the bottom bar offers these two. */}
@@ -158,11 +162,25 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                 <UserRoundCheckIcon className="size-4" />
                 {t("floor.plan.walkInNow")}
               </Button>
-              {!readOnly && <Button variant="outline" onClick={() => setPlanDate(date)}>{t("floor.draft.open")}</Button>}
-              <Button variant="outline" onClick={() => setPrintOpen(true)}>
-                <PrinterIcon className="size-4" />
-                {t("preshift.print")}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" aria-label={t("floor.more")}>
+                    <EllipsisIcon />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-52">
+                  {!readOnly && (
+                    <DropdownMenuItem onSelect={() => setPlanDate(date)}>
+                      <ArrowRightLeftIcon />
+                      {t("floor.draft.open")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => setPrintOpen(true)}>
+                    <PrinterIcon />
+                    {t("preshift.print")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           }
         />
@@ -179,7 +197,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                   <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
                   <span className="relative inline-flex size-2 rounded-full bg-success" />
                 </span>
-                {t("floor.live")}
+                <span data-testid="floor-selected-time" className="tabular-nums">{t("floor.live.at", { time: displayTime(time) })}</span>
               </span>
             ) : (
               <Button variant="outline" className="shrink-0 px-3" onClick={goLive}>
@@ -188,7 +206,15 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
               </Button>
             )}
           </div>
-          {!live && <p className="text-sm text-muted-foreground sm:ml-1">{t("floor.snapshotHint")}</p>}
+          {!live && (
+            <p className="text-sm text-muted-foreground sm:ml-1">
+              <span data-testid="floor-selected-time" className="font-medium text-foreground tabular-nums">
+                {t("floor.timeline.selected", { time: displayTime(time) })}
+              </span>
+              {" · "}
+              {t("floor.snapshotHint")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -213,7 +239,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
               pane === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {id === "room" ? <LayoutGridIcon className="size-4" aria-hidden="true" /> : <UsersIcon className="size-4" aria-hidden="true" />}
+            {id === "room" ? <MapIcon className="size-4" aria-hidden="true" /> : <UsersIcon className="size-4" aria-hidden="true" />}
             {t(id === "room" ? "floor.pane.room" : "floor.pane.guests")}
             {id === "guests" && (
               <span className={cn("tabular-nums", pane === id ? "text-primary-foreground/80" : "text-muted-foreground")}>
@@ -228,8 +254,6 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <div className={cn("min-w-0", pane !== "room" && "@max-5xl:hidden print:block")}>
         <FloorRoom
           venueId={venueId}
-          time={time}
-          live={live}
           tables={tables}
           bookingTables={bookingTables}
           items={items}
@@ -330,13 +354,13 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         />
       </div>
 
+      {/* Live, the guest list beside the room already says who is here and who is due. Planning another time, this
+          is the full list for that moment. */}
       {data && (
-        <PreShiftView
-          venueId={venueId}
-          date={date}
-          time={time}
-          floorTables={tables}
-        />
+        // Live, it is still what the browser prints.
+        <div className={live ? "hidden print:block" : undefined} data-testid="floor-details">
+          <PreShiftView venueId={venueId} date={date} time={time} floorTables={tables} />
+        </div>
       )}
 
       {printOpen && (

@@ -68,11 +68,14 @@ describe("FloorView", () => {
         partySize: 4,
       }),
     ]);
-    expect(await screen.findByText("4 guests at these tables")).toBeInTheDocument();
+    expect(await screen.findByText("4 guests seated")).toBeInTheDocument();
+    // The key reads as a count of each state, and lists every state even at zero.
     const legend = within(screen.getByTestId("floor-legend"));
-    expect(legend.getByText("Free").nextElementSibling).toHaveTextContent("2");
-    expect(legend.getByText("Seated").nextElementSibling).toHaveTextContent("1");
-    expect(legend.getByText("Reserved").nextElementSibling).toHaveTextContent("0");
+    expect(legend.getByText("Free").closest("li")).toHaveTextContent("2Free");
+    expect(legend.getByText("Seated").closest("li")).toHaveTextContent("1Seated");
+    expect(legend.getByText("Reserved").closest("li")).toHaveTextContent("0Reserved");
+    expect(legend.getByText("Late").closest("li")).toHaveTextContent("0Late");
+    expect(legend.getByText("Over time").closest("li")).toHaveTextContent("0Over time");
   });
 
   it("tells reserved, late, seated and over-time tables apart by colour, with their times and the guest's name", async () => {
@@ -88,12 +91,15 @@ describe("FloorView", () => {
     expect(screen.getByLabelText("Table 2: Leo, 2 guests, late, was due at 19:40")).toHaveAttribute("data-tone", "late");
     const seated = screen.getByLabelText("Table 3: Sara, 4 guests, seated until 20:30");
     expect(seated).toHaveAttribute("data-tone", "seated");
-    expect(within(seated).getByText("→ 20:30")).toBeInTheDocument();
-    expect(within(seated).getByTestId("floor-name-tag")).toHaveTextContent("Sara");
+    // Under the table, in words: who, and until when.
+    expect(within(seated).getByTestId("floor-name-tag")).toHaveTextContent("Sarauntil 20:30");
+    expect(within(screen.getByLabelText("Table 1: Rita, 2 guests, reserved for 20:00")).getByTestId("floor-name-tag")).toHaveTextContent("Ritadue 20:00");
+    expect(within(screen.getByLabelText("Table 2: Leo, 2 guests, late, was due at 19:40")).getByTestId("floor-name-tag")).toHaveTextContent("Leolate · due 19:40");
+    expect(within(screen.getByLabelText("Table 4: Omar, 2 guests, seated, over time since 19:30")).getByTestId("floor-name-tag")).toHaveTextContent("Omarover since 19:30");
     expect(screen.getByLabelText("Table 4: Omar, 2 guests, seated, over time since 19:30")).toHaveAttribute("data-tone", "overdue");
     const legend = within(screen.getByTestId("floor-legend"));
     for (const [label, count] of [["Free", "1"], ["Reserved", "1"], ["Late", "1"], ["Seated", "1"], ["Over time", "1"]]) {
-      expect(legend.getByText(label).nextElementSibling).toHaveTextContent(count);
+      expect(legend.getByText(label).closest("li")).toHaveTextContent(`${count}${label}`);
     }
     vi.useRealTimers();
   });
@@ -107,7 +113,6 @@ describe("FloorView", () => {
     });
     renderWithApp(<FloorView venueId="v1" />);
     expect(await screen.findByTestId("floor-selected-time")).toHaveTextContent("Live ·");
-    expect(screen.getByText("Live")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Back to live" })).not.toBeInTheDocument();
     await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/floor").length).toBeGreaterThan(0));
     expect(api.calls("GET", "/v1/venues/v1/floor").every((r) => !r.path.includes("time="))).toBe(true);
@@ -459,7 +464,7 @@ describe("FloorView", () => {
     expect(screen.getByLabelText("Date").parentElement).toHaveClass("w-full", "min-w-0", "sm:w-auto");
     const timePicker = screen.getByRole("group", { name: "Time" });
     expect(timePicker).toHaveClass("border", "rounded-md");
-    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.getByText(/^Live · /)).toBeInTheDocument();
   });
 
   it("keeps off-slot time selections aligned across the timeline, floor query and reservation details", async () => {
@@ -505,7 +510,7 @@ describe("FloorView", () => {
     setup([table()]);
     const user = userEvent.setup();
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Viewing 16:30");
-    expect(screen.getByText("You are looking at another time. Tables show what is booked then.")).toBeInTheDocument();
+    expect(screen.getByText(/tables show what is booked then\./)).toBeInTheDocument();
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
     await user.click(screen.getByRole("button", { name: "Back to live" }));
@@ -539,8 +544,10 @@ describe("FloorView", () => {
     renderWithApp(<FloorView venueId="v1" />);
     const user = userEvent.setup();
     await screen.findByTestId("floor-slot-16:45");
-    await user.click(screen.getByRole("button", { name: "Print" }));
-    expect(screen.getByRole("dialog", { name: "Print reservations" })).toBeInTheDocument();
+    // Printing is one of the less frequent actions, behind "More actions".
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Print" }));
+    expect(await screen.findByRole("dialog", { name: "Print reservations" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Selected time" })).toBeChecked();
     const sheet = document.querySelector("[data-reservation-print-root]");
     await waitFor(() => expect(sheet).toHaveTextContent("Later Guest"));
@@ -550,7 +557,8 @@ describe("FloorView", () => {
     expect(sheet).toHaveTextContent("Earlier Guest");
     expect(sheet).toHaveTextContent("Later Guest");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getAllByRole("button", { name: "Print" })).toHaveLength(1);
+    // Back on the page, the dialog's own Print button is gone with it.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument());
     expect(window.location.search).toContain("time=16%3A45");
   });
 

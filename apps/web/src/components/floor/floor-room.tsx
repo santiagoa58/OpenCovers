@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArmchairIcon } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
@@ -7,15 +7,11 @@ import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT, type MessageKey } from "@/i18n";
-import { useTimeDisplay } from "@/lib/time-format";
 import type { FloorTable } from "@/lib/api";
 import { FloorCanvas, toneOf, type CanvasItem, type CanvasTable, type TableTone } from "./floor-canvas";
-import { FloorSkinToggle } from "./floor-skin-toggle";
 
 interface FloorRoomProps {
   venueId: string;
-  time: string;
-  live: boolean;
   tables: FloorTable[];
   bookingTables: CanvasTable[];
   items: CanvasItem[];
@@ -36,18 +32,19 @@ interface FloorRoomProps {
 }
 
 const LEGEND: { tone: TableTone; labelKey: MessageKey; swatch: string }[] = [
-  { tone: "free", labelKey: "floor.free", swatch: "border-wood-edge bg-tabletop" },
-  { tone: "reserved", labelKey: "floor.occupied", swatch: "border-info bg-info-soft" },
-  { tone: "late", labelKey: "floor.legend.late", swatch: "border-warning bg-warning-soft" },
-  { tone: "seated", labelKey: "floor.legend.seated", swatch: "border-success bg-success-soft" },
-  { tone: "overdue", labelKey: "floor.legend.overdue", swatch: "border-destructive bg-danger-soft" },
+  { tone: "free", labelKey: "floor.free", swatch: "border border-state-free-edge bg-state-free" },
+  { tone: "reserved", labelKey: "floor.occupied", swatch: "bg-state-reserved" },
+  { tone: "late", labelKey: "floor.legend.late", swatch: "bg-state-late" },
+  { tone: "seated", labelKey: "floor.legend.seated", swatch: "bg-state-seated" },
+  { tone: "overdue", labelKey: "floor.legend.overdue", swatch: "bg-state-over" },
 ];
+
+// Room elements have no area of their own: with one area shown, those near its tables stay.
+const NEAR = 96;
 
 /** The room at the chosen instant: what each table is doing, by color, and the actions on it. */
 export function FloorRoom({
   venueId,
-  time,
-  live,
   tables,
   bookingTables,
   items,
@@ -66,53 +63,77 @@ export function FloorRoom({
   banner,
 }: FloorRoomProps) {
   const t = useT();
-  const displayTime = useTimeDisplay();
   const nav = useNavigation();
+  const [area, setArea] = useState<string | null>(null);
+  const areas = [...new Set(bookingTables.map((table) => table.zone).filter((zone): zone is string => Boolean(zone)))];
+  // An area that no longer exists (the tables were renamed elsewhere) shows the whole room again.
+  const shownArea = area !== null && areas.includes(area) ? area : null;
+  const shownTables = shownArea === null ? bookingTables : bookingTables.filter((table) => table.zone === shownArea);
+  const shownItems =
+    shownArea === null
+      ? items
+      : items.filter((item) => {
+          const left = Math.min(...shownTables.map((table) => table.posX)) - NEAR;
+          const right = Math.max(...shownTables.map((table) => table.posX)) + NEAR;
+          const top = Math.min(...shownTables.map((table) => table.posY)) - NEAR;
+          const bottom = Math.max(...shownTables.map((table) => table.posY)) + NEAR;
+          return item.posX >= left && item.posX + item.width <= right + NEAR && item.posY >= top && item.posY + item.height <= bottom + NEAR;
+        });
   const counts = new Map<TableTone, number>();
-  for (const table of bookingTables) counts.set(toneOf(table), (counts.get(toneOf(table)) ?? 0) + 1);
-  const soon = bookingTables.filter((table) => !table.occupied && table.next && table.bookable === false).length;
-  const covers = tables.reduce((count, table) => count + (table.occupied ? (table.partySize ?? 0) : 0), 0);
+  for (const table of shownTables) counts.set(toneOf(table), (counts.get(toneOf(table)) ?? 0) + 1);
+  const covers = shownTables.reduce((count, table) => count + (toneOf(table) === "seated" || toneOf(table) === "overdue" ? (table.partySize ?? 0) : 0), 0);
 
   return (
     <section aria-labelledby="floor-room-title" data-testid="floor-room" className="min-w-0 scroll-mt-20 space-y-3 print:hidden">
-      <div className="flex flex-wrap items-end justify-between gap-3 px-1">
-        <div className="min-w-0">
-          <h2 id="floor-room-title" className="font-display text-xl">{t("floor.room.title")}</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground max-sm:hidden">
-            {live ? t("floor.room.descriptionLive") : t("floor.room.description")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span data-testid="floor-selected-time" className="text-sm text-muted-foreground tabular-nums">
-            {live ? t("floor.live.at", { time: displayTime(time) }) : t("floor.timeline.selected", { time: displayTime(time) })}
-          </span>
-          {tables.length > 0 && <FloorSkinToggle />}
-        </div>
-      </div>
+      <h2 id="floor-room-title" className="sr-only">
+        {t("floor.room.title")}
+      </h2>
 
       {tables.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-sm" data-testid="floor-legend">
-          {LEGEND.filter(({ tone }) => tone === "free" || tone === "reserved" || (counts.get(tone) ?? 0) > 0 || (live && tone === "seated")).map(
-            ({ tone, labelKey, swatch }) => (
-              <span key={tone} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className={cn("size-3.5 rounded-[5px] border-2", swatch)} />
-                <span className="font-medium">{t(labelKey)}</span>
-                <span className="text-muted-foreground tabular-nums">{counts.get(tone) ?? 0}</span>
-              </span>
-            ),
-          )}
-          {soon > 0 && (
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-3.5 rounded-[5px] border-2 border-dashed border-[oklch(0.45_0.15_255)] bg-tabletop" />
-              <span className="font-medium">{t("floor.legend.soon")}</span>
-              <span className="text-muted-foreground tabular-nums">{soon}</span>
-            </span>
-          )}
-          {availabilityError && (
-            <span role="status" className="text-destructive">{t("floor.planning.availabilityError")}</span>
-          )}
-          <span className="text-muted-foreground tabular-nums">{t("floor.seatedCovers", { count: covers })}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* The key to the colours, as a count of each: "8 free, 2 late". Every state is always listed, so it stays put. */}
+          <ul className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-sm" data-testid="floor-legend" aria-label={t("floor.legend.label")}>
+            {LEGEND.map(({ tone, labelKey, swatch }) => {
+              const count = counts.get(tone) ?? 0;
+              return (
+                <li key={tone} data-tone={tone} className={cn("inline-flex items-center gap-1.5", count === 0 && "text-muted-foreground")}>
+                  <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-[5px]", swatch)} />
+                  <span className="font-semibold tabular-nums">{count}</span>
+                  <span>{t(labelKey)}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <span className="text-sm text-muted-foreground tabular-nums">{t("floor.seatedCovers", { count: covers })}</span>
         </div>
+      )}
+
+      {areas.length > 1 && (
+        <fieldset aria-label={t("floor.area.label")} data-testid="floor-areas" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+          {[null, ...areas].map((zone) => (
+            <button
+              key={zone ?? ""}
+              type="button"
+              aria-pressed={shownArea === zone}
+              onClick={() => setArea(zone)}
+              className={cn(
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors max-sm:h-10",
+                shownArea === zone
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              )}
+            >
+              <span className="first-letter:uppercase">{zone ?? t("floor.area.all")}</span>
+              <span className={cn("tabular-nums", shownArea === zone ? "text-primary-foreground/75" : "text-muted-foreground")}>
+                {zone === null ? bookingTables.length : bookingTables.filter((table) => table.zone === zone).length}
+              </span>
+            </button>
+          ))}
+        </fieldset>
+      )}
+
+      {availabilityError && (
+        <p role="status" className="text-sm text-destructive">{t("floor.planning.availabilityError")}</p>
       )}
 
       {banner}
@@ -139,8 +160,8 @@ export function FloorRoom({
         }
       >
         <FloorCanvas
-          tables={bookingTables}
-          items={items}
+          tables={shownTables}
+          items={shownItems}
           mode="view"
           venueId={venueId}
           onSeat={onSeat}

@@ -95,7 +95,7 @@ describe("table shapes", () => {
     expect(screen.getByText("Terraza 1").className).toContain("text-[10px]");
   });
 
-  it("keeps the name of an occupied table on one line, over the guest and the party size", () => {
+  it("shows the party on an occupied table with the people icon, and who holds it in the tag under it", () => {
     renderWithApp(
       <FloorCanvas
         tables={[{ ...table("round", 4), name: "Reservado VIP", occupied: true, guestName: "Dan", partySize: 3 }]}
@@ -103,15 +103,19 @@ describe("table shapes", () => {
       />,
     );
     const name = screen.getByText("Reservado VIP");
-    expect(name.className).toContain("truncate");
     expect(parseFloat(name.style.maxWidth)).toBeLessThan(58);
+    // The number of people never stands alone beside the name: it follows the people icon.
+    const people = name.nextElementSibling as HTMLElement;
+    expect(people).toHaveTextContent("3");
+    expect(people.querySelector("svg")).not.toBeNull();
+    const tag = screen.getByTestId("floor-name-tag");
+    expect(tag).toHaveTextContent("Dan");
     expect(screen.getByText("Dan").className).toContain("truncate");
-    expect(screen.getByText("3 pax")).toBeInTheDocument();
   });
 
   it("shows no placeholder line on an occupied table without a guest name", () => {
     renderWithApp(<FloorCanvas tables={[{ ...table("square", 2), occupied: true, partySize: 2 }]} mode="view" />);
-    expect(screen.getByText("2 pax")).toBeInTheDocument();
+    expect(screen.getByTestId("floor-name-tag")).toHaveTextContent("reserved");
     expect(screen.queryByText("—")).not.toBeInTheDocument();
   });
 
