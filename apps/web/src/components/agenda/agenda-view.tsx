@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarPlusIcon,
   PrinterIcon,
 } from "lucide-react";
-import { toast } from "sonner";
 import { DayNav } from "@/components/day-nav";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { PageHeader } from "@/components/layout/page-header";
@@ -14,17 +12,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { ReservationPanel } from "@/components/reservation/reservation-panel";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { AsyncContent } from "@/components/async-content";
+import { useNavigation } from "@/components/layout/navigation";
 import { useAgenda } from "@/hooks/use-agenda";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
-import { api, type Reservation } from "@/lib/api";
+import type { Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
 import { useUrlDate } from "@/lib/url-state";
-import { errorMessage, isApiError } from "@/lib/error-message";
 import { ReservationRow } from "./reservation-row";
 
 function groupByService(reservations: Reservation[]) {
@@ -46,43 +46,13 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const [assigning, setAssigning] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState<Reservation | null>(null);
   const [tracing, setTracing] = useState<Reservation | null>(null);
-  const queryClient = useQueryClient();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const readOnly = useNavigation()?.role === "read";
+  const actions = useReservationActions(venueId);
   const { data, isPending, isError, error, isRefetching, refetch } = useAgenda(venueId, date);
   const reservations = data?.reservations ?? [];
   const { data: tablesData } = useTables(venueId);
   const tableNames = new Map((tablesData?.tables ?? []).map((table) => [table.id, table.name]));
-
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-    void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-    void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
-    void queryClient.invalidateQueries({ queryKey: ["preshift", venueId] });
-  };
-
-  const cancel = useMutation({
-    mutationFn: (id: string) => api.cancelReservation(venueId, id),
-    onSuccess: () => {
-      toast.success(t("agenda.cancelled"));
-      invalidate();
-    },
-    onError: (err) => toast.error(errorMessage(err, t("agenda.cancelFailed"))),
-    onSettled: () => setCancelling(null),
-  });
-
-  const setStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      api.setStatus(venueId, id, status),
-    onSuccess: () => invalidate(),
-    onError: (err, { id }) => {
-      if (isApiError(err, "table_required")) {
-        toast.error(errorMessage(err, t("agenda.assignFirst")));
-        const reservation = reservations.find((r) => r.id === id);
-        if (reservation) setAssigning(reservation);
-        return;
-      }
-      toast.error(errorMessage(err, t("agenda.updateFailed")));
-    },
-  });
 
   const active = reservations.filter((r) => ["booked", "seated", "attended"].includes(r.status));
   const needTable = active.filter(
@@ -154,9 +124,11 @@ export function AgendaView({ venueId }: { venueId: string }) {
                     tableNames={tableNames}
                     onAssign={() => setAssigning(r)}
                     onCancel={() => setCancelling(r)}
-                    onStatus={(status) => setStatus.mutate({ id: r.id, status })}
+                    onStatus={(status) => void actions.setStatus(r, status, { onNeedsTable: () => setAssigning(r) })}
                     onEdit={() => setEditing(r)}
                     onTrace={() => setTracing(r)}
+                    onOpen={() => setOpenId(r.id)}
+                    readOnly={readOnly}
                   />
                 ))}
               </ul>
@@ -177,8 +149,8 @@ export function AgendaView({ venueId }: { venueId: string }) {
       />
       <CancelReservationDialog
         reservation={cancelling}
-        pending={cancel.isPending}
-        onConfirm={() => cancelling && cancel.mutate(cancelling.id)}
+        pending={actions.pending}
+        onConfirm={() => cancelling && void actions.cancel(cancelling).finally(() => setCancelling(null))}
         onClose={() => setCancelling(null)}
       />
       <EditReservationDialog
@@ -188,6 +160,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
           if (!open) setEditing(null);
         }}
       />
+      <ReservationPanel venueId={venueId} reservationId={openId} onClose={() => setOpenId(null)} readOnly={readOnly} />
       <ReservationTraceDialog
         venueId={venueId}
         reservation={tracing}

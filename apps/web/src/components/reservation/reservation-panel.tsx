@@ -1,0 +1,324 @@
+import { useEffect, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArmchairIcon,
+  ArrowRightLeftIcon,
+  BanIcon,
+  CheckCheckIcon,
+  ClockIcon,
+  HistoryIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  UserRoundXIcon,
+  UsersIcon,
+} from "lucide-react";
+import { StatusBadge } from "@/components/agenda/status-badge";
+import { ReconfirmationPill } from "@/components/preshift/reconfirmation-pill";
+import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
+import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
+import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
+import { seatsOf, TablePicker } from "@/components/reservation/table-picker";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
+import { useTables } from "@/hooks/use-tables";
+import { useT } from "@/i18n";
+import { api, type Reservation } from "@/lib/api";
+import { longDate } from "@/lib/date";
+import { useTimeDisplay } from "@/lib/time-format";
+
+const sameTables = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+/**
+ * One reservation and everything staff do to it, in one place: seat it, end the visit, mark a no-show, cancel,
+ * choose or change its tables, edit its details and read its history. Opened from an agenda row or a table of the
+ * floor plan, so nobody has to leave the screen they are working on.
+ */
+export function ReservationPanel({
+  venueId,
+  reservationId,
+  onClose,
+  onMoveOnFloor,
+  readOnly = false,
+}: {
+  venueId: string;
+  reservationId: string | null;
+  onClose: () => void;
+  /** On the floor plan: pick the new table by tapping it on the plan. */
+  onMoveOnFloor?: (reservation: Reservation) => void;
+  readOnly?: boolean;
+}) {
+  const t = useT();
+  const { data, isPending, isError } = useQuery({
+    queryKey: ["reservation", venueId, reservationId],
+    queryFn: () => api.getReservation(venueId, reservationId as string),
+    enabled: reservationId !== null,
+  });
+  const reservation = reservationId !== null && data?.id === reservationId ? data : undefined;
+
+  return (
+    <Sheet open={reservationId !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent aria-describedby={undefined}>
+        {reservation ? (
+          <PanelContent
+            key={reservation.id}
+            venueId={venueId}
+            reservation={reservation}
+            onClose={onClose}
+            onMoveOnFloor={onMoveOnFloor}
+            readOnly={readOnly}
+          />
+        ) : (
+          <>
+            <SheetHeader>
+              <SheetTitle>{t("reservation.panel.title")}</SheetTitle>
+            </SheetHeader>
+            <SheetBody>
+              {isError ? (
+                <p role="alert" className="text-sm text-destructive">{t("floor.card.loadFailed")}</p>
+              ) : isPending ? (
+                <div role="status" aria-label={t("floor.card.loading")} className="space-y-3">
+                  <Skeleton className="h-11 w-full" />
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-24 w-full" />
+                </div>
+              ) : null}
+            </SheetBody>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function PanelContent({
+  venueId,
+  reservation: r,
+  onClose,
+  onMoveOnFloor,
+  readOnly,
+}: {
+  venueId: string;
+  reservation: Reservation;
+  onClose: () => void;
+  onMoveOnFloor?: (reservation: Reservation) => void;
+  readOnly: boolean;
+}) {
+  const t = useT();
+  const displayTime = useTimeDisplay();
+  const actions = useReservationActions(venueId);
+  const tablesLabel = useId();
+  const { data: tablesData } = useTables(venueId);
+  const tables = tablesData?.tables ?? [];
+  const saved = r.tables ?? [];
+  const [selected, setSelected] = useState<string[]>(saved);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [tracing, setTracing] = useState(false);
+
+  const active = r.status === "booked" || r.status === "seated";
+  const savedKey = saved.join("|");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Follow the saved tables when they change on the server; a list is a new array on every fetch.
+  useEffect(() => setSelected(saved), [savedKey]);
+
+  const availability = useQuery({
+    queryKey: ["table-availability", venueId, r.date, r.time, r.partySize],
+    queryFn: () => api.getTableAvailability(venueId, r.date, r.time, r.partySize),
+    enabled: active && !readOnly,
+  });
+
+  const dirty = !sameTables(selected, saved);
+  const tooSmall = selected.length > 0 && r.partySize > seatsOf(tables, selected);
+  const names = (ids: string[]) => ids.map((id) => tables.find((table) => table.id === id)?.name ?? id).join(", ");
+  const target = { id: r.id, status: r.status, guest: r.guest, tables: saved };
+
+  async function saveTables(): Promise<boolean> {
+    if (!dirty) return true;
+    if (selected.length === 0 || tooSmall) return false;
+    return actions.setTables(target, selected);
+  }
+
+  async function seat() {
+    if (selected.length === 0 || tooSmall) return;
+    if (dirty && !(await actions.setTables(target, selected, { quiet: true }))) return;
+    if (await actions.setStatus({ ...target, tables: selected }, "seated")) onClose();
+  }
+
+  async function change(status: string) {
+    if (await actions.setStatus(target, status)) onClose();
+  }
+
+  return (
+    <>
+      <SheetHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <SheetTitle className="min-w-0 break-words">{r.guest.name || t("agenda.rowGuestless")}</SheetTitle>
+          <StatusBadge status={r.status} />
+        </div>
+        <SheetDescription asChild>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <ClockIcon className="size-4" aria-hidden="true" />
+              <span className="first-letter:uppercase">{longDate(r.date)}</span> · {displayTime(r.time)}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <UsersIcon className="size-4" aria-hidden="true" />
+              {t("common.guests", { count: r.partySize })}
+            </span>
+          </div>
+        </SheetDescription>
+      </SheetHeader>
+
+      <SheetBody>
+        {!readOnly && r.status !== "cancelled" && (
+          <section aria-label={t("reservation.panel.actions")} className="space-y-2">
+            {r.status === "booked" && (
+              <>
+                <Button
+                  size="lg"
+                  className="h-12 w-full text-base"
+                  disabled={actions.pending || selected.length === 0 || tooSmall}
+                  onClick={() => void seat()}
+                >
+                  <ArmchairIcon className="size-5" />
+                  {selected.length > 0 && (dirty || saved.length === 0)
+                    ? t("reservation.panel.seatAt", { tables: names(selected) })
+                    : t("agenda.action.seat")}
+                </Button>
+                {selected.length === 0 && (
+                  <p className="text-sm text-muted-foreground">{t("reservation.panel.chooseTableFirst")}</p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" disabled={actions.pending} onClick={() => void change("no_show")}>
+                    <UserRoundXIcon />
+                    {t("common.status.noShow")}
+                  </Button>
+                  <Button variant="outline" className="text-destructive hover:text-destructive" disabled={actions.pending} onClick={() => setConfirmCancel(true)}>
+                    <BanIcon />
+                    {t("reservation.cancel.confirm")}
+                  </Button>
+                </div>
+              </>
+            )}
+            {r.status === "seated" && (
+              <>
+                <Button size="lg" className="h-12 w-full text-base" disabled={actions.pending} onClick={() => void change("attended")}>
+                  <CheckCheckIcon className="size-5" />
+                  {t("reservation.action.end")}
+                </Button>
+                <p className="text-sm text-muted-foreground">{t("reservation.panel.endHint")}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" disabled={actions.pending} onClick={() => void change("booked")}>
+                    <RotateCcwIcon />
+                    {t("agenda.action.undoSeating")}
+                  </Button>
+                  <Button variant="outline" className="text-destructive hover:text-destructive" disabled={actions.pending} onClick={() => setConfirmCancel(true)}>
+                    <BanIcon />
+                    {t("reservation.cancel.confirm")}
+                  </Button>
+                </div>
+              </>
+            )}
+            {r.status === "attended" && (
+              <Button variant="outline" className="w-full" disabled={actions.pending} onClick={() => void change("seated")}>
+                <RotateCcwIcon />
+                {t("reservation.action.reopen")}
+              </Button>
+            )}
+            {r.status === "no_show" && (
+              <Button variant="outline" className="w-full" disabled={actions.pending} onClick={() => void change("booked")}>
+                <RotateCcwIcon />
+                {t("agenda.action.undoNoShow")}
+              </Button>
+            )}
+          </section>
+        )}
+
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 id={tablesLabel} className="text-sm font-semibold">{t("reservation.tables")}</h3>
+            {active && !readOnly && onMoveOnFloor && saved.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => onMoveOnFloor(r)}>
+                <ArrowRightLeftIcon />
+                {t("reservation.panel.moveOnFloor")}
+              </Button>
+            )}
+          </div>
+          {active && !readOnly ? (
+            <>
+              <TablePicker
+                tables={tables}
+                selected={selected}
+                onChange={setSelected}
+                partySize={r.partySize}
+                availability={availability.data?.tables}
+                ownTables={saved}
+                labelledBy={tablesLabel}
+                disabled={actions.pending}
+              />
+              {dirty && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
+                    {actions.pending ? t("common.saving") : t("reservation.assign.save")}
+                  </Button>
+                  <Button variant="ghost" disabled={actions.pending} onClick={() => setSelected(saved)}>
+                    {t("reservation.panel.resetTables")}
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-sm">{saved.length > 0 ? names(saved) : "—"}</p>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold">{t("reservation.panel.details")}</h3>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">{t("floor.card.service")}</dt>
+            <dd className="first-letter:uppercase">{r.service || "—"}</dd>
+            <dt className="text-muted-foreground">{t("floor.card.contact")}</dt>
+            <dd className="min-w-0 break-words">{r.guest.contact || "—"}</dd>
+            <dt className="text-muted-foreground">{t("floor.card.bookedVia")}</dt>
+            <dd className="min-w-0 break-words">{r.bookedVia || "—"}</dd>
+            {r.reconfirmation && r.reconfirmation !== "none" && (
+              <>
+                <dt className="text-muted-foreground">{t("floor.card.reconfirmation")}</dt>
+                <dd><ReconfirmationPill value={r.reconfirmation} /></dd>
+              </>
+            )}
+            <ReservationAnnotations commentary={r.commentary} variant="details" />
+          </dl>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {!readOnly && ["booked", "seated", "attended"].includes(r.status) && (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                <PencilIcon />
+                {t("agenda.editDetails")}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setTracing(true)}>
+              <HistoryIcon />
+              {t("agenda.viewTrace")}
+            </Button>
+          </div>
+        </section>
+      </SheetBody>
+
+      <CancelReservationDialog
+        reservation={confirmCancel ? r : null}
+        pending={actions.pending}
+        onConfirm={() =>
+          void actions.cancel(target).then((ok) => {
+            setConfirmCancel(false);
+            if (ok) onClose();
+          })
+        }
+        onClose={() => setConfirmCancel(false)}
+      />
+      <EditReservationDialog venueId={venueId} reservation={editing ? r : null} onOpenChange={(open) => !open && setEditing(false)} />
+      <ReservationTraceDialog venueId={venueId} reservation={tracing ? r : null} onOpenChange={(open) => !open && setTracing(false)} />
+    </>
+  );
+}

@@ -97,6 +97,11 @@ function DialogContent({
           }
         }}
         {...props}
+        onInteractOutside={(event) => {
+          // A toast is outside the dialog, and its Undo must not close what is being worked on.
+          if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault()
+          props.onInteractOutside?.(event)
+        }}
       >
         <RememberFocus into={returnTo} />
         {children}

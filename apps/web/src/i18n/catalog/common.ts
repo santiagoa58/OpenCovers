@@ -35,6 +35,7 @@ export default defineMessages({
     "common.seats": { one: "{count} seat", other: "{count} seats" },
     "common.partyOf": "Party of {count}",
     "common.language": "Language",
+    "common.undo": "Undo",
   },
   es: {
     "common.cancel": "Cancelar",
@@ -69,5 +70,6 @@ export default defineMessages({
     "common.seats": { one: "{count} plaza", other: "{count} plazas" },
     "common.partyOf": "Grupo de {count}",
     "common.language": "Idioma",
+    "common.undo": "Deshacer",
   },
 });

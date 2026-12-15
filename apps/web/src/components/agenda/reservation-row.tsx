@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { MoreHorizontalIcon, UsersIcon } from "lucide-react";
+import { ArmchairIcon, CheckCheckIcon, MoreHorizontalIcon, UsersIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ function rowActions(status: string): RowAction[] {
     case "seated":
       return [
         { kind: "status", labelKey: "agenda.action.undoSeating", status: "booked" },
-        { kind: "status", labelKey: "agenda.action.markAttended", status: "attended" },
+        { kind: "status", labelKey: "reservation.action.end", status: "attended" },
         { kind: "cancel", labelKey: "common.cancel" },
       ];
     case "attended":
@@ -51,6 +51,8 @@ export function ReservationRow({
   onStatus,
   onEdit,
   onTrace,
+  onOpen,
+  readOnly = false,
 }: {
   reservation: Reservation;
   tableNames: Map<string, string>;
@@ -59,6 +61,9 @@ export function ReservationRow({
   onStatus: (status: string) => void;
   onEdit: () => void;
   onTrace: () => void;
+  /** Opens the reservation panel: the whole row is its target. */
+  onOpen: () => void;
+  readOnly?: boolean;
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
@@ -69,22 +74,40 @@ export function ReservationRow({
   const partyMembers = parseReservationCommentary(reservation.commentary).members;
 
   const finished = reservation.status === "cancelled" || reservation.status === "no_show";
+  const guestLabel = reservation.guest.name || t("agenda.rowGuestless");
+  // The one thing staff most often do next, a tap away: seat an arrival, end a visit.
+  const quick: { labelKey: MessageKey; status: string; icon: typeof ArmchairIcon } | null = readOnly
+    ? null
+    : reservation.status === "booked"
+      ? { labelKey: "agenda.action.seat", status: "seated", icon: ArmchairIcon }
+      : reservation.status === "seated"
+        ? { labelKey: "reservation.action.endShort", status: "attended", icon: CheckCheckIcon }
+        : null;
 
   return (
     <li
       data-slot="reservation-row"
       className={cn(
-        "grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_2.25rem] md:gap-x-4",
+        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_auto] md:gap-x-4",
         finished && "text-muted-foreground",
       )}
     >
       <div className="font-display text-xl tabular-nums">{displayTime(reservation.time)}</div>
       <div className="flex min-w-0 items-center gap-3">
-        <Avatar className="size-9">
+        <Avatar className="size-9 max-sm:hidden">
           <AvatarFallback className="text-xs">{guestInitials(reservation.guest.name)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0">
-          <div className="truncate font-medium">{reservation.guest.name || "—"}</div>
+          {/* The button's hit area is the whole row; the controls on the right sit above it. */}
+          <button
+            type="button"
+            data-row-open=""
+            onClick={onOpen}
+            aria-label={t("agenda.openReservation", { time: displayTime(reservation.time), name: guestLabel })}
+            className="block max-w-full text-left font-medium outline-none after:absolute after:inset-0 after:content-[''] max-sm:line-clamp-2 max-sm:leading-snug max-sm:break-words sm:truncate"
+          >
+            {reservation.guest.name || "—"}
+          </button>
           {reservation.guest.contact && (
             <div className="truncate text-xs text-muted-foreground">{reservation.guest.contact}</div>
           )}
@@ -95,10 +118,22 @@ export function ReservationRow({
           )}
         </div>
       </div>
-      <div className="md:order-last">
+      <div className="relative z-[1] flex items-center gap-1 md:order-last">
+        {quick && (
+          <Button
+            size="sm"
+            variant={quick.status === "seated" ? "default" : "outline"}
+            className="min-w-[4.75rem]"
+            aria-label={t(quick.status === "seated" ? "agenda.seatNamed" : "agenda.endNamed", { name: guestLabel })}
+            onClick={() => onStatus(quick.status)}
+          >
+            <quick.icon />
+            {t(quick.labelKey)}
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={t("agenda.rowActionsFor", { time: displayTime(reservation.time), name: reservation.guest.name || t("agenda.rowGuestless") })}>
+            <Button variant="ghost" size="icon" aria-label={t("agenda.rowActionsFor", { time: displayTime(reservation.time), name: guestLabel })}>
               <MoreHorizontalIcon className="size-4" />
             </Button>
           </DropdownMenuTrigger>

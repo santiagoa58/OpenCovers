@@ -43,7 +43,7 @@ function setup(initial: Reservation, extra: Parameters<typeof mockApi>[0] = {}) 
 
 async function openRowMenu(user: ReturnType<typeof userEvent.setup>, guest = "Jane Doe") {
   const row = (await screen.findByText(guest)).closest("[data-slot=reservation-row]") as HTMLElement;
-  await user.click(within(row).getByRole("button"));
+  await user.click(within(row).getByRole("button", { name: /^Actions for/ }));
 }
 
 describe("AgendaView actions", () => {
@@ -118,7 +118,7 @@ describe("AgendaView actions", () => {
     });
     await openRowMenu(user);
 
-    await user.click(await screen.findByRole("menuitem", { name: "Mark attended" }));
+    await user.click(await screen.findByRole("menuitem", { name: "End visit" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "attended" });
