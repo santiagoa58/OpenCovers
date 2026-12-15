@@ -70,9 +70,6 @@ export function ReservationTraceDialog({
                       <Pill tone={entry.tone} dot>
                         {eventLabel(entry.type).label}
                       </Pill>
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {t("reservation.trace.version", { version: entry.version })}
-                      </span>
                       <time
                         dateTime={entry.occurredAt}
                         className="text-xs tabular-nums text-muted-foreground"
@@ -86,12 +83,19 @@ export function ReservationTraceDialog({
                         <span className="font-normal text-muted-foreground"> · {actorLabel(entry)}</span>
                       )}
                     </p>
-                    {entry.idempotencyKey && (
-                      <p className="break-all text-xs text-muted-foreground">
-                        {t("reservation.trace.idempotencyKey")}{" "}
-                        <code className="font-mono text-foreground">{entry.idempotencyKey}</code>
-                      </p>
-                    )}
+                    {/* What staff read is above: what happened, when and who. The rest is for whoever debugs an integration. */}
+                    <details className="text-xs text-muted-foreground">
+                      <summary className="inline-flex min-h-6 cursor-pointer items-center rounded-sm underline decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                        {t("reservation.trace.technical")}
+                      </summary>
+                      <p className="mt-1 tabular-nums">{t("reservation.trace.version", { version: entry.version })}</p>
+                      {entry.idempotencyKey && (
+                        <p className="break-all">
+                          {t("reservation.trace.idempotencyKey")}{" "}
+                          <code className="font-mono text-foreground">{entry.idempotencyKey}</code>
+                        </p>
+                      )}
+                    </details>
                   </li>
                 ))}
               </ol>

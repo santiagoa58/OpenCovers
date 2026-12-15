@@ -4,7 +4,7 @@ export default defineMessages({
   en: {
     "onlinebooking.title": "Online booking",
     "onlinebooking.description":
-      "Let guests book through a page of their own or an embed on your website. Online rules never relax your venue rules: the stricter of the two applies.",
+      "Guests book on your own booking page, or inside your website. Where an online rule and a venue rule differ, the stricter one applies.",
     "onlinebooking.loadWhat": "online booking",
     "onlinebooking.saved": "Online booking saved",
     "onlinebooking.forbidden": "Only an admin can change online booking.",
@@ -22,7 +22,7 @@ export default defineMessages({
     "onlinebooking.live": "Live",
     "onlinebooking.off": "Off",
     "onlinebooking.enabled.help":
-      "Needs the venue name and at least one service bookable online. While it is off, the booking address answers as if it did not exist. Bookings already made keep their links.",
+      "While off, your booking page shows as not found. Guests who already booked can still open their booking.",
     "onlinebooking.incomplete": "Online booking cannot be turned on yet. Nothing was saved.",
     "onlinebooking.what.title": "What guests can book",
     "onlinebooking.what.description": "Services and days open to online bookings.",
@@ -159,7 +159,7 @@ export default defineMessages({
   es: {
     "onlinebooking.title": "Reserva en línea",
     "onlinebooking.description":
-      "Deja que tus clientes reserven desde una página propia o desde un widget en tu web. Las reglas en línea nunca relajan las de tu local: se aplica la más estricta de las dos.",
+      "Tus clientes reservan en tu propia página de reservas o dentro de tu web. Si una regla en línea y una del local no coinciden, se aplica la más estricta.",
     "onlinebooking.loadWhat": "la reserva en línea",
     "onlinebooking.saved": "Reserva en línea guardada",
     "onlinebooking.forbidden": "Solo un admin puede cambiar la reserva en línea.",
@@ -177,7 +177,7 @@ export default defineMessages({
     "onlinebooking.live": "Activa",
     "onlinebooking.off": "Desactivada",
     "onlinebooking.enabled.help":
-      "Necesita el nombre del local y al menos un servicio reservable en línea. Mientras está desactivada, la dirección de reservas responde como si no existiera. Las reservas ya hechas conservan sus enlaces.",
+      "Mientras está desactivada, tu página de reservas aparece como no encontrada. Quien ya reservó puede seguir abriendo su reserva.",
     "onlinebooking.incomplete": "Todavía no se puede activar la reserva en línea. No se ha guardado nada.",
     "onlinebooking.what.title": "Qué pueden reservar los clientes",
     "onlinebooking.what.description": "Servicios y días abiertos a la reserva en línea.",
