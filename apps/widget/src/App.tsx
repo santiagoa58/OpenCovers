@@ -281,7 +281,8 @@ function BookingForm(props: {
       <Section title={t("step.choose")} focus={moved}>
         {alert}
         <form className="space-y-4" onSubmit={choose} noValidate>
-          <div className="grid grid-cols-2 gap-3">
+          {/* Side by side while each has room for its value; one under the other at a large text size. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
             <div className="space-y-1">
               <label htmlFor={`${ids}-date`} className="block font-medium">
                 {t("field.date")}
