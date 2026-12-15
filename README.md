@@ -70,6 +70,18 @@ The staff app speaks Spanish and English, with light and dark themes. A selector
 
 A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Setup → Online booking**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
 
+### 🍽️ Service from the floor
+
+The floor plan is the live room. It follows the venue's clock, and each table is coloured by what it is doing: free, free but booked soon (with the arrival time), reserved, late, or seated (with the guest's name and the time the table is due back). Tap a table or a reservation and one panel has everything for that party: **Seat**, **End visit** (which frees the table), **Cancel**, and the tables to assign or move to. To move a party, tap **Move** and then the table to go to. Every change says what happened and offers **Undo**; cancelling is the one change that cannot be undone, so it asks first. Pick another time to plan ahead, and **Back to live** returns to now ([ADR-0028](docs/adr/0028-live-floor-and-ending-visits.md)).
+
+The agenda has the same actions on each row, tappable counts that filter the day (to arrive, seated, finished, needs a table) and a search by guest, contact or table.
+
+The staff app is built for a phone first: a bar at the bottom reaches the floor, the agenda and the waitlist with one thumb, a **+** button books or seats a walk-in from any screen, and panels open as sheets from the bottom.
+
+### ✨ An assistant in the staff app
+
+Staff can ask in their own words: "who is arriving in the next hour?", "move the Patel party to T5", "book a table for 4 tonight at 8". The assistant looks things up, and for every change it shows a preview card with what will change, and **Apply** or **Dismiss**. Nothing is written until a person approves it, and an applied change has **Undo**. It works through the venue's own API as the signed-in member, so the same roles, validation and no-double-booking rule apply, and it never sees a guest's phone or email. It is built on the [Vercel AI SDK](https://ai-sdk.dev) and is off until the server has `AI_GATEWAY_API_KEY` ([ADR-0027](docs/adr/0027-in-app-assistant.md), [deploy.md](docs/deploy.md)).
+
 ### 🪑 A visual floor plan
 
 Drag tables and room elements onto a floor, snap them to a grid, rotate them, and resize them. Tables come in round, oval, square, rectangle, and long (banquet) shapes with chairs; room elements (bar, kitchen, wall, window, door, plant, large plant, counter, entrance, sofa, column, stairs, rug, umbrella, host stand, banquette, planter, fireplace, wine rack, restroom) are drawn as architectural symbols on a wood floor — so the plan reads like a plan, not a list.
@@ -172,11 +184,17 @@ Notes: use `git config core.autocrlf input` only if you also edit on Windows out
 
 ## Screenshots
 
-The staff app includes the agenda, floor plan, floor editor, waitlist, online booking settings, and team screen.
+The staff app includes the live floor plan, agenda, floor editor, waitlist, online booking settings, team screen and assistant, on a desktop and on a phone.
 
 <p align="center">
-  <img src="docs/assets/agenda.webp" alt="Agenda for the day: a table of reservations with guest, party size, table and status (booked, seated, attended, cancelled, no-show)" width="420">
-  <img src="docs/assets/floor-plan.webp" alt="Live floor plan of a restaurant: tables with chairs on a wooden floor, with the seated parties highlighted" width="420">
+  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables coloured by state (free, reserved, late, seated, free but booked soon) with guest names under them, and the list of arriving and seated parties with Seat and End buttons" width="760">
+</p>
+<p align="center">
+  <img src="docs/assets/agenda.webp" alt="Agenda for the day: filters by state with counts, a search box, and reservations with guest, party size, table, status and a Seat or End button" width="760">
+</p>
+<p align="center">
+  <img src="docs/assets/phone-floor.webp" alt="The floor plan on a phone: a Room and Guests switch, the room below it, and a bottom bar with Floor, Agenda, a plus button, Waitlist and More" width="260">
+  <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
 </p>
 <p align="center">
   <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables and room elements (bar, kitchen, door, plant) arranged on the floor plan" width="700">
@@ -225,7 +243,7 @@ OpenCovers has no hosting vendor dependency. It needs PostgreSQL and a Node.js p
 
 ## Status
 
-Pre-alpha. The engine, the staff screens, and the MCP server are implemented and tested locally. Of the 78 conformance cases, 54 pass (C1 to C4, C6 to C17, C19 to C39, C41, C42, C46 to C49, C53, C54, C56 and C59 to C66), signed webhooks included. 13 are partial (C5, C18, C40, C43 to C45, C50 to C52, C55, C57, C58 and C67). The other 11 (C68 to C78) specify the public waitlist of ADR-0021, which is not built yet. 17 cases (C39 to C55) specify the booking widget and self-service link, whose contract is written. Stages 2 to 7, 9, 10, 12 and 15 of ADR-0017 are built. They are the online booking settings, the public booking API for config, availability and create, the guest self-service link to read, change and cancel a booking, the booking widget with its framed page, the guest's self-service page, the Online booking card in Setup, the venue's theme (colors, corner radius, font and logo) in the widget and in Setup, the `embed.js` script that sizes the iframe and passes the host page's language, a "lost your link?" form that emails a new link when the venue has email on (placeholder email text), and the widget in seven languages, five of them waiting for native review. ADR-0021 adds the day strip, the zone choice and the summary step (stages 3, 6 and 9). Of those 17 cases, nine pass and eight are partial (C40, C43, C44, C45, C50, C51, C52, C55). The production stack is ready (Dockerfile, a Compose stack behind Caddy with security headers and health checks, and a runbook), Email delivery is wired via Resend; the templates' legal text and consent basis are still pending review. See [ROADMAP.md](ROADMAP.md).
+Pre-alpha. The engine, the staff screens, and the MCP server are implemented and tested locally. Of the 79 conformance cases, 70 pass, signed webhooks included, and nine are partial (C43 to C45, C50, C51, C55, C67, C70 and C74); [`conformance-status.md`](docs/contract/conformance-status.md) has each one. 17 cases (C39 to C55) specify the booking widget and self-service link, whose contract is written. Stages 2 to 7, 9, 10, 12 and 15 of ADR-0017 are built. They are the online booking settings, the public booking API for config, availability and create, the guest self-service link to read, change and cancel a booking, the booking widget with its framed page, the guest's self-service page, the Online booking card in Setup, the venue's theme (colors, corner radius, font and logo) in the widget and in Setup, the `embed.js` script that sizes the iframe and passes the host page's language, a "lost your link?" form that emails a new link when the venue has email on (placeholder email text), and the widget in seven languages, five of them waiting for native review. ADR-0021 adds the day strip, the zone choice and the summary step (stages 3, 6 and 9). Of those 17 cases, 11 pass and six are partial (C43, C44, C45, C50, C51 and C55). The production stack is ready (Dockerfile, a Compose stack behind Caddy with security headers and health checks, and a runbook), Email delivery is wired via Resend; the templates' legal text and consent basis are still pending review. See [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 

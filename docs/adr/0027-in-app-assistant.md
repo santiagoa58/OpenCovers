@@ -1,8 +1,8 @@
 # ADR-0027: An assistant in the staff app that changes reservations after approval
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
-- Deciders: David Cabeza
+- Deciders: project maintainers
 
 ## Context
 

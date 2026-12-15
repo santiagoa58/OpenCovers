@@ -52,6 +52,9 @@ Availability, agenda, list, pacing, and an event feed with a cursor and a retent
 - Staff sign-in with Better Auth and per-venue roles. Scoped API keys for platforms and agents.
 - An MCP server with 18 tools over stdio.
 - A staff app with an agenda, availability, a visual floor plan and editor, a waitlist, and setup screens.
+- A live floor plan for service: tables coloured by state, and seat, end visit, cancel and move from one panel, each with undo (ADR-0028).
+- A phone-first staff app: a bottom bar, a quick-add button and bottom sheets.
+- An assistant in the staff app that proposes reservation changes from plain language and applies them only after approval (ADR-0027).
 - Contact consent per reservation (`unknown`, `granted`, `denied`), and a rating per reservation from 1 to 5.
 - Guest records per venue, matched by normalized email or phone, with an hourly retention job, list and read endpoints, and admin merge and unmerge with an audit trail ([ADR-0003](docs/adr/0003-guest-identity.md), conformance C17 to C19).
 - An endpoint that explains why a slot is unavailable, from the same rules that decide booking (C20).
