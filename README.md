@@ -64,7 +64,7 @@ Walk-ins, a waitlist, zones, and automatic table assignment. The engine seats gu
 
 The engine keeps one guest record per venue, matched by normalized email or phone. The API lists and reads guests, and an admin merges and unmerges them with an audit trail. Through the API, an admin can also block a contact. The blocklist stores a keyed hash of the contact, and a new booking from that contact is refused with `booking_declined`. There is no guest screen in the staff app yet.
 
-The staff app speaks Spanish and English, with light and dark themes. A selector in the top bar (and on the sign-in screen) changes the language and the choice is kept in the browser; the first time it uses the browser's language when it is one of the two, and Spanish otherwise. The texts live in one catalog per area under `apps/web/src/i18n/`, see its README for how to add one.
+The staff app speaks Spanish and English, with light and dark palettes and five named colour themes (Ink is the default; the choice is kept on the device, under **Appearance**). A selector in the top bar (and on the sign-in screen) changes the language and the choice is kept in the browser; the first time it uses the browser's language when it is one of the two, and Spanish otherwise. The texts live in one catalog per area under `apps/web/src/i18n/`, see its README for how to add one.
 
 ### 🌐 Online booking (in progress)
 

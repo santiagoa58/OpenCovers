@@ -37,7 +37,7 @@ describe("MobileNav", () => {
     );
     // On a phone the language and the appearance are chosen here, named in full.
     expect(await screen.findByRole("button", { name: "Language: English" })).toHaveTextContent("English");
-    expect(screen.getByRole("button", { name: "Theme preference" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Appearance" })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Waitlist" }));
     expect(onSelect).toHaveBeenCalledWith("waitlist");
     expect(onOpenChange).toHaveBeenCalledWith(false);

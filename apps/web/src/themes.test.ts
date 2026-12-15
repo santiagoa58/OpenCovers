@@ -1,0 +1,86 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { APP_THEMES, DEFAULT_APP_THEME } from "@/lib/app-themes";
+import { contrast } from "@/lib/booking-look";
+
+const css = readFileSync(resolve(__dirname, "themes.css"), "utf8");
+
+/** The colours a theme chooses, read from the rule whose selector list starts with `selector`. */
+function seeds(selector: string): Record<string, string> {
+  const start = css.indexOf(`\n${selector}`);
+  if (start < 0) throw new Error(`themes.css has no rule for ${selector}`);
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+  return Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6});/g)].map((match) => [match[1], match[2]]));
+}
+
+const light = (theme: string) => seeds(theme === DEFAULT_APP_THEME ? ":root," : `[data-theme="${theme}"] {`);
+const dark = (theme: string) => seeds(theme === DEFAULT_APP_THEME ? ".dark," : `.dark[data-theme="${theme}"],`);
+
+const SEEDS = [
+  "accent",
+  "accent-foreground",
+  "background",
+  "brand",
+  "card",
+  "foreground",
+  "muted-foreground",
+  "primary",
+  "primary-foreground",
+  "ring",
+  "sidebar",
+  "sidebar-accent",
+  "sidebar-foreground",
+  "sidebar-primary",
+];
+
+/** Text on its surface: [text, surface, least contrast]. The primary colour is also used as text and as icons. */
+const PAIRS: [string, string, number][] = [
+  ["foreground", "background", 7],
+  ["foreground", "card", 7],
+  ["muted-foreground", "background", 4.5],
+  ["muted-foreground", "card", 4.5],
+  ["muted-foreground", "accent", 4.5],
+  ["primary-foreground", "primary", 4.5],
+  ["primary", "background", 4.5],
+  ["primary", "card", 4.5],
+  ["primary", "accent", 4.5],
+  ["accent-foreground", "accent", 4.5],
+  ["sidebar-foreground", "sidebar", 7],
+  ["sidebar-foreground", "sidebar-accent", 4.5],
+  ["sidebar-primary", "sidebar", 4.5],
+  ["sidebar-primary", "sidebar-accent", 4.5],
+  ["brand", "background", 3],
+];
+
+describe("colour themes", () => {
+  it("has a rule in themes.css for every theme in the picker, and no other", () => {
+    const named = new Set([...css.matchAll(/\[data-theme="([a-z]+)"\]/g)].map((match) => match[1]));
+    expect([...named].sort()).toEqual([...APP_THEMES].sort());
+  });
+
+  it("applies the stored theme before the page paints, from the same list", () => {
+    const init = readFileSync(resolve(__dirname, "../public/theme-init.js"), "utf8");
+    const listed = /var THEMES = (\[[^\]]+\]);/.exec(init)?.[1];
+    expect(JSON.parse(listed ?? "[]")).toEqual([...APP_THEMES]);
+  });
+
+  describe.each([...APP_THEMES])("%s", (theme) => {
+    it.each([
+      ["light", light],
+      ["dark", dark],
+    ] as const)("chooses every colour for the %s palette, so none is left over from another theme", (_mode, read) => {
+      expect(Object.keys(read(theme)).sort()).toEqual(SEEDS);
+    });
+
+    it.each([
+      ["light", light],
+      ["dark", dark],
+    ] as const)("keeps text readable on its surface in the %s palette", (_mode, read) => {
+      const colors = read(theme);
+      for (const [text, surface, least] of PAIRS) {
+        expect(contrast(colors[text], colors[surface]), `${text} on ${surface}`).toBeGreaterThanOrEqual(least);
+      }
+    });
+  });
+});

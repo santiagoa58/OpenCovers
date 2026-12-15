@@ -1,0 +1,203 @@
+/*
+ * The colour themes of the staff app. A theme chooses the few colours below, once for the light palette and once
+ * for the dark one; index.css mixes every other surface, border and floor colour from them, and the colours of the
+ * table states are the same in every theme. Each value is a hex colour so the test beside this file can check the
+ * contrast of every pair that carries text (4.5 to 1 or more).
+ *
+ * The page carries the choice as data-theme on <html> (public/theme-init.js, src/lib/theme.tsx). An element with its
+ * own data-theme is drawn in that theme, which is how the picker shows each one.
+ */
+
+/*
+ * Ink, the default: charcoal on warm paper. The controls carry no hue, so green, blue, amber and red only ever
+ * mean what a table or a party is doing.
+ */
+:root,
+[data-theme="ink"] {
+  --background: #f6f5f2;
+  --card: #ffffff;
+  --foreground: #1b1a18;
+  --muted-foreground: #66635d;
+  --primary: #24231f;
+  --primary-foreground: #ffffff;
+  --accent: #eae8e3;
+  --accent-foreground: #1b1a18;
+  --ring: #8e8b84;
+  --sidebar: #1d1c1a;
+  --sidebar-foreground: #f5f4f0;
+  --sidebar-accent: #343230;
+  --sidebar-primary: #f5f4f0;
+  --brand: #24231f;
+}
+
+.dark,
+.dark [data-theme="ink"] {
+  --background: #131312;
+  --card: #1b1b19;
+  --foreground: #f3f2ee;
+  --muted-foreground: #a9a69f;
+  --primary: #f3f2ee;
+  --primary-foreground: #1b1a18;
+  --accent: #2b2a27;
+  --accent-foreground: #f3f2ee;
+  --ring: #8e8b84;
+  --sidebar: #0c0c0b;
+  --sidebar-foreground: #f3f2ee;
+  --sidebar-accent: #262523;
+  --sidebar-primary: #f3f2ee;
+  --brand: #f3f2ee;
+}
+
+/*
+ * Aubergine: the plum of the mark (docs/brand) on warm paper. Its pale tints read as pink, so hover and selection
+ * use warm sand, and the dark palette draws the controls in cream.
+ */
+[data-theme="aubergine"] {
+  --background: #f8f5f0;
+  --card: #fffefb;
+  --foreground: #1d1711;
+  --muted-foreground: #685f54;
+  --primary: #4b223f;
+  --primary-foreground: #fdfaf4;
+  --accent: #efe8df;
+  --accent-foreground: #461d39;
+  --ring: #884b75;
+  --sidebar: #33162a;
+  --sidebar-foreground: #f8f5ee;
+  --sidebar-accent: #4f2843;
+  --sidebar-primary: #f8f5ee;
+  --brand: #672654;
+}
+
+.dark[data-theme="aubergine"],
+.dark [data-theme="aubergine"] {
+  --background: #120c10;
+  --card: #1c151a;
+  --foreground: #f4f2ec;
+  --muted-foreground: #afa69e;
+  --primary: #f0e7d6;
+  --primary-foreground: #301427;
+  --accent: #3e2837;
+  --accent-foreground: #f5f1e9;
+  --ring: #c7bda8;
+  --sidebar: #24111e;
+  --sidebar-foreground: #f5f1ea;
+  --sidebar-accent: #412137;
+  --sidebar-primary: #f5f1ea;
+  --brand: #f3eee3;
+}
+
+/*
+ * Playlist: near-black with one bright green, in the manner of a music player. On the light palette the green is
+ * deep enough to be read as text.
+ */
+[data-theme="playlist"] {
+  --background: #f4f6f5;
+  --card: #ffffff;
+  --foreground: #0f1211;
+  --muted-foreground: #5a625e;
+  --primary: #0e7435;
+  --primary-foreground: #ffffff;
+  --accent: #e3e9e5;
+  --accent-foreground: #0b4f25;
+  --ring: #18a54b;
+  --sidebar: #0a0c0b;
+  --sidebar-foreground: #f6f8f7;
+  --sidebar-accent: #1f2422;
+  --sidebar-primary: #25d968;
+  --brand: #0e7435;
+}
+
+.dark[data-theme="playlist"],
+.dark [data-theme="playlist"] {
+  --background: #101211;
+  --card: #181b19;
+  --foreground: #f6f8f7;
+  --muted-foreground: #a6ada9;
+  --primary: #25d968;
+  --primary-foreground: #04130a;
+  --accent: #232826;
+  --accent-foreground: #f6f8f7;
+  --ring: #25d968;
+  --sidebar: #050606;
+  --sidebar-foreground: #f6f8f7;
+  --sidebar-accent: #1e2321;
+  --sidebar-primary: #25d968;
+  --brand: #25d968;
+}
+
+/*
+ * Arctic: cool blue-grey, in the manner of the northern editor palettes.
+ */
+[data-theme="arctic"] {
+  --background: #eef1f6;
+  --card: #fafbfd;
+  --foreground: #2e3440;
+  --muted-foreground: #566176;
+  --primary: #3a5c88;
+  --primary-foreground: #ffffff;
+  --accent: #dce2ec;
+  --accent-foreground: #2e3440;
+  --ring: #6f8fb8;
+  --sidebar: #2e3440;
+  --sidebar-foreground: #eceff4;
+  --sidebar-accent: #434c5e;
+  --sidebar-primary: #9dcfdd;
+  --brand: #3a5c88;
+}
+
+.dark[data-theme="arctic"],
+.dark [data-theme="arctic"] {
+  --background: #232730;
+  --card: #2b303b;
+  --foreground: #eceff4;
+  --muted-foreground: #b9c1ce;
+  --primary: #8fc7d7;
+  --primary-foreground: #20252e;
+  --accent: #3b4252;
+  --accent-foreground: #eceff4;
+  --ring: #8fc7d7;
+  --sidebar: #1b1f27;
+  --sidebar-foreground: #eceff4;
+  --sidebar-accent: #333a47;
+  --sidebar-primary: #8fc7d7;
+  --brand: #8fc7d7;
+}
+
+/*
+ * Twilight: soft violet on a lavender-tinted paper, lavender on deep indigo in the dark.
+ */
+[data-theme="twilight"] {
+  --background: #f5f4fa;
+  --card: #ffffff;
+  --foreground: #1a1830;
+  --muted-foreground: #5f5c76;
+  --primary: #5a3fc0;
+  --primary-foreground: #ffffff;
+  --accent: #e7e4f5;
+  --accent-foreground: #3d2a8c;
+  --ring: #8b75e0;
+  --sidebar: #17152b;
+  --sidebar-foreground: #f1effa;
+  --sidebar-accent: #2b2748;
+  --sidebar-primary: #c2b4ff;
+  --brand: #5a3fc0;
+}
+
+.dark[data-theme="twilight"],
+.dark [data-theme="twilight"] {
+  --background: #14131f;
+  --card: #1c1b2b;
+  --foreground: #f1effa;
+  --muted-foreground: #a9a6c0;
+  --primary: #b7a6ff;
+  --primary-foreground: #1b1640;
+  --accent: #2a2840;
+  --accent-foreground: #f1effa;
+  --ring: #b7a6ff;
+  --sidebar: #0f0e19;
+  --sidebar-foreground: #f1effa;
+  --sidebar-accent: #26243a;
+  --sidebar-primary: #b7a6ff;
+  --brand: #b7a6ff;
+}
