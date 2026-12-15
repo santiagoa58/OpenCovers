@@ -1,3 +1,4 @@
+import { TableTags } from "@/components/table-tags";
 import { cn } from "cn";
 import { ArmchairIcon, CheckCheckIcon, UsersIcon } from "lucide-react";
 import { Pill } from "@/components/pill";
@@ -181,7 +182,7 @@ function Row({
             <span aria-hidden="true">{r.partySize}</span>
           </span>
           {tables.length > 0 ? (
-            <span className="truncate">{tables.map((id) => tableNames.get(id) ?? id).join(", ")}</span>
+            <TableTags names={tables.map((id) => tableNames.get(id) ?? id)} />
           ) : (
             <Pill tone="danger" className="px-2 py-0.5">{t("floor.service.noTable")}</Pill>
           )}

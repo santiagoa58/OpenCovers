@@ -1,3 +1,4 @@
+import { TableTags } from "@/components/table-tags";
 import { cn } from "cn";
 import { ArmchairIcon, CheckCheckIcon, MoreHorizontalIcon, UsersIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -189,7 +190,7 @@ function ReservationTables({
   canAssign: boolean;
 }) {
   const t = useT();
-  if (tableIds.length !== 0) return <>{tableIds.map((id) => tableNames.get(id) ?? id).join(", ")}</>;
+  if (tableIds.length !== 0) return <TableTags names={tableIds.map((id) => tableNames.get(id) ?? id)} />;
   if (!canAssign) return <span className="text-muted-foreground">—</span>;
   return (
     <Badge variant="outline" className="border-transparent bg-danger-soft text-destructive">
