@@ -107,7 +107,7 @@ describe("AuditLog", () => {
     });
     const card = await auditCard();
     const changed = (await within(card).findByText("Role changed")).closest("tr") as HTMLElement;
-    expect(within(changed).getByText("admin")).toBeInTheDocument();
+    expect(within(changed).getByText("Admin")).toBeInTheDocument();
     expect(within(changed).getByText("Bo")).toBeInTheDocument();
     const transferred = within(card)
       .getByText("Venue creator transferred")

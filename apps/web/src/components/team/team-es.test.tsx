@@ -51,7 +51,7 @@ describe("Team in Spanish", () => {
     renderWithApp(<TeamView venueId="v1" />);
 
     expect(await screen.findByRole("heading", { name: "Equipo" })).toBeInTheDocument();
-    expect(await screen.findByRole("combobox", { name: "Rol de bo@example.com" })).toHaveDisplayValue("escritura");
+    expect(await screen.findByRole("combobox", { name: "Rol de bo@example.com" })).toHaveDisplayValue("Puede editar");
     expect(await screen.findByText("Registro de auditoría")).toBeInTheDocument();
     expect(await screen.findByText("Miembro quitado")).toBeInTheDocument();
     expect(screen.getByText("pendiente")).toBeInTheDocument();

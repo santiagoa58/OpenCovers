@@ -41,12 +41,10 @@ describe("TeamView", () => {
 
   it("summarises people, admins and pending invites", async () => {
     setup();
-    const people = (await screen.findByText("People")).parentElement as HTMLElement;
-    expect(within(people).getByText("2")).toBeInTheDocument();
-    const admins = screen.getByText("Admins").parentElement as HTMLElement;
-    expect(within(admins).getByText("1")).toBeInTheDocument();
-    const invites = screen.getByText("Pending invites").parentElement as HTMLElement;
-    expect(within(invites).getByText("1")).toBeInTheDocument();
+    const summary = await screen.findByTestId("team-summary");
+    expect(summary).toHaveTextContent("2 people");
+    expect(summary).toHaveTextContent("1 admin");
+    expect(summary).toHaveTextContent("1 invitation waiting");
   });
 
   it("shows each member's initial and each invitation's status", async () => {
@@ -55,7 +53,7 @@ describe("TeamView", () => {
     expect(screen.getByText("B")).toBeInTheDocument();
     const row = screen.getByText("new@example.com").closest("li") as HTMLElement;
     expect(within(row).getByText("pending")).toBeInTheDocument();
-    expect(within(row).getByText("read")).toBeInTheDocument();
+    expect(within(row).getByText("View only")).toBeInTheDocument();
   });
 
   it("lists members with their role", async () => {
@@ -153,7 +151,7 @@ describe("TeamView", () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
     await user.click(await screen.findByRole("button", { name: /Invite/ }));
     const dialog = await screen.findByRole("dialog");
-    await user.selectOptions(within(dialog).getByLabelText("Role"), "write");
+    await user.click(within(dialog).getByRole("radio", { name: /Can edit/ }));
     await user.click(within(dialog).getByRole("button", { name: "Create invitation" }));
 
     expect(await within(dialog).findByText("i2.secret")).toBeInTheDocument();

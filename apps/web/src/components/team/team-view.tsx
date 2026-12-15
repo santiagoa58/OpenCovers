@@ -6,7 +6,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill, type PillTone } from "@/components/pill";
-import { Stat } from "@/components/stat";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -88,15 +87,15 @@ export function TeamView({ venueId }: { venueId: string }) {
         }
       />
       {members.data && (
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label={t("team.stat.people")} value={list.length} />
-          <Stat label={t("team.stat.admins")} value={list.filter((m) => m.role === "admin").length} />
-          <Stat
-            label={t("team.stat.pendingInvites")}
-            value={pending.length}
-            tone={pending.length > 0 ? "warning" : "default"}
-          />
-        </div>
+        <p data-testid="team-summary" className="flex flex-wrap items-center gap-2 text-sm">
+          <Pill tone="muted">{t("team.summary.people", { count: list.length })}</Pill>
+          <Pill tone="muted">{t("team.summary.admins", { count: list.filter((m) => m.role === "admin").length })}</Pill>
+          {pending.length > 0 && (
+            <Pill tone="warning" dot>
+              {t("team.summary.pending", { count: pending.length })}
+            </Pill>
+          )}
+        </p>
       )}
       <MembersCard venueId={venueId} />
       <InvitationsCard venueId={venueId} />
@@ -178,6 +177,17 @@ function MembersCard({ venueId }: { venueId: string }) {
             ))}
           </ul>
         )}
+        <details className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">{t("team.roles.title")}</summary>
+          <dl className="mt-2 space-y-1 text-muted-foreground">
+            {(["read", "write", "admin"] as const).map((role) => (
+              <div key={role}>
+                <dt className="inline font-medium text-foreground">{t(`common.role.${role}`)}: </dt>
+                <dd className="inline">{t(`team.roles.${role}`)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </CardContent>
       <Dialog open={target !== null} onOpenChange={(open) => !open && setTarget(null)}>
         <DialogContent>

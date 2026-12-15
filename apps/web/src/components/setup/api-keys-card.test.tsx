@@ -16,9 +16,9 @@ describe("ApiKeysCard", () => {
     mockApi({ "GET /v1/venues/v1/keys": { body: { keys: KEYS } } });
     renderWithApp(<ApiKeysCard venueId="v1" />);
     const row = (await screen.findByText("demo-agent")).closest("li") as HTMLElement;
-    expect(within(row).getByText("write")).toBeInTheDocument();
+    expect(within(row).getByText("Can edit")).toBeInTheDocument();
     const other = screen.getByText("reporting").closest("li") as HTMLElement;
-    expect(within(other).getByText("read")).toBeInTheDocument();
+    expect(within(other).getByText("View only")).toBeInTheDocument();
   });
 
   it("revokes the key of the row that was clicked", async () => {
