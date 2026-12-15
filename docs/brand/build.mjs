@@ -36,8 +36,9 @@ const CHROME =
 
 /* ---------------------------------------------------------------- tokens */
 const C = {
-  green: "#0e7c5a",
-  // The open seat. The amber field (#fed878) deepened until it holds on white and on the green.
+  // Aubergine: a hue no table state uses in the staff app (green seated, blue reserved, amber late).
+  brand: "#672654",
+  // The open seat. The amber field (#fed878) deepened until it holds on white and on the aubergine.
   seat: "#f5a623",
   ink: "#000000",
   paper: "#f7f7f5",
@@ -107,16 +108,16 @@ const svg = (vb, w, h, inner, extra = "") =>
 const files = {};
 const TITLE = "<title>OpenCovers</title>";
 
-files["mark.svg"] = svg("0 0 120 120", 512, 512, `${TITLE}${mark(C.green, C.seat)}`);
+files["mark.svg"] = svg("0 0 120 120", 512, 512, `${TITLE}${mark(C.brand, C.seat)}`);
 files["mark-reverse.svg"] = svg("0 0 120 120", 512, 512, `${TITLE}${mark(C.white, C.seat)}`);
 files["mark-black.svg"] = svg("0 0 120 120", 512, 512, `${TITLE}${mark(C.ink)}`);
 files["mark-white.svg"] = svg("0 0 120 120", 512, 512, `${TITLE}${mark(C.white)}`);
-files["mark-small.svg"] = svg("0 0 120 120", 64, 64, `${TITLE}${markSmall(C.green, C.seat)}`);
+files["mark-small.svg"] = svg("0 0 120 120", 64, 64, `${TITLE}${markSmall(C.brand, C.seat)}`);
 
-/** White mark with the amber seat on the green square. `bleed` fills the square (iOS rounds the corners itself). */
+/** White mark with the amber seat on the aubergine square. `bleed` fills the square (iOS rounds the corners itself). */
 function appIcon({ small = false, bleed = false } = {}) {
   const inner = small ? markSmall(C.white, C.seat) : mark(C.white, C.seat);
-  return `<rect width="120" height="120"${bleed ? "" : ` rx="27"`} fill="${C.green}"/><g transform="translate(60 60) scale(${small ? 0.8 : 0.74}) translate(-60 -60)">${inner}</g>`;
+  return `<rect width="120" height="120"${bleed ? "" : ` rx="27"`} fill="${C.brand}"/><g transform="translate(60 60) scale(${small ? 0.8 : 0.74}) translate(-60 -60)">${inner}</g>`;
 }
 files["app-icon.svg"] = svg("0 0 120 120", 512, 512, `${TITLE}${appIcon()}`);
 files["favicon.svg"] = svg("0 0 120 120", 64, 64, `${TITLE}${appIcon({ small: true })}`);
@@ -159,11 +160,11 @@ function stacked(markFill, seat, textFill) {
     `${TITLE}<g transform="translate(${num((S.width - S.mark) / 2)} 0) scale(${S.scale})">${mark(markFill, seat)}</g>${wordmark(textFill, (S.width - inkWidth(S.size)) / 2, S.y, S.size)}`,
   );
 }
-files["logo-horizontal.svg"] = horizontal(C.green, C.seat, C.ink);
+files["logo-horizontal.svg"] = horizontal(C.brand, C.seat, C.ink);
 files["logo-horizontal-reverse.svg"] = horizontal(C.white, C.seat, C.white);
 files["logo-horizontal-white.svg"] = horizontal(C.white, null, C.white);
 files["logo-horizontal-black.svg"] = horizontal(C.ink, null, C.ink);
-files["logo-stacked.svg"] = stacked(C.green, C.seat, C.ink);
+files["logo-stacked.svg"] = stacked(C.brand, C.seat, C.ink);
 files["logo-stacked-reverse.svg"] = stacked(C.white, C.seat, C.white);
 files["logo-stacked-white.svg"] = stacked(C.white, null, C.white);
 files["logo-stacked-black.svg"] = stacked(C.ink, null, C.ink);
@@ -252,7 +253,7 @@ for (const name of ["logo-stacked", "logo-stacked-reverse"])
 
 /* Social images: the table, cropped, beside the logo and the line. */
 const big = (size, right, top) =>
-  `<div style="position:absolute;right:${right}px;top:${top}px;width:${size}px;height:${size}px">${svg("0 0 120 120", size, size, mark(C.green, C.seat))}</div>`;
+  `<div style="position:absolute;right:${right}px;top:${top}px;width:${size}px;height:${size}px">${svg("0 0 120 120", size, size, mark(C.brand, C.seat))}</div>`;
 
 function social(out, w, h, { size, right, top, headline, sub, pad, name, hl }) {
   // `name` is the size of the wordmark; the lockup is the horizontal logo at that type size.
@@ -307,7 +308,7 @@ const row = (file, list) => list.map((s) => fit(file, s, s)).join("");
 const sheet = `
   <div style="padding:48px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px">
     ${cell(C.paper, hz("logo-horizontal.svg", 110), 2)}
-    ${cell(C.green, hz("logo-horizontal-reverse.svg", 110), 2)}
+    ${cell(C.brand, hz("logo-horizontal-reverse.svg", 110), 2)}
     ${cell(C.paper, st("logo-stacked.svg", 200))}
     ${cell(C.ink, st("logo-stacked-reverse.svg", 200))}
     ${cell(C.ink, hz("logo-horizontal-white.svg", 60))}
@@ -315,7 +316,7 @@ const sheet = `
     ${cell(C.paper, row("mark.svg", [140, 64, 48, 32, 24]), 2)}
     ${cell(C.periwinkle, fit("mark.svg", 140, 140))}
     ${cell(C.amber, fit("mark-black.svg", 140, 140))}
-    ${cell(C.green, fit("mark-reverse.svg", 140, 140))}
+    ${cell(C.brand, fit("mark-reverse.svg", 140, 140))}
     ${cell(C.ink, fit("mark-white.svg", 140, 140))}
     ${cell(C.paper, fit("app-icon.svg", 120, 120) + row("favicon.svg", [48, 32, 16]) + row("mark-small.svg", [48, 32, 16]), 2)}
   </div>`;

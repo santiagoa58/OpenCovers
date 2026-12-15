@@ -64,7 +64,7 @@ export interface Theme {
 /** The widget's built-in theme, as `apps/widget/src/styles.css` and `apps/widget/src/theme.ts` set it. */
 export const DEFAULT_THEME = {
   colors: {
-    primary: "#1f4d3a",
+    primary: "#672654",
     onPrimary: "#ffffff",
     background: "#ffffff",
     surface: "#f5f3ef",
@@ -78,8 +78,8 @@ export const DEFAULT_THEME = {
 
 /** The widget's dark built-in colors, as the dark block of `apps/widget/src/styles.css` sets them. */
 export const DEFAULT_DARK_COLORS: Record<ColorKey, string> = {
-  primary: "#6fcf9f",
-  onPrimary: "#0d2018",
+  primary: "#e6bfd9",
+  onPrimary: "#33162a",
   background: "#181715",
   surface: "#262420",
   text: "#f1eee8",

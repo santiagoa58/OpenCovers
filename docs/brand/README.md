@@ -8,8 +8,8 @@ Una **mesa con un sitio libre**, vista desde arriba: el tablero redondo y macizo
 - **Marca completa** (`mark.svg`): seis sillas. Para 32 px o más.
 - **Marca simplificada** (`mark-small.svg`, y dentro de `favicon.svg` y `favicon-*.png`): cuatro sillas más gruesas, la libre arriba a la derecha. Para 16–48 px; por debajo de 32 px, siempre esta.
 - **A una tinta** (`mark-black.svg`, `mark-white.svg`): la silla libre no se dibuja. El hueco es el sitio libre, así que la idea no depende del color.
-- **En negativo** (`mark-reverse.svg`): mesa y sillas en blanco y la silla libre en ámbar, para fondo verde o negro.
-- **Icono de app** (`app-icon*.png`): la marca en negativo sobre cuadrado verde de esquinas redondeadas. `apple-touch-icon.png` es el mismo icono a sangre, sin esquinas, porque iOS las recorta él mismo.
+- **En negativo** (`mark-reverse.svg`): mesa y sillas en blanco y la silla libre en ámbar, para fondo berenjena o negro.
+- **Icono de app** (`app-icon*.png`): la marca en negativo sobre cuadrado berenjena de esquinas redondeadas. `apple-touch-icon.png` es el mismo icono a sangre, sin esquinas, porque iOS las recorta él mismo.
 
 ### Geometría
 Lienzo de 120 × 120 con centro en (60, 60); los ángulos se miden en el sentido de las agujas del reloj desde las doce. Todo sale de un módulo de 14:
@@ -26,15 +26,17 @@ Lienzo de 120 × 120 con centro en (60, 60); los ángulos se miden en el sentido
 ## Color
 | Rol | Valor |
 |---|---|
-| Verde (marca) | `#0e7c5a` |
+| Berenjena (marca) | `#672654` |
 | Ámbar (solo la silla libre) | `#f5a623` |
 | Tinta | `#000000` |
 | Papel | `#f7f7f5` |
 | Campos (solo en piezas de campaña) | `#97aaf6` `#bbf697` `#fed878` `#6ef8fb` |
 
-El ámbar de la silla es el campo `#fed878` oscurecido: el original casi no se ve sobre blanco (contraste 1,4:1) y se confunde con el blanco sobre el verde. `#f5a623` da 2,0:1 sobre blanco, 2,6:1 sobre el verde y 8,6:1 sobre negro, y es el mismo valor en claro y en oscuro. No se usa para nada más: ni texto, ni botones, ni otra silla.
+El berenjena es el color de la marca porque en la app ningún estado de mesa lo usa: el verde es «sentada», el azul «reservada», el ámbar «con retraso» y el rojo «fuera de hora». Así los colores vivos solo significan lo que pasa en la sala. Se usa siempre oscuro: sus tonos claros tiran a rosa, y para fondos suaves se usa el papel.
 
-Marca en verde con la silla ámbar sobre papel, blanco o campos claros; en negativo sobre verde o negro; a una tinta (negro o blanco) cuando solo hay un color, y en negro sobre el campo ámbar, donde la silla ámbar no se vería. No uses degradados ni sombras.
+El ámbar de la silla es el campo `#fed878` oscurecido: el original casi no se ve sobre blanco (contraste 1,4:1) y se confunde con el blanco sobre el berenjena. `#f5a623` da 2,0:1 sobre blanco, 5,2:1 sobre el berenjena y 10,4:1 sobre negro, y es el mismo valor en claro y en oscuro. No se usa para nada más: ni texto, ni botones, ni otra silla.
+
+Marca en berenjena con la silla ámbar sobre papel, blanco o campos claros; en negativo sobre berenjena o negro; a una tinta (negro o blanco) cuando solo hay un color, y en negro sobre el campo ámbar, donde la silla ámbar no se vería. No uses degradados ni sombras.
 
 ## Tipografía
 Wordmark: **League Spartan 700**, tracking −0,03em. Texto: **Figtree**. Ambas con licencia OFL.
@@ -47,7 +49,7 @@ Wordmark: **League Spartan 700**, tracking −0,03em. Texto: **Figtree**. Ambas 
 ## Uso
 - Espacio libre: alrededor de la marca, al menos el radio de la mesa (≈ 1/4 del diámetro de la marca).
 - Tamaño mínimo: marca completa 32 px; por debajo, la simplificada, hasta 16 px. Logo horizontal, 120 px de ancho.
-- La silla libre siempre arriba a la derecha y siempre una sola. No girar, no deformar, no cambiar el verde ni el ámbar, no pintar de ámbar otra silla, no poner la marca sobre fotos sin un campo plano debajo.
+- La silla libre siempre arriba a la derecha y siempre una sola. No girar, no deformar, no cambiar el berenjena ni el ámbar, no pintar de ámbar otra silla, no poner la marca sobre fotos sin un campo plano debajo.
 
 ## Archivos
 - `svg/`: `mark`, `mark-reverse`, `mark-black`, `mark-white`, `mark-small`, `app-icon`, `favicon`, `logo-horizontal` y `logo-stacked` (cada uno con `-reverse`, `-white` y `-black`).

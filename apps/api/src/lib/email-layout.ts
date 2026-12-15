@@ -1,13 +1,13 @@
 // The one layout every outgoing email shares, as HTML and as plain text from the same blocks, so the two parts say
 // the same thing. Hand-built tables with inline CSS: no framework, no template engine, no web fonts (Figtree first,
-// then the system sans), no gradients, no shadows. Brand per docs/brand/README.md: green #0e7c5a, ink, paper #f7f7f5.
+// then the system sans), no gradients, no shadows. Brand per docs/brand/README.md: aubergine #672654, ink, paper #f7f7f5.
 //
 // What it does for the clients that matter:
 //  - Gmail and Apple Mail: a `<style>` block with a dark palette under `prefers-color-scheme`, `color-scheme` metas, and
 //    a phone breakpoint. Every color is also inline, so a client that drops the block still shows the light design.
 //  - Outlook for Windows (Word engine): buttons are VML `roundrect`s inside conditional comments, with the pixel
 //    density setting its images need. Outlook.com dark mode is covered by the `[data-ogsc]` and `[data-ogsb]` rules.
-//  - Forced inversion (Gmail Android, some Outlook builds): no pure black or white text, the one image is a green
+//  - Forced inversion (Gmail Android, some Outlook builds): no pure black or white text, the one image is an aubergine
 //    square with a white mark, a venue logo sits on its own white tile, and the button carries its own colors.
 //  - Blocked images: every image has fixed width and height in a cell of the same size, so nothing shifts.
 //
@@ -27,8 +27,8 @@ export const LIGHT = {
   ink: "#141413",
   muted: "#5b5b57",
   rule: "#e2e2de",
-  link: "#0e7c5a",
-  accent: "#0e7c5a",
+  link: "#672654",
+  accent: "#672654",
   onAccent: "#ffffff",
 } as const;
 
@@ -40,9 +40,9 @@ export const DARK = {
   ink: "#f3f1ec",
   muted: "#b8b5ac",
   rule: "#3a3935",
-  link: "#6fd6ae",
-  accent: "#3ecb9b",
-  onAccent: "#0a1f17",
+  link: "#e6bfd9",
+  accent: "#f1e9dc",
+  onAccent: "#33162a",
 } as const;
 
 /** The colors a venue's theme gives the buttons. A pair that fails 4.5:1 is dropped for the brand's. */

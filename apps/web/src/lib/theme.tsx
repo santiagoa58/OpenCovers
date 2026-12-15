@@ -26,7 +26,7 @@ interface ThemeContextValue {
 }
 
 /** `--background` of each palette as a hex colour, for the `theme-color` of the page. */
-const PAPER: Record<Theme, string> = { light: "#f8f5f0", dark: "#12100d" };
+const PAPER: Record<Theme, string> = { light: "#f8f5f0", dark: "#120c10" };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
