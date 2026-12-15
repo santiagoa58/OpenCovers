@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type { UIMessage } from "ai";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setUndoWindow } from "@/lib/deferred";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
@@ -97,6 +98,10 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] 
       sent.push({ method, path, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
       if (method === "POST" && path === CHAT) return stream(queue.shift() ?? []);
       if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/modify`) return json({ ...reservation, version: 3 });
+      if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/cancel`) return json({ ...reservation, status: "cancelled" });
+      if (method === "POST" && path === `/v1/venues/${VENUE}/waitlist/w7/cancel`) return json({ entries: [] });
+      if (method === "POST" && path === `/v1/venues/${VENUE}/waitlist/w3/unseat`) return json({ entries: [] });
+      if (path === `/v1/venues/${VENUE}/waitlist`) return json({ entries: [] });
       if (path === "/v1/venues") return json({ venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] });
       if (path === `/v1/venues/${VENUE}/assistant`) return json({ enabled });
       if (path === `/v1/venues/${VENUE}/tables`) return json({ tables });
@@ -201,8 +206,11 @@ describe("a change the assistant proposes", () => {
     expect(await within(card).findByText("Patel")).toBeInTheDocument();
     expect(within(card).getByText(/Party of 4/)).toHaveTextContent("19:00");
     expect(within(card).getByText("T1 becomes T5")).toBeInTheDocument();
+    expect(within(card).getByText("Waiting for you")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Apply" })).toBeEnabled();
     expect(within(card).getByRole("button", { name: "Dismiss" })).toBeEnabled();
+    // What still waits is counted where the person writes, so it is not lost up the conversation.
+    expect(within(screen.getByTestId("assistant-waiting")).getByText("1 change waits for you")).toBeInTheDocument();
     // The lookup is one quiet line.
     expect(screen.getByText("Checked the tables")).toBeInTheDocument();
     // Nothing was written, and no second request was made.
@@ -229,10 +237,15 @@ describe("a change the assistant proposes", () => {
     });
     expect(await screen.findByText("Moved to T5")).toBeInTheDocument();
     expect(await screen.findByText("Done.")).toBeInTheDocument();
+    // The decided change is a record that says its state in words, and it has nothing left to decide.
+    expect(screen.getByText("Applied")).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for you")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(screen.getByText("Undone")).toBeInTheDocument());
+    expect(screen.queryByText("Applied")).not.toBeInTheDocument();
     const undo = server.sent.find((request) => request.path === `/v1/venues/${VENUE}/reservations/r1/modify`);
     expect(undo?.body).toMatchObject({ date: "2030-05-10", time: "19:00", partySize: 4, tables: ["t1"] });
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
@@ -248,7 +261,9 @@ describe("a change the assistant proposes", () => {
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { id: "a1", approved: false } });
-    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
+    expect(await screen.findByText("Not applied · dismissed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     expect(await screen.findByText("Left as it was.")).toBeInTheDocument();
     expect(server.sent.filter((request) => request.method === "POST" && request.path !== CHAT)).toHaveLength(0);
   });
@@ -263,7 +278,195 @@ describe("a change the assistant proposes", () => {
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "output-denied", approval: { approved: false } });
-    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
+    expect(await screen.findByText("Not applied · dismissed")).toBeInTheDocument();
+  });
+});
+
+/** The assistant proposes one change and stops for the person. */
+const proposal = (toolName: string, input: Chunk): Chunk[] => [
+  { type: "start", messageId: "m1" },
+  { type: "start-step" },
+  { type: "tool-input-available", toolCallId: "c1", toolName, input },
+  { type: "tool-approval-request", approvalId: "a1", toolCallId: "c1" },
+  { type: "finish-step" },
+  { type: "finish", finishReason: "tool-calls" },
+];
+
+/** The server applied the approved change and the assistant says a word about it. */
+const applied = (output: Chunk, words = "Done."): Chunk[] => [
+  { type: "start", messageId: "m1" },
+  { type: "tool-output-available", toolCallId: "c1", output, dynamic: false },
+  { type: "start-step" },
+  { type: "text-start", id: "t1" },
+  { type: "text-delta", id: "t1", delta: words },
+  { type: "text-end", id: "t1" },
+  { type: "finish-step" },
+  { type: "finish", finishReason: "stop" },
+];
+
+const CANCEL = proposal("cancelReservation", { reservationId: "r1" });
+const CANCELLED = applied({ ok: true, reservation: { id: "r1", time: "19:00", partySize: 4, guestName: "Patel", status: "cancelled", tables: [] } }, "Cancelled.");
+const ANSWER: Chunk[] = [
+  { type: "start", messageId: "m2" },
+  { type: "start-step" },
+  { type: "text-start", id: "t2" },
+  { type: "text-delta", id: "t2", delta: "Nobody else." },
+  { type: "text-end", id: "t2" },
+  { type: "finish-step" },
+  { type: "finish", finishReason: "stop" },
+];
+
+describe("a cancellation the assistant proposes", () => {
+  let restore: number | null = null;
+  afterEach(() => {
+    if (restore !== null) setUndoWindow(restore);
+    restore = null;
+  });
+  /** The approval stays held until something flushes it, so the test can look at the card in between. */
+  const hold = () => {
+    restore = setUndoWindow(0);
+  };
+
+  it("is not sent at once: the card says it is about to cancel, and Undo brings the decision back", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    expect(within(card).getByText(/a few seconds to undo/)).toBeInTheDocument();
+    expect(within(card).queryByText(/cannot be undone/i)).not.toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Cancelling in a moment…")).toBeInTheDocument();
+    expect(screen.getByText("Not sent yet. Undo keeps the reservation.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("assistant-waiting")).not.toBeInTheDocument();
+    expect(server.chats()).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    const again = await screen.findByRole("region", { name: "Cancel reservation" });
+    expect(within(again).getByRole("button", { name: "Apply" })).toBeEnabled();
+    expect(within(again).getByRole("button", { name: "Dismiss" })).toBeEnabled();
+    expect(screen.queryByText("Cancelling in a moment…")).not.toBeInTheDocument();
+    // Nothing was sent: not the approval, and no cancel through the staff API.
+    expect(server.chats()).toHaveLength(1);
+    expect(server.sent.filter((request) => request.method === "POST" && request.path !== CHAT)).toHaveLength(0);
+  });
+
+  it("is sent when the window closes, and then it is final: the record says so and offers no Undo", async () => {
+    const server = mockServer({ answers: [CANCEL, CANCELLED] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(server.chats()).toHaveLength(2));
+    expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { id: "a1", approved: true } });
+    expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
+    expect(screen.getByText("Applied")).toBeInTheDocument();
+    expect(screen.getByText("Final. To bring the guest back, make a new booking.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("goes first when the person writes on: their message follows the answer to it", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL, CANCELLED, ANSWER] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await screen.findByText("Cancelling in a moment…");
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "anyone else tonight?{Enter}");
+
+    await waitFor(() => expect(server.chats()).toHaveLength(3));
+    // The cancellation was approved, not dismissed by the new message.
+    expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { approved: true } });
+    const last = server.chats()[2].body as { messages: { role: string; parts: { text?: string }[] }[] };
+    expect(last.messages.at(-1)).toMatchObject({ role: "user", parts: [{ type: "text", text: "anyone else tonight?" }] });
+    expect(sentCall(server.chats()[2], "c1")).toMatchObject({ state: "output-available" });
+    expect(await screen.findByText("Nobody else.")).toBeInTheDocument();
+    expect(screen.getByText("Reservation cancelled")).toBeInTheDocument();
+  });
+
+  it("is sent when the panel is closed, so an applied cancellation is never lost", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL, CANCELLED] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await screen.findByText("Cancelling in a moment…");
+    useAssistantStore.setState({ open: false });
+
+    await waitFor(() => expect(server.chats()).toHaveLength(2));
+    expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { approved: true } });
+  });
+
+  it("is sent through the staff API when the conversation itself goes away", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await screen.findByText("Cancelling in a moment…");
+    await user.click(screen.getByRole("button", { name: "New chat" }));
+
+    await waitFor(() =>
+      expect(server.sent.filter((request) => request.method === "POST" && request.path === `/v1/venues/${VENUE}/reservations/r1/cancel`)).toHaveLength(1),
+    );
+    expect(server.chats()).toHaveLength(1);
+  });
+});
+
+describe("a waitlist change the assistant makes", () => {
+  it("offers Undo after adding a party: the entry the server named is taken off again", async () => {
+    const server = mockServer({
+      answers: [
+        proposal("addToWaitlist", { partySize: 3, guestName: "Rosa" }),
+        applied({ ok: true, waiting: 1, entry: { id: "w7", partySize: 3, guestName: "Rosa" }, entries: [] }),
+      ],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("put Rosa on the waitlist");
+
+    const card = await screen.findByRole("region", { name: "Add to the waitlist" });
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Added to the waitlist")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(screen.getByText("Undone")).toBeInTheDocument());
+    expect(server.sent.filter((request) => request.path === `/v1/venues/${VENUE}/waitlist/w7/cancel`)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("offers Undo after seating a waiting party: the party goes back to its place", async () => {
+    const server = mockServer({
+      answers: [
+        proposal("seatFromWaitlist", { entryId: "w3" }),
+        applied({ ok: true, reservation: { id: "r9", time: "19:05", partySize: 2, guestName: "Riley", status: "seated", tables: [{ id: "t5", name: "T5" }] } }),
+      ],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("seat the next party waiting");
+
+    const card = await screen.findByRole("region", { name: "Seat from the waitlist" });
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Seated from the waitlist at T5")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(screen.getByText("Undone")).toBeInTheDocument());
+    expect(server.sent.filter((request) => request.method === "POST" && request.path === `/v1/venues/${VENUE}/waitlist/w3/unseat`)).toHaveLength(1);
   });
 });
 

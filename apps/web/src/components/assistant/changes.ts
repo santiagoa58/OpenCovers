@@ -229,17 +229,35 @@ export function resultReservation(call: ToolCall): { id?: string; time?: string;
   };
 }
 
-/** Whether an applied change can be taken back. `before` is the reservation as it was when the person approved. */
+/**
+ * The waitlist entry a change is about: the one a seat was given to (the person approved that id), or the one an
+ * add created (the server names it in the result).
+ */
+export function waitlistEntryIdOf(call: ToolCall): string | undefined {
+  if (call.name === "seatFromWaitlist") return text(call.input.entryId);
+  if (call.name === "addToWaitlist") return text(record(call.output?.entry).id);
+  return undefined;
+}
+
+/**
+ * Whether an applied change can be taken back. `before` is the reservation as it was when the person approved.
+ * A cancellation is the one change with no way back once it is applied, which is why the app holds its approval
+ * for a few seconds first (`AssistantSession.held`).
+ */
 export function canUndo(call: ToolCall, before: Reservation | undefined): boolean {
   switch (call.name) {
     case "modifyReservation":
       return Boolean(before);
     case "setReservationStatus":
       return Boolean(before) && statusReverts(before?.status ?? "", text(call.input.status) ?? "");
-    // A booking made by mistake is taken back by cancelling it. A cancellation itself is final.
+    // A booking made by mistake is taken back by cancelling it.
     case "createReservation":
     case "addWalkIn":
       return Boolean(resultReservation(call)?.id);
+    // A party added to the waitlist is removed again; a party seated from it goes back to its place (C80).
+    case "addToWaitlist":
+    case "seatFromWaitlist":
+      return Boolean(waitlistEntryIdOf(call));
     default:
       return false;
   }
@@ -251,6 +269,13 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
     const id = resultReservation(call)?.id;
     if (!id) throw new Error("nothing to undo");
     await api.cancelReservation(venueId, id);
+    return;
+  }
+  if (call.name === "addToWaitlist" || call.name === "seatFromWaitlist") {
+    const id = waitlistEntryIdOf(call);
+    if (!id) throw new Error("nothing to undo");
+    if (call.name === "addToWaitlist") await api.cancelWaitlist(venueId, id);
+    else await api.unseatWaitlist(venueId, id);
     return;
   }
   if (!before) throw new Error("nothing to undo");

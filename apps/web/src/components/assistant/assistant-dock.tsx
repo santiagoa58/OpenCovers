@@ -6,16 +6,18 @@ import { PlugZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useVenues } from "@/hooks/use-venues";
-import { useT } from "@/i18n";
-import type { Reservation, Venue } from "@/lib/api";
+import { toast } from "sonner";
+import { t as say, useT } from "@/i18n";
+import { api, type Reservation, type Venue } from "@/lib/api";
 import { assistantChatPath, getAssistantStatus, refreshVenueData } from "@/lib/assistant-api";
 import { venueNow } from "@/lib/date";
+import { undoWindow } from "@/lib/deferred";
 import { errorMessage } from "@/lib/error-message";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { AssistantPanel } from "./assistant-panel";
 import { AssistantThread } from "./assistant-thread";
-import { changePhase, changesOf, type ToolCall } from "./changes";
+import { changeKind, changePhase, changesOf, reservationIdOf, type ToolCall } from "./changes";
 import { AssistantSessionContext, type AssistantSession } from "./session";
 
 /** How much of a long conversation goes back to the server with each message (it reads at most 60). */
@@ -101,14 +103,88 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     setBefore((known) => (known[callId] === reservation ? known : { ...known, [callId]: reservation }));
   }, []);
 
+  // The SDK's answer function is a new one on every render; the timers of held cancellations need the current one.
+  const respond = useRef(addToolApprovalResponse);
+  respond.current = addToolApprovalResponse;
+
+  // An approved cancellation waits here for a few seconds before its approval is sent: Undo in that window costs
+  // nothing, because nothing has happened on the server. The same window as a cancel made on the screens.
+  const [held, setHeld] = useState<string[]>([]);
+  const holding = useRef(new Map<string, { call: ToolCall; timer: ReturnType<typeof setTimeout> | null }>());
+
+  const letGo = useCallback((callId: string): ToolCall | undefined => {
+    const entry = holding.current.get(callId);
+    if (!entry) return undefined;
+    if (entry.timer) clearTimeout(entry.timer);
+    holding.current.delete(callId);
+    setHeld((ids) => ids.filter((id) => id !== callId));
+    return entry.call;
+  }, []);
+
+  /** The window closed (or something flushed it): the approval goes to the server, which cancels. */
+  const commit = useCallback(
+    (callId: string) => {
+      const call = letGo(callId);
+      if (call?.approvalId) void respond.current({ id: call.approvalId, approved: true });
+    },
+    [letGo],
+  );
+  const commitAll = useCallback(() => {
+    for (const callId of [...holding.current.keys()]) commit(callId);
+  }, [commit]);
+
+  /** Undo on a held cancellation: the card asks for a decision again. */
+  const release = useCallback((callId: string) => void letGo(callId), [letGo]);
+
   const decide = useCallback(
     (calls: ToolCall[], approved: boolean) => {
       for (const call of calls) {
-        if (call.approvalId) void addToolApprovalResponse({ id: call.approvalId, approved });
+        if (!call.approvalId) continue;
+        if (approved && changeKind(call) === "cancel") {
+          if (holding.current.has(call.id)) continue;
+          const ms = undoWindow();
+          // A window of 0 never closes on its own: tests flush it by closing the panel or sending a message.
+          holding.current.set(call.id, { call, timer: ms > 0 ? setTimeout(() => commit(call.id), ms) : null });
+          setHeld((ids) => [...ids, call.id]);
+          continue;
+        }
+        void respond.current({ id: call.approvalId, approved });
       }
     },
-    [addToolApprovalResponse],
+    [commit],
   );
+
+  // Closing the panel, or the phone putting the browser away, does not lose a cancellation the person applied.
+  useEffect(() => {
+    if (!open) commitAll();
+  }, [open, commitAll]);
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") commitAll();
+    };
+    // When the conversation itself goes away (the page, a new chat, another venue) there is no chat left to carry
+    // the approval, so the cancellation the person applied is sent through the staff API instead.
+    const sendDirectly = () => {
+      for (const { call, timer } of holding.current.values()) {
+        if (timer) clearTimeout(timer);
+        const id = reservationIdOf(call);
+        if (!id) continue;
+        api
+          .cancelReservation(venueId, id, { keepalive: true })
+          .then(() => toast.success(say("agenda.cancelled")))
+          .catch((err) => toast.error(errorMessage(err, say("agenda.cancelFailed"))))
+          .finally(() => void refreshVenueData(queryClient, venueId));
+      }
+      holding.current.clear();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", sendDirectly);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", sendDirectly);
+      sendDirectly();
+    };
+  }, [commitAll, queryClient, venueId]);
 
   const markUndone = useCallback(
     (callId: string) => {
@@ -128,7 +204,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   }, [clearError, sendMessage]);
 
   const changes = changesOf(messages);
-  const undecided = changes.filter((call) => changePhase(call) === "pending").length;
+  const undecided = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id)).length;
   const working = status === "submitted" || status === "streaming";
 
   // Every screen shows the venue again once a change has been applied (or has failed part of the way).
@@ -139,23 +215,54 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     seen.current = settled;
   }, [settled, queryClient, venueId]);
 
+  /** Send what the person wrote. Changes left undecided are dismissed for them, never applied behind a new request. */
+  const sendNow = useCallback(
+    (value: string) => {
+      setMessages((current) =>
+        rewriteCalls(current, (part) =>
+          part.state === "approval-requested" || part.state === "approval-responded"
+            ? { ...part, state: "output-denied", approval: { ...part.approval, approved: false, reason: MOVED_ON } }
+            : null,
+        ),
+      );
+      void sendMessage({ text: value });
+    },
+    [setMessages, sendMessage],
+  );
+
+  // A message written while a cancellation was held waits here: the cancellation the person applied goes first,
+  // and the message follows the answer to it.
+  const [outbox, setOutbox] = useState<string | null>(null);
+  const unsettled = changes.some((call) => ["pending", "queued"].includes(changePhase(call)));
+  useEffect(() => {
+    if (outbox === null || working || error || unsettled || held.length > 0) return;
+    setOutbox(null);
+    sendNow(outbox);
+  }, [outbox, working, error, unsettled, held, sendNow]);
+
   const send = (value: string) => {
     clearError();
-    // A change left waiting is answered for the person: it is dismissed, never applied behind a new request.
-    setMessages((current) =>
-      rewriteCalls(current, (part) =>
-        part.state === "approval-requested" || part.state === "approval-responded"
-          ? { ...part, state: "output-denied", approval: { ...part.approval, approved: false, reason: MOVED_ON } }
-          : null,
-      ),
-    );
-    void sendMessage({ text: value });
+    if (outbox !== null) {
+      setOutbox(`${outbox}\n${value}`);
+      return;
+    }
+    if (holding.current.size > 0) {
+      setOutbox(value);
+      // The rest of that step is dismissed, as a new message always does, so the step can be answered.
+      decide(
+        changes.filter((call) => changePhase(call) === "pending" && !holding.current.has(call.id)),
+        false,
+      );
+      commitAll();
+      return;
+    }
+    sendNow(value);
   };
 
   const today = venueNow(venue.timezone).date;
   const session = useMemo<AssistantSession>(
-    () => ({ venueId, today, before, remember, decide, markUndone, retry, working, undecided }),
-    [venueId, today, before, remember, decide, markUndone, retry, working, undecided],
+    () => ({ venueId, today, before, remember, decide, held, release, markUndone, retry, working, undecided }),
+    [venueId, today, before, remember, decide, held, release, markUndone, retry, working, undecided],
   );
 
   if (!open) return null;
@@ -164,7 +271,15 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     <AssistantSessionContext.Provider value={session}>
       <AssistantPanel onClose={() => setOpen(false)} onNewChat={messages.length > 0 ? onNewChat : undefined}>
         <Body venueId={venueId}>
-          <AssistantThread messages={messages} status={status} error={error} onSend={send} onStop={() => void stop()} onRetry={retry} />
+          <AssistantThread
+            messages={messages}
+            status={status}
+            error={error}
+            outbox={outbox}
+            onSend={send}
+            onStop={() => void stop()}
+            onRetry={retry}
+          />
         </Body>
       </AssistantPanel>
     </AssistantSessionContext.Provider>

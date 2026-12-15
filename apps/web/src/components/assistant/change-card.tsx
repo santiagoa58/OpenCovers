@@ -10,6 +10,7 @@ import {
   CircleCheckIcon,
   CircleSlashIcon,
   CircleXIcon,
+  HourglassIcon,
   ListPlusIcon,
   LoaderCircleIcon,
   PencilLineIcon,
@@ -26,7 +27,8 @@ import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT } from "@/i18n";
 import { api, type Reservation, type Table } from "@/lib/api";
 import { refreshVenueData } from "@/lib/assistant-api";
-import { apiErrorText, errorMessage } from "@/lib/error-message";
+import { undoWindow } from "@/lib/deferred";
+import { apiErrorText, errorMessage, isApiError } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
 import {
   canUndo,
@@ -63,11 +65,17 @@ const KIND_ICON: Record<ChangeKind, ComponentType<{ className?: string }>> = {
   unknown: PencilLineIcon,
 };
 
-/** One change the assistant proposes: a preview to approve, then a one-line record of what became of it. */
+/**
+ * One change the assistant proposes. While it waits for the person it is a card with the two buttons, and nothing
+ * else in the conversation has those. Once decided it is a record that only reads: a worded, coloured status and,
+ * while the engine can still take the change back, Undo.
+ */
 export function ChangeCard({ call }: { call: ToolCall }) {
+  const { held } = useAssistantSession();
   const phase = changePhase(call);
   if (phase === "draft") return null;
-  return phase === "pending" ? <Preview call={call} /> : <Outcome call={call} />;
+  if (phase !== "pending") return <Outcome call={call} />;
+  return held.includes(call.id) ? <Holding call={call} /> : <Preview call={call} />;
 }
 
 function Preview({ call }: { call: ToolCall }) {
@@ -96,8 +104,20 @@ function Preview({ call }: { call: ToolCall }) {
     <section
       data-pending-change
       aria-labelledby={headingId}
-      className={cn("overflow-hidden rounded-xl border bg-card shadow-xs", destructive && "border-destructive/40")}
+      className={cn(
+        "overflow-hidden rounded-xl border-2 bg-card shadow-sm duration-300 animate-in fade-in-0 slide-in-from-bottom-1",
+        destructive ? "border-destructive/50" : "border-primary/45",
+      )}
     >
+      <p
+        className={cn(
+          "flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold tracking-wide uppercase",
+          destructive ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
+        )}
+      >
+        <HourglassIcon aria-hidden="true" className="size-3.5" />
+        {t("assistant.status.pending")}
+      </p>
       <div className="flex items-start gap-3 px-3.5 pt-3">
         <span
           aria-hidden="true"
@@ -109,10 +129,9 @@ function Preview({ call }: { call: ToolCall }) {
           <Icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 id={headingId} className={cn("text-sm leading-5 font-semibold", destructive && "text-destructive")}>
+          <h3 id={headingId} className={cn("text-sm leading-7 font-semibold", destructive && "text-destructive")}>
             {t(KIND_TITLE[kind])}
           </h3>
-          <p className="text-xs text-muted-foreground">{t("assistant.card.needsApproval")}</p>
         </div>
       </div>
 
@@ -131,8 +150,8 @@ function Preview({ call }: { call: ToolCall }) {
         )}
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t bg-muted/40 px-3.5 py-2.5">
-        <Button variant="secondary" size="sm" disabled={working} onClick={() => decide([call], false)}>
+      <div className="grid grid-cols-2 gap-2 border-t bg-muted/40 px-3.5 py-2.5 sm:flex sm:justify-end">
+        <Button variant="outline" size="sm" disabled={working} onClick={() => decide([call], false)}>
           {t("assistant.dismiss")}
         </Button>
         <Button
@@ -183,7 +202,7 @@ function Details({ call, kind, reservation, tables }: { call: ToolCall; kind: Ch
           <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.nothingChanges")}</p>
         )}
         {kind === "finish" && <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.freesTable")}</p>}
-        {kind === "cancel" && <p className="mt-2 text-xs font-medium text-destructive">{t("assistant.card.cannotUndo")}</p>}
+        {kind === "cancel" && <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.cancelNote")}</p>}
       </>
     );
   }
@@ -286,12 +305,51 @@ function Change({ row }: { row: ModifyRow }) {
   );
 }
 
-/** What became of a change the person has decided: one line, with Undo while the engine can still take it back. */
+/**
+ * A cancellation the person applied, in the few seconds before it is sent. Nothing has happened yet, so Undo here
+ * simply brings the two buttons back.
+ */
+function Holding({ call }: { call: ToolCall }) {
+  const t = useT();
+  const { before, release } = useAssistantSession();
+  const who = before[call.id]?.guest.name;
+  // The bar under the card empties over the window, so the person sees how long Undo stays.
+  const [draining, setDraining] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setDraining(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <ChangeRecord
+      tone="danger"
+      icon={LoaderCircleIcon}
+      spin
+      status={t("assistant.status.holding")}
+      title={t(KIND_TITLE.cancel)}
+      who={who}
+      note={t("assistant.card.holdNote")}
+      action={
+        <Button variant="outline" size="sm" onClick={() => release(call.id)}>
+          <Undo2Icon aria-hidden="true" />
+          {t("assistant.undo")}
+        </Button>
+      }
+    >
+      <span
+        aria-hidden="true"
+        className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-destructive/70 motion-reduce:hidden"
+        style={{ transform: draining ? "scaleX(0)" : "scaleX(1)", transition: `transform ${undoWindow()}ms linear` }}
+      />
+    </ChangeRecord>
+  );
+}
+
+/** What became of a change the person has decided. It only reads; Undo is its one action, while there is a way back. */
 function Outcome({ call }: { call: ToolCall }) {
   const t = useT();
   const time = useTimeDisplay();
   const queryClient = useQueryClient();
-  const { venueId, before, markUndone, retry, working, undecided } = useAssistantSession();
+  const { venueId, before, markUndone, retry, working, undecided, held } = useAssistantSession();
   const tables = useTables(venueId).data?.tables ?? [];
   const [undoing, setUndoing] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
@@ -329,11 +387,13 @@ function Outcome({ call }: { call: ToolCall }) {
         return at ? t("assistant.done.created", { time: time(at) }) : t("assistant.done.applied");
       }
       case "walkIn":
-        return t("assistant.done.walkIn");
+        return result?.tables.length ? t("assistant.done.walkInAt", { tables: result.tables.join(", ") }) : t("assistant.done.walkIn");
       case "waitlistAdd":
         return t("assistant.done.waitlistAdded");
       case "waitlistSeat":
-        return t("assistant.done.waitlistSeated");
+        return result?.tables.length
+          ? t("assistant.done.waitlistSeatedAt", { tables: result.tables.join(", ") })
+          : t("assistant.done.waitlistSeated");
       default:
         return t("assistant.done.applied");
     }
@@ -346,7 +406,8 @@ function Outcome({ call }: { call: ToolCall }) {
       await undoChange(venueId, call, snapshot);
       markUndone(call.id);
     } catch (err) {
-      setUndoError(errorMessage(err, t("assistant.undoFailed")));
+      const tooLate = kind === "waitlistSeat" && isApiError(err, "invalid_transition");
+      setUndoError(tooLate ? t("waitlist.unseatTooLate") : errorMessage(err, t("assistant.undoFailed")));
     } finally {
       setUndoing(false);
       void refreshVenueData(queryClient, venueId);
@@ -354,36 +415,49 @@ function Outcome({ call }: { call: ToolCall }) {
   };
 
   if (phase === "queued") {
-    const stalled = !working && undecided === 0;
-    return (
-      <Line
-        tone="muted"
-        icon={stalled ? CircleSlashIcon : LoaderCircleIcon}
-        spin={!stalled && working}
-        title={title}
-        who={who}
-        note={stalled ? t("assistant.card.notFinished") : working ? t("assistant.card.applying") : t("assistant.card.queued")}
-        action={
-          stalled ? (
-            <Button variant="outline" size="xs" onClick={retry}>
+    // Approved, and waiting: for the rest of the step to be decided, for a held cancellation, or for the server.
+    const stalled = !working && undecided === 0 && held.length === 0;
+    if (stalled) {
+      return (
+        <ChangeRecord
+          tone="warning"
+          icon={CircleSlashIcon}
+          status={t("assistant.status.notFinished")}
+          title={title}
+          who={who}
+          note={t("assistant.card.notFinished")}
+          action={
+            <Button variant="outline" size="sm" onClick={retry}>
               {t("common.tryAgain")}
             </Button>
-          ) : undefined
-        }
+          }
+        />
+      );
+    }
+    return (
+      <ChangeRecord
+        tone="muted"
+        icon={LoaderCircleIcon}
+        spin
+        status={working ? t("assistant.status.applying") : t("assistant.status.queued")}
+        title={title}
+        who={who}
+        note={working ? undefined : undecided > 0 ? t("assistant.card.queued") : t("assistant.card.queuedWithHold")}
       />
     );
   }
 
   if (phase === "dismissed") {
-    return <Line tone="muted" icon={CircleSlashIcon} title={title} who={who} note={t("assistant.card.dismissed")} />;
+    return <ChangeRecord tone="muted" icon={CircleSlashIcon} status={t("assistant.status.dismissed")} title={title} who={who} quiet />;
   }
 
   if (phase === "failed") {
     const code = text(call.output?.code);
     return (
-      <Line
+      <ChangeRecord
         tone="danger"
         icon={CircleXIcon}
+        status={t("assistant.status.failed")}
         title={title}
         who={who}
         note={(code && apiErrorText(code)) || t("assistant.card.failed")}
@@ -393,20 +467,21 @@ function Outcome({ call }: { call: ToolCall }) {
   }
 
   if (phase === "undone") {
-    return <Line tone="muted" icon={Undo2Icon} title={summary()} who={who} note={t("assistant.undone")} struck />;
+    return <ChangeRecord tone="muted" icon={Undo2Icon} status={t("assistant.status.undone")} title={summary()} who={who} struck quiet />;
   }
 
   return (
-    <Line
+    <ChangeRecord
       tone="success"
       icon={CircleCheckIcon}
+      status={t("assistant.status.applied")}
       title={summary()}
       who={who}
-      note={undoError ?? (kind === "cancel" ? t("assistant.card.cannotUndo") : undefined)}
+      note={undoError ?? (kind === "cancel" ? t("assistant.card.cancelFinal") : undefined)}
       alert={Boolean(undoError)}
       action={
         canUndo(call, snapshot) ? (
-          <Button variant="outline" size="xs" disabled={undoing} onClick={() => void undo()}>
+          <Button variant="outline" size="sm" disabled={undoing} onClick={() => void undo()}>
             <Undo2Icon aria-hidden="true" />
             {undoing ? t("assistant.undoing") : t("assistant.undo")}
           </Button>
@@ -416,58 +491,82 @@ function Outcome({ call }: { call: ToolCall }) {
   );
 }
 
-function Line({
+type Tone = "success" | "danger" | "warning" | "muted";
+
+const EDGE: Record<Tone, string> = {
+  success: "before:bg-success",
+  danger: "before:bg-destructive",
+  warning: "before:bg-warning",
+  muted: "before:bg-border",
+};
+
+const LABEL: Record<Tone, string> = {
+  success: "bg-success-soft text-success",
+  danger: "bg-danger-soft text-destructive",
+  warning: "bg-warning-soft text-warning",
+  muted: "bg-muted text-muted-foreground",
+};
+
+/**
+ * The record of a decided change. Its state is said three ways, so it cannot be misread: in words (the label),
+ * by its icon, and by its colour (the label and the edge of the record).
+ */
+function ChangeRecord({
   tone,
   icon: Icon,
   spin = false,
+  status,
   title,
   who,
   note,
   action,
   alert = false,
   struck = false,
+  quiet = false,
+  children,
 }: {
-  tone: "success" | "danger" | "muted";
+  tone: Tone;
   icon: ComponentType<{ className?: string }>;
   spin?: boolean;
+  /** The state in words: "Applied", "Not applied · dismissed", "Couldn't apply"… */
+  status: string;
   title: string;
   who?: string;
   note?: string;
   action?: ReactNode;
   alert?: boolean;
   struck?: boolean;
+  /** A change that is not in place (dismissed, undone) steps back, so the applied ones stand out. */
+  quiet?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <div
+      data-change-record={tone}
       className={cn(
-        "flex items-start gap-2.5 rounded-xl border px-3 py-2 text-sm",
-        tone === "success" && "border-success/25 bg-success-soft/60",
-        tone === "danger" && "border-destructive/30 bg-danger-soft/60",
-        tone === "muted" && "bg-muted/50",
+        "relative flex items-center gap-3 overflow-hidden rounded-xl border py-2 pr-2.5 pl-4 text-sm",
+        "before:absolute before:inset-y-0 before:left-0 before:w-1",
+        EDGE[tone],
+        quiet ? "bg-muted/40" : "bg-card",
       )}
     >
-      <Icon
-        aria-hidden="true"
-        className={cn(
-          "mt-0.5 size-4 shrink-0",
-          tone === "success" && "text-success",
-          tone === "danger" && "text-destructive",
-          tone === "muted" && "text-muted-foreground",
-          spin && "animate-spin",
-        )}
-      />
       <div className="min-w-0 flex-1">
-        <p className="break-words">
-          <span className={cn("font-medium", tone === "muted" && "text-muted-foreground", struck && "line-through")}>{title}</span>
+        <p className={cn("inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5 text-xs font-semibold", LABEL[tone])}>
+          <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", spin && "animate-spin")} />
+          {status}
+        </p>
+        <p className="mt-1 break-words">
+          <span className={cn("font-medium", quiet && "text-muted-foreground", struck && "line-through")}>{title}</span>
           {who && <span className="text-muted-foreground">{` · ${who}`}</span>}
         </p>
         {note && (
-          <p role={alert ? "alert" : undefined} className={cn("text-xs", alert ? "text-destructive" : "text-muted-foreground")}>
+          <p role={alert ? "alert" : undefined} className={cn("mt-0.5 text-xs", alert ? "text-destructive" : "text-muted-foreground")}>
             {note}
           </p>
         )}
       </div>
       {action && <div className="shrink-0">{action}</div>}
+      {children}
     </div>
   );
 }

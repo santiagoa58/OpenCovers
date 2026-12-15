@@ -23,6 +23,11 @@ export function setUndoWindow(ms: number): number {
   return previous;
 }
 
+/** The window in use now. The assistant holds an approved cancel for as long. */
+export function undoWindow(): number {
+  return windowMs;
+}
+
 export interface DeferredChange {
   /** One change per record: a second change with the same id sends the first one at once. */
   id: string;

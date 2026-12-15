@@ -5,6 +5,7 @@ import {
   ArrowUpIcon,
   CheckIcon,
   CircleAlertIcon,
+  HandIcon,
   LoaderCircleIcon,
   SparklesIcon,
   SquareIcon,
@@ -43,6 +44,7 @@ export function AssistantThread({
   messages,
   status,
   error,
+  outbox = null,
   onSend,
   onStop,
   onRetry,
@@ -50,12 +52,14 @@ export function AssistantThread({
   messages: UIMessage[];
   status: ChatStatus;
   error?: Error;
+  /** A message the person sent that waits for a held cancellation to be applied first. */
+  outbox?: string | null;
   onSend: (text: string) => void;
   onStop: () => void;
   onRetry: () => void;
 }) {
   const t = useT();
-  const { decide, working, undecided } = useAssistantSession();
+  const { decide, working, undecided, held } = useAssistantSession();
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // Follow the conversation only while the person is at its end: scrolling up to read stops the following.
@@ -102,7 +106,7 @@ export function AssistantThread({
   };
 
   const changes = changesOf(messages);
-  const waiting = changes.filter((call) => changePhase(call) === "pending");
+  const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id));
   const queued = changes.some((call) => changePhase(call) === "queued");
   const last = messages.at(-1);
   const tail = last?.role === "assistant" ? last.parts.at(-1) : undefined;
@@ -123,14 +127,7 @@ export function AssistantThread({
                 <Message key={message.id} message={message} live={working && index === messages.length - 1} />
               ))
             )}
-            {waiting.length > 1 && (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed px-3 py-2">
-                <p className="text-sm text-muted-foreground">{t("assistant.pendingCount", { count: waiting.length })}</p>
-                <Button size="sm" disabled={working} onClick={() => decide(waiting, true)}>
-                  {t("assistant.applyAll", { count: waiting.length })}
-                </Button>
-              </div>
-            )}
+            {outbox !== null && <Said text={outbox} waiting />}
             {quiet && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />
@@ -167,6 +164,28 @@ export function AssistantThread({
       <p role="status" aria-live="polite" className="sr-only">
         {spoken}
       </p>
+      {waiting.length > 0 && (
+        // What still waits for the person stays in view while they read back through the conversation.
+        <div data-testid="assistant-waiting" className="flex items-center gap-2 border-t bg-accent/60 px-3 py-2 text-accent-foreground">
+          <HandIcon aria-hidden="true" className="size-4 shrink-0" />
+          <p className="min-w-0 flex-1 text-sm font-medium">{t("assistant.pendingCount", { count: waiting.length })}</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              following.current = false;
+              scroller.current?.querySelector("[data-pending-change]")?.scrollIntoView({ block: "center", behavior: "smooth" });
+            }}
+          >
+            {t("assistant.review")}
+          </Button>
+          {waiting.length > 1 && (
+            <Button size="sm" disabled={working} onClick={() => decide(waiting, true)}>
+              {t("assistant.applyAll", { count: waiting.length })}
+            </Button>
+          )}
+        </div>
+      )}
       <Composer working={working} blocked={queued && undecided > 0} onSend={send} onStop={onStop} />
     </>
   );
@@ -204,18 +223,27 @@ function messageText(message: UIMessage): string {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
-function Message({ message, live }: { message: UIMessage; live: boolean }) {
+/** Something the person said. `waiting` is a message that will be sent once a held cancellation has been applied. */
+function Said({ text: value, waiting = false }: { text: string; waiting?: boolean }) {
   const t = useT();
-  if (message.role === "user") {
-    return (
-      <div className="flex justify-end">
-        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground">
-          <span className="sr-only">{`${t("assistant.you")}: `}</span>
-          {messageText(message)}
-        </p>
-      </div>
-    );
-  }
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <p
+        className={cn(
+          "max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground",
+          waiting && "opacity-70",
+        )}
+      >
+        <span className="sr-only">{`${t("assistant.you")}: `}</span>
+        {value}
+      </p>
+      {waiting && <p className="text-xs text-muted-foreground">{t("assistant.outbox")}</p>}
+    </div>
+  );
+}
+
+function Message({ message, live }: { message: UIMessage; live: boolean }) {
+  if (message.role === "user") return <Said text={messageText(message)} />;
   if (message.role !== "assistant") return null;
 
   // Lookups that follow each other read as one short list, not as separate blocks.
