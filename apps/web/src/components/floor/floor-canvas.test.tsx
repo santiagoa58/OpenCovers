@@ -148,9 +148,24 @@ describe("a plan wider than the screen", () => {
     vi.restoreAllMocks();
   });
 
-  it("is left alone when it fits", () => {
+  it("grows to fill a wider screen while it is only looked at, so names are easier to read", () => {
     frameOf(1200);
     renderWithApp(<FloorCanvas tables={wide} mode="view" />);
+    expect(screen.getByTestId("floor-canvas").style.transform).toBe("scale(1.2)");
+    expect(screen.queryByRole("button", { name: "Real size" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
+  });
+
+  it("never grows past a readable limit, and fills the rest of the frame with floor", () => {
+    frameOf(2400);
+    renderWithApp(<FloorCanvas tables={wide} mode="view" />);
+    expect(screen.getByTestId("floor-canvas").style.transform).toBe("scale(1.6)");
+    expect(screen.getByTestId("floor-canvas").style.width).toBe("1500px");
+  });
+
+  it("is left at its real size when it fits and is being arranged", () => {
+    frameOf(1200);
+    renderWithApp(<FloorCanvas tables={wide} mode="edit" />);
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("");
     expect(screen.queryByRole("button", { name: "Real size" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();

@@ -128,6 +128,16 @@ export interface TableAvailability {
   reservedUntil?: string;
 }
 
+export type FloorTableState = "free" | "reserved" | "seated";
+
+export interface FloorTableParty {
+  reservationId: string;
+  partySize: number;
+  guestName: string;
+  /** Venue-local start of the party's table time, HH:MM. */
+  time: string;
+}
+
 export interface FloorTable {
   id: string;
   name: string;
@@ -137,10 +147,19 @@ export interface FloorTable {
   posX: number;
   posY: number;
   rotation: number;
+  /** A party holds the table at this instant, arrived (`seated`) or not yet (`reserved`). */
   occupied: boolean;
+  state?: FloorTableState;
   reservationId?: string;
   partySize?: number;
   guestName?: string;
+  /** Venue-local start and end of the shown party's table time, HH:MM. */
+  time?: string;
+  until?: string;
+  /** Live room only: the seated party has stayed past the end of its table time. */
+  overdue?: boolean;
+  /** The next party that holds this table later the same day, or is waiting for it now. */
+  next?: FloorTableParty;
 }
 
 export interface PacingSlot {
@@ -283,7 +302,7 @@ export const api = {
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`),
 
   getFloorPlan: (venueId: string, date?: string, time?: string) =>
-    request<{ tables: FloorTable[] }>(
+    request<{ tables: FloorTable[]; live?: boolean }>(
       `/v1/venues/${venueId}/floor${
         date && time ? `?date=${date}&time=${time}` : ""
       }`,

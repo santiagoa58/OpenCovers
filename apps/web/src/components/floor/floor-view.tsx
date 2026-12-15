@@ -1,8 +1,6 @@
-import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PlusIcon, PrinterIcon, UserRoundCheckIcon } from "lucide-react";
-import { toast } from "sonner";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowRightLeftIcon, ListIcon, PlusIcon, PrinterIcon, RadioIcon, UserRoundCheckIcon, XIcon } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { useNavigation } from "@/components/layout/navigation";
@@ -10,77 +8,139 @@ import { Button } from "@/components/ui/button";
 import { TimeField } from "@/components/time-field";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
+import { ReservationPanel } from "@/components/reservation/reservation-panel";
 import { PlanningConflictsBanner } from "@/components/floor/planning-conflicts-banner";
 import { PacingView } from "@/components/pacing/pacing-view";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
+import { FloorRoom } from "@/components/floor/floor-room";
+import { FloorServiceList, LATE_AFTER_MINUTES } from "@/components/floor/floor-service-list";
+import { FreeTableDialog } from "@/components/floor/free-table-dialog";
 import { MoveDialog } from "@/components/floor/move-dialog";
 import { SeatingPlanDialog } from "@/components/floor/seating-plan-dialog";
-import { FloorRoom } from "@/components/floor/floor-room";
+import { useAgenda } from "@/hooks/use-agenda";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
-import { api, type FloorTable } from "@/lib/api";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
+import { api, type FloorTable, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
-import { nowTime, todayIso, venueNow } from "@/lib/date";
-import { setUrlParams, useUrlDate, useUrlTime } from "@/lib/url-state";
+import { useFloorMoment } from "@/lib/url-state";
+
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** The party being moved to another table by tapping the plan. */
+interface Moving {
+  reservationId: string;
+  guestName?: string;
+  partySize?: number;
+  from: string[];
+  /** The table the move started from, for the list of targets. */
+  source: FloorTable | null;
+}
 
 export function FloorView({ venueId, timezone }: { venueId: string; timezone?: string }) {
   const t = useT();
   const nav = useNavigation();
-  const clock = timezone ? venueNow(timezone) : { date: todayIso(), time: nowTime() };
-  const [date, setDate] = useUrlDate(clock.date);
-  const [time, setTime] = useUrlTime(clock.time);
+  const readOnly = nav?.role === "read";
+  const { date, time, live, setDate, setTime, goLive } = useFloorMoment(timezone);
+  const actions = useReservationActions(venueId);
   const [bookingTable, setBookingTable] = useState<FloorTable | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkIn, setWalkIn] = useState<{ open: boolean; table: FloorTable | null }>({ open: false, table: null });
   const [printOpen, setPrintOpen] = useState(false);
-  const [moveFrom, setMoveFrom] = useState<FloorTable | null>(null);
   const [planDate, setPlanDate] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [freeTable, setFreeTable] = useState<FloorTable | null>(null);
+  const [moving, setMoving] = useState<Moving | null>(null);
+  const [moveList, setMoveList] = useState(false);
+  const [pointed, setPointed] = useState<string[] | null>(null);
+
+  const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time, live);
   const { data: itemsData } = useFloorItems(venueId);
-  // Snapshot occupancy and availability over the entire booking duration are different.
+  const agenda = useAgenda(venueId, date);
+  // A table free at this instant can still be too short a gap for a full booking before the next party.
   const bookingAvailability = useQuery({
     queryKey: ["table-availability", venueId, date, time, 1],
     queryFn: () => api.getTableAvailability(venueId, date, time, 1),
+    placeholderData: keepPreviousData,
   });
 
   const tables = data?.tables ?? [];
+  const reservations = agenda.data?.reservations ?? [];
+  const tableNames = new Map(tables.map((table) => [table.id, table.name]));
   const bookability = new Map((bookingAvailability.data?.tables ?? []).map((table) => [table.id, table.available]));
-  const bookingTables = tables.map((table) => ({ ...table, bookable: bookability.get(table.id) }));
-  const bookableCount = bookingAvailability.data ? bookingTables.filter((table) => table.bookable).length : null;
+  const now = minutes(time);
+  const bookingTables = tables.map((table) => ({
+    ...table,
+    bookable: bookability.get(table.id),
+    late: live && table.state === "reserved" && table.time !== undefined && now - minutes(table.time) >= LATE_AFTER_MINUTES,
+  }));
   const items = itemsData?.items ?? [];
+  const arriving = reservations
+    .filter((r) => r.status === "booked")
+    .sort((a, b) => Math.abs(minutes(a.time) - now) - Math.abs(minutes(b.time) - now))
+    .slice(0, 8)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const byId = (id: string | undefined) => reservations.find((r) => r.id === id);
+  const targetOf = (table: FloorTable) => {
+    const known = byId(table.reservationId);
+    return known ?? { id: table.reservationId as string, status: table.state === "seated" ? "seated" : "booked", guest: { name: table.guestName }, tables: [table.id] };
+  };
 
-  const move = useMutation({
-    mutationFn: ({ reservationId, targetTableId }: { reservationId: string; targetTableId: string }) =>
-      api.modifyReservation(venueId, reservationId, { tables: [targetTableId] }),
-    onSuccess: () => {
-      toast.success(t("floor.moved"));
-      void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
-      void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-    },
-    onError: (err) => toast.error(errorMessage(err, t("floor.moveFailed"))),
-    onSettled: () => setMoveFrom(null),
-  });
+  function startMove(from: { reservationId: string; guestName?: string; partySize?: number; tables: string[]; source: FloorTable | null }) {
+    setOpenId(null);
+    // On a phone the plan can be off screen when the move starts from the list or the panel.
+    document.querySelector("[data-testid='floor-room']")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    setMoving({ reservationId: from.reservationId, guestName: from.guestName, partySize: from.partySize, from: from.tables, source: from.source });
+  }
+
+  async function moveTo(reservationId: string, targetTableId: string, from: string[]) {
+    setMoveList(false);
+    setMoving(null);
+    await actions.setTables({ id: reservationId, status: "booked", tables: from }, [targetTableId]);
+  }
+
+  function onTable(tableId: string) {
+    const table = tables.find((candidate) => candidate.id === tableId);
+    if (!table) return;
+    if (moving) {
+      void moveTo(moving.reservationId, table.id, moving.from);
+      return;
+    }
+    // Planning another time: a free table is somewhere to book. In the live room it can also take a party right now.
+    if (live && !readOnly) {
+      setFreeTable(table);
+      return;
+    }
+    setBookingTable(table);
+    setBookingOpen(true);
+  }
+
+  async function seatHere(reservation: Reservation, table: FloorTable) {
+    setFreeTable(null);
+    const held = reservation.tables ?? [];
+    const moved = held.length === 1 && held[0] === table.id;
+    if (!moved && !(await actions.setTables(reservation, [table.id], { quiet: true }))) return;
+    await actions.setStatus({ ...reservation, tables: [table.id] }, "seated");
+  }
 
   return (
-    <div className="space-y-8 print:space-y-0">
+    <div className="space-y-6 print:space-y-0">
       <div data-testid="floor-controls" className="print:hidden">
         <PageHeader
           title={t("floor.title")}
-          description={t("floor.intro")}
+          description={<span className="max-sm:hidden">{t("floor.intro")}</span>}
           actions={
             <>
               <Button onClick={() => { setBookingTable(null); setBookingOpen(true); }}>
                 <PlusIcon className="size-4" />
                 {t("floor.plan.addReservation")}
               </Button>
-              {nav?.role !== "read" && <Button variant="outline" onClick={() => setPlanDate(date)}>{t("floor.draft.open")}</Button>}
-              <Button variant="outline" onClick={() => setWalkInOpen(true)}>
+              <Button variant="outline" onClick={() => setWalkIn({ open: true, table: null })}>
                 <UserRoundCheckIcon className="size-4" />
                 {t("floor.plan.walkInNow")}
               </Button>
+              {!readOnly && <Button variant="outline" onClick={() => setPlanDate(date)}>{t("floor.draft.open")}</Button>}
               <Button variant="outline" onClick={() => setPrintOpen(true)}>
                 <PrinterIcon className="size-4" />
                 {t("preshift.print")}
@@ -92,16 +152,25 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           <DayNav date={date} onChange={setDate} showToday={false} />
           <div className="flex min-w-0 items-center gap-2">
             <TimeField label={t("floor.time")} value={time} onChange={setTime} />
-            <Button
-              variant="outline"
-              className="shrink-0 px-3"
-              onClick={() => {
-                setUrlParams(timezone ? venueNow(timezone) : { date: todayIso(), time: nowTime() }, "replace");
-              }}
-            >
-              {t("floor.now")}
-            </Button>
+            {live ? (
+              <span
+                role="status"
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md bg-success-soft px-3 text-sm font-medium text-success"
+              >
+                <span aria-hidden="true" className="relative flex size-2">
+                  <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
+                  <span className="relative inline-flex size-2 rounded-full bg-success" />
+                </span>
+                {t("floor.live")}
+              </span>
+            ) : (
+              <Button variant="outline" className="shrink-0 px-3" onClick={goLive}>
+                <RadioIcon className="size-4" />
+                {t("floor.now")}
+              </Button>
+            )}
           </div>
+          {!live && <p className="text-sm text-muted-foreground sm:ml-1">{t("floor.snapshotHint")}</p>}
         </div>
       </div>
 
@@ -109,7 +178,97 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <PlanningConflictsBanner venueId={venueId} date={date} />
       </div>
 
-      <div data-testid="floor-pacing" className="print:hidden">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] print:block">
+        <FloorRoom
+          venueId={venueId}
+          time={time}
+          live={live}
+          tables={tables}
+          bookingTables={bookingTables}
+          items={items}
+          availabilityError={bookingAvailability.isError}
+          loading={isPending}
+          error={isError && !data ? error : null}
+          retrying={isRefetching}
+          onRetry={() => void refetch()}
+          onSeat={onTable}
+          onMove={(reservationId, targetTableId) => {
+            const source = tables.find((table) => table.reservationId === reservationId);
+            void moveTo(reservationId, targetTableId, byId(reservationId)?.tables ?? (source ? [source.id] : []));
+          }}
+          onMoveRequest={
+            readOnly
+              ? undefined
+              : (tableId) => {
+                  const table = tables.find((candidate) => candidate.id === tableId);
+                  if (!table?.reservationId) return;
+                  startMove({
+                    reservationId: table.reservationId,
+                    guestName: table.guestName,
+                    partySize: table.partySize,
+                    tables: byId(table.reservationId)?.tables ?? [table.id],
+                    source: table,
+                  });
+                }
+          }
+          onOpen={(tableId) => {
+            const table = tables.find((candidate) => candidate.id === tableId);
+            if (table?.reservationId) setOpenId(table.reservationId);
+          }}
+          onQuickStatus={
+            readOnly
+              ? undefined
+              : (tableId, status) => {
+                  const table = tables.find((candidate) => candidate.id === tableId);
+                  if (table?.reservationId) void actions.setStatus(targetOf(table), status);
+                }
+          }
+          moving={moving !== null}
+          highlight={pointed ?? undefined}
+          banner={
+            moving && (
+              <div
+                role="status"
+                data-testid="floor-moving"
+                // Stays in view under the top bar while the plan is scrolled, so the way out is always at hand.
+                className="sticky top-[4.5rem] z-[5] flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-accent px-4 py-2.5 text-sm text-accent-foreground shadow-md"
+              >
+                <span className="inline-flex min-w-0 items-center gap-2 font-medium">
+                  <ArrowRightLeftIcon className="size-4 shrink-0" aria-hidden="true" />
+                  {moving.guestName ? t("floor.moving.banner", { name: moving.guestName }) : t("floor.moving.bannerUnnamed")}
+                </span>
+                <span className="flex items-center gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => setMoveList(true)}>
+                    <ListIcon />
+                    {t("floor.moving.list")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setMoving(null)}>
+                    <XIcon />
+                    {t("floor.moving.cancel")}
+                  </Button>
+                </span>
+              </div>
+            )
+          }
+        />
+
+        <div className="xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:[&>aside]:max-h-[calc(100dvh-6rem)]">
+          <FloorServiceList
+            reservations={reservations}
+            time={time}
+            live={live}
+            tableNames={tableNames}
+            readOnly={readOnly}
+            pending={actions.pending}
+            onOpen={(reservation) => setOpenId(reservation.id)}
+            onStatus={(reservation, status) => void actions.setStatus(reservation, status, { onNeedsTable: () => setOpenId(reservation.id) })}
+            onPoint={setPointed}
+            onOpenAgenda={nav ? () => nav.goTo("agenda") : undefined}
+          />
+        </div>
+      </div>
+
+      <div data-testid="floor-pacing" className="border-t pt-6 print:hidden">
         <PacingView
           venueId={venueId}
           date={date}
@@ -117,31 +276,6 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           onSelectTime={setTime}
         />
       </div>
-
-      <FloorRoom
-        venueId={venueId}
-        time={time}
-        tables={tables}
-        bookingTables={bookingTables}
-        items={items}
-        bookableCount={bookableCount}
-        availabilityError={bookingAvailability.isError}
-        loading={isPending}
-        error={isError && !data ? error : null}
-        retrying={isRefetching}
-        onRetry={() => void refetch()}
-        onSeat={(tableId) => {
-          const table = tables.find((candidate) => candidate.id === tableId);
-          if (!table) return;
-          setBookingTable(table);
-          setBookingOpen(true);
-        }}
-        onMove={(reservationId, targetTableId) => move.mutate({ reservationId, targetTableId })}
-        onMoveRequest={(tableId) => {
-          const table = tables.find((candidate) => candidate.id === tableId);
-          if (table?.reservationId) setMoveFrom(table);
-        }}
-      />
 
       {data && (
         <PreShiftView
@@ -165,12 +299,46 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
       {planDate && <SeatingPlanDialog venueId={venueId} date={planDate} onClose={() => setPlanDate(null)} />}
 
+      <ReservationPanel
+        venueId={venueId}
+        reservationId={openId}
+        onClose={() => setOpenId(null)}
+        readOnly={readOnly}
+        onMoveOnFloor={(reservation) =>
+          startMove({
+            reservationId: reservation.id,
+            guestName: reservation.guest.name,
+            partySize: reservation.partySize,
+            tables: reservation.tables ?? [],
+            source: tables.find((table) => table.reservationId === reservation.id) ?? null,
+          })
+        }
+      />
+
+      <FreeTableDialog
+        table={freeTable}
+        arriving={arriving}
+        tableNames={tableNames}
+        pending={actions.pending}
+        onWalkIn={() => {
+          setWalkIn({ open: true, table: freeTable });
+          setFreeTable(null);
+        }}
+        onReserve={() => {
+          setBookingTable(freeTable);
+          setBookingOpen(true);
+          setFreeTable(null);
+        }}
+        onSeatHere={(reservation) => freeTable && void seatHere(reservation, freeTable)}
+        onClose={() => setFreeTable(null)}
+      />
+
       <MoveDialog
-        source={moveFrom}
+        source={moveList && moving ? (moving.source ?? { id: "", name: "", seats: 0, zone: "", shape: "", posX: 0, posY: 0, rotation: 0, occupied: true, reservationId: moving.reservationId, guestName: moving.guestName, partySize: moving.partySize }) : null}
         tables={tables}
-        pending={move.isPending}
-        onMove={(reservationId, targetTableId) => move.mutate({ reservationId, targetTableId })}
-        onClose={() => setMoveFrom(null)}
+        pending={actions.pending}
+        onMove={(reservationId, targetTableId) => void moveTo(reservationId, targetTableId, moving?.from ?? [])}
+        onClose={() => setMoveList(false)}
       />
 
       <NewReservationDialog
@@ -187,10 +355,11 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       />
       <WalkInDialog
         venueId={venueId}
-        open={walkInOpen}
-        onOpenChange={setWalkInOpen}
+        open={walkIn.open}
+        onOpenChange={(open) => setWalkIn((prev) => ({ open, table: open ? prev.table : null }))}
+        tableId={walkIn.table?.id}
+        tableName={walkIn.table?.name}
       />
     </div>
   );
 }
-
