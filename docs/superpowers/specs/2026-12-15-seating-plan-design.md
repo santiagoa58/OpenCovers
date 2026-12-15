@@ -1,6 +1,6 @@
 # Seating plan: fit a whole day, with suggestions
 
-Status: proposed design, not built. Written 2026-12-15. To be built after pull request #15 lands.
+Status: proposed design, not built. Written 2026-12-15. Pull request #15, which it builds on, is merged.
 
 ## Intent and why
 
@@ -79,8 +79,11 @@ From what exists today:
   changes for existing reservations atomically, with `expectedVersion` per reservation. It cannot change a
   time or a stay, and cannot create a party. **It is not in `openapi.yaml` today**; this work documents it.
 - The engine already picks tables: fewest tables first, then fewest spare seats
-  (`pickCombination` in `apps/api/src/lib/reservations.ts`). Any free tables in the same zone may be joined;
-  there is no adjacency rule.
+  (`pickCombination` in `apps/api/src/lib/reservations.ts`). A party that asked for a zone gets tables of
+  that zone only; a party with no zone may be given any free tables, even from different zones. There is no
+  adjacency rule.
+- A venue may allow a number of guests to be booked without a table (`overbookingCeiling`, conformance case
+  C24, 0 by default). Such a booking has no tables and is legitimate.
 - A reservation already carries its own length (`durationMinutes` at creation). The modify route cannot
   change it. The venue's usual lengths are `turnTimes` (by party size).
 - The staff app has "Edit seating plan" in the floor's "…" menu
@@ -186,7 +189,7 @@ A problem is written as a sentence about a party, never as a code. The kinds:
 
 | Problem | Example sentence |
 | --- | --- |
-| No table yet | "Ruiz (4) has no table." |
+| No table yet | "Ruiz (4) has no table." (Not a problem while the venue's overbooking allowance covers the party; see below.) |
 | Two parties, one table | "Ruiz and Lee are both at T5 from 20:00 to 20:30." |
 | Table too small | "T2 seats 2; Ruiz is 4." |
 | Not enough seats at that time | "At 20:30 the plan has 46 guests and 40 seats." |
@@ -204,6 +207,16 @@ Each problem carries its fixes, always in this order; a kind that does not apply
 
 When seats are short for the whole room, the problem says so and offers what can help: another time, or
 "Add a table" (a link to Settings → Room). The plan cannot invent seats.
+
+**Parties without a table, and the overbooking allowance.** The plan follows the rule an ordinary booking
+follows. With the allowance at 0 (the default), a party without a table is a problem and blocks Apply. With
+an allowance, parties without a table are accepted up to it, at any one time, exactly as the engine accepts
+them today. They show a grey note, "No table · within your overbooking allowance (6 of 10 guests)", not a
+problem, and do not block Apply. A stored booking that already had no table and that the plan did not touch
+never blocks Apply.
+
+**A join across rooms** is offered only when the party has no zone, as the engine does today, and its label
+names the rooms: "Join T3 (Main) + B1 (Bar)".
 
 Tapping a fix changes the plan only, as one undoable step. With many problems, they are listed by arrival
 time, the count is shown once at the top, and "Show first" jumps to the earliest.
@@ -223,6 +236,9 @@ a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a t
   table, stay, note) with unclear rows marked, before anything joins the plan. No assistant is needed.
 - A new party may be added with no table and with a table that is already taken. Both are allowed in the
   plan and shown as problems.
+- **A table chosen by a person is kept.** When someone picks a table by hand for a party, or names one for a
+  new party (in the form or in a pasted line, `Ruiz x4 T5`), "Keep at this table" turns on by itself and can
+  be turned off. A table that came from "Suggest tables" or from a fix is not pinned.
 
 ### Review and apply
 
@@ -233,8 +249,13 @@ a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a t
   contact. A table-only move emails nobody.
 - Apply is disabled while a problem remains, and says which.
 
-After Apply, a notice offers Undo, as today. Undo restores tables, stays and times, and cancels the parties
-the plan created.
+After Apply, a notice offers Undo. Undo is one all-or-nothing plan, the opposite of the one applied: it
+restores tables, stays and times, and cancels the parties the plan created.
+
+Guests' emails go out when the plan is applied. So an Undo that would email anyone again (a time going back,
+a new booking being cancelled) first shows the same kind of summary, "Undo will email 2 guests: …", and
+needs one more tap. An Undo that only moves tables back happens at once and emails nobody. A party the plan
+created and Undo cancels stays visible among the day's cancelled reservations: it was a real booking, briefly.
 
 If the engine refuses (a colleague booked the table a second ago), nothing is applied, the plan is kept, and
 the refused party is shown as a problem with fresh fixes.
@@ -268,17 +289,24 @@ Every booked or seated reservation of that date that is not listed counts as it 
 Never moved: a seated party, a pinned party, and any party of another date or of a service outside the
 request. Free to move: every other booked party of the date, including ones the plan did not touch.
 
-The answer is the best placement under these aims, compared strictly in this order:
+One hard rule comes first: **a party that has a valid table in the plan as sent keeps a table.** It may be
+given a different one, but the suggestion never takes a seated-somewhere party's place away to fit others.
+Making room by un-seating someone is a person's decision, made by hand in the worksheet.
 
-1. The most parties have a table.
-2. The fewest existing parties change table.
+Within that rule, the answer is the best placement under these aims, compared strictly in this order:
+
+1. The most guests have a table; then the most parties.
+2. The fewest parties change table, measured against the plan as sent (so a table the staff member or an
+   accepted fix chose is kept when it can be). `moved` in the response means "differs from the plan as
+   sent". The worksheet's "changed" mark still compares with the stored reservation.
 3. The fewest tables are joined.
 4. The fewest seats are left empty at occupied tables.
 5. Ties are broken by arrival time, then table name, then party id, so the result never depends on chance,
    on the order of the request, or on the clock.
 
-A party is only placed where its zone allows, where the seats cover it, and where the table is free for its
-whole stay. The suggestion never changes a time, a stay or a party size; those appear only as fixes.
+A party is only placed where its zone allows (a party with no zone may sit anywhere, as today), where the
+seats cover it, and where the table is free for its whole stay. The suggestion always tries to give every
+party a table; the overbooking allowance only decides whether a party left without one blocks Apply. The suggestion never changes a time, a stay or a party size; those appear only as fixes.
 
 The search is bounded so the answer comes back quickly (target: under one second for 60 tables and 300
 parties). With a bounded search the answer is the best found, not a proven optimum; the response says
@@ -291,14 +319,21 @@ aims above and the determinism rule.
 
 - A change may also carry `time` and `durationMinutes`.
 - A new `create` list: `{ clientId, time, partySize, durationMinutes?, tables, guest?: { name, contact },
-  commentary? }`. Tables are required at apply time: a party without a table cannot be applied.
+  commentary? }`.
+- A new `cancel` list, `{ id, expectedVersion }`, used by Undo to take back parties a plan created, inside
+  the same transaction.
+- `tables` may be empty, for a change and for a new party. An empty list passes only under the overbooking
+  ceiling check the engine already applies to an ordinary booking (C24); otherwise the whole plan is refused
+  with `no_suitable_table`. This also lets Undo put back a booking that had no table before.
 - The body carries the plan's `date`. Every party's date is that date.
 
 One transaction, one idempotency key for the whole plan. All moving allocations are cleared first and then
 written, so swaps work, as today. A time is checked against the same opening-hours rules a staff booking
 meets. The exclusion constraint has the last word; a conflict returns `slot_taken` and nothing is applied.
 Each changed reservation gets its next version and a `modified` event; each new one a `created` event.
-The response names the reservations created, so Undo can cancel them.
+Each cancelled reservation gets a `cancelled` event. The response names the reservations created, with
+their versions, so Undo can cancel them. After the transaction, emails follow the rule below; a cancelled
+party with a contact gets the usual cancellation email.
 
 ## Who gets an email (decided by the owner)
 
@@ -357,9 +392,16 @@ today's "one reservation card per row" for lists longer than a few rows.
 
 1. "Suggest tables" may move any booked party of the day that is not pinned or seated, not only the ones
    added in the plan, because guests are not told their table. Fewest moves is the second aim.
+   It never leaves a party that had a valid table without one.
 2. The plan is worked one service at a time.
 3. A stay-only change sends no email.
 4. Drafts are deleted after 7 days without an edit, when their date passes, and at sign-out.
 5. The assistant edits the draft without a per-step approval; only Apply needs the person.
 6. The ordinary modify route stops emailing on a table-only change, to match the plan.
 7. The timeline is part of the first version on tablet and desktop, and a second tab on phones.
+8. When not everyone fits, the suggestion seats the most guests, then the most parties.
+9. A table picked by hand, or named for a new party, pins that party by itself.
+10. With an overbooking allowance set, parties without a table are allowed up to it and do not block Apply.
+11. Undo after Apply asks once more when it would email a guest again; emails are not held back to wait
+    for a possible Undo.
+12. A party with no zone may be given joined tables from different rooms, as an ordinary booking can today.
