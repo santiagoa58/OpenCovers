@@ -8,6 +8,7 @@ import { useTextScale } from "@/lib/text-scale";
 import { useUiStore } from "@/stores/ui-store";
 import { FloorTableCard } from "./floor-table-card";
 import { FloorItemShape } from "./floor-item-shape";
+import { FLOOR_ITEM_TYPES } from "@/lib/floor-item-types";
 import { guestsText } from "./guests-text";
 import { GRID_SNAP as SNAP, snap, shapeOf, tableSize, textRoom, chairPositions } from "./geometry";
 
@@ -391,9 +392,11 @@ export function FloorCanvas({
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
             >
+              {/* The drawing itself is decoration. While editing, the piece is named, so Rotate and Delete next to it have a subject. */}
               <div
                 className="absolute inset-0"
                 style={{ transform: `rotate(${rotation}deg)` }}
+                {...(mode === "edit" ? { role: "img", "aria-label": FLOOR_ITEM_TYPES[item.type]?.label ?? item.type } : {})}
               >
                 <FloorItemShape type={item.type} />
               </div>
