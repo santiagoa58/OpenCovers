@@ -66,4 +66,4 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - Local-only, git-ignored tooling lives in `.opencode/`, `opencode.json`, `.audit/` and `.taste-skill/`. Do not commit them.
 
 ## Brand assets
-`node docs/brand/build.mjs` regenerates the logo, favicons and social images in `docs/brand/` (needs Chrome or Chromium; set `CHROME=` if it is not found). Edit the script, not the generated files.
+`node docs/brand/build.mjs` regenerates the logo, favicons and social images in `docs/brand/` (needs Chrome or Chromium; set `CHROME=` if it is not found), and the copies it writes to `docs/logo.*` and `apps/web/public/` (`favicon.svg`, `apple-touch-icon.png`, `email-logo.png`). Edit the script, not the generated files. The staff app draws the mark in `apps/web/src/components/brand/brand-mark.tsx`; a test keeps its paths equal to `docs/brand/svg/mark.svg`.
