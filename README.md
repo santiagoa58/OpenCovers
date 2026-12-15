@@ -68,11 +68,11 @@ The staff app speaks Spanish and English, with light and dark themes. A selector
 
 ### 🌐 Online booking (in progress)
 
-A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Setup → Online booking**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
+A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Settings → Online**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
 
 ### 🍽️ Service from the floor
 
-The floor plan is the live room. It follows the venue's clock, and each table is coloured by what it is doing: free, free but booked soon (with the arrival time), reserved, late, or seated (with the guest's name and the time the table is due back). Tap a table or a reservation and one panel has everything for that party: **Seat**, **End visit** (which frees the table), **Cancel**, and the tables to assign or move to. To move a party, tap **Move** and then the table to go to. Every change says what happened and offers **Undo**. Cancelling is the one change the engine cannot take back, so it asks first and then waits a few seconds, with **Undo** on screen, before it is sent. Pick another time to plan ahead, and **Back to live** returns to now ([ADR-0028](docs/adr/0028-live-floor-and-ending-visits.md)).
+The floor plan is the live room. It follows the venue's clock, and each table is filled with the colour of what it is doing, and a line under it counts each state: free, reserved, late, seated or over time. A tag under the table names the guest and says when in words ("due 20:15", "until 21:30", "over since 21:00"), and a free table that is booked soon says when the next party arrives. Chips above the plan show one area at a time. Tap a table or a reservation and one panel has everything for that party: **Seat**, **End visit** (which frees the table), **Cancel**, and the tables to assign or move to. To move a party, tap **Move** and then the table to go to. Every change says what happened and offers **Undo**. Cancelling is the one change the engine cannot take back, so it asks first and then waits a few seconds, with **Undo** on screen, before it is sent. Pick another time to plan ahead, and **Back to live** returns to now ([ADR-0028](docs/adr/0028-live-floor-and-ending-visits.md)).
 
 The agenda has the same actions on each row, tappable counts that filter the day (to arrive, seated, finished, needs a table) and a search by guest, contact or table.
 
@@ -84,7 +84,7 @@ Staff can ask in their own words: "who is arriving in the next hour?", "move the
 
 ### 🪑 A visual floor plan
 
-Drag tables and room elements onto a floor, snap them to a grid, rotate them, and resize them. Tables come in round, oval, square, rectangle, and long (banquet) shapes with chairs; room elements (bar, kitchen, wall, window, door, plant, large plant, counter, entrance, sofa, column, stairs, rug, umbrella, host stand, banquette, planter, fireplace, wine rack, restroom) are drawn as architectural symbols on a wood floor — so the plan reads like a plan, not a list.
+Drag tables and room elements onto a floor, snap them to a grid, rotate them, and resize them. Tables come in round, oval, square, rectangle, and long (banquet) shapes with chairs; room elements (bar, kitchen, wall, window, door, plant, large plant, counter, entrance, sofa, column, stairs, rug, umbrella, host stand, banquette, planter, fireplace, wine rack, restroom) are drawn as architectural symbols on a gridded floor — so the plan reads like a plan, not a list.
 
 ### 🔎 Where a booking came from
 
@@ -145,7 +145,7 @@ pnpm dev               # API :3000 · staff app :5173
 
 Open <http://localhost:5173>, sign up, and create a venue. The full guide is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/README.md). Create an agent key from the staff app under **Setup → API keys**.
+To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/README.md). Create an agent key from the staff app under **Settings → Developers**.
 
 ## Setting up on a new machine
 
@@ -187,13 +187,13 @@ Notes: use `git config core.autocrlf input` only if you also edit on Windows out
 The staff app includes the live floor plan, agenda, floor editor, waitlist, online booking settings, team screen and assistant, on a desktop and on a phone.
 
 <p align="center">
-  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables coloured by state (free, reserved, late, seated, free but booked soon) with guest names under them, and the list of arriving and seated parties with Seat and End buttons" width="760">
+  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables filled with the colour of their state (free, reserved, late, seated, over time), a tag under each with the guest and the time, area chips, and the list of arriving and seated parties with Seat and End buttons" width="760">
 </p>
 <p align="center">
   <img src="docs/assets/agenda.webp" alt="Agenda for the day: filters by state with counts, a search box, and reservations with guest, party size, table, status and a Seat or End button" width="760">
 </p>
 <p align="center">
-  <img src="docs/assets/phone-floor.webp" alt="The floor plan on a phone: a Room and Guests switch, the room below it, and a bottom bar with Floor, Agenda, a plus button, Waitlist and More" width="260">
+  <img src="docs/assets/phone-floor.webp" alt="The floor plan on a phone: a Map and Guests switch, the map below it, and a bottom bar with Floor, Agenda, a plus button, Waitlist and More" width="260">
   <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
 </p>
 <p align="center">
@@ -203,7 +203,7 @@ The staff app includes the live floor plan, agenda, floor editor, waitlist, onli
   <img src="docs/assets/waitlist.webp" alt="Waitlist: two parties waiting for a table, each with a Seat button" width="700">
 </p>
 <p align="center">
-  <img src="docs/assets/online-booking.webp" alt="Setup, Online booking card: rules for online bookings, theme controls with a live preview, the public booking key and the embed code" width="560">
+  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: rules for online bookings, theme controls with a live preview, the public booking key and the embed code" width="560">
 </p>
 <p align="center">
   <img src="docs/assets/team.webp" alt="Team screen: members with their roles, invitations and the audit log" width="700">

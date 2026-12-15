@@ -41,3 +41,13 @@ Accepted on 2026-11-18:
 - **Paid features inside the repository (open core with licence checks).** Rejected: forkable and removable under Apache-2.0, and it invites a contributor fight over what counts as premium.
 - **Relicense to a source-available licence (BSL or similar).** Rejected for now: it breaks the open-source claim the launch is built on, and it needs a contributor agreement we do not have.
 - **Use stock vectors or AI-generated floor images as the premium look.** Rejected: licences forbid redistributing the files, and the images would not follow the venue's real layout.
+
+## Amendment 2026-12-15: the look switch is gone from the staff app
+
+The staff app no longer has the "Plano / Ambiente" switch. The floor plan has one look: tables filled with the colour of their state, with the guest and the time written under them. The switch changed nothing a person needed during service, and the second look made the states harder to tell apart.
+
+What this changes in the decision above:
+
+- Point 4 no longer describes shipped behaviour. There is no look to choose and nothing about it is stored in the browser.
+- Points 3 and 5 stay open as a possible later product. The open core has no skin registry today, so a premium visual pack would have to add that extension point first.
+- Points 1 and 2 are unchanged.
