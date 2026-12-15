@@ -417,6 +417,30 @@ describe("write tools", () => {
     expect(agenda.reservations[0].bookedVia).toMatch(/^staff-.*@example\.com$/);
   });
 
+  it("tell the model about a change the person undid in the app", async () => {
+    const model = scripted([create], { text: "Booked." }, { text: "Understood." });
+    setAssistantModel(model);
+    const asked = await chat(owner, venueId, [userMessage("book 4 for Sam at 9")]);
+    const done = await chat(owner, venueId, decide(asked.messages, true));
+    // Undo is the staff app's own write through the staff API; it marks the applied call in the conversation.
+    const undone = done.messages.map((message) => ({
+      ...message,
+      parts: message.parts.map((part) =>
+        "toolCallId" in part && part.state === "output-available"
+          ? ({ ...part, output: { ...(part.output as object), undone: true } } as typeof part)
+          : part,
+      ),
+    }));
+
+    const next = await chat(owner, venueId, [...undone, userMessage("thanks")]);
+
+    expect(next.status).toBe(200);
+    expect(next.assistant.parts.at(-1)).toMatchObject({ type: "text", text: "Understood." });
+    expect(JSON.stringify(model.doStreamCalls.at(-1)?.prompt)).toContain('"undone":true');
+    // The marker changes nothing on the server: the call is not run again.
+    expect(await reservationsOf(venueId)).toHaveLength(1);
+  });
+
   it("apply an approved call once, however often it is sent", async () => {
     setAssistantModel(scripted([create], { text: "Booked." }));
     const asked = await chat(owner, venueId, [userMessage("book 4 for Sam at 9")]);
