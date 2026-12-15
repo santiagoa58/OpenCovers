@@ -124,7 +124,7 @@ export function Dashboard() {
               <div key={active} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
                 {active === "agenda" && <AgendaView venueId={venueId} />}
                 {active === "floor" && <FloorView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
-                {active === "availability" && <AvailabilityView venueId={venueId} />}
+                {active === "availability" && <AvailabilityView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
                 {active === "waitlist" && <WaitlistView venueId={venueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
                 {active === "setup" && <SetupView venueId={venueId} role={role} />}

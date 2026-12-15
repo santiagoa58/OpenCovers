@@ -1,8 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { AvailabilityView } from "./availability-view";
+import { AvailabilityView, pastSlotCount } from "./availability-view";
 
 const ROUTE = "GET /v1/venues/v1/availability";
 
@@ -163,4 +163,50 @@ describe("AvailabilityView", () => {
     expect(new URLSearchParams(window.location.search).get("party")).toBe("5");
   });
 
+  describe("today's times that have gone by", () => {
+    afterEach(() => vi.useRealTimers());
+
+    function setupAt(instant: string, date: string) {
+      // Only the date is faked: the timers stay real, so clicks and waits behave as usual.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(instant));
+      window.history.replaceState(null, "", `/?view=availability&date=${date}`);
+      mockApi({ [ROUTE]: { body: { availability: AVAILABILITY } }, "GET /v1/venues/v1/tables": { body: { tables: [] } } });
+      renderWithApp(<AvailabilityView venueId="v1" timezone="UTC" />);
+      return userEvent.setup();
+    }
+
+    it("folds them away, counts only what is still ahead and shows them on request", async () => {
+      const user = setupAt("2026-11-20T20:20:00Z", "2026-11-20");
+      expect(await screen.findByRole("button", { name: "20:30" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "20:00" })).not.toBeInTheDocument();
+      expect(screen.getByText("1 of 1 times free")).toBeInTheDocument();
+      const fold = screen.getByRole("button", { name: "Show 2 earlier times" });
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      await user.click(fold);
+      expect(screen.getByRole("button", { name: "20:00" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Hide 2 earlier times" })).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("says a service is finished when every time has gone by", async () => {
+      setupAt("2026-11-20T22:00:00Z", "2026-11-20");
+      expect(await screen.findByText("Finished for today")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Show 3 earlier times" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "20:30" })).not.toBeInTheDocument();
+    });
+
+    it("folds nothing on another day", async () => {
+      setupAt("2026-11-20T22:00:00Z", "2026-11-21");
+      expect(await screen.findByRole("button", { name: "20:00" })).toBeInTheDocument();
+      expect(screen.getByText("2 of 3 times free")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /earlier time/ })).not.toBeInTheDocument();
+    });
+
+    it("keeps the small hours of a service that runs past midnight", () => {
+      const slot = (time: string) => ({ time, available: true, type: "standard" as const });
+      expect(pastSlotCount([slot("23:30"), slot("23:45"), slot("00:00"), slot("00:15")], "23:50")).toBe(2);
+      expect(pastSlotCount([slot("23:30"), slot("00:00")], "00:10")).toBe(0);
+      expect(pastSlotCount([slot("20:00")], null)).toBe(0);
+    });
+  });
 });

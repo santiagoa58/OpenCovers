@@ -97,14 +97,17 @@ export function AgendaView({ venueId }: { venueId: string }) {
     <div className="space-y-6">
       <PageHeader
         title={t("agenda.title")}
-        description={<span className="first-letter:uppercase">{longDate(date)}</span>}
+        description={<span className="inline-block first-letter:uppercase max-sm:hidden">{longDate(date)}</span>}
         actions={
           <>
-            <DayNav date={date} onChange={setDate} />
-            <Button variant="outline" onClick={() => setPrintOpen(true)}>
-              <PrinterIcon className="size-4" />
-              {t("preshift.print")}
-            </Button>
+            {/* On a phone the day and Print share one row: Print is its icon there, with its name for a screen reader. */}
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+              <DayNav date={date} onChange={setDate} />
+              <Button variant="outline" className="shrink-0 max-sm:size-11 max-sm:px-0" onClick={() => setPrintOpen(true)}>
+                <PrinterIcon aria-hidden="true" className="size-4" />
+                <span className="max-sm:sr-only">{t("preshift.print")}</span>
+              </Button>
+            </div>
             <Button className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
               {t("agenda.walkIn")}
             </Button>

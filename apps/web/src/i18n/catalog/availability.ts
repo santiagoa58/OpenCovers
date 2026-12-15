@@ -19,6 +19,15 @@ export default defineMessages({
     "availability.day": "Day",
     "availability.legend": "What the colours mean",
     "availability.noneFree": "No free time for {guests}",
+    "availability.over": "Finished for today",
+    "availability.past.show": {
+      one: "Show {count} earlier time",
+      other: "Show {count} earlier times",
+    },
+    "availability.past.hide": {
+      one: "Hide {count} earlier time",
+      other: "Hide {count} earlier times",
+    },
     "availability.slot.free": "Free",
     "availability.slot.nearlyFull": "Free, nearly full",
     "availability.slot.fullHint": "Full: tap to see why",
@@ -43,6 +52,15 @@ export default defineMessages({
     "availability.day": "Día",
     "availability.legend": "Qué significan los colores",
     "availability.noneFree": "Sin hora libre para {guests}",
+    "availability.over": "Terminado por hoy",
+    "availability.past.show": {
+      one: "Ver {count} hora anterior",
+      other: "Ver {count} horas anteriores",
+    },
+    "availability.past.hide": {
+      one: "Ocultar {count} hora anterior",
+      other: "Ocultar {count} horas anteriores",
+    },
     "availability.slot.free": "Libre",
     "availability.slot.nearlyFull": "Libre, casi completo",
     "availability.slot.fullHint": "Completo: toca para ver por qué",

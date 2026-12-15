@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BanIcon, CalendarXIcon, CircleDotIcon, CircleIcon } from "lucide-react";
+import { BanIcon, CalendarXIcon, ChevronDownIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { cn } from "cn";
 import { DayNav } from "@/components/day-nav";
 import { EmptyState } from "@/components/empty-state";
@@ -13,7 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAvailability } from "@/hooks/use-availability";
 import { usePacing } from "@/hooks/use-pacing";
 import { useT } from "@/i18n";
-import { useUrlDate, useUrlPartySize } from "@/lib/url-state";
+import { venueNow } from "@/lib/date";
+import { useNow, useUrlDate, useUrlPartySize } from "@/lib/url-state";
 import type { AvailabilitySlot, PacingSlot } from "@/lib/api";
 import { SlotExplanation } from "@/components/availability/slot-explanation";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
@@ -22,7 +23,24 @@ import { useTimeDisplay } from "@/lib/time-format";
 /** From this share of the pacing limit on, a free time is shown as nearly full. */
 const NEARLY_FULL = 0.8;
 
-export function AvailabilityView({ venueId }: { venueId: string }) {
+/**
+ * The times of a service that are already behind the venue's clock: the leading run of slots earlier than `now`.
+ * A service that runs past midnight lists its small hours last, and those belong to the night ahead, so the run
+ * stops at the first slot that is not earlier.
+ */
+export function pastSlotCount(slots: AvailabilitySlot[], now: string | null): number {
+  if (!now) return 0;
+  let count = 0;
+  let previous = "";
+  for (const slot of slots) {
+    if (slot.time >= now || slot.time <= previous) break;
+    previous = slot.time;
+    count += 1;
+  }
+  return count;
+}
+
+export function AvailabilityView({ venueId, timezone }: { venueId: string; timezone?: string }) {
   const t = useT();
   const nav = useNavigation();
   const [date, setDate] = useUrlDate();
@@ -33,6 +51,10 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
   const [slot, setSlot] = useState<{ time: string } | null>(null);
   const { data, isPending, isError, error, isRefetching, refetch } = useAvailability(venueId, date, partySize);
   const pacing = usePacing(venueId, date);
+  // The venue's own hour, when its time zone is known: today's times that have gone by fold away.
+  const now = useNow(60_000);
+  const clock = timezone ? venueNow(timezone, now) : null;
+  const pastBefore = clock && clock.date === date ? clock.time : null;
 
   const services = servicesInOrder(data?.availability);
   const load = new Map<string, PacingSlot>((pacing.data?.pacing ?? []).flatMap((service) => service.slots.map((item) => [`${service.service}|${item.time}`, item] as const)));
@@ -105,6 +127,7 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
               date={date}
               partySize={partySize}
               slots={slots}
+              pastBefore={pastBefore}
               loadOf={(time) => load.get(`${service}|${time}`)}
               onSelect={(time) => setSlot({ time })}
             />
@@ -129,7 +152,8 @@ function ServiceSlots({
   venueId,
   date,
   partySize,
-  slots,
+  slots: all,
+  pastBefore,
   loadOf,
   onSelect,
 }: {
@@ -138,14 +162,21 @@ function ServiceSlots({
   date: string;
   partySize: number;
   slots: AvailabilitySlot[];
+  /** The venue's time now when the day shown is today; null on any other day. */
+  pastBefore: string | null;
   loadOf: (time: string) => PacingSlot | undefined;
   onSelect: (time: string) => void;
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
-  const free = slots.filter((s) => s.available).length;
-  const first = slots[0]?.time;
-  const last = slots[slots.length - 1]?.time;
+  const past = pastSlotCount(all, pastBefore);
+  const [showPast, setShowPast] = useState(false);
+  const slots = showPast ? all : all.slice(past);
+  const over = past > 0 && past === all.length;
+  const upcoming = all.length - past;
+  const free = all.slice(past).filter((s) => s.available).length;
+  const first = all[0]?.time;
+  const last = all[all.length - 1]?.time;
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
@@ -158,13 +189,25 @@ function ServiceSlots({
           )}
         </div>
         <span className={cn("text-sm tabular-nums", free > 0 ? "font-medium text-success" : "text-muted-foreground")}>
-          {free > 0
-            ? t("availability.freeOf", { free, total: slots.length })
-            : t("availability.noneFree", { guests: t("common.guests", { count: partySize }) })}
+          {over && t("availability.over")}
+          {!over && free > 0 && t("availability.freeOf", { free, total: upcoming })}
+          {!over && free === 0 && t("availability.noneFree", { guests: t("common.guests", { count: partySize }) })}
         </span>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2 rounded-xl border bg-card p-3 sm:p-4">
-        {slots.map((slot) => {
+        {past > 0 && (
+          <button
+            type="button"
+            aria-expanded={showPast}
+            onClick={() => setShowPast((open) => !open)}
+            className="col-span-full flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9"
+          >
+            {t(showPast ? "availability.past.hide" : "availability.past.show", { count: past })}
+            <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 transition-transform", showPast && "rotate-180")} />
+          </button>
+        )}
+        {slots.map((slot, index) => {
+          const gone = showPast && index < past;
           if (!slot.available) {
             return (
               <SlotExplanation
@@ -188,6 +231,7 @@ function ServiceSlots({
               onClick={() => onSelect(slot.time)}
               className={cn(
                 "h-11 justify-start gap-1.5 px-2.5 font-semibold tabular-nums text-foreground sm:h-10",
+                gone && "opacity-60",
                 nearlyFull
                   ? "border-warning/50 bg-warning-soft hover:border-warning hover:bg-warning-soft"
                   : "border-success/40 bg-success-soft/60 hover:border-success hover:bg-success-soft",
