@@ -3,7 +3,7 @@ import { errorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { PageHeader } from "@/components/layout/page-header";
@@ -283,6 +283,13 @@ function TablesSection({ venueId }: { venueId: string }) {
     onSettled: () => setRemoving(null),
   });
 
+  // One group per area, in the order the areas first appear, the tables of each by name.
+  const byArea = new Map<string, typeof tables>();
+  for (const tb of tables) byArea.set(tb.zone ?? "", [...(byArea.get(tb.zone ?? "") ?? []), tb]);
+  const areas = [...byArea.entries()].map(
+    ([zone, list]) => [zone, [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))] as const,
+  );
+
   return (
     <Card>
       <CardHeader className="flex items-center justify-between gap-4">
@@ -308,29 +315,43 @@ function TablesSection({ venueId }: { venueId: string }) {
         ) : tables.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("setup.tables.empty")}</p>
         ) : (
-          <ul className="-my-2 divide-y">
-            {tables.map((tb) => (
-              <li key={tb.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{tb.name}</div>
-                  <div className="text-sm text-muted-foreground">{tb.zone || t("setup.tables.noZone")}</div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Pill tone="muted">
-                    {t("common.seats", { count: tb.seats })}
-                  </Pill>
-                  <RowActions
-                    label={tb.name}
-                    onEdit={() => {
-                      setEditing(tb);
-                      setOpen(true);
-                    }}
-                    onRemove={() => setRemoving(tb)}
-                  />
-                </div>
-              </li>
+          <div className="space-y-5">
+            {areas.map(([zone, list]) => (
+              <section key={zone} data-testid="setup-table-area" aria-label={zone || t("setup.tables.noZone")}>
+                <h4 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className="font-semibold">{zone || t("setup.tables.noZone")}</span>
+                  <span className="text-muted-foreground">
+                    {t("setup.tables.areaSummary", {
+                      tables: t("setup.tables.count", { count: list.length }),
+                      seats: t("common.seats", { count: list.reduce((sum, tb) => sum + tb.seats, 0) }),
+                    })}
+                  </span>
+                </h4>
+                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {list.map((tb) => (
+                    <li key={tb.id} className="flex items-center justify-between gap-2 rounded-lg border bg-background py-1.5 pr-1 pl-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="truncate font-medium">{tb.name}</span>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">
+                          <UsersIcon className="size-4" aria-hidden="true" />
+                          <span aria-hidden="true">{tb.seats}</span>
+                          <span className="sr-only">{t("common.seats", { count: tb.seats })}</span>
+                        </span>
+                      </div>
+                      <RowActions
+                        label={tb.name}
+                        onEdit={() => {
+                          setEditing(tb);
+                          setOpen(true);
+                        }}
+                        onRemove={() => setRemoving(tb)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
       </CardContent>
       <ConfirmDialog

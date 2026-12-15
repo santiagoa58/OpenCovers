@@ -144,10 +144,11 @@ describe("SetupView", () => {
     renderWithApp(<SetupView venueId="v1" role="write" />);
     await screen.findByRole("button", { name: "Edit Mesa 1" });
     const table = row("Mesa 1");
-    expect(within(table).getByText("Terraza")).toBeInTheDocument();
+    expect(table.closest("section")).toHaveAccessibleName("Terraza");
+    expect(table.closest("section")).toHaveTextContent("1 table · 4 seats");
     expect(within(table).getByText("4 seats")).toBeInTheDocument();
     const single = row("Mesa 2");
-    expect(within(single).getByText("No zone")).toBeInTheDocument();
+    expect(single.closest("section")).toHaveAccessibleName("No area");
     expect(within(single).getByText("1 seat")).toBeInTheDocument();
     const service = row("dinner");
     expect(within(service).getByText("20:00–23:00")).toBeInTheDocument();
