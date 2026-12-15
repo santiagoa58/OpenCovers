@@ -55,11 +55,11 @@ afterEach(() => {
 });
 
 describe("links into Settings sections", () => {
-  it("opens Dining room and scrolls to the services card", async () => {
+  it("opens Tables & hours and scrolls to the services card", async () => {
     const user = userEvent.setup();
     show("admin");
     await user.click(await screen.findByRole("button", { name: "link services" }));
-    expect(await screen.findByRole("tab", { name: "Dining room", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Tables & hours", selected: true })).toBeInTheDocument();
     expect(window.location.search).toBe("?view=setup&section=room");
     await waitFor(
       () => expect(scroll.mock.contexts.some((el) => (el as HTMLElement).id === "settings-services")).toBe(true),
@@ -67,11 +67,11 @@ describe("links into Settings sections", () => {
     );
   });
 
-  it("opens Dining room from the floor plan link", async () => {
+  it("opens Tables & hours from the floor plan link", async () => {
     const user = userEvent.setup();
     show("write");
     await user.click(await screen.findByRole("button", { name: "link room" }));
-    expect(await screen.findByRole("tab", { name: "Dining room", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Tables & hours", selected: true })).toBeInTheDocument();
   });
 
   it("falls back to General when the role cannot see the target section", async () => {

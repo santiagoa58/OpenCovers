@@ -43,7 +43,7 @@ describe("SetupView", () => {
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     const bar = await screen.findByRole("tablist", { name: "Settings sections" });
     const tabs = within(bar).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Online", "Dining room", "Developers"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Online", "Tables & hours", "Developers"]);
     expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Online" })).toHaveAttribute("tabindex", "-1");
     const panel = screen.getByRole("tabpanel", { name: "General" });
@@ -57,7 +57,7 @@ describe("SetupView", () => {
     setup();
     renderWithApp(<SetupView venueId="v1" role="write" />);
     const bar = await screen.findByRole("tablist", { name: "Settings sections" });
-    expect(within(bar).getByRole("tab", { name: "Dining room" })).toBeInTheDocument();
+    expect(within(bar).getByRole("tab", { name: "Tables & hours" })).toBeInTheDocument();
     expect(within(bar).queryByRole("tab", { name: "Online" })).not.toBeInTheDocument();
     expect(within(bar).queryByRole("tab", { name: "Developers" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
@@ -68,10 +68,10 @@ describe("SetupView", () => {
     const user = userEvent.setup();
     setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("tab", { name: "Dining room" }));
+    await user.click(await screen.findByRole("tab", { name: "Tables & hours" }));
     expect(window.location.search).toBe("?section=room");
     expect(await screen.findByRole("button", { name: "Edit Mesa 1" })).toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Dining room" })).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: "Tables & hours" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "General" })).not.toBeInTheDocument();
   });
 
@@ -125,7 +125,7 @@ describe("SetupView", () => {
     const field = await screen.findByLabelText(/time between booking times/i);
     await user.clear(field);
     await user.type(field, "30");
-    await user.click(screen.getByRole("tab", { name: "Dining room" }));
+    await user.click(screen.getByRole("tab", { name: "Tables & hours" }));
     expect(document.getElementById("settings-venue")).not.toBeVisible();
     await user.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByLabelText(/time between booking times/i)).toHaveValue(30);

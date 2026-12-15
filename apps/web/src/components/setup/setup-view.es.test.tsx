@@ -30,11 +30,11 @@ describe("SetupView in Spanish", () => {
     });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     const nav = await screen.findByRole("tablist", { name: "Secciones de ajustes" });
-    for (const label of ["General", "En línea", "Sala", "Desarrolladores"]) {
+    for (const label of ["General", "En línea", "Mesas y horarios", "Desarrolladores"]) {
       expect(within(nav).getByRole("tab", { name: label })).toBeInTheDocument();
     }
-    expect(within(nav).queryByRole("tab", { name: "Dining room" })).not.toBeInTheDocument();
-    await userEvent.setup().click(within(nav).getByRole("tab", { name: "Sala" }));
+    expect(within(nav).queryByRole("tab", { name: "Tables & hours" })).not.toBeInTheDocument();
+    await userEvent.setup().click(within(nav).getByRole("tab", { name: "Mesas y horarios" }));
     expect(screen.getByText("Ajustes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Añadir mesa" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Editar Mesa 1" })).toBeInTheDocument();

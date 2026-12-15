@@ -4,11 +4,11 @@ export default defineMessages({
   en: {
     // Sections of the settings screen
     "setup.section.venue.label": "General",
-    "setup.section.venue.description": "Name, hours and how bookings are accepted.",
+    "setup.section.venue.description": "Who may book, the booking rules and your closed dates.",
     "setup.section.online.label": "Online",
-    "setup.section.online.description": "Your public page and the widget guests use to book.",
-    "setup.section.room.label": "Dining room",
-    "setup.section.room.description": "Tables, the floor plan and your services.",
+    "setup.section.online.description": "The booking page guests use, and what search engines see.",
+    "setup.section.room.label": "Tables & hours",
+    "setup.section.room.description": "Your tables, where they stand, and when you open.",
     "setup.section.developers.label": "Developers",
     "setup.section.developers.description": "API keys for integrations and agents.",
     "setup.nav": "Settings sections",
@@ -42,7 +42,7 @@ export default defineMessages({
 
     // Services
     "setup.services.title": "Services",
-    "setup.services.description": "Your meal periods and their hours.",
+    "setup.services.description": "When you open: one service per meal, such as lunch or dinner.",
     "setup.services.add": "Add service",
     "setup.services.loadWhat": "the services",
     "setup.services.empty": "No services yet.",
@@ -207,11 +207,11 @@ export default defineMessages({
   },
   es: {
     "setup.section.venue.label": "General",
-    "setup.section.venue.description": "Nombre, horarios y cómo se aceptan las reservas.",
+    "setup.section.venue.description": "Quién puede reservar, las reglas de reserva y tus días cerrados.",
     "setup.section.online.label": "En línea",
-    "setup.section.online.description": "Tu página pública y el widget con el que tus clientes reservan.",
-    "setup.section.room.label": "Sala",
-    "setup.section.room.description": "Mesas, plano de sala y servicios.",
+    "setup.section.online.description": "La página con la que reservan tus clientes y lo que ven los buscadores.",
+    "setup.section.room.label": "Mesas y horarios",
+    "setup.section.room.description": "Tus mesas, dónde están y cuándo abres.",
     "setup.section.developers.label": "Desarrolladores",
     "setup.section.developers.description": "Claves de API para integraciones y agentes.",
     "setup.nav": "Secciones de ajustes",
@@ -243,7 +243,7 @@ export default defineMessages({
     "setup.tables.keepLabel": "Conservar mesa",
 
     "setup.services.title": "Servicios",
-    "setup.services.description": "Tus servicios de comida y sus horarios.",
+    "setup.services.description": "Cuándo abres: un servicio por comida, como el almuerzo o la cena.",
     "setup.services.add": "Añadir servicio",
     "setup.services.loadWhat": "los servicios",
     "setup.services.empty": "Aún no hay servicios.",

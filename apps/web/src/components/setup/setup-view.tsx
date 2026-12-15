@@ -158,7 +158,7 @@ function SettingsSection({
 
 /**
  * Sections whose cards hold an edited form in local state. They are mounted the first time they are opened and then
- * kept mounted (hidden), so switching tabs never discards unsaved edits. The others (Dining room, Developers) save
+ * kept mounted (hidden), so switching tabs never discards unsaved edits. The others (Tables & hours, Developers) save
  * each change at once through dialogs and mutations, so they are mounted only while open.
  */
 const KEEP_MOUNTED = new Set(["venue", "online"]);
@@ -179,16 +179,16 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
       case "venue":
         return (
           <>
-            <TimeFormatSettings />
             <VenueSettings venueId={venueId} role={role} />
             <BookingPolicyCard venueId={venueId} role={role} />
+            <TimeFormatSettings />
           </>
         );
       case "online":
         return (
           <>
-            <PublicProfileCard venueId={venueId} />
             <OnlineBookingCard venueId={venueId} />
+            <PublicProfileCard venueId={venueId} />
           </>
         );
       case "room":
