@@ -1143,8 +1143,9 @@ app.get("/v1/venues/:venueId/floor", async (c) => {
   if ((date !== undefined && !isDate(date)) || (time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
     return error(c, "invalid_request");
   }
+  // No date and time is the live room (ADR-0028): the venue's clock, and seated parties stay until their visit ends.
   const tables = await getFloorPlan(db, venueId, date, time);
-  return c.json({ tables });
+  return c.json({ tables, live: date === undefined && time === undefined });
 });
 
 app.get("/v1/venues/:venueId/pacing", async (c) => {

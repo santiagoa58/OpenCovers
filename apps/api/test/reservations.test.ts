@@ -261,6 +261,62 @@ describe("reservations", () => {
     expect(after.find((t) => t.id === "1")?.occupied).toBe(false);
   });
 
+  it("tells a reserved table from a seated one, with its times and the next party", async () => {
+    await seedVenue("floor-state");
+    const first = await createReservation(db, "floor-state", { ...input, time: "19:00", tableIds: ["1"], guestName: "Ana" }, "k1");
+    const second = await createReservation(db, "floor-state", { ...input, time: "21:00", tableIds: ["1"], guestName: "Ben" }, "k2");
+    if (!first.ok || !second.ok) throw new Error("create failed");
+
+    const before = (await getFloorPlan(db, "floor-state", "2026-11-12", "18:00")).find((t) => t.id === "1");
+    expect(before).toMatchObject({ state: "free", occupied: false, next: { reservationId: first.id, guestName: "Ana", time: "19:00", partySize: 2 } });
+
+    const reserved = (await getFloorPlan(db, "floor-state", "2026-11-12", "19:30")).find((t) => t.id === "1");
+    expect(reserved).toMatchObject({ state: "reserved", occupied: true, guestName: "Ana", time: "19:00", until: "21:00", next: { guestName: "Ben", time: "21:00" } });
+
+    expect((await setStatus(db, "floor-state", first.id, "seated", "k3")).ok).toBe(true);
+    const seated = (await getFloorPlan(db, "floor-state", "2026-11-12", "19:30")).find((t) => t.id === "1");
+    expect(seated).toMatchObject({ state: "seated", occupied: true, reservationId: first.id, until: "21:00" });
+    expect(seated?.overdue).toBeUndefined();
+
+    const free = (await getFloorPlan(db, "floor-state", "2026-11-12", "19:30")).find((t) => t.id === "2");
+    expect(free).toMatchObject({ state: "free", occupied: false });
+    expect(free?.next).toBeUndefined();
+  });
+
+  it("keeps a seated party on its table in the live room until the visit ends", async () => {
+    await seedVenue("floor-live");
+    const first = await createReservation(db, "floor-live", { ...input, time: "19:00", tableIds: ["1"], guestName: "Ana" }, "k1");
+    const second = await createReservation(db, "floor-live", { ...input, time: "21:00", tableIds: ["1"], guestName: "Ben" }, "k2");
+    const early = await createReservation(db, "floor-live", { ...input, time: "21:00", tableIds: ["2"], guestName: "Cleo" }, "k3");
+    if (!first.ok || !second.ok || !early.ok) throw new Error("create failed");
+    expect((await setStatus(db, "floor-live", first.id, "seated", "k4")).ok).toBe(true);
+    expect((await setStatus(db, "floor-live", early.id, "seated", "k5")).ok).toBe(true);
+    // 21:10 in Madrid (UTC+1 in November): Ana's table time ended at 21:00 and Ben's has begun.
+    const now = new Date("2026-11-12T20:10:00Z");
+
+    const live = await getFloorPlan(db, "floor-live", undefined, undefined, { now });
+    expect(live.find((t) => t.id === "1")).toMatchObject({
+      state: "seated", reservationId: first.id, overdue: true, until: "21:00",
+      next: { reservationId: second.id, guestName: "Ben", time: "21:00" },
+    });
+
+    // A planning snapshot of the same instant shows the bookings alone.
+    const snapshot = await getFloorPlan(db, "floor-live", "2026-11-12", "21:10", { now });
+    expect(snapshot.find((t) => t.id === "1")).toMatchObject({ state: "reserved", reservationId: second.id });
+
+    // Seated before the booked time: the live room shows the party, the snapshot shows a free table.
+    const earlier = new Date("2026-11-12T19:40:00Z");
+    expect((await getFloorPlan(db, "floor-live", undefined, undefined, { now: earlier })).find((t) => t.id === "2"))
+      .toMatchObject({ state: "seated", reservationId: early.id, time: "21:00" });
+    expect((await getFloorPlan(db, "floor-live", "2026-11-12", "20:40", { now: earlier })).find((t) => t.id === "2"))
+      .toMatchObject({ state: "free", next: { reservationId: early.id } });
+
+    // Ending the visit frees the table for the party that is waiting.
+    expect((await setStatus(db, "floor-live", first.id, "attended", "k6")).ok).toBe(true);
+    expect((await getFloorPlan(db, "floor-live", undefined, undefined, { now })).find((t) => t.id === "1"))
+      .toMatchObject({ state: "reserved", reservationId: second.id });
+  });
+
   it("marks a table unavailable when its reservation overlaps any part of the proposed seating", async () => {
     await seedVenue("table-availability");
     const booked = await createReservation(db, "table-availability",

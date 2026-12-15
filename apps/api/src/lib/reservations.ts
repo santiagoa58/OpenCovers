@@ -1,4 +1,4 @@
-import { and, count, eq, gt, gte, inArray, lt, lte, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, lt, ne, notExists, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   events,
@@ -1494,6 +1494,17 @@ export async function getTableAvailability(
   });
 }
 
+/** What a table is doing at the instant the floor plan shows. */
+export type FloorTableState = "free" | "reserved" | "seated";
+
+export interface FloorTableParty {
+  reservationId: string;
+  partySize: number;
+  guestName: string;
+  /** Venue-local start of the party's table time, HH:MM. */
+  time: string;
+}
+
 export interface FloorTable {
   id: string;
   name: string;
@@ -1503,50 +1514,91 @@ export interface FloorTable {
   posX: number;
   posY: number;
   rotation: number;
+  /** A party holds the table at this instant, whether it has arrived (`seated`) or not yet (`reserved`). */
   occupied: boolean;
+  state: FloorTableState;
   reservationId?: string;
   partySize?: number;
   guestName?: string;
+  /** Venue-local start and end of the shown party's table time, HH:MM. */
+  time?: string;
+  until?: string;
+  /** Live view only: the seated party has stayed past the end of its table time. */
+  overdue?: boolean;
+  /** The next party that holds this table later the same day, or that is waiting for it now. */
+  next?: FloorTableParty;
 }
 
+/** A party seated early or staying late is still at its table. Past this, a forgotten "seated" stops showing. */
+const SEATED_OUTSIDE_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The room at one instant. With no date and time it is the live room: the venue's clock, and a seated party stays on
+ * its table until staff end the visit, even before or after its booked table time. With a date and time it is a
+ * planning snapshot of the bookings alone.
+ */
 export async function getFloorPlan(
   db: Db,
   venueId: string,
   date?: string,
   time?: string,
+  opts: { live?: boolean; now?: Date } = {},
 ): Promise<FloorTable[]> {
   const venue = await venueOf(db, venueId);
   if (!venue) return [];
-  const now = nowInTimezone(venue.timezone);
-  const point = toTimestamp(date ?? now.date, time ?? now.time, venue.timezone);
-  const allTables = await db
-    .select()
-    .from(tables)
-    .where(eq(tables.venueId, venueId))
-    .orderBy(tables.name);
-  const result: FloorTable[] = [];
-  for (const t of allTables) {
-    const alloc = (
-      await db
-        .select({
-          reservationId: tableAllocations.reservationId,
-          partySize: reservations.partySize,
-          guestName: reservations.guestName,
-        })
-        .from(tableAllocations)
-        .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
-        .where(
-          and(
-            eq(tableAllocations.venueId, venueId),
-            eq(tableAllocations.tableId, t.id),
-            eq(tableAllocations.active, true),
-            lte(tableAllocations.startsAt, point),
-            gt(tableAllocations.endsAt, point),
-          ),
-        )
-        .limit(1)
-    )[0];
-    result.push({
+  const live = opts.live ?? (date === undefined && time === undefined);
+  const now = localDateTime(opts.now ?? new Date(), venue.timezone);
+  const pointDate = date ?? now.date;
+  const point = toTimestamp(pointDate, time ?? now.time, venue.timezone);
+  const dayEnd = toTimestamp(addDays(pointDate, 1), "00:00", venue.timezone);
+  const from = new Date(point.getTime() - SEATED_OUTSIDE_WINDOW_MS);
+  const [allTables, held] = await Promise.all([
+    db.select().from(tables).where(eq(tables.venueId, venueId)).orderBy(tables.name),
+    db
+      .select({
+        tableId: tableAllocations.tableId,
+        startsAt: tableAllocations.startsAt,
+        endsAt: tableAllocations.endsAt,
+        reservationId: tableAllocations.reservationId,
+        status: reservations.status,
+        partySize: reservations.partySize,
+        guestName: reservations.guestName,
+      })
+      .from(tableAllocations)
+      .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
+      .where(
+        and(
+          eq(tableAllocations.venueId, venueId),
+          eq(tableAllocations.active, true),
+          gt(tableAllocations.endsAt, from),
+          lt(tableAllocations.startsAt, dayEnd),
+        ),
+      )
+      .orderBy(tableAllocations.startsAt),
+  ]);
+  type Held = (typeof held)[number];
+  const byTable = new Map<string, Held[]>();
+  for (const row of held) {
+    const list = byTable.get(row.tableId);
+    if (list) list.push(row);
+    else byTable.set(row.tableId, [row]);
+  }
+  const party = (row: Held): FloorTableParty => ({
+    reservationId: row.reservationId,
+    partySize: row.partySize,
+    guestName: row.guestName,
+    time: formatTime(row.startsAt, venue.timezone),
+  });
+  return allTables.map((t) => {
+    const rows = byTable.get(t.id) ?? [];
+    const current = rows.find((row) => row.startsAt <= point && row.endsAt > point);
+    // The latest seated party outside its own table time: it stayed late, or sat down early.
+    const lingering = live
+      ? rows.filter((row) => row.status === "seated" && row !== current).at(-1)
+      : undefined;
+    const shown = current?.status === "seated" ? current : (lingering ?? current);
+    const upcoming = rows.find((row) => row !== shown && row.endsAt > point);
+    const base = {
       id: t.id,
       name: t.name,
       seats: t.seats,
@@ -1555,13 +1607,23 @@ export async function getFloorPlan(
       posX: t.posX,
       posY: t.posY,
       rotation: t.rotation,
-      occupied: alloc !== undefined,
-      reservationId: alloc?.reservationId,
-      partySize: alloc?.partySize,
-      guestName: alloc?.guestName,
-    });
-  }
-  return result;
+    };
+    if (!shown) {
+      return { ...base, occupied: false, state: "free" as const, next: upcoming ? party(upcoming) : undefined };
+    }
+    return {
+      ...base,
+      occupied: true,
+      state: shown.status === "seated" ? ("seated" as const) : ("reserved" as const),
+      reservationId: shown.reservationId,
+      partySize: shown.partySize,
+      guestName: shown.guestName,
+      time: formatTime(shown.startsAt, venue.timezone),
+      until: formatTime(shown.endsAt, venue.timezone),
+      overdue: shown.status === "seated" && shown.endsAt <= point ? true : undefined,
+      next: upcoming ? party(upcoming) : undefined,
+    };
+  });
 }
 
 export interface PacingSlot {
