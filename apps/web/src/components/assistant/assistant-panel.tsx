@@ -7,8 +7,12 @@ import { useT } from "@/i18n";
 export const ASSISTANT_PANEL_ID = "assistant-panel";
 export const ASSISTANT_TOGGLE_ID = "assistant-toggle";
 
-/** From this width the panel sits beside the screen; below it, it is a sheet over the screen. */
-const BESIDE = "(min-width: 640px)";
+/**
+ * From this width there is room for the panel as a column beside the screen, which stays in use. Below it the panel
+ * would cover live controls (the bottom bar, the tables on the right, a row's actions), so it is a dialog: the whole
+ * screen on a phone, a drawer on the right with the screen dimmed behind it on a tablet.
+ */
+const BESIDE = "(min-width: 1280px)";
 
 function useBeside(): boolean {
   return useSyncExternalStore(
@@ -87,10 +91,11 @@ export function AssistantPanel({
     return (
       <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
         <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] duration-300 dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 max-sm:hidden print:hidden" />
           <Dialog.Content
             id={ASSISTANT_PANEL_ID}
             aria-describedby={undefined}
-            className="fixed inset-0 z-50 flex h-dvh flex-col bg-background outline-none duration-200 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom print:hidden"
+            className="fixed inset-0 z-50 flex h-dvh flex-col bg-background outline-none duration-200 data-[state=closed]:animate-out data-[state=open]:animate-in max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom sm:left-auto sm:w-[420px] sm:border-l sm:shadow-xl sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right print:hidden"
           >
             <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -112,7 +117,7 @@ export function AssistantPanel({
       id={ASSISTANT_PANEL_ID}
       aria-labelledby="assistant-panel-title"
       onKeyDown={onKeyDown}
-      className="fixed inset-y-0 right-0 z-30 flex h-dvh w-[400px] max-w-full shrink-0 flex-col border-l bg-background shadow-xl duration-200 animate-in slide-in-from-right-8 fade-in-0 xl:sticky xl:top-0 xl:z-auto xl:shadow-none print:hidden"
+      className="sticky top-0 flex h-dvh w-[400px] max-w-full shrink-0 flex-col border-l bg-background duration-200 animate-in slide-in-from-right-8 fade-in-0 print:hidden"
     >
       <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b pr-3 pl-4">
         <div className="flex min-w-0 items-center gap-2.5">

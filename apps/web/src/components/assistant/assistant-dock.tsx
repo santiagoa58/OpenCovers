@@ -89,6 +89,9 @@ export function AssistantDock() {
   return <Conversation key={`${venue.id}:${chat}`} venue={venue} onNewChat={() => setChat((number) => number + 1)} />;
 }
 
+/** The notice that carries Undo for a held cancellation while the panel is closed. */
+const holdToast = (callId: string) => `assistant-hold-${callId}`;
+
 function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => void }) {
   const open = useAssistantStore((state) => state.open);
   const setOpen = useAssistantStore((state) => state.setOpen);
@@ -153,13 +156,14 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   // An approved cancellation waits here for a few seconds before its approval is sent: Undo in that window costs
   // nothing, because nothing has happened on the server. The same window as a cancel made on the screens.
   const [held, setHeld] = useState<string[]>([]);
-  const holding = useRef(new Map<string, { call: ToolCall; timer: ReturnType<typeof setTimeout> | null }>());
+  const holding = useRef(new Map<string, { call: ToolCall; timer: ReturnType<typeof setTimeout> | null; until: number | null }>());
 
   const letGo = useCallback((callId: string): ToolCall | undefined => {
     const entry = holding.current.get(callId);
     if (!entry) return undefined;
     if (entry.timer) clearTimeout(entry.timer);
     holding.current.delete(callId);
+    toast.dismiss(holdToast(callId));
     setHeld((ids) => ids.filter((id) => id !== callId));
     return entry.call;
   }, []);
@@ -187,7 +191,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
           if (holding.current.has(call.id)) continue;
           const ms = undoWindow();
           // A window of 0 never closes on its own: tests flush it by closing the panel or sending a message.
-          holding.current.set(call.id, { call, timer: ms > 0 ? setTimeout(() => commit(call.id), ms) : null });
+          holding.current.set(call.id, { call, timer: ms > 0 ? setTimeout(() => commit(call.id), ms) : null, until: ms > 0 ? Date.now() + ms : null });
           setHeld((ids) => [...ids, call.id]);
           continue;
         }
@@ -197,10 +201,28 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     [commit],
   );
 
-  // Closing the panel, or the phone putting the browser away, does not lose a cancellation the person applied.
+  // Closing the panel neither loses a cancellation the person applied nor cuts its Undo short: the window goes on
+  // as the card promised, and Undo moves to a notice on the screen. Opening the panel again brings the card back.
   useEffect(() => {
-    if (!open) commitAll();
-  }, [open, commitAll]);
+    for (const [callId, entry] of holding.current) {
+      if (open) {
+        toast.dismiss(holdToast(callId));
+        continue;
+      }
+      toast(say("assistant.status.holding"), {
+        id: holdToast(callId),
+        description: say("assistant.card.holdNote"),
+        duration: entry.until === null ? Number.POSITIVE_INFINITY : Math.max(0, entry.until - Date.now()) + 400,
+        action: {
+          label: say("assistant.undo"),
+          onClick: () => {
+            release(callId);
+            toast(say("assistant.hold.kept"));
+          },
+        },
+      });
+    }
+  }, [open, release]);
   useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === "hidden") commitAll();

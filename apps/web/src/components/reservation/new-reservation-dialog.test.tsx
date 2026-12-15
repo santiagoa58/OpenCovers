@@ -1,5 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { NewReservationDialog } from "./new-reservation-dialog";
@@ -310,6 +311,27 @@ describe("NewReservationDialog", () => {
     await submit(user);
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toMatchObject({ time: "20:30", tables: ["t2"] });
+  });
+
+  it("keeps what the host typed when the floor's clock moves on while the form is open", async () => {
+    mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+      "GET /v1/venues/v1/tables/availability": { body: { tables: TABLES.map((t) => ({ id: t.id, available: true })) } },
+    });
+    let tick = () => {};
+    function LiveFloor() {
+      const [time, setTime] = useState("20:30");
+      tick = () => setTime("20:31");
+      return <NewReservationDialog venueId="v1" date="2026-11-20" time={time} partySize={2} open onOpenChange={() => {}} />;
+    }
+    renderWithApp(<LiveFloor />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Guest name"), "Ana Souza");
+    await user.click(screen.getByRole("radio", { name: "4 guests" }));
+    act(() => tick());
+    expect(screen.getByLabelText("Guest name")).toHaveValue("Ana Souza");
+    expect(screen.getByRole("radio", { name: "4 guests" })).toBeChecked();
+    expect(screen.getByTestId("reservation-summary")).toHaveTextContent("at 20:30 · 4 guests");
   });
 
   it("shows a clear conflict if a preselected floor table is unavailable during the seating window", async () => {

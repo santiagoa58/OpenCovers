@@ -114,19 +114,23 @@ export function NewReservationDialog({
   const offHours = Boolean(slots) && !closedDay && Boolean(time) && !slot;
   const nearest = slot && !slot.available ? nearestFree(slots, time) : undefined;
 
-  // The form starts over each time it opens, from what it was opened with.
+  // The form starts over each time it opens, from what it was opened with. Only opening does that: the live floor's
+  // clock moves on while a host is typing, and a new minute must not wipe the booking they are taking.
+  const openedWith = useRef({ initialPartySize, initialTableId, initialDate, initialTime });
+  openedWith.current = { initialPartySize, initialTableId, initialDate, initialTime };
   useEffect(() => {
     if (!open) return;
+    const start = openedWith.current;
     reset({ name: "", contact: "", commentary: "" });
-    setSelected(initialTableId ? [initialTableId] : []);
-    setChoosing(Boolean(initialTableId));
-    setPartySize(initialPartySize);
+    setSelected(start.initialTableId ? [start.initialTableId] : []);
+    setChoosing(Boolean(start.initialTableId));
+    setPartySize(start.initialPartySize);
     setNoteOpen(false);
     setTried(false);
     setSubmitError(null);
-    setWhen({ date: initialDate, time: initialTime });
+    setWhen({ date: start.initialDate, time: start.initialTime });
     timeTouched.current = false;
-  }, [open, initialPartySize, initialTableId, initialDate, initialTime, reset]);
+  }, [open, reset]);
 
   useEffect(() => {
     if (!open || timeTouched.current || !slots || slotAt(slots, time)) return;

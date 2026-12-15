@@ -217,7 +217,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
                   {t("agenda.covers", { count: group.items.reduce((n, r) => n + r.partySize, 0) })}
                 </span>
               </div>
-              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+              <ul className="@container/agenda divide-y overflow-hidden rounded-xl border bg-card">
                 {group.items.map((r) => (
                   <ReservationRow
                     key={r.id}
@@ -248,7 +248,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
                 {t("agenda.gone", { count: gone.length })}
               </button>
               {goneOpen && (
-                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                <ul className="@container/agenda divide-y overflow-hidden rounded-xl border bg-card">
                   {gone.map((r) => (
                     <ReservationRow
                       key={r.id}

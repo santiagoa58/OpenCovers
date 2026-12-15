@@ -90,7 +90,9 @@ export function ReservationRow({
       data-slot="reservation-row"
       className={cn(
         // Narrow in text terms: the time and the actions share the first line and the name gets a whole line under it.
-        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 max-xs:grid-cols-[minmax(0,1fr)_auto] transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_9.5rem] md:gap-x-4",
+        // The one-line table layout depends on the width of the list, not of the window: a sidebar or the assistant
+        // beside the agenda takes room the window still has.
+        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 max-xs:grid-cols-[minmax(0,1fr)_auto] transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 @4xl/agenda:grid-cols-[4rem_minmax(10rem,1fr)_4.5rem_9rem_8rem_9.5rem] @4xl/agenda:gap-x-4",
         finished && "text-muted-foreground",
       )}
     >
@@ -120,7 +122,7 @@ export function ReservationRow({
           )}
         </div>
       </div>
-      <div className="relative z-[1] flex items-center justify-end gap-1 max-xs:col-start-2 max-xs:row-start-1 max-2xs:col-span-2 max-2xs:col-start-1 max-2xs:row-start-4 md:order-last">
+      <div className="relative z-[1] flex items-center justify-end gap-1 max-xs:col-start-2 max-xs:row-start-1 max-2xs:col-span-2 max-2xs:col-start-1 max-2xs:row-start-4 @4xl/agenda:order-last">
         {quick && (
           <Button
             size="sm"
@@ -166,7 +168,7 @@ export function ReservationRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 md:contents">
+      <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents">
         <span className="inline-flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
           <UsersIcon className="size-4" aria-hidden="true" />
           <span className="sr-only">{t("common.partyOf", { count: reservation.partySize })}</span>

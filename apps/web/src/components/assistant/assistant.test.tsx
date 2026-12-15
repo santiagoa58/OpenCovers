@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UIMessage } from "ai";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -400,8 +400,8 @@ describe("a cancellation the assistant proposes", () => {
     expect(screen.getByText("Reservation cancelled")).toBeInTheDocument();
   });
 
-  it("is sent when the panel is closed, so an applied cancellation is never lost", async () => {
-    hold();
+  it("keeps its Undo window when the panel is closed: Undo moves to a notice, and the cancellation is sent when the window ends", async () => {
+    restore = setUndoWindow(400);
     const server = mockServer({ answers: [CANCEL, CANCELLED] });
     renderWithApp(<AssistantDock />);
     const user = await ask("cancel Patel");
@@ -410,10 +410,36 @@ describe("a cancellation the assistant proposes", () => {
     await within(card).findByText("Patel");
     await user.click(within(card).getByRole("button", { name: "Apply" }));
     await screen.findByText("Cancelling in a moment…");
-    useAssistantStore.setState({ open: false });
+    act(() => useAssistantStore.setState({ open: false }));
+
+    // Closing sent nothing: the window the card promised is still open, and Undo is on the screen.
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(screen.getByText("Not sent yet. Undo keeps the reservation.")).toBeInTheDocument();
+    expect(server.chats()).toHaveLength(1);
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { approved: true } });
+  });
+
+  it("is not sent when Undo is pressed on that notice: the card asks again when the panel is opened", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await screen.findByText("Cancelling in a moment…");
+    act(() => useAssistantStore.setState({ open: false }));
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Not cancelled. The reservation is kept.")).toBeInTheDocument();
+    act(() => useAssistantStore.setState({ open: true }));
+    const again = await screen.findByRole("region", { name: "Cancel reservation" });
+    expect(within(again).getByRole("button", { name: "Apply" })).toBeEnabled();
+    expect(server.chats()).toHaveLength(1);
+    expect(server.sent.filter((request) => request.method === "POST" && request.path !== CHAT)).toHaveLength(0);
   });
 
   it("is sent through the staff API when the conversation itself goes away", async () => {
