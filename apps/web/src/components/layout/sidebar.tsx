@@ -7,11 +7,10 @@ import {
   SettingsIcon,
   UserCogIcon,
   UsersIcon,
-  XIcon,
 } from "lucide-react";
 import { cn } from "cn";
-import { Dialog } from "radix-ui";
 import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useUiStore } from "@/stores/ui-store";
 import type { Role } from "@/lib/api";
 import { t, useT, type MessageKey } from "@/i18n";
@@ -68,7 +67,7 @@ function NavList({
             aria-current={isActive ? "page" : undefined}
             title={collapsed ? t(item.labelKey) : undefined}
             className={cn(
-              "relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+              "relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 max-lg:py-3.5 max-lg:text-base",
               collapsed && "justify-center px-0",
               isActive && "bg-accent text-accent-foreground",
             )}
@@ -145,7 +144,7 @@ export function Sidebar({
   );
 }
 
-/** Navigation drawer for screens below `lg`. */
+/** The whole menu for screens below `lg`, behind More in the bottom bar: a sheet on a phone, a panel on a tablet. */
 export function MobileNav({
   open,
   onOpenChange,
@@ -159,36 +158,23 @@ export function MobileNav({
   onSelect: (view: ViewId) => void;
   role?: Role;
 }) {
-  const t = useT();
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 lg:hidden" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r bg-sidebar outline-none duration-200 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left lg:hidden"
-        >
-          <div className="flex h-16 items-center justify-between border-b pr-3 pl-5">
-            <Dialog.Title asChild>
-              <BrandLogo />
-            </Dialog.Title>
-            <Dialog.Close
-              aria-label={t("layout.nav.closeMenu")}
-              className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-            >
-              <XIcon className="size-5" />
-            </Dialog.Close>
-          </div>
-          <NavList
-            active={active}
-            onSelect={(view) => {
-              onSelect(view);
-              onOpenChange(false);
-            }}
-            role={role}
-          />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="bg-sidebar sm:max-w-xs lg:hidden" aria-describedby={undefined}>
+        <SheetHeader className="border-b-0 pb-1">
+          <SheetTitle asChild>
+            <BrandLogo />
+          </SheetTitle>
+        </SheetHeader>
+        <NavList
+          active={active}
+          onSelect={(view) => {
+            onSelect(view);
+            onOpenChange(false);
+          }}
+          role={role}
+        />
+      </SheetContent>
+    </Sheet>
   );
 }

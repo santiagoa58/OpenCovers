@@ -2,7 +2,9 @@ import { errorMessage, isApiError } from "@/lib/error-message";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
+import { MinusIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
+import { TimeField } from "@/components/time-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,8 +44,8 @@ interface NewReservationDialogProps {
 
 export function NewReservationDialog({
   venueId,
-  date,
-  time,
+  date: initialDate,
+  time: initialTime,
   partySize,
   open,
   onOpenChange,
@@ -56,12 +58,16 @@ export function NewReservationDialog({
   const { data: config } = useVenueConfig(venueId);
   const tables = data?.tables ?? [];
   const [selected, setSelected] = useState<string[]>([]);
+  // The form starts from the day and time being looked at; both can be changed here without leaving it.
+  const [when, setWhen] = useState({ date: initialDate, time: initialTime });
+  const { date, time } = when;
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
@@ -92,8 +98,9 @@ export function NewReservationDialog({
       reset({ partySize, name: "", contact: "", commentary: "" });
       setSelected(initialTableId ? [initialTableId] : []);
       setSubmitError(null);
+      setWhen({ date: initialDate, time: initialTime });
     }
-  }, [open, partySize, initialTableId, reset]);
+  }, [open, partySize, initialTableId, initialDate, initialTime, reset]);
 
   function toggleTable(id: string) {
     setSubmitError(null);
@@ -155,18 +162,70 @@ export function NewReservationDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
+            <div className="space-y-2">
+              <Label htmlFor="reservation-date">{t("floor.date")}</Label>
+              <Input
+                id="reservation-date"
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  setSubmitError(null);
+                  setWhen((prev) => ({ ...prev, date: e.target.value }));
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <span className="block text-sm font-medium leading-none">{t("floor.time")}</span>
+              <TimeField
+                label={t("floor.time")}
+                value={time}
+                onChange={(next) => {
+                  setSubmitError(null);
+                  setWhen((prev) => ({ ...prev, time: next }));
+                }}
+              />
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="party-size">{t("reservation.partySize")}</Label>
-            <Input
-              id="party-size"
-              type="number"
-              min={1}
-              {...register("partySize", {
-                valueAsNumber: true,
-                required: t("reservation.partySizeRequired"),
-                min: { value: 1, message: t("reservation.atLeastOne") },
-              })}
-            />
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                aria-label={t("reservation.partyFewer")}
+                disabled={watchedPartySize <= 1}
+                onClick={() => setValue("partySize", Math.max(1, watchedPartySize - 1), { shouldValidate: true })}
+              >
+                <MinusIcon />
+              </Button>
+              <Input
+                id="party-size"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                className="text-center tabular-nums"
+                {...register("partySize", {
+                  valueAsNumber: true,
+                  required: t("reservation.partySizeRequired"),
+                  min: { value: 1, message: t("reservation.atLeastOne") },
+                })}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                aria-label={t("reservation.partyMore")}
+                onClick={() => setValue("partySize", Math.max(1, watchedPartySize + 1), { shouldValidate: true })}
+              >
+                <PlusIcon />
+              </Button>
+            </div>
             {errors.partySize && (
               <p className="text-sm text-destructive">{errors.partySize.message}</p>
             )}

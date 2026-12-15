@@ -4,6 +4,8 @@ export default defineMessages({
   en: {
     "reservation.selectTable": "Select at least one table.",
     "reservation.partyTooLarge": "The party is larger than the selected tables.",
+    "reservation.partyFewer": "One guest fewer",
+    "reservation.partyMore": "One guest more",
     "reservation.tables": "Tables",
     "reservation.tableAvailability.subtitle": "Availability for the entire reservation, not just its arrival time.",
     "reservation.tableAvailability.summary": "{free} tables available · {booked} unavailable during {minutes} minutes",
@@ -114,6 +116,8 @@ export default defineMessages({
   es: {
     "reservation.selectTable": "Selecciona al menos una mesa.",
     "reservation.partyTooLarge": "El grupo es mayor que las mesas seleccionadas.",
+    "reservation.partyFewer": "Un comensal menos",
+    "reservation.partyMore": "Un comensal más",
     "reservation.tables": "Mesas",
     "reservation.tableAvailability.subtitle": "Disponibilidad durante toda la reserva, no solo a la llegada.",
     "reservation.tableAvailability.summary": "{free} mesas disponibles · {booked} ocupadas durante {minutes} minutos",

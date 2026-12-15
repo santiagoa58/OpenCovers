@@ -1,4 +1,4 @@
-import { MenuIcon } from "lucide-react";
+import { BrandMark } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,7 +22,7 @@ import { useUiStore } from "@/stores/ui-store";
 import { LanguageSelect } from "./language-select";
 import { ThemeToggle } from "./theme-toggle";
 
-export function Topbar({ email, onMenu }: { email?: string; onMenu?: () => void }) {
+export function Topbar({ email }: { email?: string }) {
   const t = useT();
   const { data } = useVenues();
   const venueId = useUiStore((s) => s.venueId);
@@ -34,15 +34,7 @@ export function Topbar({ email, onMenu }: { email?: string; onMenu?: () => void 
     <header className="print:hidden sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
       <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            onClick={onMenu}
-            aria-label={t("layout.topbar.openMenu")}
-          >
-            <MenuIcon className="size-5" />
-          </Button>
+          <BrandMark className="size-8 shrink-0 text-primary lg:hidden" />
           {venues.length > 0 && (
             <Select value={venueId ?? ""} onValueChange={setVenue}>
               <SelectTrigger className="w-full min-w-0 sm:w-[220px]" aria-label={t("layout.topbar.venue")}>
@@ -59,7 +51,7 @@ export function Topbar({ email, onMenu }: { email?: string; onMenu?: () => void 
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
           <LanguageSelect />
           <ThemeToggle />
           <DropdownMenu>

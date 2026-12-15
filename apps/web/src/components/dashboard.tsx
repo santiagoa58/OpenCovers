@@ -12,6 +12,8 @@ import { AgendaView } from "./agenda/agenda-view";
 import { AvailabilityView } from "./availability/availability-view";
 import { FloorView } from "./floor/floor-view";
 import { NavigationProvider, useScrollToSection } from "./layout/navigation";
+import { BottomNav } from "./layout/bottom-nav";
+import { QuickAdd } from "./layout/quick-add";
 import { MobileNav, Sidebar, viewLabel, type ViewId } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
 import { SetupView } from "./setup/setup-view";
@@ -30,6 +32,7 @@ export function Dashboard() {
   const views: ViewId[] = ["floor", "agenda", "availability", "waitlist", "setup", "team"];
   const requestedView = views.find((view) => view === viewParam) ?? (sectionParam ? "setup" : "floor");
   const [navOpen, setNavOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [section, setSection] = useState<string | null>(null);
 
   const venues = data?.venues ?? [];
@@ -98,12 +101,13 @@ export function Dashboard() {
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <ServerBanner />
-          <Topbar email={session?.user.email} onMenu={() => setNavOpen(true)} />
+          <Topbar email={session?.user.email} />
           <main
             ref={mainRef}
             id="main-content"
             tabIndex={-1}
-            className="flex-1 p-4 outline-none sm:p-6 lg:p-8 print:p-0"
+            // Below `lg` the bottom bar covers the foot of the page, so the content ends above it.
+            className="flex-1 p-4 pb-28 outline-none sm:p-6 sm:pb-28 lg:p-8 print:p-0"
           >
             {isPending ? (
               <div className="space-y-4">
@@ -115,17 +119,25 @@ export function Dashboard() {
             ) : venues.length === 0 ? (
               <EmptyVenues />
             ) : venueId ? (
-              <>
+              // Keyed by screen, so each one arrives with the same short rise instead of snapping in.
+              <div key={active} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
                 {active === "agenda" && <AgendaView venueId={venueId} />}
                 {active === "floor" && <FloorView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
                 {active === "availability" && <AvailabilityView venueId={venueId} />}
                 {active === "waitlist" && <WaitlistView venueId={venueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
                 {active === "setup" && <SetupView venueId={venueId} role={role} />}
-              </>
+              </div>
             ) : null}
           </main>
         </div>
+        <BottomNav
+          active={active}
+          onSelect={(view) => goTo(view)}
+          onAdd={venueId && role && role !== "read" ? () => setAdding(true) : undefined}
+          onMore={() => setNavOpen(true)}
+        />
+        {venueId && <QuickAdd venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} open={adding} onOpenChange={setAdding} />}
       </div>
     </NavigationProvider>
   );

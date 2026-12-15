@@ -52,7 +52,7 @@ export function useUrlDate(initialDate?: string): [string, (date: string) => voi
   }];
 }
 
-const validTime = (value: string | null): value is string =>
+export const validTime = (value: string | null): value is string =>
   Boolean(value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
 
 /** The wall clock, re-read on a timer so a screen left open keeps up with it. */

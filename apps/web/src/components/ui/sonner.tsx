@@ -7,16 +7,29 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react"
+import { useSyncExternalStore } from "react"
 import { useTheme } from "@/lib/theme"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedTheme } = useTheme()
+  const compact = useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia?.("(max-width: 1023px)")
+      query?.addEventListener("change", onChange)
+      return () => query?.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia?.("(max-width: 1023px)").matches ?? false,
+    () => false,
+  )
 
   return (
     <Sonner
       theme={resolvedTheme}
       className="toaster group pointer-events-auto"
+      // Phones and tablets have the bottom bar: toasts sit just above it, still within reach of the thumb.
+      mobileOffset={{ bottom: "5.5rem" }}
+      offset={compact ? { bottom: "5.5rem" } : undefined}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
