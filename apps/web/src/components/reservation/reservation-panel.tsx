@@ -18,6 +18,7 @@ import { CancelReservationDialog } from "@/components/reservation/cancel-reserva
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
+import { FormSection, Seats } from "@/components/reservation/form-parts";
 import { seatsOf, TablePicker } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -236,16 +237,19 @@ function PanelContent({
           </section>
         )}
 
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 id={tablesLabel} className="text-sm font-semibold">{t("reservation.tables")}</h3>
-            {active && !readOnly && onMoveOnFloor && saved.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => onMoveOnFloor(r)}>
+        <FormSection
+          title={t("reservation.tables")}
+          titleId={tablesLabel}
+          className="first:border-t first:pt-4"
+          aside={
+            active && !readOnly && onMoveOnFloor && saved.length > 0 ? (
+              <Button variant="ghost" size="sm" className="-my-1.5" onClick={() => onMoveOnFloor(r)}>
                 <ArrowRightLeftIcon />
                 {t("reservation.panel.moveOnFloor")}
               </Button>
-            )}
-          </div>
+            ) : undefined
+          }
+        >
           {active && !readOnly ? (
             <>
               <TablePicker
@@ -259,8 +263,8 @@ function PanelContent({
                 disabled={actions.pending}
               />
               {dirty && (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
+                <div className="flex flex-wrap gap-2 rounded-xl border border-primary/30 bg-accent/60 p-2">
+                  <Button variant="outline" className="flex-1 border-primary/40 bg-card font-semibold" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
                     {actions.pending ? t("common.saving") : t("reservation.assign.save")}
                   </Button>
                   <Button variant="ghost" disabled={actions.pending} onClick={() => setSelected(saved)}>
@@ -269,13 +273,24 @@ function PanelContent({
                 </div>
               )}
             </>
+          ) : saved.length > 0 ? (
+            <ul className="flex flex-wrap gap-2">
+              {saved.map((id) => {
+                const table = tables.find((item) => item.id === id);
+                return (
+                  <li key={id} className="inline-flex items-center gap-2.5 rounded-lg border bg-card px-3 py-1.5 text-sm font-semibold">
+                    {table?.name ?? id}
+                    {table && <Seats count={table.seats} className="font-normal text-muted-foreground" />}
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
-            <p className="text-sm">{saved.length > 0 ? names(saved) : "—"}</p>
+            <p className="text-sm text-muted-foreground">{t("reservation.panel.noTable")}</p>
           )}
-        </section>
+        </FormSection>
 
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold">{t("reservation.panel.details")}</h3>
+        <FormSection title={t("reservation.panel.details")} className="first:border-t first:pt-4">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">{t("floor.card.service")}</dt>
             <dd className="first-letter:uppercase">{r.service || "—"}</dd>
@@ -303,7 +318,7 @@ function PanelContent({
               {t("agenda.viewTrace")}
             </Button>
           </div>
-        </section>
+        </FormSection>
       </SheetBody>
 
       <CancelReservationDialog

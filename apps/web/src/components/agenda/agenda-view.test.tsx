@@ -302,8 +302,8 @@ describe("AgendaView table assignment", () => {
 
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
-    await user.click(await screen.findByRole("button", { name: /Table 2/ }));
-    expect(screen.getByText("4 seats selected for 4 guests.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /^Table 2,/ }));
+    expect(screen.getByText("Table 2 · 4 seats: enough for 4 guests")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
@@ -316,10 +316,10 @@ describe("AgendaView table assignment", () => {
 
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
-    await user.click(await screen.findByRole("button", { name: /Table 1/ }));
+    await user.click(await screen.findByRole("button", { name: /^Table 1,/ }));
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
-    expect(screen.getByText("2 seats selected for 4 guests.")).toBeInTheDocument();
+    expect(screen.getByText("Table 1 · 2 seats: not enough for 4 guests")).toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
   });
 
@@ -333,7 +333,7 @@ describe("AgendaView table assignment", () => {
 
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
-    await user.click(await screen.findByRole("button", { name: /Table 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Table 2,/ }));
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();

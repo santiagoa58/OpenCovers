@@ -1,19 +1,13 @@
 import { useEffect, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FormSection, StickyFooter } from "@/components/reservation/form-parts";
 import { TablePicker, seatsOf } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
-import type { Reservation } from "@/lib/api";
+import { api, type Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
 
 export function AssignTablesDialog({
@@ -37,6 +31,13 @@ export function AssignTablesDialog({
     setSelected(reservation?.tables ?? []);
   }, [reservation]);
 
+  // Who holds each table during this party's visit, so a table that is taken says so before it is chosen.
+  const availability = useQuery({
+    queryKey: ["table-availability", venueId, reservation?.date, reservation?.time, reservation?.partySize],
+    queryFn: () => api.getTableAvailability(venueId, reservation?.date ?? "", reservation?.time ?? "", reservation?.partySize ?? 1),
+    enabled: reservation !== null,
+  });
+
   const partySize = reservation?.partySize ?? 0;
   const tooSmall = selected.length > 0 && partySize > seatsOf(tables, selected);
 
@@ -47,7 +48,14 @@ export function AssignTablesDialog({
 
   return (
     <Dialog open={reservation !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        className="gap-5 sm:max-w-xl"
+        // Nothing is focused for the person on open: a ring on the first table reads as a table already chosen.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("reservation.assign.title")}</DialogTitle>
           <DialogDescription>
@@ -63,26 +71,27 @@ export function AssignTablesDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
-          <Label id={labelId}>{t("reservation.tables")}</Label>
+        <FormSection title={t("reservation.tables")} titleId={labelId}>
           <TablePicker
             tables={tables}
             selected={selected}
             onChange={setSelected}
             partySize={partySize}
+            availability={availability.data?.tables}
+            ownTables={reservation?.tables ?? []}
             labelledBy={labelId}
             disabled={actions.pending}
           />
-        </div>
+        </FormSection>
 
-        <DialogFooter>
+        <StickyFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.close")}
           </Button>
-          <Button type="button" disabled={actions.pending || selected.length === 0} onClick={() => void onSave()}>
+          <Button type="button" className="sm:min-w-36" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void onSave()}>
             {actions.pending ? t("common.saving") : t("reservation.assign.save")}
           </Button>
-        </DialogFooter>
+        </StickyFooter>
       </DialogContent>
     </Dialog>
   );
