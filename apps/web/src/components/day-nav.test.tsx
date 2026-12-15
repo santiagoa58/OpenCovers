@@ -1,0 +1,78 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { shiftIso, todayIso } from "@/lib/date";
+import { readableDate } from "@/components/ui/date-field";
+import { DayNav } from "./day-nav";
+import { everyMinutes, TimeField } from "./time-field";
+
+const WORDS = { today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday" };
+
+describe("readableDate", () => {
+  it("says today, tomorrow and yesterday in words, with the short date", () => {
+    expect(readableDate(todayIso(), WORDS)).toMatch(/^Today · \w{3}, \w{3} \d{1,2}$/);
+    expect(readableDate(shiftIso(todayIso(), 1), WORDS)).toMatch(/^Tomorrow · /);
+    expect(readableDate(shiftIso(todayIso(), -1), WORDS)).toMatch(/^Yesterday · /);
+  });
+
+  it("gives another day its weekday, and the year when it is not this one", () => {
+    expect(readableDate("2019-11-20", WORDS)).toBe("Wed, Nov 20, 2019");
+    expect(readableDate("not a date", WORDS)).toBe("not a date");
+  });
+});
+
+describe("DayNav", () => {
+  it("shows the day as people say it and keeps a real date field underneath", async () => {
+    const onChange = vi.fn();
+    render(<DayNav date={todayIso()} onChange={onChange} />);
+    expect(screen.getByText(/^Today · /)).toBeInTheDocument();
+    expect(screen.getByLabelText("Date")).toHaveValue(todayIso());
+    expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+    expect(onChange).toHaveBeenLastCalledWith(shiftIso(todayIso(), 1));
+  });
+
+  it("offers the way back to today from another day", async () => {
+    const onChange = vi.fn();
+    render(<DayNav date="2019-11-20" onChange={onChange} />);
+    expect(screen.getByText("Wed, Nov 20, 2019")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(onChange).toHaveBeenLastCalledWith(todayIso());
+  });
+});
+
+describe("TimeField as one list", () => {
+  it("lists the times of each group, with a note after a time, and reports the chosen one", async () => {
+    const onChange = vi.fn();
+    render(
+      <TimeField
+        label="Time"
+        value="20:30"
+        onChange={onChange}
+        options={[
+          { label: "Lunch", times: [{ value: "13:00" }] },
+          { label: "Dinner", times: [{ value: "20:30", note: "full" }, { value: "20:45" }] },
+        ]}
+      />,
+    );
+    const field = screen.getByRole("combobox", { name: "Time" });
+    expect(field).toHaveValue("20:30");
+    expect(screen.getByRole("group", { name: "Dinner" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "20:30 · full" })).toBeInTheDocument();
+    await userEvent.selectOptions(field, "20:45");
+    expect(onChange).toHaveBeenLastCalledWith("20:45");
+  });
+
+  it("keeps a time that is not in the list choosable, and steps through the day without options", () => {
+    render(<TimeField label="Time" value="12:32" onChange={() => {}} step={30} />);
+    expect(screen.getByRole("combobox", { name: "Time" })).toHaveValue("12:32");
+    expect(screen.getAllByRole("option")).toHaveLength(49);
+    expect(everyMinutes(15)[0].times).toHaveLength(96);
+  });
+
+  it("stays an hour and a minute when no list is asked for", () => {
+    render(<TimeField label="Time" value="12:32" onChange={() => {}} />);
+    expect(screen.getByRole("group", { name: "Time" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Time hour" })).toHaveValue("12");
+  });
+});

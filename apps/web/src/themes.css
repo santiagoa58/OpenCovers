@@ -1,0 +1,321 @@
+/*
+ * The colour themes of the staff app. A theme chooses the colours below, once for the light palette and once for
+ * the dark one; index.css mixes every other surface, border, wash and floor colour from them. Each value is a hex
+ * colour so the test beside this file can check the contrast of every pair that carries text (4.5 to 1 or more).
+ *
+ * What the colours mean is the same in every theme: red is an error or a table over its time, amber a warning or a
+ * late party, green a success or a seated table, blue a note or a reserved table. A theme only chooses which red,
+ * amber, green and blue belong with the rest of its palette.
+ *
+ * `--primary` is the colour of a filled control and `--primary-foreground` the writing on it. `--tint` is the same
+ * idea where it has to be read against the page: a link, an icon, an outline. They are one colour in most themes.
+ *
+ * The page carries the choice as data-theme on <html> (public/theme-init.js, src/lib/theme.tsx). An element with its
+ * own data-theme is drawn in that theme, which is how the picker shows each one.
+ *
+ * Written by a script that solves each signal colour for its contrast; change a theme there or by hand, the test
+ * checks either.
+ */
+
+
+/*
+ * Ink, the default: charcoal on warm paper. The controls carry no hue, so green, blue, amber and red only ever
+ * mean what a table or a party is doing.
+ */
+:root,
+[data-theme="ink"] {
+  --background: #f6f5f2;
+  --card: #ffffff;
+  --foreground: #1b1a18;
+  --muted-foreground: #66635d;
+  --primary: #24231f;
+  --primary-foreground: #ffffff;
+  --tint: #24231f;
+  --accent: #eae8e3;
+  --accent-foreground: #1b1a18;
+  --ring: #8e8b84;
+  --sidebar: #1d1c1a;
+  --sidebar-foreground: #f5f4f0;
+  --sidebar-accent: #343230;
+  --sidebar-primary: #f5f4f0;
+  --brand: #24231f;
+  --destructive: #c70a18;
+  --success: #02714c;
+  --warning: #895906;
+  --info: #2163b1;
+  --state-reserved: #2874cc;
+  --state-seated: #198358;
+  --state-late: #f4b93c;
+  --state-late-foreground: #2d1f01;
+  --state-over: #dc2d2c;
+}
+
+.dark,
+.dark [data-theme="ink"] {
+  --background: #131312;
+  --card: #1b1b19;
+  --foreground: #f3f2ee;
+  --muted-foreground: #a9a69f;
+  --primary: #f3f2ee;
+  --primary-foreground: #1b1a18;
+  --tint: #f3f2ee;
+  --accent: #2b2a27;
+  --accent-foreground: #f3f2ee;
+  --ring: #8e8b84;
+  --sidebar: #0c0c0b;
+  --sidebar-foreground: #f3f2ee;
+  --sidebar-accent: #262523;
+  --sidebar-primary: #f3f2ee;
+  --brand: #f3f2ee;
+  --destructive: #fe786c;
+  --success: #3eb684;
+  --warning: #d6963a;
+  --info: #72a5e6;
+  --state-reserved: #2173d0;
+  --state-seated: #088456;
+  --state-late: #f4b93c;
+  --state-late-foreground: #2d1f01;
+  --state-over: #e02326;
+}
+
+
+/*
+ * Aubergine: the plum of the mark (docs/brand) on warm paper. Its pale tints read as pink, so hover and selection
+ * use warm sand, and the dark palette draws the controls in cream. Its signals are the colours of a cellar: wine,
+ * ochre, sage and slate.
+ */
+[data-theme="aubergine"] {
+  --background: #f8f5f0;
+  --card: #fffefb;
+  --foreground: #1d1711;
+  --muted-foreground: #685f54;
+  --primary: #4b223f;
+  --primary-foreground: #fdfaf4;
+  --tint: #4b223f;
+  --accent: #efe8df;
+  --accent-foreground: #461d39;
+  --ring: #884b75;
+  --sidebar: #33162a;
+  --sidebar-foreground: #f8f5ee;
+  --sidebar-accent: #4f2843;
+  --sidebar-primary: #f8f5ee;
+  --brand: #672654;
+  --destructive: #b63049;
+  --success: #3d6e45;
+  --warning: #8e5704;
+  --info: #4b6298;
+  --state-reserved: #5971b6;
+  --state-seated: #4a7f56;
+  --state-late: #f2bd68;
+  --state-late-foreground: #2f1e01;
+  --state-over: #ca4359;
+}
+
+.dark[data-theme="aubergine"],
+.dark [data-theme="aubergine"] {
+  --background: #120c10;
+  --card: #1c151a;
+  --foreground: #f4f2ec;
+  --muted-foreground: #afa69e;
+  --primary: #f0e7d6;
+  --primary-foreground: #301427;
+  --tint: #f0e7d6;
+  --accent: #3e2837;
+  --accent-foreground: #f6f2e9;
+  --ring: #c8beaf;
+  --sidebar: #22111d;
+  --sidebar-foreground: #f5f1ea;
+  --sidebar-accent: #3f2236;
+  --sidebar-primary: #f5f1ea;
+  --brand: #f2ede4;
+  --destructive: #e87f88;
+  --success: #74aa7b;
+  --warning: #cc924f;
+  --info: #869ed1;
+  --state-reserved: #5770b8;
+  --state-seated: #487f54;
+  --state-late: #f2bd68;
+  --state-late-foreground: #2f1e01;
+  --state-over: #cd3f57;
+}
+
+
+/*
+ * Playlist: black, white and one bright green, the look of a music player. The green is a fill with black on it in
+ * both palettes; where the green has to be read on white (a link, an outline) the light palette uses its deep
+ * form. Its signals are loud on purpose: a clear red, an orange, a blue.
+ */
+[data-theme="playlist"] {
+  --background: #f6f6f6;
+  --card: #ffffff;
+  --foreground: #121212;
+  --muted-foreground: #5e5e5e;
+  --primary: #1ed760;
+  --primary-foreground: #000000;
+  --tint: #107434;
+  --accent: #ebebeb;
+  --accent-foreground: #121212;
+  --ring: #107434;
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-primary: #1ed760;
+  --brand: #107434;
+  --destructive: #cb0426;
+  --success: #037434;
+  --warning: #965400;
+  --info: #0362c5;
+  --state-reserved: #1270e1;
+  --state-seated: #0a853d;
+  --state-late: #ffad3f;
+  --state-late-foreground: #311d03;
+  --state-over: #e4132f;
+}
+
+.dark[data-theme="playlist"],
+.dark [data-theme="playlist"] {
+  --background: #121212;
+  --card: #1b1b1b;
+  --foreground: #ffffff;
+  --muted-foreground: #b3b3b3;
+  --primary: #1ed760;
+  --primary-foreground: #000000;
+  --tint: #1ed760;
+  --accent: #2a2a2a;
+  --accent-foreground: #ffffff;
+  --ring: #1ed760;
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-primary: #1ed760;
+  --brand: #1ed760;
+  --destructive: #ff7773;
+  --success: #11b957;
+  --warning: #eb8a19;
+  --info: #65a5f9;
+  --state-reserved: #006fe6;
+  --state-seated: #08853d;
+  --state-late: #ffad3f;
+  --state-late-foreground: #311d03;
+  --state-over: #e8002c;
+}
+
+
+/*
+ * Arctic: frost blue-grey with the muted colours of an aurora. Nothing shouts: the red is a dusty rose, the green a
+ * moss, the amber a pale sand.
+ */
+[data-theme="arctic"] {
+  --background: #eef1f6;
+  --card: #fafbfd;
+  --foreground: #2e3440;
+  --muted-foreground: #566176;
+  --primary: #3a5c88;
+  --primary-foreground: #ffffff;
+  --tint: #3a5c88;
+  --accent: #dce2ec;
+  --accent-foreground: #2e3440;
+  --ring: #6587b1;
+  --sidebar: #2e3440;
+  --sidebar-foreground: #eceff4;
+  --sidebar-accent: #434c5e;
+  --sidebar-primary: #9dcfdd;
+  --brand: #3a5c88;
+  --destructive: #9b424e;
+  --success: #4c6635;
+  --warning: #7b5819;
+  --info: #3b6284;
+  --state-reserved: #50769e;
+  --state-seated: #5e7b4e;
+  --state-late: #ebcd90;
+  --state-late-foreground: #2d1f01;
+  --state-over: #b35762;
+}
+
+.dark[data-theme="arctic"],
+.dark [data-theme="arctic"] {
+  --background: #232730;
+  --card: #2b303b;
+  --foreground: #eceff4;
+  --muted-foreground: #b9c1ce;
+  --primary: #8fc7d7;
+  --primary-foreground: #20252e;
+  --tint: #8fc7d7;
+  --accent: #3b4252;
+  --accent-foreground: #eceff4;
+  --ring: #8fc7d7;
+  --sidebar: #1b1f27;
+  --sidebar-foreground: #eceff4;
+  --sidebar-accent: #333a47;
+  --sidebar-primary: #8fc7d7;
+  --brand: #8fc7d7;
+  --destructive: #fdafb5;
+  --success: #accf92;
+  --warning: #e5be81;
+  --info: #a3c8e8;
+  --state-reserved: #4e76a0;
+  --state-seated: #5e7c4d;
+  --state-late: #ebcd90;
+  --state-late-foreground: #2d1f01;
+  --state-over: #b65562;
+}
+
+
+/*
+ * Twilight: soft violet over deep indigo. Its signals lean the same way: a rose for red, a mint for green, a gold
+ * and a periwinkle.
+ */
+[data-theme="twilight"] {
+  --background: #f5f4fa;
+  --card: #ffffff;
+  --foreground: #1a1830;
+  --muted-foreground: #5f5c76;
+  --primary: #5a3fc0;
+  --primary-foreground: #ffffff;
+  --tint: #5a3fc0;
+  --accent: #e7e4f5;
+  --accent-foreground: #3d2a8c;
+  --ring: #8b75e0;
+  --sidebar: #17152b;
+  --sidebar-foreground: #f1effa;
+  --sidebar-accent: #2b2748;
+  --sidebar-primary: #c2b4ff;
+  --brand: #5a3fc0;
+  --destructive: #b91f5a;
+  --success: #006f59;
+  --warning: #7e5c07;
+  --info: #3f5bb8;
+  --state-reserved: #4271cc;
+  --state-seated: #038369;
+  --state-late: #eec55e;
+  --state-late-foreground: #2c2001;
+  --state-over: #d0386c;
+}
+
+.dark[data-theme="twilight"],
+.dark [data-theme="twilight"] {
+  --background: #14131f;
+  --card: #1c1b2b;
+  --foreground: #f1effa;
+  --muted-foreground: #a9a6c0;
+  --primary: #b7a6ff;
+  --primary-foreground: #1b1640;
+  --tint: #b7a6ff;
+  --accent: #2a2840;
+  --accent-foreground: #f1effa;
+  --ring: #b7a6ff;
+  --sidebar: #0f0e19;
+  --sidebar-foreground: #f1effa;
+  --sidebar-accent: #26243a;
+  --sidebar-primary: #b7a6ff;
+  --brand: #b7a6ff;
+  --destructive: #f77e9d;
+  --success: #37b796;
+  --warning: #cb9e43;
+  --info: #87a4f3;
+  --state-reserved: #3f70d0;
+  --state-seated: #0e8269;
+  --state-late: #eec55e;
+  --state-late-foreground: #2c2001;
+  --state-over: #d4326b;
+}

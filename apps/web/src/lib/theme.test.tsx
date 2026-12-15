@@ -3,14 +3,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider, useTheme } from "./theme";
 
 function Probe() {
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme, colors, setColors } = useTheme();
   return (
     <>
+      <output data-testid="colors">{colors}</output>
+      <button type="button" onClick={() => setColors("playlist")}>Playlist</button>
+      <button type="button" onClick={() => setColors("ink")}>Ink</button>
       <output data-testid="preference">{theme}</output>
       <output data-testid="resolved">{resolvedTheme}</output>
-      <button onClick={() => setTheme("system")}>System</button>
-      <button onClick={() => setTheme("dark")}>Dark</button>
-      <button onClick={() => setTheme("light")}>Light</button>
+      <button type="button" onClick={() => setTheme("system")}>System</button>
+      <button type="button" onClick={() => setTheme("dark")}>Dark</button>
+      <button type="button" onClick={() => setTheme("light")}>Light</button>
     </>
   );
 }
@@ -35,7 +38,34 @@ describe("device-aware theme", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.removeItem("theme");
+    localStorage.removeItem("theme-colors");
     document.documentElement.classList.remove("dark");
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("starts in the neutral colour theme and marks the page with it", async () => {
+    mockSystem(false);
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+    expect(screen.getByTestId("colors")).toHaveTextContent("ink");
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("ink"));
+  });
+
+  it("keeps a chosen colour theme on the device, and forgets it when the default is chosen again", async () => {
+    mockSystem(false);
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+    act(() => screen.getByText("Playlist").click());
+    expect(localStorage.getItem("theme-colors")).toBe("playlist");
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("playlist"));
+    act(() => screen.getByText("Ink").click());
+    expect(localStorage.getItem("theme-colors")).toBeNull();
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("ink"));
+  });
+
+  it("falls back to the neutral theme when the stored name is not one of the themes", () => {
+    mockSystem(false);
+    localStorage.setItem("theme-colors", "no-such-theme");
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+    expect(screen.getByTestId("colors")).toHaveTextContent("ink");
   });
 
   it("defaults to the device and reacts when its appearance changes", async () => {

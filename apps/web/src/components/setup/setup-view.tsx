@@ -3,7 +3,7 @@ import { errorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { PageHeader } from "@/components/layout/page-header";
@@ -94,7 +94,7 @@ function SectionTabs({
   };
 
   return (
-    <div className="sticky top-16 z-[5] -mx-4 border-b bg-background/95 px-4 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <div className="sticky top-16 z-[5] -mx-4 border-b bg-background/95 px-4 backdrop-blur max-[18rem]:top-0 max-2xs:static sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
       <div role="tablist" aria-label={t("setup.nav")} className="flex gap-2 overflow-x-auto py-2">
         {sections.map((section, index) => {
           const selected = section.id === active;
@@ -147,8 +147,9 @@ function SettingsSection({
       hidden={hidden}
       className="scroll-mt-32 space-y-4"
     >
+      {/* The selected tab already names the section, so the heading is for screen readers and one line says what is here. */}
       <div>
-        <h2 className="font-display text-2xl">{t(section.label)}</h2>
+        <h2 className="sr-only">{t(section.label)}</h2>
         <p className="text-sm text-muted-foreground">{t(section.description)}</p>
       </div>
       <div className="space-y-6">{children}</div>
@@ -158,7 +159,7 @@ function SettingsSection({
 
 /**
  * Sections whose cards hold an edited form in local state. They are mounted the first time they are opened and then
- * kept mounted (hidden), so switching tabs never discards unsaved edits. The others (Dining room, Developers) save
+ * kept mounted (hidden), so switching tabs never discards unsaved edits. The others (Tables & hours, Developers) save
  * each change at once through dialogs and mutations, so they are mounted only while open.
  */
 const KEEP_MOUNTED = new Set(["venue", "online"]);
@@ -179,24 +180,26 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
       case "venue":
         return (
           <>
-            <TimeFormatSettings />
             <VenueSettings venueId={venueId} role={role} />
             <BookingPolicyCard venueId={venueId} role={role} />
+            <TimeFormatSettings />
           </>
         );
       case "online":
         return (
           <>
-            <PublicProfileCard venueId={venueId} />
             <OnlineBookingCard venueId={venueId} />
+            <PublicProfileCard venueId={venueId} />
           </>
         );
       case "room":
         return (
           <>
+            {/* The two things a new venue needs first, tables and opening hours, come one after the other. The
+                plan they are arranged on is a long editor, so it comes after both. */}
             <TablesSection venueId={venueId} />
-            <FloorEditor venueId={venueId} />
             <ServicesSection venueId={venueId} />
+            <FloorEditor venueId={venueId} />
           </>
         );
       default:
@@ -232,7 +235,7 @@ function RowActions({
 }) {
   const t = useT();
   return (
-    <div className="flex gap-1">
+    <div className="ml-auto flex gap-1">
       <Button variant="ghost" size="icon" aria-label={t("setup.row.edit", { name: label })} onClick={onEdit}>
         <PencilIcon className="size-4" />
       </Button>
@@ -252,20 +255,47 @@ function TablesSection({ venueId }: { venueId: string }) {
   const [removing, setRemoving] = useState<TableInfo | null>(null);
   const tables = data?.tables ?? [];
 
+  const refreshTables = () => {
+    for (const key of ["tables", "availability", "floor", "table-availability"]) {
+      void queryClient.invalidateQueries({ queryKey: [key, venueId] });
+    }
+  };
+
+  // A table keeps its id, so the one put back is the same table: its name, seats, area, shape and place on the plan.
+  const restore = async (table: TableInfo) => {
+    try {
+      await api.upsertTable(venueId, { id: table.id, name: table.name, seats: table.seats, zone: table.zone, shape: table.shape });
+      await api.updateTableLayout(venueId, table.id, { x: table.posX, y: table.posY, rotation: table.rotation });
+      toast.success(t("undo.tableRestored", { name: table.name }));
+    } catch (err) {
+      toast.error(errorMessage(err, t("undo.failed")));
+    } finally {
+      refreshTables();
+    }
+  };
+
   const remove = useMutation({
-    mutationFn: (id: string) => api.deleteTable(venueId, id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
-      void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("setup.tables.removed"));
+    mutationFn: (table: TableInfo) => api.deleteTable(venueId, table.id),
+    onSuccess: (_answer, table) => {
+      refreshTables();
+      toast.success(t("undo.tableDeleted", { name: table.name }), {
+        action: { label: t("common.undo"), onClick: () => void restore(table) },
+      });
     },
     onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
     onSettled: () => setRemoving(null),
   });
 
+  // One group per area, in the order the areas first appear, the tables of each by name.
+  const byArea = new Map<string, typeof tables>();
+  for (const tb of tables) byArea.set(tb.zone ?? "", [...(byArea.get(tb.zone ?? "") ?? []), tb]);
+  const areas = [...byArea.entries()].map(
+    ([zone, list]) => [zone, [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))] as const,
+  );
+
   return (
     <Card>
-      <CardHeader className="flex items-center justify-between gap-4">
+      <CardHeader className="flex items-center justify-between gap-4 max-xs:flex-col max-xs:items-start">
         <div>
           <CardTitle>{t("setup.tables.title")}</CardTitle>
           <CardDescription>{t("setup.tables.description")}</CardDescription>
@@ -288,29 +318,43 @@ function TablesSection({ venueId }: { venueId: string }) {
         ) : tables.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("setup.tables.empty")}</p>
         ) : (
-          <ul className="-my-2 divide-y">
-            {tables.map((tb) => (
-              <li key={tb.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{tb.name}</div>
-                  <div className="text-sm text-muted-foreground">{tb.zone || t("setup.tables.noZone")}</div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Pill tone="muted">
-                    {t("common.seats", { count: tb.seats })}
-                  </Pill>
-                  <RowActions
-                    label={tb.name}
-                    onEdit={() => {
-                      setEditing(tb);
-                      setOpen(true);
-                    }}
-                    onRemove={() => setRemoving(tb)}
-                  />
-                </div>
-              </li>
+          <div className="space-y-5">
+            {areas.map(([zone, list]) => (
+              <section key={zone} data-testid="setup-table-area" aria-label={zone || t("setup.tables.noZone")}>
+                <h4 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className="font-semibold">{zone || t("setup.tables.noZone")}</span>
+                  <span className="text-muted-foreground">
+                    {t("setup.tables.areaSummary", {
+                      tables: t("setup.tables.count", { count: list.length }),
+                      seats: t("common.seats", { count: list.reduce((sum, tb) => sum + tb.seats, 0) }),
+                    })}
+                  </span>
+                </h4>
+                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {list.map((tb) => (
+                    <li key={tb.id} className="flex items-center justify-between gap-2 rounded-lg border bg-background py-1.5 pr-1 pl-3 max-2xs:flex-wrap">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="truncate font-medium">{tb.name}</span>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">
+                          <UsersIcon className="size-4" aria-hidden="true" />
+                          <span aria-hidden="true">{tb.seats}</span>
+                          <span className="sr-only">{t("common.seats", { count: tb.seats })}</span>
+                        </span>
+                      </div>
+                      <RowActions
+                        label={tb.name}
+                        onEdit={() => {
+                          setEditing(tb);
+                          setOpen(true);
+                        }}
+                        onRemove={() => setRemoving(tb)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
       </CardContent>
       <ConfirmDialog
@@ -320,7 +364,7 @@ function TablesSection({ venueId }: { venueId: string }) {
         confirmLabel={t("setup.tables.confirmLabel")}
         keepLabel={t("setup.tables.keepLabel")}
         pending={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.id)}
+        onConfirm={() => removing && remove.mutate(removing)}
         onClose={() => setRemoving(null)}
       />
       <TableFormDialog
@@ -343,12 +387,31 @@ function ServicesSection({ venueId }: { venueId: string }) {
   const [removing, setRemoving] = useState<Service | null>(null);
   const services = data?.services ?? [];
 
+  const refreshServices = () => {
+    for (const key of ["services", "availability", "pacing"]) {
+      void queryClient.invalidateQueries({ queryKey: [key, venueId] });
+    }
+  };
+
+  // The service goes back as the list gave it, party limits included, so nothing of it is lost.
+  const restore = async (service: Service) => {
+    try {
+      await api.upsertService(venueId, service);
+      toast.success(t("undo.serviceRestored", { name: service.name }));
+    } catch (err) {
+      toast.error(errorMessage(err, t("undo.failed")));
+    } finally {
+      refreshServices();
+    }
+  };
+
   const remove = useMutation({
-    mutationFn: (name: string) => api.deleteService(venueId, name),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
-      void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("setup.services.removed"));
+    mutationFn: (service: Service) => api.deleteService(venueId, service.name),
+    onSuccess: (_answer, service) => {
+      refreshServices();
+      toast.success(t("undo.serviceDeleted", { name: service.name }), {
+        action: { label: t("common.undo"), onClick: () => void restore(service) },
+      });
     },
     onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
     onSettled: () => setRemoving(null),
@@ -356,7 +419,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
 
   return (
     <Card id="settings-services" className="scroll-mt-32">
-      <CardHeader className="flex items-center justify-between gap-4">
+      <CardHeader className="flex items-center justify-between gap-4 max-xs:flex-col max-xs:items-start">
         <div>
           <CardTitle>{t("setup.services.title")}</CardTitle>
           <CardDescription>{t("setup.services.description")}</CardDescription>
@@ -381,12 +444,12 @@ function ServicesSection({ venueId }: { venueId: string }) {
         ) : (
           <ul className="-my-2 divide-y">
             {services.map((sv) => (
-              <li key={sv.name} className="flex items-center justify-between gap-3 py-3">
+              <li key={sv.name} className="flex items-center justify-between gap-3 py-3 max-xs:flex-wrap">
                 <div className="min-w-0">
                   <div className="truncate font-medium first-letter:uppercase">{sv.name}</div>
                   <div className="text-sm text-muted-foreground">{formatDays(sv.days)}</div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 max-xs:w-full max-xs:justify-between">
                   <Pill tone="info">
                     {displayTime(sv.openStart)}–{displayTime(sv.openEnd)}
                   </Pill>
@@ -411,7 +474,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
         confirmLabel={t("setup.services.confirmLabel")}
         keepLabel={t("setup.services.keepLabel")}
         pending={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.name)}
+        onConfirm={() => removing && remove.mutate(removing)}
         onClose={() => setRemoving(null)}
       />
       <ServiceFormDialog

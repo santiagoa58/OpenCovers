@@ -94,7 +94,7 @@ pnpm does not run dependency build scripts unless the package is listed. The lis
 
 ### No code from the network at runtime
 
-The engine, the staff app, the MCP server and the site never download and execute code at runtime. No remote scripts, no CDN-loaded JavaScript in the apps, no plugin fetched by URL. Outbound HTTP from the engine is limited to the documented cases: signed webhooks to venue-registered HTTPS targets, and Resend when `RESEND_API_KEY` is set.
+The engine, the staff app, the MCP server and the site never download and execute code at runtime. No remote scripts, no CDN-loaded JavaScript in the apps, no plugin fetched by URL. Outbound HTTP from the engine is limited to the documented cases: signed webhooks to venue-registered HTTPS targets, Resend when `RESEND_API_KEY` is set, and the Vercel AI Gateway when `AI_GATEWAY_API_KEY` is set (the staff app's assistant, [ADR-0027](adr/0027-in-app-assistant.md)).
 
 `scripts/check-publication.sh` fails if the tree contains `npx -y` for a package outside `@opencovers/*`, or a `curl`/`wget` piped into a shell. It scans tracked files. This document and `pnpm-lock.yaml` are excluded.
 

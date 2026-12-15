@@ -6,7 +6,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill, type PillTone } from "@/components/pill";
-import { Stat } from "@/components/stat";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -88,15 +87,15 @@ export function TeamView({ venueId }: { venueId: string }) {
         }
       />
       {members.data && (
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label={t("team.stat.people")} value={list.length} />
-          <Stat label={t("team.stat.admins")} value={list.filter((m) => m.role === "admin").length} />
-          <Stat
-            label={t("team.stat.pendingInvites")}
-            value={pending.length}
-            tone={pending.length > 0 ? "warning" : "default"}
-          />
-        </div>
+        <p data-testid="team-summary" className="flex flex-wrap items-center gap-2 text-sm">
+          <Pill tone="muted">{t("team.summary.people", { count: list.length })}</Pill>
+          <Pill tone="muted">{t("team.summary.admins", { count: list.filter((m) => m.role === "admin").length })}</Pill>
+          {pending.length > 0 && (
+            <Pill tone="warning" dot>
+              {t("team.summary.pending", { count: pending.length })}
+            </Pill>
+          )}
+        </p>
       )}
       <MembersCard venueId={venueId} />
       <InvitationsCard venueId={venueId} />
@@ -115,6 +114,9 @@ function MembersCard({ venueId }: { venueId: string }) {
   });
   const [target, setTarget] = useState<Member | null>(null);
   const members = data?.members ?? [];
+  const me = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount() }).data?.account.userId;
+  // The engine refuses to remove or demote the last admin. The row says so instead of offering controls that fail.
+  const adminCount = members.filter((m) => m.role === "admin").length;
 
   const remove = useMutation({
     mutationFn: (userId: string) => api.removeMember(venueId, userId),
@@ -144,40 +146,66 @@ function MembersCard({ venueId }: { venueId: string }) {
           </div>
         ) : (
           <ul className="-my-2 divide-y">
-            {members.map((m) => (
+            {members.map((m) => {
+              const onlyAdmin = m.role === "admin" && adminCount === 1;
+              return (
               <li
                 key={m.userId}
+                data-testid="team-member"
                 className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3 max-2xs:flex-col max-2xs:items-start max-2xs:gap-2">
                   <Avatar size="lg">
                     <AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">
                       {initials(m.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="truncate font-medium">{m.name}</div>
-                    <div className="truncate text-sm text-muted-foreground">{m.email}</div>
+                    <div className="flex min-w-0 items-center gap-2 font-medium max-xs:flex-wrap">
+                      <span className="truncate max-xs:break-words max-xs:whitespace-normal">{m.name}</span>
+                      {m.userId === me && <Pill tone="muted">{t("team.members.you")}</Pill>}
+                    </div>
+                    <div className="truncate text-sm text-muted-foreground max-xs:break-all max-xs:whitespace-normal">{m.email}</div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 sm:justify-end">
-                  <RoleSelect venueId={venueId} member={m} />
-                  <div className="flex gap-1">
-                    <MakeCreatorButton member={m} />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t("team.members.removeAria", { email: m.email })}
-                      onClick={() => setTarget(m)}
-                    >
-                      <Trash2Icon className="size-4" />
-                    </Button>
+                {onlyAdmin ? (
+                  <div className="flex items-center gap-2 sm:max-w-xs sm:justify-end sm:text-right">
+                    <p data-testid="team-only-admin" className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">{t("team.members.onlyAdmin")}</span> {t("team.members.onlyAdminHelp")}
+                    </p>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 max-2xs:flex-wrap sm:justify-end">
+                    <RoleSelect venueId={venueId} member={m} />
+                    <div className="flex gap-1">
+                      <MakeCreatorButton member={m} />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("team.members.removeAria", { email: m.email })}
+                        onClick={() => setTarget(m)}
+                      >
+                        <Trash2Icon className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
+        <details className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">{t("team.roles.title")}</summary>
+          <dl className="mt-2 space-y-1 text-muted-foreground">
+            {(["read", "write", "admin"] as const).map((role) => (
+              <div key={role}>
+                <dt className="inline font-medium text-foreground">{t(`common.role.${role}`)}: </dt>
+                <dd className="inline">{t(`team.roles.${role}`)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </CardContent>
       <Dialog open={target !== null} onOpenChange={(open) => !open && setTarget(null)}>
         <DialogContent>

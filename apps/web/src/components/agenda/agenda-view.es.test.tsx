@@ -38,7 +38,7 @@ describe("AgendaView in Spanish", () => {
     expect(screen.getByRole("heading", { name: "Agenda" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cliente sin reserva" })).toBeInTheDocument();
     expect(screen.getByText("Reservada")).toBeInTheDocument();
-    expect(screen.getByText("1 reserva · 3 cubiertos")).toBeInTheDocument();
+    expect(screen.getByText("1 reserva · 3 comensales")).toBeInTheDocument();
     expect(screen.getByText(longDate(todayIso()))).toBeInTheDocument();
     expect(longDate(todayIso())).toContain(" de ");
 

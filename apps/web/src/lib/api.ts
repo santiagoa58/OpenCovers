@@ -119,6 +119,11 @@ export interface WaitlistEntry {
   status: string;
   reservationId: string | null;
   createdAt: string;
+  /** `widget` for a guest who joined online, with the date and the window of times they asked for (C76). */
+  source?: string;
+  date?: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
 }
 
 export interface TableAvailability {
@@ -126,6 +131,16 @@ export interface TableAvailability {
   available: boolean;
   reservedBy?: string;
   reservedUntil?: string;
+}
+
+export type FloorTableState = "free" | "reserved" | "seated";
+
+export interface FloorTableParty {
+  reservationId: string;
+  partySize: number;
+  guestName: string;
+  /** Venue-local start of the party's table time, HH:MM. */
+  time: string;
 }
 
 export interface FloorTable {
@@ -137,10 +152,19 @@ export interface FloorTable {
   posX: number;
   posY: number;
   rotation: number;
+  /** A party holds the table at this instant, arrived (`seated`) or not yet (`reserved`). */
   occupied: boolean;
+  state?: FloorTableState;
   reservationId?: string;
   partySize?: number;
   guestName?: string;
+  /** Venue-local start and end of the shown party's table time, HH:MM. */
+  time?: string;
+  until?: string;
+  /** Live room only: the seated party has stayed past the end of its table time. */
+  overdue?: boolean;
+  /** The next party that holds this table later the same day, or is waiting for it now. */
+  next?: FloorTableParty;
 }
 
 export interface PacingSlot {
@@ -234,7 +258,8 @@ export interface CreateReservationBody {
   date: string;
   time: string;
   partySize: number;
-  tables: string[];
+  /** Left out, the engine picks the tables that fit. */
+  tables?: string[];
   guest?: {
     name?: string;
     contact?: string;
@@ -283,7 +308,7 @@ export const api = {
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`),
 
   getFloorPlan: (venueId: string, date?: string, time?: string) =>
-    request<{ tables: FloorTable[] }>(
+    request<{ tables: FloorTable[]; live?: boolean }>(
       `/v1/venues/${venueId}/floor${
         date && time ? `?date=${date}&time=${time}` : ""
       }`,
@@ -554,9 +579,11 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  cancelReservation: (venueId: string, id: string) =>
+  // `keepalive` lets the request outlive the page: a cancel that waited for Undo is sent as the page goes away.
+  cancelReservation: (venueId: string, id: string, opts: { keepalive?: boolean } = {}) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/cancel`, {
       method: "POST",
+      keepalive: opts.keepalive,
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
 
@@ -601,8 +628,16 @@ export const api = {
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
 
-  cancelWaitlist: (venueId: string, id: string) =>
+  cancelWaitlist: (venueId: string, id: string, opts: { keepalive?: boolean } = {}) =>
     request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist/${id}/cancel`, {
+      method: "POST",
+      keepalive: opts.keepalive,
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }),
+
+  /** Takes a seat back: the walk-in is cancelled and the entry waits again, in its place in the queue (C80). */
+  unseatWaitlist: (venueId: string, id: string) =>
+    request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist/${id}/unseat`, {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),

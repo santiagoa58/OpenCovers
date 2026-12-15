@@ -1,21 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useEffect, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { TablePicker, seatsOf } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
-import { api, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
+import { api, type Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
-import { errorMessage } from "@/lib/error-message";
 
 export function AssignTablesDialog({
   venueId,
@@ -28,53 +21,41 @@ export function AssignTablesDialog({
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
-  const queryClient = useQueryClient();
+  const actions = useReservationActions(venueId);
+  const labelId = useId();
   const { data } = useTables(venueId);
   const tables = data?.tables ?? [];
   const [selected, setSelected] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setSelected(reservation?.tables ?? []);
   }, [reservation]);
 
-  const totalSeats = useMemo(
-    () =>
-      tables
-        .filter((t) => selected.includes(t.id))
-        .reduce((sum, t) => sum + t.seats, 0),
-    [tables, selected],
-  );
+  // Who holds each table during this party's visit, so a table that is taken says so before it is chosen.
+  const availability = useQuery({
+    queryKey: ["table-availability", venueId, reservation?.date, reservation?.time, reservation?.partySize],
+    queryFn: () => api.getTableAvailability(venueId, reservation?.date ?? "", reservation?.time ?? "", reservation?.partySize ?? 1),
+    enabled: reservation !== null,
+  });
 
   const partySize = reservation?.partySize ?? 0;
-  const tooSmall = selected.length > 0 && partySize > totalSeats;
-
-  function toggleTable(id: string) {
-    setSelected((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
-  }
+  const tooSmall = selected.length > 0 && partySize > seatsOf(tables, selected);
 
   async function onSave() {
-    if (!reservation) return;
-    if (selected.length === 0 || tooSmall) return;
-    setSaving(true);
-    try {
-      await api.modifyReservation(venueId, reservation.id, { tables: selected });
-      await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("reservation.assign.done"));
-      onOpenChange(false);
-    } catch (err) {
-      toast.error(errorMessage(err, t("reservation.assign.failed")));
-    } finally {
-      setSaving(false);
-    }
+    if (!reservation || selected.length === 0 || tooSmall) return;
+    if (await actions.setTables(reservation, selected)) onOpenChange(false);
   }
 
   return (
     <Dialog open={reservation !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        className="gap-5 sm:max-w-xl"
+        // Nothing is focused for the person on open: a ring on the first table reads as a table already chosen.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("reservation.assign.title")}</DialogTitle>
           <DialogDescription>
@@ -90,47 +71,27 @@ export function AssignTablesDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
-          <Label id="assign-tables-label">{t("reservation.tables")}</Label>
-          {tables.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("reservation.noTables")}</p>
-          ) : (
-            <div role="group" aria-labelledby="assign-tables-label" className="flex flex-wrap gap-2">
-              {tables.map((tbl) => (
-                <Button
-                  key={tbl.id}
-                  type="button"
-                  variant={selected.includes(tbl.id) ? "default" : "outline"}
-                  size="sm"
-                  aria-pressed={selected.includes(tbl.id)}
-                  onClick={() => toggleTable(tbl.id)}
-                >
-                  {tbl.name} · {tbl.seats}
-                </Button>
-              ))}
-            </div>
-          )}
-          <p className={tooSmall ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
-            {t("reservation.selected", {
-              seats: t("common.seats", { count: totalSeats }),
-              guests: t("common.guests", { count: partySize }),
-            })}
-          </p>
-          {tooSmall && (
-            <p role="alert" className="text-sm text-destructive">
-              {t("reservation.partyTooLarge")}
-            </p>
-          )}
-        </div>
+        <FormSection title={t("reservation.tables")} titleId={labelId}>
+          <TablePicker
+            tables={tables}
+            selected={selected}
+            onChange={setSelected}
+            partySize={partySize}
+            availability={availability.data?.tables}
+            ownTables={reservation?.tables ?? []}
+            labelledBy={labelId}
+            disabled={actions.pending}
+          />
+        </FormSection>
 
-        <DialogFooter>
+        <StickyFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.close")}
           </Button>
-          <Button type="button" disabled={saving || selected.length === 0 || tooSmall} onClick={() => void onSave()}>
-            {saving ? t("common.saving") : t("reservation.assign.save")}
+          <Button type="button" className="sm:min-w-36" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void onSave()}>
+            {actions.pending ? t("common.saving") : t("reservation.assign.save")}
           </Button>
-        </DialogFooter>
+        </StickyFooter>
       </DialogContent>
     </Dialog>
   );

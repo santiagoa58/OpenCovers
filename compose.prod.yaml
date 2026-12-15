@@ -51,6 +51,9 @@ services:
       WIDGET_ADDRESS: ${WIDGET_ADDRESS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      # The staff app's assistant (ADR-0027). Without the key there is none.
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s

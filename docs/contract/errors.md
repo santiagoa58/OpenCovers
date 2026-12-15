@@ -6,7 +6,7 @@ Every error response is `{"code": "...", "message": "...", "retryable": true|fal
 
 ## Request errors
 
-- `invalid_request`: the request is malformed or fails validation. A body over 16 KB under `/v1/public/` or over 256 KB elsewhere gets it, and so does a staff write made with a session cookie whose body is not `application/json`. Not retryable.
+- `invalid_request`: the request is malformed or fails validation. A body over 16 KB under `/v1/public/` or over 256 KB on regular routes gets it (assistant chat has its own attachment limit), and so does a staff write made with a session cookie whose body is not `application/json`. Not retryable.
 - `venue_not_found`: the venue does not exist, or the caller cannot see it. Indistinguishable from not found. Not retryable.
 - `reservation_not_found`: the reservation does not exist, or the caller cannot see it. Not retryable.
 - `waitlist_entry_not_found`: the waitlist entry does not exist, or the caller cannot see it. Not retryable.
@@ -26,6 +26,14 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 - `self_service_closed`: the booking can no longer be changed or cancelled through the link, because it is not `booked` or it starts within the venue's `selfServiceCutoffMinutes`. Reading through the link still works. `409`. Not retryable.
 - `reservation_changed`: the `version` sent with a self-service modify is not the stored version, because the booking changed after the guest read it. Read it again, then send the change with the new version. `409`. Nothing changed. Not retryable.
 - `waitlist_unavailable`: the public waitlist join cannot take this entry. The venue's waitlist or email is off, the date is closed or outside the booking window, or a cap is reached (per contact, per contact and date, or per date in the venue). One answer for every cause, which does not say which. Public waitlist join only ([ADR-0021](../adr/0021-widget-day-status-zones-waitlist.md), C68 to C71). `409`. Nothing is written and no email is sent. Not retryable.
+
+## Assistant
+
+The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assistant.md).
+
+- `assistant_unavailable`: the instance has no AI Gateway credential. Assistant model catalog and chat only. `503`. Not retryable. Configure a gateway credential first.
+- `assistant_model_unavailable`: the selected model is absent from the eligible catalog or the catalog has no eligible models. Assistant chat only. `409`. Choose a model from the refreshed catalog. Not retryable.
+- `assistant_attachment_invalid`: an assistant attachment is not an inline image or supported PDF, or exceeds the attachment or request size limit. Assistant chat only. `400`. Change the attachment before retrying. Not retryable.
 
 ## Auth
 

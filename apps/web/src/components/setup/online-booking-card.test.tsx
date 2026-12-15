@@ -3,6 +3,7 @@ import path from "node:path";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fitAccent, lookFor } from "@/lib/booking-look";
 import { DEFAULT_THEME, FONT_STACKS, isLogoUrl, isPrivacyNoticeUrl, DEFAULT_DARK_COLORS } from "@/lib/online-booking";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { OnlineBookingCard } from "./online-booking-card";
@@ -196,6 +197,22 @@ describe("OnlineBookingCard", () => {
     expect(writeText).toHaveBeenCalledWith("pk_abc123");
   });
 
+  it("gives the whole booking link once booking is live: one button opens it, one copies it", async () => {
+    const user = userEvent.setup();
+    setup({ enabled: true, bookingKey: "pk_abc123" });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    const host = (await screen.findByLabelText("Address of the booking page")) as HTMLInputElement;
+    const link = `${host.value.replace(/\/+$/, "")}/w/pk_abc123`;
+    const open = screen.getByRole("link", { name: "Open booking page" });
+    expect(open).toHaveAttribute("href", link);
+    expect(open).toHaveAttribute("target", "_blank");
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Copy booking link" }));
+    expect(writeText).toHaveBeenCalledWith(link);
+  });
+
   it("shows both embed snippets with the shared address, and copies each", async () => {
     const user = userEvent.setup();
     setup({ enabled: true, bookingKey: "pk_abc123" });
@@ -283,6 +300,7 @@ describe("OnlineBookingCard", () => {
     expect(screen.queryByLabelText("Embed code with a fixed height")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Embed code with automatic height/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Address of the booking page")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open booking page" })).not.toBeInTheDocument();
   });
 
   it("rotates the key only after confirmation, and says the old key stops at once", async () => {
@@ -335,62 +353,89 @@ describe("OnlineBookingCard", () => {
     expect(screen.getByLabelText("Public booking key")).toHaveValue("pk_old");
   });
 
+  const preview = () => screen.getByTestId("theme-preview");
+  const part = (name: string) => preview().querySelector(`[data-part="${name}"]`) as HTMLElement;
+  const pressed = (name: string) => screen.getByRole("button", { name });
+
   it("shows the built-in look when the venue has no theme", async () => {
     setup();
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(screen.getByLabelText("Buttons")).toHaveValue(DEFAULT_THEME.colors.primary);
-    expect(screen.getByLabelText("Text")).toHaveValue(DEFAULT_THEME.colors.text);
-    expect(screen.getByLabelText("Corner radius (px)")).toHaveValue("8");
-    expect(screen.getByLabelText("Font")).toHaveValue("system");
-    expect(screen.getByLabelText("Logo address")).toHaveValue("");
+    expect(pressed("Aubergine")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("Soft")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("Modern")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Aubergine");
     expect(screen.getByRole("img", { name: "Preview of the booking page" })).toHaveStyle({
       background: DEFAULT_THEME.colors.background,
     });
+    expect(part("book")).toHaveStyle({ background: DEFAULT_THEME.colors.primary });
+    // One color to choose: no box per color, no pixels, no logo address, nothing set by hand.
+    expect(screen.queryByLabelText("Buttons")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Logo address")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("look-by-hand")).not.toBeInTheDocument();
   });
 
-  it("sends only the theme keys that differ from the built-in look, and the preview follows", async () => {
+  it("matches every color to the one picked, in light and in dark, and the preview follows", async () => {
     const user = userEvent.setup();
     const api = setup();
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
+    const look = lookFor("#1f5c45");
 
-    fireEvent.change(screen.getByLabelText("Buttons"), { target: { value: "#aa0000" } });
-    fireEvent.change(screen.getByLabelText("Background"), { target: { value: "#fafafa" } });
-    await user.clear(screen.getByLabelText("Corner radius (px)"));
-    await user.type(screen.getByLabelText("Corner radius (px)"), "0");
-    await user.selectOptions(screen.getByLabelText("Font"), "serif");
-    await user.type(screen.getByLabelText("Logo address"), "https://cdn.example.com/logo.png");
-    const preview = screen.getByRole("img", { name: "Preview of the booking page" });
-    expect(preview).toHaveStyle({ background: "#fafafa", borderRadius: "0px" });
-    expect(within(preview).getByText("Book")).toHaveStyle({ background: "#aa0000" });
-    expect(within(preview).getByText("Logo")).toBeInTheDocument();
-    expect(preview.querySelector("img")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
+    await user.click(pressed("Forest"));
+    await user.click(pressed("Round"));
+    await user.click(pressed("Classic"));
+    expect(pressed("Forest")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("Aubergine")).toHaveAttribute("aria-pressed", "false");
+    expect(preview()).toHaveStyle({ background: "#ffffff", borderRadius: "16px" });
+    expect(preview().getAttribute("style")).toContain("serif");
+    expect(part("book")).toHaveStyle({ background: "#1f5c45", color: "#ffffff" });
+    expect(part("time-chosen")).toHaveStyle({ background: "#1f5c45" });
+    expect(part("time")).toHaveStyle({ background: look.colors.surface });
 
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({
-      theme: {
-        colors: { primary: "#aa0000", background: "#fafafa" },
-        radius: 0,
-        font: "serif",
-        logoUrl: "https://cdn.example.com/logo.png",
-      },
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    expect(screen.getByRole("img", { name: "Preview of the booking page in dark mode" })).toHaveStyle({
+      background: look.darkColors!.background,
     });
+    expect(part("book")).toHaveStyle({ background: look.darkColors!.primary, color: look.darkColors!.onPrimary });
+
+    await user.click(screen.getByRole("button", { name: "Save online booking" }));
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
+    const { theme } = api.calls("PUT", PATH)[0].body as { theme: Record<string, Record<string, string>> };
+    // Colors equal to the built-in ones (white) are left out, as before.
+    expect(theme.colors).toEqual({
+      primary: "#1f5c45",
+      surface: look.colors.surface,
+      text: look.colors.text,
+      muted: look.colors.muted,
+      border: look.colors.border,
+    });
+    expect(theme.darkColors).toEqual(look.darkColors);
+    expect(theme).toMatchObject({ radius: 16, font: "serif" });
+    expect(theme).not.toHaveProperty("logoUrl");
+    expect(theme).not.toHaveProperty("darkRadius");
   });
 
-  it("refuses a logo that is not an https image address and sends nothing", async () => {
+  it("makes a pale color of the venue's own darker until it reads, and says so", async () => {
     const user = userEvent.setup();
     const api = setup();
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
+    const fitted = fitAccent("#ffe066");
 
-    await user.type(screen.getByLabelText("Logo address"), "http://example.com/l.png");
+    fireEvent.change(screen.getByLabelText("Another color"), { target: { value: "#ffe066" } });
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent(`Your own color · ${fitted}`);
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Made a little darker than you picked");
+    expect(part("book")).toHaveStyle({ background: fitted, color: "#ffffff" });
+    for (const { name } of [{ name: "Aubergine" }, { name: "Forest" }]) expect(pressed(name)).toHaveAttribute("aria-pressed", "false");
+
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
-    expect(
-      await screen.findByText("An https address of an image, with no spaces, up to 2048 characters."),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
+    expect((api.calls("PUT", PATH)[0].body as { theme: { colors: { primary: string } } }).theme.colors.primary).toBe(fitted);
+  });
+
+  it("accepts only an https image address as a saved logo", () => {
     for (const bad of [
       "http://example.com/l.png",
       "javascript:alert(1)",
@@ -402,11 +447,6 @@ describe("OnlineBookingCard", () => {
       expect(isLogoUrl(bad), bad).toBe(false);
     }
     expect(isLogoUrl("https://cdn.example.com/logo.png")).toBe(true);
-    await user.clear(screen.getByLabelText("Corner radius (px)"));
-    await user.type(screen.getByLabelText("Corner radius (px)"), "30");
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-    expect(await screen.findByText("Whole number of pixels from 0 to 24.")).toBeInTheDocument();
-    expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
   it("labels the privacy notice field and says the venue supplies its own notice", async () => {
@@ -480,21 +520,51 @@ describe("OnlineBookingCard", () => {
     expect(isPrivacyNoticeUrl(`https://example.com/${"a".repeat(2048 - 20)}`)).toBe(true);
   });
 
-  it("resets the look to the built-in defaults with theme null", async () => {
+  it("goes back to the built-in look with theme null when Aubergine is picked", async () => {
     const user = userEvent.setup();
-    const api = setup({ theme: { colors: { primary: "#aa0000" }, font: "rounded" } } as Partial<typeof SETTINGS>, {
+    const api = setup({ theme: { ...lookFor("#1f5c45"), font: "rounded" } } as Partial<typeof SETTINGS>, {
       [`PUT ${PATH}`]: { body: { ...SETTINGS, warnings: [] } },
     });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await waitFor(() => expect(screen.getByLabelText("Buttons")).toHaveValue("#aa0000"));
-    await user.click(screen.getByRole("button", { name: "Reset look to defaults" }));
-    expect(screen.getByLabelText("Font")).toHaveValue("system");
+    await waitFor(() => expect(pressed("Forest")).toHaveAttribute("aria-pressed", "true"));
+    expect(pressed("Friendly")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("look-by-hand")).not.toBeInTheDocument();
+    await user.click(pressed("Aubergine"));
+    await user.click(pressed("Modern"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: null });
+  });
+
+  it("keeps a look that was set by hand as it is, until a color is picked", async () => {
+    const user = userEvent.setup();
+    const byHand = { colors: { primary: "#aa0000", background: "#fafafa" }, radius: 12, darkFont: "serif", logoUrl: "https://cdn.example.com/logo.png" };
+    const api = setup({ theme: byHand } as Partial<typeof SETTINGS>, {
+      [`PUT ${PATH}`]: (r) => ({ body: { ...SETTINGS, ...(r.body as object), warnings: [] } }),
+    });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    await waitFor(() => expect(preview()).toHaveStyle({ background: "#fafafa", borderRadius: "12px" }));
+    expect(screen.getByTestId("look-by-hand")).toBeInTheDocument();
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Colors set one by one");
+    for (const name of ["Aubergine", "Wine", "Square", "Soft", "Round"]) expect(pressed(name)).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("A logo saved earlier is shown from cdn.example.com.")).toBeInTheDocument();
+
+    await user.click(pressed("Wine"));
+    expect(screen.queryByTestId("look-by-hand")).not.toBeInTheDocument();
+    expect(preview()).toHaveStyle({ background: "#ffffff", borderRadius: "8px" });
+    await user.click(screen.getByRole("button", { name: "Remove logo" }));
+    expect(screen.queryByText(/A logo saved earlier/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save online booking" }));
+
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
+    const { theme } = api.calls("PUT", PATH)[0].body as { theme: Record<string, unknown> };
+    expect(theme).toMatchObject({ colors: { primary: "#8a1c3a" }, darkColors: lookFor("#8a1c3a").darkColors });
+    for (const gone of ["radius", "darkRadius", "darkFont", "logoUrl"]) expect(theme).not.toHaveProperty(gone);
   });
 
   it("shows the contrast warning after a save that the engine accepted with low_contrast", async () => {
@@ -511,70 +581,12 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "#dddddd" } });
+    await user.click(pressed("Forest"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     const alert = await screen.findByText(/contrast of 1.24:1 against the background/);
     expect(alert).toHaveTextContent("Saved, but");
     expect(alert).toHaveTextContent("4.5:1");
-  });
-
-  it("offers a dark palette that starts from the built-in dark colors, with its own preview", async () => {
-    const user = userEvent.setup();
-    const api = setup();
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    expect(screen.queryByLabelText("Dark: background")).not.toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Preview of the booking page in dark mode" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-
-    expect(screen.getByLabelText("Dark: buttons")).toHaveValue(DEFAULT_DARK_COLORS.primary);
-    expect(screen.getByLabelText("Dark: text")).toHaveValue(DEFAULT_DARK_COLORS.text);
-    const preview = screen.getByRole("img", { name: "Preview of the booking page in dark mode" });
-    expect(preview).toHaveStyle({ background: DEFAULT_DARK_COLORS.background });
-    fireEvent.change(screen.getByLabelText("Dark: background"), { target: { value: "#000000" } });
-    expect(preview).toHaveStyle({ background: "#000000" });
-    expect(screen.getByRole("img", { name: "Preview of the booking page" })).toHaveStyle({
-      background: DEFAULT_THEME.colors.background,
-    });
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: { darkColors: { background: "#000000" } } });
-  });
-
-  it("sends an empty dark palette when it is turned on and left as the built-in one", async () => {
-    const user = userEvent.setup();
-    const api = setup();
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    fireEvent.change(screen.getByLabelText("Buttons"), { target: { value: "#aa0000" } });
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: { colors: { primary: "#aa0000" }, darkColors: {} } });
-  });
-
-  it("loads a saved dark palette, and turning it off removes it", async () => {
-    const user = userEvent.setup();
-    const api = setup({ theme: { darkColors: { background: "#101010" } } } as Partial<typeof SETTINGS>, {
-      [`PUT ${PATH}`]: { body: { ...SETTINGS, warnings: [] } },
-    });
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    await waitFor(() => expect(screen.getByLabelText("Dark: background")).toHaveValue("#101010"));
-    expect(screen.getByLabelText("Dark: text")).toHaveValue(DEFAULT_DARK_COLORS.text);
-    expect(screen.getByRole("switch", { name: "Choose a look for dark mode" })).toBeChecked();
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    expect(screen.queryByLabelText("Dark: background")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: null });
   });
 
   it("shows the dark contrast warning apart from the light one", async () => {
@@ -591,87 +603,12 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    fireEvent.change(screen.getByLabelText("Dark: background"), { target: { value: "#eeeeee" } });
+    await user.click(pressed("Forest"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     const alert = await screen.findByText(/dark text color has a contrast of 2.1:1/);
     expect(alert).toHaveTextContent("4.5:1");
     expect(screen.queryByText(/Saved, but the text color has a contrast/)).not.toBeInTheDocument();
-  });
-
-  it("lets the dark look have its own corner radius and font, and the preview follows", async () => {
-    const user = userEvent.setup();
-    const api = setup();
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    expect(screen.queryByLabelText("Corner radius in dark mode (px)")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    const radius = screen.getByLabelText("Corner radius in dark mode (px)");
-    expect(radius).toHaveValue("");
-    expect(radius).toHaveAttribute("placeholder", "Same as light");
-    expect(screen.getByLabelText("Font in dark mode")).toHaveValue("");
-
-    await user.type(radius, "16");
-    await user.selectOptions(screen.getByLabelText("Font in dark mode"), "serif");
-    const dark = screen.getByRole("img", { name: "Preview of the booking page in dark mode" });
-    expect(dark).toHaveStyle({ borderRadius: "16px" });
-    expect(dark.getAttribute("style")).toContain("serif");
-    expect(screen.getByRole("img", { name: "Preview of the booking page" })).toHaveStyle({ borderRadius: "8px" });
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: { darkColors: {}, darkRadius: 16, darkFont: "serif" } });
-  });
-
-  it("leaves out a dark radius or font that equals the light one", async () => {
-    const user = userEvent.setup();
-    const api = setup();
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    await user.selectOptions(screen.getByLabelText("Font"), "serif");
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    await user.type(screen.getByLabelText("Corner radius in dark mode (px)"), "8");
-    await user.selectOptions(screen.getByLabelText("Font in dark mode"), "serif");
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: { font: "serif", darkColors: {} } });
-  });
-
-  it("refuses a dark corner radius outside 0 to 24 and sends nothing", async () => {
-    const user = userEvent.setup();
-    const api = setup();
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    await user.type(screen.getByLabelText("Corner radius in dark mode (px)"), "30");
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-    expect(
-      await screen.findByText("Whole number of pixels from 0 to 24, or empty for the same as light mode."),
-    ).toBeInTheDocument();
-    expect(api.calls("PUT", PATH)).toHaveLength(0);
-  });
-
-  it("turns the switch on for a saved dark radius or font alone, and turning it off removes them", async () => {
-    const user = userEvent.setup();
-    const api = setup({ theme: { darkRadius: 16, darkFont: "rounded" } } as Partial<typeof SETTINGS>, {
-      [`PUT ${PATH}`]: { body: { ...SETTINGS, warnings: [] } },
-    });
-    renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await loaded();
-
-    await waitFor(() => expect(screen.getByLabelText("Corner radius in dark mode (px)")).toHaveValue("16"));
-    expect(screen.getByLabelText("Font in dark mode")).toHaveValue("rounded");
-    expect(screen.getByRole("switch", { name: "Choose a look for dark mode" })).toBeChecked();
-    await user.click(screen.getByRole("switch", { name: "Choose a look for dark mode" }));
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({ theme: null });
   });
 
   it("keeps the built-in dark look equal to the widget's stylesheet", () => {
@@ -765,7 +702,7 @@ describe("OnlineBookingCard public zones and service names", () => {
 
     await user.click(await screen.findByLabelText("terrace"));
     await user.click(save());
-    expect(await screen.findByText("Pick at least two zones, or none.")).toBeInTheDocument();
+    expect(await screen.findByText("Pick at least two areas, or none.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -794,7 +731,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await screen.findByLabelText("zone0");
     for (const n of names) await user.click(screen.getByLabelText(n));
     await user.click(save());
-    expect(await screen.findByText("At most 10 zones.")).toBeInTheDocument();
+    expect(await screen.findByText("At most 10 areas.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -803,9 +740,9 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(await screen.findByText(/Zones are set per table/)).toBeInTheDocument();
+    expect(await screen.findByText(/Each table has an area/)).toBeInTheDocument();
     expect(screen.queryByLabelText("terrace")).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Public zones" })).toBeDisabled();
+    expect(screen.getByRole("group", { name: "Areas guests can choose" })).toBeDisabled();
   });
 
   it("shows a saved zone that no table has, marked, and lets it be removed", async () => {
@@ -816,7 +753,7 @@ describe("OnlineBookingCard public zones and service names", () => {
 
     const garden = await screen.findByLabelText(/garden/);
     expect(garden).toBeChecked();
-    expect(screen.getByText(/no table uses this zone/)).toBeInTheDocument();
+    expect(screen.getByText(/no table uses this area/)).toBeInTheDocument();
     await user.click(garden);
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));

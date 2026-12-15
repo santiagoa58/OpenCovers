@@ -43,7 +43,7 @@ export function ApiKeysCard({ venueId }: { venueId: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex items-center justify-between gap-4">
+      <CardHeader className="flex items-center justify-between gap-4 max-xs:flex-col max-xs:items-start">
         <div>
           <CardTitle>{t("setup.keys.title")}</CardTitle>
           <CardDescription>{t("setup.keys.description")}</CardDescription>

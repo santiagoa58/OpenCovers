@@ -27,7 +27,8 @@ export function Pill({
   return (
     <span
       className={cn(
-        "inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+        // With very large text a long pill wraps inside its row instead of pushing the row wider than the screen.
+        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap max-2xs:rounded-xl max-2xs:whitespace-normal",
         t.pill,
         className,
       )}

@@ -366,7 +366,10 @@ describe("C75 waitlist leave", () => {
 describe("C76 staff waitlist with dates", () => {
   it("carries date, window and source on every answer, and a staff add is a same-day entry whatever it sends", async () => {
     const v = await makeVenue();
-    const added = await staff(v, "POST", "/waitlist", { partySize: 2, date: ahead(3), source: "widget", windowStart: "20:00", guest: { name: "Eva" } });
+    const forged = await staff(v, "POST", "/waitlist", { partySize: 2, date: ahead(3), source: "widget", windowStart: "20:00", guest: { name: "Eva" } });
+    expect(forged.status).toBe(400);
+    // Staff waitlist entries always use the server-selected date/source; unknown fields must not be silently discarded.
+    const added = await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva" } });
     expect(added.status).toBe(201);
     const [entry] = (await added.json()).entries;
     expect(entry).toMatchObject({ date: null, windowStart: null, windowEnd: null, source: "staff" });
@@ -428,6 +431,10 @@ describe("C77 seating a dated entry", () => {
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, todays.entryId));
     expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
     expect((await (await readEntry(todays.token)).json()).status).toBe("seated");
+    // An unseat puts it back (C80): the guest reads waiting again with the same link, and can still leave.
+    expect((await staff(v, "POST", `/waitlist/${todays.entryId}/unseat`, undefined, crypto.randomUUID())).status).toBe(200);
+    expect((await (await readEntry(todays.token)).json()).status).toBe("waiting");
+    expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
     // The status check comes first: a cancelled future entry is still invalid_transition.
     await staff(v, "POST", `/waitlist/${future.entryId}/cancel`);
     expect((await staff(v, "POST", `/waitlist/${future.entryId}/seat`)).status).toBe(409);

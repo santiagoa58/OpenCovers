@@ -56,9 +56,13 @@ describe("OnlineBookingCard in Spanish", () => {
 
     expect(screen.getByText("Reserva en línea")).toBeInTheDocument();
     expect(screen.getByLabelText("Aceptar reservas en línea")).toBeChecked();
-    expect(screen.getByLabelText("Elegir un aspecto para el modo oscuro")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Berenjena" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Suaves" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Moderna" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Otro color")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Vista previa de la página de reservas" })).toBeInTheDocument();
     expect(screen.getByLabelText("Lun")).toBeInTheDocument();
-    expect(screen.getByText("20:00 · 2 personas")).toBeInTheDocument();
+    expect(screen.getByText("Reserva una mesa")).toBeInTheDocument();
     expect(screen.getByText("Página de reservas y código para incrustar")).toBeInTheDocument();
     expect((screen.getByLabelText("Código para incrustar con altura fija") as HTMLTextAreaElement).value).toContain(
       'title="Book a table"',
@@ -117,11 +121,11 @@ describe("OnlineBookingCard in Spanish", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(screen.getByText("Zonas públicas")).toBeInTheDocument();
+    expect(screen.getByText("Zonas que el cliente puede elegir")).toBeInTheDocument();
     expect(screen.getByLabelText("Mostrar los nombres de los servicios")).toBeInTheDocument();
     await user.click(await screen.findByLabelText("terraza"));
     await user.click(screen.getByRole("button", { name: "Guardar reserva en línea" }));
     expect(await screen.findByText("Elige al menos dos zonas, o ninguna.")).toBeInTheDocument();
-    expect(screen.queryByText(/Pick at least two zones/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pick at least two areas/)).not.toBeInTheDocument();
   });
 });

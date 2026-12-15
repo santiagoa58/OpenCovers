@@ -427,7 +427,10 @@ describe("C69 public waitlist join", () => {
       await (await join(v.key, joinBody(v, { date: addDays(today(), -3) }))).text(),
       await (await readEntry(answer.waitlistToken)).text(),
     ];
-    for (const text of answers) {
+    // A token ends in a random signature, and random letters now and then spell a short name such as "T0". The
+    // signature is cut before the search; the id in front of it stays, so a leaked entry id is still caught.
+    const withoutSignature = (text: string) => text.replace(/("waitlistToken":"[0-9a-f-]{36}\.)[\w-]+/g, "$1");
+    for (const text of answers.map(withoutSignature)) {
       for (const leak of [entryId, v.id, "widget", "Zebulon", contact, "T0", "dinner", "consent", "source", "zone", "reservationId"]) {
         expect(text).not.toContain(leak);
       }

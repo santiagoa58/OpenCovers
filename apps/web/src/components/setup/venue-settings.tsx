@@ -5,13 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
@@ -103,10 +97,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{t("setup.venue.title")}</CardTitle>
-        <CardDescription>{t("setup.venue.description")}</CardDescription>
-      </CardHeader>
+      {/* Each group below has its own title; a card title on top of them was a third heading in a row. */}
+      <h3 className="sr-only">{t("setup.venue.title")}</h3>
       <CardContent className="space-y-6">
         {isPending ? (
           <Skeleton className="h-24 w-full" />
@@ -178,43 +170,41 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
             </Group>
 
             <Group title={t("setup.venue.rules")} description={t("setup.venue.rulesDescription")}>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="space-y-2">
-                  <Label htmlFor="seating-duration">{t("setup.venue.seatingDuration")}</Label>
-                  <Input id="seating-duration" type="number" min={15} max={480} step={15}
-                    value={seatingMinutes} onChange={(e) => setSeatingMinutes(e.target.value)} />
-                  <p className="text-xs text-muted-foreground">{t("setup.venue.seatingDurationHelp")}</p>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="slot-interval">{t("setup.venue.slotInterval")}</Label>
-                  <Input
-                    id="slot-interval"
-                    type="number"
-                    min={5}
-                    value={slotIntervalMinutes}
-                    onChange={(e) => setSlotIntervalMinutes(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="lead-time">{t("setup.venue.leadTime")}</Label>
-                  <Input
-                    id="lead-time"
-                    type="number"
-                    min={0}
-                    value={leadTimeMinutes}
-                    onChange={(e) => setLeadTimeMinutes(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="last-seating">{t("setup.venue.lastSeating")}</Label>
-                  <Input
-                    id="last-seating"
-                    type="number"
-                    min={0}
-                    value={lastSeatingOffsetMinutes}
-                    onChange={(e) => setLastSeatingOffsetMinutes(e.target.value)}
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+                <MinutesField
+                  id="seating-duration"
+                  label={t("setup.venue.seatingDuration")}
+                  help={t("setup.venue.seatingDurationHelp")}
+                  min={15}
+                  max={480}
+                  step={15}
+                  value={seatingMinutes}
+                  onChange={setSeatingMinutes}
+                />
+                <MinutesField
+                  id="slot-interval"
+                  label={t("setup.venue.slotInterval")}
+                  help={t("setup.venue.slotIntervalHelp")}
+                  min={5}
+                  value={slotIntervalMinutes}
+                  onChange={setSlotIntervalMinutes}
+                />
+                <MinutesField
+                  id="lead-time"
+                  label={t("setup.venue.leadTime")}
+                  help={t("setup.venue.leadTimeHelp")}
+                  min={0}
+                  value={leadTimeMinutes}
+                  onChange={setLeadTimeMinutes}
+                />
+                <MinutesField
+                  id="last-seating"
+                  label={t("setup.venue.lastSeating")}
+                  help={t("setup.venue.lastSeatingHelp")}
+                  min={0}
+                  value={lastSeatingOffsetMinutes}
+                  onChange={setLastSeatingOffsetMinutes}
+                />
               </div>
             </Group>
 
@@ -227,7 +217,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   min={0}
                   max={OVERBOOKING_MAX}
                   step={1}
-                  className="w-40"
+                  className="w-40 max-w-full"
                   disabled={!canEditCeiling}
                   value={overbookingCeiling}
                   onChange={(e) => setOverbookingCeiling(e.target.value)}
@@ -247,5 +237,51 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** A length of time in minutes: the unit sits inside the field, and a line under it says what the number does. */
+function MinutesField({
+  id,
+  label,
+  help,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+}: {
+  id: string;
+  label: string;
+  help: string;
+  value: string;
+  onChange: (value: string) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+}) {
+  const t = useT();
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="relative w-40 max-w-full">
+        <Input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          step={step}
+          className="pr-12 tabular-nums"
+          aria-describedby={`${id}-help`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+          {t("setup.venue.minutesUnit")}
+        </span>
+      </div>
+      <p id={`${id}-help`} className="text-sm text-muted-foreground">{help}</p>
+    </div>
   );
 }

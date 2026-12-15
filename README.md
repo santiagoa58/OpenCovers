@@ -6,7 +6,7 @@
 
 **The open-source reservations engine for restaurants — availability, bookings, tables, and the event feed, with an API and an MCP server.**
 
-<sub>Pre-alpha: it runs locally with tests. Public site: <a href="https://opencovers.dev">opencovers.dev</a>. A hosted demo runs for internal testing and opens to the public after legal review.</sub>
+<sub>Pre-alpha: restaurant reservations, staff management, the booking widget, and an MCP server.</sub>
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
@@ -64,15 +64,27 @@ Walk-ins, a waitlist, zones, and automatic table assignment. The engine seats gu
 
 The engine keeps one guest record per venue, matched by normalized email or phone. The API lists and reads guests, and an admin merges and unmerges them with an audit trail. Through the API, an admin can also block a contact. The blocklist stores a keyed hash of the contact, and a new booking from that contact is refused with `booking_declined`. There is no guest screen in the staff app yet.
 
-The staff app speaks Spanish and English, with light and dark themes. A selector in the top bar (and on the sign-in screen) changes the language and the choice is kept in the browser; the first time it uses the browser's language when it is one of the two, and Spanish otherwise. The texts live in one catalog per area under `apps/web/src/i18n/`, see its README for how to add one.
+The staff app speaks Spanish and English, with light and dark palettes and five named colour themes (Ink is the default; the choice is kept on the device, under **Appearance**). A selector in the top bar (and on the sign-in screen) changes the language and the choice is kept in the browser; the first time it uses the browser's language when it is one of the two, and Spanish otherwise. The texts live in one catalog per area under `apps/web/src/i18n/`, see its README for how to add one.
 
 ### 🌐 Online booking (in progress)
 
-A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Setup → Online booking**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
+A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Settings → Online**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's look from one color: the venue picks a color, a corner style and a lettering, and the text, panels, borders and the dark mode are matched to it so every pair stays readable; a preview shows the page in light and in dark. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a look made in Settings carries a dark palette matched to its color (the theme keeps its `darkColors`, `darkRadius` and `darkFont` keys for a client of the API). A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
+
+### 🍽️ Service from the floor
+
+The floor plan is the live room. It follows the venue's clock, and each table is filled with the colour of what it is doing, and a line under it counts each state: free, reserved, late, seated or over time. A tag under the table names the guest and says when in words ("due 20:15", "until 21:30", "over since 21:00"), and a free table that is booked soon says when the next party arrives. Chips above the plan show one area at a time. Tap a table or a reservation and one panel has everything for that party: **Seat**, **End visit** (which frees the table), **Cancel**, and the tables to assign or move to. To move a party, tap **Move** and then the table to go to. Every change says what happened and offers **Undo**. Cancelling is the one change the engine cannot take back, so it asks first and then waits a few seconds, with **Undo** on screen, before it is sent. Pick another time to plan ahead, and **Back to live** returns to now ([ADR-0028](docs/adr/0028-live-floor-and-ending-visits.md)).
+
+The agenda has the same actions on each row, tappable counts that filter the day (to arrive, seated, finished, needs a table) and a search by guest, contact or table.
+
+The staff app is built for a phone first: a bar at the bottom reaches the floor, the agenda and the waitlist with one thumb, a **+** button books or seats a walk-in from any screen, and panels open as sheets from the bottom.
+
+### ✨ An assistant in the staff app
+
+Staff can ask in their own words: "who is arriving in the next hour?", "move the Patel party to T5", "book a table for 4 tonight at 8". The assistant looks things up, and for every change it shows a preview card with what will change, and **Apply** or **Dismiss**. Nothing is written until a person approves it. Each decided change stays in the conversation as a record that says in words whether it was applied, and an applied change has **Undo** (an approved cancellation waits a few seconds first, because it is final once sent). It works through the venue's own API as the signed-in member, so the same roles, validation and no-double-booking rule apply, and reservation tools omit guest contact details. Staff can choose a current OpenAI model that supports images and tools and costs under $1 per million tokens in each direction. Attach a schedule image or supported PDF to get proposals from it, then review and approve each change. Attachments are sent as supplied. The assistant is built on the [Vercel AI SDK](https://ai-sdk.dev) and every model call goes through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). It is off until the server has `AI_GATEWAY_API_KEY`, or a Vercel OIDC token when Vercel runs the API ([ADR-0027](docs/adr/0027-in-app-assistant.md), [deploy.md](docs/deploy.md)).
 
 ### 🪑 A visual floor plan
 
-Drag tables and room elements onto a floor, snap them to a grid, rotate them, and resize them. Tables come in round, oval, square, rectangle, and long (banquet) shapes with chairs; room elements (bar, kitchen, wall, window, door, plant, large plant, counter, entrance, sofa, column, stairs, rug, umbrella, host stand, banquette, planter, fireplace, wine rack, restroom) are drawn as architectural symbols on a wood floor — so the plan reads like a plan, not a list.
+Drag tables and room elements onto a floor, snap them to a grid, rotate them, and resize them. Tables come in round, oval, square, rectangle, and long (banquet) shapes with chairs; room elements (bar, kitchen, wall, window, door, plant, large plant, counter, entrance, sofa, column, stairs, rug, umbrella, host stand, banquette, planter, fireplace, wine rack, restroom) are drawn as architectural symbols on a gridded floor — so the plan reads like a plan, not a list.
 
 ### 🔎 Where a booking came from
 
@@ -128,12 +140,12 @@ cd OpenCovers
 docker compose up -d   # PostgreSQL
 pnpm install
 pnpm db:migrate
-pnpm dev               # API :3000 · staff app :5173 · site :5174
+pnpm dev               # API :3000 · staff app :5173
 ```
 
-Open <http://localhost:5173>, sign up, and create a venue. The public site is at <http://localhost:5174>. The full guide is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Open <http://localhost:5173>, sign up, and create a venue. The full guide is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/README.md). Create an agent key from the staff app under **Setup → API keys**.
+To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/README.md). Create an agent key from the staff app under **Settings → Developers**.
 
 ## Setting up on a new machine
 
@@ -164,56 +176,40 @@ Exact steps from a clean machine to a running stack. Intended layout: Ubuntu on 
    pnpm typecheck
    pnpm test
    pnpm build
-   pnpm dev                 # API :3000 · staff app :5173 · site :5174
+   pnpm dev                 # API :3000 · staff app :5173
    ```
 6. **Environment**: none is needed locally. To override a default, `cp .env.example .env` and uncomment only what you change. Never commit `.env`.
 
-Notes: use `git config core.autocrlf input` only if you also edit on Windows outside WSL (the repo already normalizes to LF). A fresh machine starts with an empty database, so create a new venue after signing up, or load a ready-made demo venue with `pnpm demo:seed` (see Demo data below). The brand kit in `docs/brand` needs Chrome or Chromium only if you regenerate it.
-
-## Demo data
-
-To record a video or try the staff app with a believable venue, start the stack and seed a fresh database:
-
-```sh
-pnpm db:migrate
-pnpm dev                 # in one terminal
-pnpm demo:seed           # in another
-```
-
-It creates the invented venue "La Taberna del Faro" through the HTTP API: two services, 12 tables in two zones with a floor plan, online booking, a public profile, about 25 reservations across today and the next three days (some seated, attended, no-show, cancelled or modified), a waitlist, a second team member (role `write`) and a pending invitation, a read key, a write key, a self-service link and an MCP host config. It prints the sign-ins (`demo@opencovers.test` and the second member, local-only demo passwords), the booking widget URL and the keys. All guests are invented and use `example.com` addresses. Run it once per account: it stops with a message if the account already has a venue named "La Taberna del Faro". The API generates the venue id and the script prints it. `ALLDAY=1 pnpm demo:seed` uses one service from 09:00 to 23:45 so walk-ins work at any hour. It refuses `NODE_ENV=production` and any non-local `BASE`. For a thin venue on an account you already have, use `pnpm db:seed-demo <email>`.
-
-## Demo
-
-A quick walkthrough of the agenda and the floor plan.
-
-<p align="center">
-  <img src="docs/assets/opencovers-demo.gif" alt="OpenCovers demo: agenda, availability, double-booking protection, waitlist, floor editor, team and the booking widget (Spanish captions)" width="720">
-</p>
-
-> [Download the full-resolution demo (MP4)](https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/docs/assets/opencovers-demo.mp4)
+Notes: use `git config core.autocrlf input` only if you also edit on Windows outside WSL (the repo already normalizes to LF). A fresh machine starts with an empty database, so create a new venue after signing up,. The brand kit in `docs/brand` needs Chrome or Chromium only if you regenerate it.
 
 ## Screenshots
 
-The staff app in action: the agenda, the floor plan, the floor editor, the waitlist, the online booking settings and the team screen. All screens show the invented demo venue "La Taberna del Faro" (`pnpm demo:seed`), running locally.
+The staff app includes the live floor plan, agenda, floor editor, waitlist, online booking settings, team screen and assistant, on a desktop and on a phone.
 
 <p align="center">
-  <img src="docs/assets/agenda.webp" alt="Agenda for the day: a table of reservations with guest, party size, table and status (booked, seated, attended, cancelled, no-show)" width="420">
-  <img src="docs/assets/floor-plan.webp" alt="Live floor plan of a restaurant: tables with chairs on a wooden floor, with the seated parties highlighted" width="420">
+  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables filled with the colour of their state (free, reserved, late, seated, over time), a tag under each with the guest and the time or the next party, a count of each state, area chips and the guest list beside the plan" width="760">
 </p>
 <p align="center">
-  <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables and room elements (bar, kitchen, door, plant) arranged on the floor plan" width="700">
+  <img src="docs/assets/agenda.webp" alt="Agenda for the day: filters by state with counts, a search box, and reservations with guest, party size, table, status and a Seat or End button" width="760">
+</p>
+<p align="center">
+  <img src="docs/assets/phone-floor.webp" alt="The floor plan on a phone: a Tables and Guests switch, the tables below it, and a bottom bar with Floor, Agenda, a plus button, Waitlist and More" width="260">
+  <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
+</p>
+<p align="center">
+  <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables dragged into place on a dotted grid, each with a rotate handle, and a list to add room elements" width="700">
 </p>
 <p align="center">
   <img src="docs/assets/waitlist.webp" alt="Waitlist: two parties waiting for a table, each with a Seat button" width="700">
 </p>
 <p align="center">
-  <img src="docs/assets/online-booking.webp" alt="Setup, Online booking card: rules for online bookings, theme controls with a live preview, the public booking key and the embed code" width="560">
+  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: the switch that accepts online bookings, the services and days guests can book, and the party size and notice limits" width="560">
 </p>
 <p align="center">
   <img src="docs/assets/team.webp" alt="Team screen: members with their roles, invitations and the audit log" width="700">
 </p>
 
-The guest-facing pages, in Spanish because the demo venue is configured in Spanish. The booking widget and the self-service page are still in progress, so treat them as a preview.
+The guest-facing booking widget and self-service screens.
 
 <p align="center">
   <img src="docs/assets/widget.webp" alt="Booking widget at /w/ with the guest details step: name, email or phone, optional comment and a Book button" width="280">
@@ -227,7 +223,6 @@ apps/api     the reservation engine and the HTTP API
 apps/web     the staff app
 apps/widget  the guest booking widget and self-service page, served by the API at /w/{bookingKey} and /r
 apps/mcp     the MCP server
-apps/site    the public website
 docs/        the contract, ADRs, and requirements
 ```
 
@@ -242,17 +237,13 @@ docs/        the contract, ADRs, and requirements
 - Erasure returns counts and keeps hashes, not personal values.
 - The contract and the conformance cases come before the implementation.
 
-## Hosted demo
-
-A hosted demo runs for internal testing. It opens to the public after legal review of its consent text and privacy notice. With `DEMO_MODE=1` one deployment becomes a public demo where each visitor signs in with an emailed magic link, after a proof-of-work challenge, and gets a sandbox restaurant of their own, with caps on what it can hold and a sandbox bar and guided tour in the staff app. It runs on its own host and database, never next to real data, and it is off by default. See [ADR-0022](docs/adr/0022-hosted-demo-sandbox.md) and the [deploy guide](docs/deploy.md#hosted-demo). The public site links to it only once an address is set.
-
 ## Deploy
 
-OpenCovers has no hosting vendor dependency. It needs PostgreSQL and a Node.js process. The API ships as a Docker image, and the staff app is a static build that any web server can serve. Whoever forks it for a venue decides where the database lives. The project's own site is on GitHub Pages at [opencovers.dev](https://opencovers.dev). See [docs/deploy.md](docs/deploy.md). Self-hosters should also read the [hardening guide](docs/hardening.md).
+OpenCovers has no hosting vendor dependency. It needs PostgreSQL and a Node.js process. The API ships as a Docker image, and the staff app is a static build that any web server can serve. Whoever forks it for a venue decides where the database lives. See [docs/deploy.md](docs/deploy.md). Self-hosters should also read the [hardening guide](docs/hardening.md).
 
 ## Status
 
-Pre-alpha. The engine, the staff screens, and the MCP server are implemented and tested locally. Of the 78 conformance cases, 54 pass (C1 to C4, C6 to C17, C19 to C39, C41, C42, C46 to C49, C53, C54, C56 and C59 to C66), signed webhooks included. 13 are partial (C5, C18, C40, C43 to C45, C50 to C52, C55, C57, C58 and C67). The other 11 (C68 to C78) specify the public waitlist of ADR-0021, which is not built yet. 17 cases (C39 to C55) specify the booking widget and self-service link, whose contract is written. Stages 2 to 7, 9, 10, 12 and 15 of ADR-0017 are built. They are the online booking settings, the public booking API for config, availability and create, the guest self-service link to read, change and cancel a booking, the booking widget with its framed page, the guest's self-service page, the Online booking card in Setup, the venue's theme (colors, corner radius, font and logo) in the widget and in Setup, the `embed.js` script that sizes the iframe and passes the host page's language, a "lost your link?" form that emails a new link when the venue has email on (placeholder email text), and the widget in seven languages, five of them waiting for native review. ADR-0021 adds the day strip, the zone choice and the summary step (stages 3, 6 and 9). Of those 17 cases, nine pass and eight are partial (C40, C43, C44, C45, C50, C51, C52, C55). The production stack is ready (Dockerfile, a Compose stack behind Caddy with security headers and health checks, and a runbook), and the same images run the hosted demo, which is open only for internal testing until legal review. Email delivery is wired via Resend; the templates' legal text and consent basis are still pending review. See [ROADMAP.md](ROADMAP.md).
+Pre-alpha. The engine, the staff screens, and the MCP server are implemented and tested locally. Of the 80 conformance cases, 71 pass, signed webhooks included, and nine are partial (C43 to C45, C50, C51, C55, C67, C70 and C74); [`conformance-status.md`](docs/contract/conformance-status.md) has each one. 17 cases (C39 to C55) specify the booking widget and self-service link, whose contract is written. Stages 2 to 7, 9, 10, 12 and 15 of ADR-0017 are built. They are the online booking settings, the public booking API for config, availability and create, the guest self-service link to read, change and cancel a booking, the booking widget with its framed page, the guest's self-service page, the Online booking card in Setup, the venue's theme (colors, corner radius, font and logo) in the widget, set from one color in Setup, the `embed.js` script that sizes the iframe and passes the host page's language, a "lost your link?" form that emails a new link when the venue has email on (placeholder email text), and the widget in seven languages, five of them waiting for native review. ADR-0021 adds the day strip, the zone choice and the summary step (stages 3, 6 and 9). Of those 17 cases, 11 pass and six are partial (C43, C44, C45, C50, C51 and C55). The production stack is ready (Dockerfile, a Compose stack behind Caddy with security headers and health checks, and a runbook), Email delivery is wired via Resend; the templates' legal text and consent basis are still pending review. See [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 

@@ -25,7 +25,7 @@ export function ServerUnreachable({ onRetry }: { onRetry: () => void }) {
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div role="alert" className="w-full max-w-sm space-y-6 text-center">
-        <BrandMark className="mx-auto size-14 text-primary" />
+        <BrandMark className="mx-auto size-14 text-brand" />
         <div className="space-y-2">
           <CloudOffIcon className="mx-auto size-6 text-muted-foreground" aria-hidden="true" />
           <h1 className="font-display text-2xl">{t("auth.unreachable.title")}</h1>

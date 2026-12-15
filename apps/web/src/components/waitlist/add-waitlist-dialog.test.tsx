@@ -1,0 +1,100 @@
+import { useState } from "react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WaitlistEntry } from "@/lib/api";
+import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { AddWaitlistDialog } from "./add-waitlist-dialog";
+
+const entry = (id: string, name: string, minutesAgo: number): WaitlistEntry => ({
+  id,
+  venueId: "v1",
+  partySize: 2,
+  zone: "",
+  guestName: name,
+  guestContact: "",
+  status: "waiting",
+  reservationId: null,
+  createdAt: new Date(Date.now() - minutesAgo * 60000).toISOString(),
+});
+
+const TABLES = {
+  tables: [
+    { id: "t1", name: "T1", seats: 2, zone: "Room" },
+    { id: "t2", name: "T2", seats: 2, zone: "Terrace" },
+  ],
+};
+const ADD = "/v1/venues/v1/waitlist";
+
+/** The dialog closes for real, as it does on the screen, so the toast under it can be used. */
+function Host({ venueId, onClose }: { venueId: string; onClose: (open: boolean) => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <AddWaitlistDialog
+      venueId={venueId}
+      open={open}
+      onOpenChange={(next) => {
+        onClose(next);
+        setOpen(next);
+      }}
+    />
+  );
+}
+
+function setup(tables = TABLES) {
+  const api = mockApi({
+    "GET /v1/venues/v1/tables": { body: tables },
+    [`POST ${ADD}`]: { body: { entries: [entry("w1", "Older", 12), entry("w2", "Lee", 0)] } },
+    "POST /v1/venues/v1/waitlist/w2/cancel": { body: { entries: [entry("w1", "Older", 12)] } },
+  });
+  const close = vi.fn();
+  renderWithApp(<Host venueId="v1" onClose={close} />);
+  return { api, close, user: userEvent.setup() };
+}
+
+describe("AddWaitlistDialog", () => {
+  afterEach(resetApiMocks);
+
+  it("adds a party with one tap for the size and one for the area", async () => {
+    const { api, close, user } = setup();
+    expect(screen.getByRole("radio", { name: "2 guests" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "5 guests" }));
+    await user.click(await screen.findByRole("radio", { name: "Terrace" }));
+    await user.type(screen.getByLabelText("Guest name"), " Lee ");
+    await user.type(screen.getByLabelText("Phone or email"), "lee@example.com");
+    await user.click(screen.getByRole("button", { name: "Add 5 guests" }));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(api.calls("POST", ADD)[0].body).toEqual({ partySize: 5, zone: "Terrace", guest: { name: "Lee", contact: "lee@example.com" } });
+    expect(await screen.findByText("Lee added to the waitlist, position 2")).toBeInTheDocument();
+  });
+
+  it("takes a large party with the stepper and needs nothing but a size", async () => {
+    const { api, user } = setup();
+    // One way to give the size: the stepper is not there until the party is larger than the eight buttons.
+    expect(screen.queryByRole("button", { name: "One guest more" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "9 guests or more" }));
+    await user.click(screen.getByRole("button", { name: "One guest more" }));
+    expect(screen.getByRole("button", { name: "Add 10 guests" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "One guest fewer" }));
+    await user.click(screen.getByRole("button", { name: "Add 9 guests" }));
+    await waitFor(() => expect(api.calls("POST", ADD)).toHaveLength(1));
+    expect(api.calls("POST", ADD)[0].body).toEqual({ partySize: 9, guest: {} });
+  });
+
+  it("does not ask where to sit when the venue has one area", async () => {
+    setup({ tables: [TABLES.tables[0]] });
+    await screen.findByRole("radio", { name: "2 guests" });
+    await waitFor(() => expect(screen.queryByText("Where would they like to sit?")).not.toBeInTheDocument());
+  });
+
+  it("offers Undo after adding: the party is taken off the list again", async () => {
+    const { api, user } = setup();
+    await user.type(screen.getByLabelText("Guest name"), "Lee");
+    await user.click(screen.getByRole("button", { name: "Add 2 guests" }));
+    await screen.findByText("Lee added to the waitlist, position 2");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Lee taken off the waitlist again")).toBeInTheDocument();
+    expect(api.calls("POST", "/v1/venues/v1/waitlist/w2/cancel")).toHaveLength(1);
+  });
+});

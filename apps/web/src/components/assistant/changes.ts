@@ -1,0 +1,302 @@
+import { getToolName, isToolUIPart, type UIMessage } from "ai";
+import { api, type Reservation, type Table } from "@/lib/api";
+import { currentLocale, type MessageKey } from "@/i18n";
+
+/** The tools that change something. The server asks for approval for each of their calls (ADR-0027). */
+export const WRITE_TOOLS = [
+  "createReservation",
+  "modifyReservation",
+  "setReservationStatus",
+  "cancelReservation",
+  "addWalkIn",
+  "addToWaitlist",
+  "seatFromWaitlist",
+] as const;
+
+export type WriteTool = (typeof WRITE_TOOLS)[number];
+
+/** One tool call of the conversation, read out of the SDK's message part. */
+export interface ToolCall {
+  id: string;
+  name: string;
+  state: string;
+  input: Record<string, unknown>;
+  output: Record<string, unknown> | null;
+  approvalId?: string;
+  approved?: boolean;
+}
+
+/**
+ * Where a proposed change stands: `draft` (still arriving), `pending` (waiting for the person), `queued` (approved,
+ * not yet run), `dismissed`, `applied`, `undone` or `failed`.
+ */
+export type ChangePhase = "draft" | "pending" | "queued" | "dismissed" | "applied" | "undone" | "failed";
+
+type Part = UIMessage["parts"][number];
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+export function toToolCall(part: Part): ToolCall | null {
+  if (!isToolUIPart(part)) return null;
+  const approval = "approval" in part ? part.approval : undefined;
+  return {
+    id: part.toolCallId,
+    name: getToolName(part),
+    state: part.state,
+    input: record(part.input),
+    output: part.state === "output-available" ? record(part.output) : null,
+    approvalId: approval?.id,
+    approved: approval?.approved,
+  };
+}
+
+export function isWrite(call: ToolCall): boolean {
+  return (WRITE_TOOLS as readonly string[]).includes(call.name);
+}
+
+export function changePhase(call: ToolCall): ChangePhase {
+  switch (call.state) {
+    case "approval-requested":
+      return "pending";
+    case "approval-responded":
+      return call.approved ? "queued" : "dismissed";
+    case "output-denied":
+      return "dismissed";
+    case "output-available":
+      if (call.output?.ok !== true) return "failed";
+      return call.output.undone === true ? "undone" : "applied";
+    case "output-error":
+      return "failed";
+    default:
+      return "draft";
+  }
+}
+
+/** Every proposed change of the conversation, oldest first. */
+export function changesOf(messages: UIMessage[]): ToolCall[] {
+  return messages.flatMap((message) =>
+    message.role === "assistant" ? message.parts.map(toToolCall).filter((call): call is ToolCall => call !== null && isWrite(call)) : [],
+  );
+}
+
+export const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value : undefined);
+export const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+export const names = (value: unknown): string[] | undefined =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : undefined;
+
+/** The reservation a change is about, when it is about an existing one. */
+export function reservationIdOf(call: ToolCall): string | undefined {
+  return call.name === "modifyReservation" || call.name === "setReservationStatus" || call.name === "cancelReservation"
+    ? text(call.input.reservationId)
+    : undefined;
+}
+
+/** The assistant names a table by its id or by its name; the server accepts both, and so does the preview. */
+export function tableId(value: string, tables: Table[]): string {
+  if (tables.some((table) => table.id === value)) return value;
+  const wanted = value.trim().toLowerCase();
+  return tables.find((table) => table.name.trim().toLowerCase() === wanted)?.id ?? value;
+}
+
+export function tableNames(values: string[] | undefined, tables: Table[]): string[] {
+  return (values ?? []).map((value) => {
+    const id = tableId(value, tables);
+    return tables.find((table) => table.id === id)?.name ?? value;
+  });
+}
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
+
+export type ChangeKind =
+  | "modify"
+  | "move"
+  | "seat"
+  | "finish"
+  | "noShow"
+  | "rebook"
+  | "cancel"
+  | "create"
+  | "walkIn"
+  | "waitlistAdd"
+  | "waitlistSeat"
+  | "unknown";
+
+const MODIFY_FIELDS = ["date", "time", "partySize", "tables", "guestName", "note"];
+
+export function changeKind(call: ToolCall): ChangeKind {
+  switch (call.name) {
+    case "modifyReservation": {
+      const sent = MODIFY_FIELDS.filter((field) => call.input[field] !== undefined);
+      return sent.length === 1 && sent[0] === "tables" ? "move" : "modify";
+    }
+    case "setReservationStatus":
+      return call.input.status === "seated"
+        ? "seat"
+        : call.input.status === "attended"
+          ? "finish"
+          : call.input.status === "no_show"
+            ? "noShow"
+            : "rebook";
+    case "cancelReservation":
+      return "cancel";
+    case "createReservation":
+      return "create";
+    case "addWalkIn":
+      return "walkIn";
+    case "addToWaitlist":
+      return "waitlistAdd";
+    case "seatFromWaitlist":
+      return "waitlistSeat";
+    default:
+      return "unknown";
+  }
+}
+
+export const KIND_TITLE: Record<ChangeKind, MessageKey> = {
+  modify: "assistant.change.modify",
+  move: "assistant.change.move",
+  seat: "assistant.change.seat",
+  finish: "assistant.change.finish",
+  noShow: "assistant.change.noShow",
+  rebook: "assistant.change.rebook",
+  cancel: "assistant.change.cancel",
+  create: "assistant.change.create",
+  walkIn: "assistant.change.walkIn",
+  waitlistAdd: "assistant.change.waitlistAdd",
+  waitlistSeat: "assistant.change.waitlistSeat",
+  unknown: "assistant.change.unknown",
+};
+
+export type ModifyField = "date" | "time" | "party" | "tables" | "name" | "note";
+
+export interface ModifyRow {
+  field: ModifyField;
+  before: string | number | string[];
+  after: string | number | string[];
+}
+
+/** What a modify call would change, compared with the reservation as it is now. A field sent unchanged is left out. */
+export function modifyRows(call: ToolCall, reservation: Reservation, tables: Table[]): ModifyRow[] {
+  const rows: ModifyRow[] = [];
+  const date = text(call.input.date);
+  if (date && date !== reservation.date) rows.push({ field: "date", before: reservation.date, after: date });
+  const time = text(call.input.time);
+  if (time && time !== reservation.time) rows.push({ field: "time", before: reservation.time, after: time });
+  const party = count(call.input.partySize);
+  if (party !== undefined && party !== reservation.partySize) rows.push({ field: "party", before: reservation.partySize, after: party });
+  const wanted = names(call.input.tables);
+  if (wanted) {
+    const current = reservation.tables ?? [];
+    const next = wanted.map((value) => tableId(value, tables));
+    if (!sameSet(current, next)) rows.push({ field: "tables", before: tableNames(current, tables), after: tableNames(next, tables) });
+  }
+  const name = text(call.input.guestName);
+  if (name && name !== (reservation.guest.name ?? "")) rows.push({ field: "name", before: reservation.guest.name ?? "", after: name });
+  const note = text(call.input.note);
+  if (note !== undefined && note !== (reservation.commentary ?? "")) rows.push({ field: "note", before: reservation.commentary ?? "", after: note });
+  return rows;
+}
+
+/**
+ * The engine's status moves (ALLOWED_TRANSITIONS in the API): for each status, the statuses it may be reached
+ * from. A move from `previous` to `next` is undone by the move back, which exists when `previous` is reachable
+ * from `next`.
+ */
+const REACHABLE_FROM: Record<string, string[]> = {
+  booked: ["seated", "attended", "no_show"],
+  seated: ["booked", "attended"],
+  attended: ["seated"],
+  no_show: ["booked"],
+};
+
+export function statusReverts(previous: string, next: string): boolean {
+  return (REACHABLE_FROM[previous] ?? []).includes(next);
+}
+
+/** The reservation a successful change answered with, as the server showed it to the assistant. */
+export function resultReservation(call: ToolCall): { id?: string; time?: string; guestName?: string; partySize?: number; tables: string[] } | null {
+  const view = call.output?.reservation;
+  if (typeof view !== "object" || view === null) return null;
+  const raw = view as Record<string, unknown>;
+  return {
+    id: text(raw.id),
+    time: text(raw.time),
+    guestName: text(raw.guestName),
+    partySize: count(raw.partySize),
+    tables: Array.isArray(raw.tables) ? raw.tables.map((table) => text(record(table).name)).filter((name): name is string => Boolean(name)) : [],
+  };
+}
+
+/**
+ * The waitlist entry a change is about: the one a seat was given to (the person approved that id), or the one an
+ * add created (the server names it in the result).
+ */
+export function waitlistEntryIdOf(call: ToolCall): string | undefined {
+  if (call.name === "seatFromWaitlist") return text(call.input.entryId);
+  if (call.name === "addToWaitlist") return text(record(call.output?.entry).id);
+  return undefined;
+}
+
+/**
+ * Whether an applied change can be taken back. `before` is the reservation as it was when the person approved.
+ * A cancellation is the one change with no way back once it is applied, which is why the app holds its approval
+ * for a few seconds first (`AssistantSession.held`).
+ */
+export function canUndo(call: ToolCall, before: Reservation | undefined): boolean {
+  switch (call.name) {
+    case "modifyReservation":
+      return Boolean(before);
+    case "setReservationStatus":
+      return Boolean(before) && statusReverts(before?.status ?? "", text(call.input.status) ?? "");
+    // A booking made by mistake is taken back by cancelling it.
+    case "createReservation":
+    case "addWalkIn":
+      return Boolean(resultReservation(call)?.id);
+    // A party added to the waitlist is removed again; a party seated from it goes back to its place (C80).
+    case "addToWaitlist":
+    case "seatFromWaitlist":
+      return Boolean(waitlistEntryIdOf(call));
+    default:
+      return false;
+  }
+}
+
+/** Take an applied change back through the staff API, as the person. Throws what the API answers. */
+export async function undoChange(venueId: string, call: ToolCall, before: Reservation | undefined): Promise<void> {
+  if (call.name === "createReservation" || call.name === "addWalkIn") {
+    const id = resultReservation(call)?.id;
+    if (!id) throw new Error("nothing to undo");
+    await api.cancelReservation(venueId, id);
+    return;
+  }
+  if (call.name === "addToWaitlist" || call.name === "seatFromWaitlist") {
+    const id = waitlistEntryIdOf(call);
+    if (!id) throw new Error("nothing to undo");
+    if (call.name === "addToWaitlist") await api.cancelWaitlist(venueId, id);
+    else await api.unseatWaitlist(venueId, id);
+    return;
+  }
+  if (!before) throw new Error("nothing to undo");
+  if (call.name === "setReservationStatus") {
+    await api.setStatus(venueId, before.id, before.status);
+    return;
+  }
+  // Date, time, party and tables go back together: the engine may have moved the tables for a new time or size.
+  await api.modifyReservation(venueId, before.id, {
+    date: before.date,
+    time: before.time,
+    partySize: before.partySize,
+    ...(before.tables?.length ? { tables: before.tables } : {}),
+    ...(text(call.input.guestName) && before.guest.name ? { guest: { name: before.guest.name } } : {}),
+    ...(text(call.input.note) !== undefined ? { commentary: before.commentary ?? "" } : {}),
+  });
+}
+
+/** "Wed, Dec 16" or "mié, 16 dic", in the language of the app. */
+export function shortDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  return new Intl.DateTimeFormat(currentLocale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(year, month - 1, day));
+}

@@ -13,6 +13,7 @@ function siteBlocks(source: string): Map<string, string> {
   const text = source
     .replace(/^\s*#.*$/gm, "")
     .replace(/\{\$[^{}]*\}/g, (env) => `\u0000${placeholders.push(env) - 1}\u0000`);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the placeholders are marked with NUL on purpose, a character no Caddyfile holds
   const restore = (s: string) => s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => placeholders[Number(i)]);
   const blocks = new Map<string, string>();
   let depth = 0;
@@ -82,8 +83,13 @@ describe("production Caddyfile", () => {
   });
 
   it("caps request bodies in both site blocks above the API's own limits", () => {
-    const maxSize = (block: string) => /^\trequest_body \{\s*max_size (\S+)\s*\}/m.exec(block)?.[1];
-    expect(maxSize(staff)).toBe("1MiB");
+    // A cap may carry a named matcher: the staff site has one for the assistant's chat, which takes attachments,
+    // and one for every other request.
+    const maxSize = (block: string, matcher = "") =>
+      new RegExp(`^\\trequest_body ${matcher ? `${matcher} ` : ""}\\{\\s*max_size (\\S+)\\s*\\}`, "m").exec(block)?.[1];
+    expect(maxSize(staff, "@standardBody")).toBe("1MiB");
+    expect(maxSize(staff, "@assistantChat")).toBe("13MiB");
+    expect(staff).not.toMatch(/^\trequest_body \{/m);
     expect(maxSize(widget)).toBe("64KiB");
   });
 

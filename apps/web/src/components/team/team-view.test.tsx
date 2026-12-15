@@ -11,6 +11,8 @@ const MEMBERS: Member[] = [
   { userId: "u2", name: "Bo", email: "bo@example.com", role: "write" },
 ];
 
+const TWO_ADMINS: Member[] = [MEMBERS[0], { ...MEMBERS[1], role: "admin" }];
+
 const INVITATION: Invitation = {
   id: "i1",
   role: "read",
@@ -41,12 +43,10 @@ describe("TeamView", () => {
 
   it("summarises people, admins and pending invites", async () => {
     setup();
-    const people = (await screen.findByText("People")).parentElement as HTMLElement;
-    expect(within(people).getByText("2")).toBeInTheDocument();
-    const admins = screen.getByText("Admins").parentElement as HTMLElement;
-    expect(within(admins).getByText("1")).toBeInTheDocument();
-    const invites = screen.getByText("Pending invites").parentElement as HTMLElement;
-    expect(within(invites).getByText("1")).toBeInTheDocument();
+    const summary = await screen.findByTestId("team-summary");
+    expect(summary).toHaveTextContent("2 people");
+    expect(summary).toHaveTextContent("1 admin");
+    expect(summary).toHaveTextContent("1 invitation waiting");
   });
 
   it("shows each member's initial and each invitation's status", async () => {
@@ -55,14 +55,25 @@ describe("TeamView", () => {
     expect(screen.getByText("B")).toBeInTheDocument();
     const row = screen.getByText("new@example.com").closest("li") as HTMLElement;
     expect(within(row).getByText("pending")).toBeInTheDocument();
-    expect(within(row).getByText("read")).toBeInTheDocument();
+    expect(within(row).getByText("View only")).toBeInTheDocument();
   });
 
   it("lists members with their role", async () => {
     setup();
     expect(await screen.findByLabelText("Role of bo@example.com")).toHaveValue("write");
-    expect(screen.getByLabelText("Role of ana@example.com")).toHaveValue("admin");
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
+  });
+
+  it("explains the only admin instead of offering a role change or removal that would fail", async () => {
+    setup({ "GET /v1/account": { body: { account: { userId: "u1", isCreator: true } } } });
+    const row = (await screen.findByText("ana@example.com")).closest("li") as HTMLElement;
+    expect(within(row).getByTestId("team-only-admin")).toHaveTextContent(
+      "Only admin. Make someone else an admin before changing or removing this one.",
+    );
+    expect(screen.queryByLabelText("Role of ana@example.com")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove ana@example.com" })).not.toBeInTheDocument();
+    // The person looking at the page is marked, so they know which row is theirs.
+    expect(await within(row).findByText("You")).toBeInTheDocument();
   });
 
   it("removes a member only after the confirm dialog", async () => {
@@ -81,7 +92,9 @@ describe("TeamView", () => {
   });
 
   it("surfaces the last_admin error", async () => {
+    // Two admins on screen, but another device demoted one a moment ago: the engine has the last word.
     const { user } = setup({
+      [LIST_MEMBERS]: { body: { members: TWO_ADMINS } },
       "DELETE /v1/venues/v1/members/u1": { status: 409, body: { code: "last_admin" } },
     });
     await user.click(await screen.findByRole("button", { name: "Remove ana@example.com" }));
@@ -107,6 +120,7 @@ describe("TeamView", () => {
 
   it("surfaces last_admin when demoting the only admin", async () => {
     const { user } = setup({
+      [LIST_MEMBERS]: { body: { members: TWO_ADMINS } },
       "PATCH /v1/venues/v1/members/u1": { status: 409, body: { code: "last_admin" } },
     });
     await user.selectOptions(await screen.findByLabelText("Role of ana@example.com"), "read");
@@ -153,7 +167,7 @@ describe("TeamView", () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
     await user.click(await screen.findByRole("button", { name: /Invite/ }));
     const dialog = await screen.findByRole("dialog");
-    await user.selectOptions(within(dialog).getByLabelText("Role"), "write");
+    await user.click(within(dialog).getByRole("radio", { name: /Can edit/ }));
     await user.click(within(dialog).getByRole("button", { name: "Create invitation" }));
 
     expect(await within(dialog).findByText("i2.secret")).toBeInTheDocument();

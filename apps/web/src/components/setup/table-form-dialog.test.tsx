@@ -1,0 +1,83 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { freeTableCell } from "@/components/floor/geometry";
+import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { TableFormDialog, tableIdFrom } from "./table-form-dialog";
+
+const table = (id: string, posX: number, posY: number) => ({ id, name: id, seats: 2, zone: "main", shape: "round", posX, posY, rotation: 0 });
+
+describe("freeTableCell", () => {
+  it("starts at the first cell of an empty plan and never gives a place a table already has", () => {
+    expect(freeTableCell([])).toEqual({ x: 24, y: 24 });
+    expect(freeTableCell([table("a", 24, 24)])).toEqual({ x: 120, y: 24 });
+    // Tables the engine made before this, all in the corner, are one taken place.
+    expect(freeTableCell([table("a", 0, 0), table("b", 0, 0)])).toEqual({ x: 120, y: 24 });
+  });
+
+  it("goes on to the next row when a row is full", () => {
+    const row = [24, 120, 216, 312, 408].map((x, index) => table(`t${index}`, x, 24));
+    expect(freeTableCell(row)).toEqual({ x: 24, y: 120 });
+  });
+});
+
+describe("tableIdFrom", () => {
+  it("makes an id from the name and keeps it apart from the ones in use", () => {
+    expect(tableIdFrom("Window 2", [])).toBe("window-2");
+    expect(tableIdFrom("Terraza Añil", [])).toBe("terraza-anil");
+    expect(tableIdFrom("Window 2", ["window-2"])).toBe("window-2-2");
+    expect(tableIdFrom("  ", [])).toBe("table");
+  });
+});
+
+describe("TableFormDialog", () => {
+  afterEach(resetApiMocks);
+
+  it("adds a table from its name alone: the id follows the name and the table gets a free place on the plan", async () => {
+    const existing = [table("t1", 24, 24)];
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: existing } },
+      "POST /v1/venues/v1/tables": { body: { tables: [...existing, table("window", 0, 0)] } },
+      "PATCH /v1/venues/v1/tables/window": { body: { tables: [] } },
+    });
+    renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} />);
+    const user = userEvent.setup();
+
+    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/tables")).toHaveLength(1));
+    await user.type(screen.getByLabelText("Name"), "Window");
+    expect(screen.getByLabelText("ID")).toHaveValue("window");
+    await user.click(screen.getByRole("button", { name: "Add table" }));
+
+    await waitFor(() => expect(api.calls("PATCH", "/v1/venues/v1/tables/window")).toHaveLength(1));
+    expect(api.calls("POST", "/v1/venues/v1/tables")[0].body).toMatchObject({ id: "window", name: "Window", seats: 2 });
+    expect(api.calls("PATCH", "/v1/venues/v1/tables/window")[0].body).toEqual({ x: 120, y: 24, rotation: 0 });
+  });
+
+  it("keeps an id the person wrote themselves", async () => {
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      "POST /v1/venues/v1/tables": { body: { tables: [] } },
+      "PATCH /v1/venues/v1/tables/b7": { body: { tables: [] } },
+    });
+    renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("ID"), "b7");
+    await user.type(screen.getByLabelText("Name"), "Bar 7");
+    expect(screen.getByLabelText("ID")).toHaveValue("b7");
+    await user.click(screen.getByRole("button", { name: "Add table" }));
+    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(1));
+    expect(api.calls("POST", "/v1/venues/v1/tables")[0].body).toMatchObject({ id: "b7", name: "Bar 7" });
+  });
+
+  it("does not move a table that is being edited", async () => {
+    const api = mockApi({ "POST /v1/venues/v1/tables": { body: { tables: [] } } });
+    renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} initial={table("t1", 200, 80)} />);
+    const user = userEvent.setup();
+
+    expect(screen.getByLabelText("ID")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(1));
+    expect(api.writes()).toHaveLength(1);
+  });
+});

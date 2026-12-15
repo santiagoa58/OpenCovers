@@ -43,7 +43,7 @@ describe("SetupView", () => {
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     const bar = await screen.findByRole("tablist", { name: "Settings sections" });
     const tabs = within(bar).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Online", "Dining room", "Developers"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Online", "Tables & hours", "Developers"]);
     expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Online" })).toHaveAttribute("tabindex", "-1");
     const panel = screen.getByRole("tabpanel", { name: "General" });
@@ -57,7 +57,7 @@ describe("SetupView", () => {
     setup();
     renderWithApp(<SetupView venueId="v1" role="write" />);
     const bar = await screen.findByRole("tablist", { name: "Settings sections" });
-    expect(within(bar).getByRole("tab", { name: "Dining room" })).toBeInTheDocument();
+    expect(within(bar).getByRole("tab", { name: "Tables & hours" })).toBeInTheDocument();
     expect(within(bar).queryByRole("tab", { name: "Online" })).not.toBeInTheDocument();
     expect(within(bar).queryByRole("tab", { name: "Developers" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
@@ -68,10 +68,10 @@ describe("SetupView", () => {
     const user = userEvent.setup();
     setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("tab", { name: "Dining room" }));
+    await user.click(await screen.findByRole("tab", { name: "Tables & hours" }));
     expect(window.location.search).toBe("?section=room");
     expect(await screen.findByRole("button", { name: "Edit Mesa 1" })).toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Dining room" })).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: "Tables & hours" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "General" })).not.toBeInTheDocument();
   });
 
@@ -122,13 +122,13 @@ describe("SetupView", () => {
       },
     });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    const field = await screen.findByLabelText(/slot interval/i);
+    const field = await screen.findByLabelText(/time between booking times/i);
     await user.clear(field);
     await user.type(field, "30");
-    await user.click(screen.getByRole("tab", { name: "Dining room" }));
+    await user.click(screen.getByRole("tab", { name: "Tables & hours" }));
     expect(document.getElementById("settings-venue")).not.toBeVisible();
     await user.click(screen.getByRole("tab", { name: "General" }));
-    expect(screen.getByLabelText(/slot interval/i)).toHaveValue(30);
+    expect(screen.getByLabelText(/time between booking times/i)).toHaveValue(30);
   });
 
   it("does not fetch the data of a section that was never opened", async () => {
@@ -144,10 +144,11 @@ describe("SetupView", () => {
     renderWithApp(<SetupView venueId="v1" role="write" />);
     await screen.findByRole("button", { name: "Edit Mesa 1" });
     const table = row("Mesa 1");
-    expect(within(table).getByText("Terraza")).toBeInTheDocument();
+    expect(table.closest("section")).toHaveAccessibleName("Terraza");
+    expect(table.closest("section")).toHaveTextContent("1 table · 4 seats");
     expect(within(table).getByText("4 seats")).toBeInTheDocument();
     const single = row("Mesa 2");
-    expect(within(single).getByText("No zone")).toBeInTheDocument();
+    expect(single.closest("section")).toHaveAccessibleName("No area");
     expect(within(single).getByText("1 seat")).toBeInTheDocument();
     const service = row("dinner");
     expect(within(service).getByText("20:00–23:00")).toBeInTheDocument();
@@ -166,6 +167,45 @@ describe("SetupView", () => {
     expect(api.calls("DELETE", "/v1/venues/v1/services/dinner")).toHaveLength(0);
     await user.click(await screen.findByRole("button", { name: "Remove service" }));
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/services/dinner")).toHaveLength(1));
+  });
+
+  it("offers Undo after a table is removed: the same table goes back, with its place on the plan", async () => {
+    const user = userEvent.setup();
+    open("room");
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      "GET /v1/venues/v1/services": { body: SERVICES },
+      "DELETE /v1/venues/v1/tables/t1": { body: { tables: [TABLES.tables[1]] } },
+      "POST /v1/venues/v1/tables": { body: TABLES },
+      "PATCH /v1/venues/v1/tables/t1": { body: TABLES },
+    });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    expect(screen.getByText(/You can undo this right after/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Remove table" }));
+    expect(await screen.findByText("Deleted table Mesa 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Table Mesa 1 is back")).toBeInTheDocument();
+    expect(api.calls("POST", "/v1/venues/v1/tables")[0].body).toEqual({ id: "t1", name: "Mesa 1", seats: 4, zone: "Terraza", shape: "round" });
+    expect(api.calls("PATCH", "/v1/venues/v1/tables/t1")[0].body).toEqual({ x: 0, y: 0, rotation: 0 });
+  });
+
+  it("offers Undo after a service is removed: the service goes back as it was", async () => {
+    const user = userEvent.setup();
+    open("room");
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      "GET /v1/venues/v1/services": { body: SERVICES },
+      "DELETE /v1/venues/v1/services/dinner": { body: { services: [] } },
+      "POST /v1/venues/v1/services": { body: SERVICES },
+    });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    await user.click(await screen.findByRole("button", { name: "Remove dinner" }));
+    await user.click(await screen.findByRole("button", { name: "Remove service" }));
+    expect(await screen.findByText("Deleted the dinner service")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("The dinner service is back")).toBeInTheDocument();
+    expect(api.calls("POST", "/v1/venues/v1/services")[0].body).toEqual(SERVICES.services[0]);
   });
 
   it("keeps the table when the confirmation is declined", async () => {

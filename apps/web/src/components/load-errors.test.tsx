@@ -101,7 +101,7 @@ describe("Settings when its cards cannot be loaded", () => {
     };
     await inSection("General", ["the venue settings", "the booking policy"]);
     await inSection("Online", ["online booking", "the public profile"]);
-    await inSection("Dining room", ["the services"]);
+    await inSection("Tables & hours", ["the services"]);
     // The tables are read by the list and by the floor editor, and both say so.
     expect(screen.getAllByText("Could not load the tables")).toHaveLength(2);
     await inSection("Developers", ["the API keys"]);
@@ -116,7 +116,7 @@ describe("Settings when its cards cannot be loaded", () => {
   it("shows a card again once its own data can be read", async () => {
     const user = userEvent.setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(screen.getByRole("tab", { name: "Dining room" }));
+    await user.click(screen.getByRole("tab", { name: "Tables & hours" }));
     await screen.findByText("Could not load the services");
 
     server.down = false;

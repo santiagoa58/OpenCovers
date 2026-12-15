@@ -4,7 +4,7 @@ export default defineMessages({
   en: {
     "publicprofile.title": "Public profile",
     "publicprofile.description":
-      "The details search engines can read about your venue, as schema.org JSON-LD. Nothing is published until you turn it on. The private notice address is never used.",
+      "The details Google and other search engines can read about your venue. Nothing is published until you turn it on. Your private email for notices is never used.",
     "publicprofile.loadWhat": "the public profile",
     "publicprofile.saved": "Public profile saved",
     "publicprofile.forbidden": "Only an admin can change the public profile.",
@@ -65,7 +65,7 @@ export default defineMessages({
   es: {
     "publicprofile.title": "Perfil público",
     "publicprofile.description":
-      "Los datos de tu local que pueden leer los buscadores, como JSON-LD de schema.org. No se publica nada hasta que lo actives. La dirección del aviso privado nunca se usa.",
+      "Los datos de tu local que pueden leer Google y otros buscadores. No se publica nada hasta que lo actives. Tu email privado para avisos nunca se usa.",
     "publicprofile.loadWhat": "el perfil público",
     "publicprofile.saved": "Perfil público guardado",
     "publicprofile.forbidden": "Solo un admin puede cambiar el perfil público.",

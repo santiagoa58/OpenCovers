@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { BanIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,8 +46,10 @@ export function SlotExplanation({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="h-10 border-transparent bg-muted/60 tabular-nums text-muted-foreground line-through"
+          aria-label={t("availability.slot.fullLabel", { time: displayTime(time) })}
+          className="h-11 justify-start gap-1.5 border-dashed bg-muted/40 px-2.5 font-medium tabular-nums text-muted-foreground shadow-none hover:bg-muted sm:h-10"
         >
+          <BanIcon aria-hidden="true" className="size-3.5 shrink-0" />
           {displayTime(time)}
         </Button>
       </PopoverAnchor>
@@ -62,8 +65,8 @@ export function SlotExplanation({
         ) : (
           <>
             <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-              {data.reasons.map((r, i) => (
-                <li key={`${r.code}-${i}`}>{r.message}</li>
+              {data.reasons.map((r) => (
+                <li key={`${r.code}-${r.message}`}>{r.message}</li>
               ))}
             </ul>
             {data.nearest.length > 0 && (

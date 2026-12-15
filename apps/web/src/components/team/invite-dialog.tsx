@@ -131,18 +131,21 @@ export function InviteDialog({
           </div>
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="invite-role">{t("team.invite.roleLabel")}</Label>
-              <select
-                id="invite-role"
-                {...register("role")}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                <option value="read">{t("team.invite.role.read")}</option>
-                <option value="write">{t("team.invite.role.write")}</option>
-                <option value="admin">{t("team.invite.role.admin")}</option>
-              </select>
-            </div>
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-medium">{t("team.invite.roleLabel")}</legend>
+              {(["read", "write", "admin"] as const).map((role) => (
+                <label
+                  key={role}
+                  className="flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3 transition-colors has-checked:border-tint has-checked:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                >
+                  <input type="radio" value={role} {...register("role")} className="mt-0.5 size-4 accent-primary" />
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-medium">{t(`common.role.${role}`)}</span>
+                    <span className="block text-muted-foreground">{t(`team.invite.role.${role}`)}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
 
             <div className="space-y-2">
               <Label htmlFor="invite-email">{t("team.invite.emailLabel")}</Label>

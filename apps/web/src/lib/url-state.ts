@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { nowTime, todayIso } from "@/lib/date";
+import { nowTime, todayIso, toIsoDate, venueNow } from "@/lib/date";
 
 const EVENT = "opencovers:url-change";
 export type HistoryMode = "push" | "replace";
@@ -52,23 +52,56 @@ export function useUrlDate(initialDate?: string): [string, (date: string) => voi
   }];
 }
 
-const validTime = (value: string | null): value is string =>
+export const validTime = (value: string | null): value is string =>
   Boolean(value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
 
-/** One snapshot time per floor view, persisted in the URL but never added to Back history. */
-export function useUrlTime(initial?: string): [string, (time: string) => void] {
-  const value = useUrlParam("time");
-  const [initialTime] = useState(() => validTime(initial ?? null) ? initial! : nowTime());
-
-  // Do not silently drift with the wall clock on ordinary React re-renders.
-  // A missing/invalid parameter is normalized for refresh and deep-link consistency.
+/** The wall clock, re-read on a timer so a screen left open keeps up with it. */
+export function useNow(intervalMs = 15_000): Date {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    if (!validTime(value)) setUrlParams({ time: initialTime }, "replace");
-  }, [value, initialTime]);
+    const timer = setInterval(() => setNow(new Date()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
 
-  return [validTime(value) ? value : initialTime, (time) => {
-    if (validTime(time)) setUrlParams({ time }, "replace");
-  }];
+export interface FloorMoment {
+  date: string;
+  time: string;
+  /** No time in the address and the venue's own day: the room as it is now, following the clock. */
+  live: boolean;
+  /** The venue's date today. */
+  today: string;
+  setDate: (date: string) => void;
+  /** Pins a time: the floor becomes a planning snapshot. Never added to Back history. */
+  setTime: (time: string) => void;
+  goLive: () => void;
+}
+
+/**
+ * The instant the floor plan shows. A `time` in the address is a planning snapshot that survives a reload and a
+ * shared link. Without one, on the venue's current day, the floor is live and follows the venue's clock.
+ */
+export function useFloorMoment(timezone?: string): FloorMoment {
+  const dateParam = useUrlParam("date");
+  const timeParam = useUrlParam("time");
+  const now = useNow();
+  const clock = timezone ? venueNow(timezone, now) : { date: toIsoDate(now), time: nowTime() };
+  const date = validDate(dateParam) ? dateParam : clock.date;
+  const pinned = validTime(timeParam);
+  return {
+    date,
+    time: pinned ? timeParam : clock.time,
+    live: !pinned && date === clock.date,
+    today: clock.date,
+    setDate: (next) => {
+      if (validDate(next)) setUrlParams({ date: next });
+    },
+    setTime: (next) => {
+      if (validTime(next)) setUrlParams({ time: next }, "replace");
+    },
+    goLive: () => setUrlParams({ date: null, time: null }, "replace"),
+  };
 }
 
 export function useUrlPartySize(): [number, (partySize: number) => void] {

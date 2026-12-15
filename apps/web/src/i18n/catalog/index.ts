@@ -1,10 +1,10 @@
 import type { Message } from "../define";
 import agenda from "./agenda";
+import assistant from "./assistant";
 import auth from "./auth";
 import availability from "./availability";
 import common from "./common";
 import dates from "./dates";
-import demo from "./demo";
 import elements from "./elements";
 import errors from "./errors";
 import floor from "./floor";
@@ -16,6 +16,7 @@ import publicprofile from "./publicprofile";
 import reservation from "./reservation";
 import setup from "./setup";
 import team from "./team";
+import undo from "./undo";
 import venue from "./venue";
 import waitlist from "./waitlist";
 
@@ -23,11 +24,11 @@ import waitlist from "./waitlist";
 // collide, which `catalog.test.ts` checks.
 export const AREAS = {
   agenda,
+  assistant,
   auth,
   availability,
   common,
   dates,
-  demo,
   elements,
   errors,
   floor,
@@ -39,17 +40,18 @@ export const AREAS = {
   reservation,
   setup,
   team,
+  undo,
   venue,
   waitlist,
 };
 
 const en = {
   ...agenda.en,
+  ...assistant.en,
   ...auth.en,
   ...availability.en,
   ...common.en,
   ...dates.en,
-  ...demo.en,
   ...elements.en,
   ...errors.en,
   ...floor.en,
@@ -61,6 +63,7 @@ const en = {
   ...reservation.en,
   ...setup.en,
   ...team.en,
+  ...undo.en,
   ...venue.en,
   ...waitlist.en,
 };
@@ -69,11 +72,11 @@ export type MessageKey = keyof typeof en;
 
 const es: Record<MessageKey, Message> = {
   ...agenda.es,
+  ...assistant.es,
   ...auth.es,
   ...availability.es,
   ...common.es,
   ...dates.es,
-  ...demo.es,
   ...elements.es,
   ...errors.es,
   ...floor.es,
@@ -85,6 +88,7 @@ const es: Record<MessageKey, Message> = {
   ...reservation.es,
   ...setup.es,
   ...team.es,
+  ...undo.es,
   ...venue.es,
   ...waitlist.es,
 };

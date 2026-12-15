@@ -56,8 +56,8 @@ function renderSettings(role?: Role) {
 }
 
 async function ceilingInput() {
-  const input = await screen.findByLabelText("Overbooking ceiling");
-  await waitFor(() => expect(screen.getByLabelText("Slot interval")).toHaveValue(30));
+  const input = await screen.findByLabelText("Extra guests without a table");
+  await waitFor(() => expect(screen.getByLabelText("Time between booking times")).toHaveValue(30));
   return input;
 }
 
@@ -174,7 +174,7 @@ describe("VenueSettings overbooking ceiling", () => {
     const user = userEvent.setup();
     const puts = mockApi(() => json(CONFIG));
     renderSettings("admin");
-    const input = await screen.findByLabelText("Reservation length (minutes)");
+    const input = await screen.findByLabelText("How long a table is held");
     expect(input).toHaveValue(90);
     expect(screen.getByText(/Existing reservations keep their original duration/)).toBeInTheDocument();
     await user.clear(input);

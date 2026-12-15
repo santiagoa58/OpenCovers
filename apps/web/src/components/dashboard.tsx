@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { LoadError } from "@/components/load-error";
-import { useDemoStatus } from "@/lib/demo";
-import { DemoBar } from "./demo/demo-bar";
 import { ServerBanner } from "@/components/server-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useVenues } from "@/hooks/use-venues";
@@ -11,9 +9,12 @@ import { useUiStore } from "@/stores/ui-store";
 import { sectionForTarget } from "@/lib/settings-section";
 import { useUrlParam, setUrlParams } from "@/lib/url-state";
 import { AgendaView } from "./agenda/agenda-view";
+import { LazyAssistantDock } from "./assistant/assistant-lazy";
 import { AvailabilityView } from "./availability/availability-view";
 import { FloorView } from "./floor/floor-view";
 import { NavigationProvider, useScrollToSection } from "./layout/navigation";
+import { BottomNav } from "./layout/bottom-nav";
+import { QuickAdd } from "./layout/quick-add";
 import { MobileNav, Sidebar, viewLabel, type ViewId } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
 import { SetupView } from "./setup/setup-view";
@@ -25,7 +26,6 @@ export function Dashboard() {
   const t = useT();
   const { data: session } = authClient.useSession();
   const { data, isPending, isError, error, isRefetching, refetch } = useVenues();
-  const demo = useDemoStatus();
   const venueId = useUiStore((s) => s.venueId);
   const setVenue = useUiStore((s) => s.setVenue);
   const viewParam = useUrlParam("view");
@@ -33,6 +33,7 @@ export function Dashboard() {
   const views: ViewId[] = ["floor", "agenda", "availability", "waitlist", "setup", "team"];
   const requestedView = views.find((view) => view === viewParam) ?? (sectionParam ? "setup" : "floor");
   const [navOpen, setNavOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [section, setSection] = useState<string | null>(null);
 
   const venues = data?.venues ?? [];
@@ -64,20 +65,22 @@ export function Dashboard() {
   const sectionDone = useCallback(() => setSection(null), []);
   useScrollToSection(section, sectionDone);
 
-  // The tab says which screen and which venue it is, and a screen reader hears it when the page changes.
+  // The translated label changes with the selected locale, so update the document title on language switches.
   const venueName = venues.find((v) => v.id === venueId)?.name;
+  const screenLabel = viewLabel(active);
   useEffect(() => {
-    document.title = [viewLabel(active), venueName, "OpenCovers"].filter(Boolean).join(" · ");
+    document.title = [screenLabel, venueName, "OpenCovers"].filter(Boolean).join(" · ");
     return () => {
       document.title = "OpenCovers";
     };
-  }, [active, venueName, t]);
+  }, [screenLabel, venueName]);
 
   const mainRef = useRef<HTMLElement>(null);
 
   return (
     <NavigationProvider value={navigation}>
       <div className="flex min-h-dvh">
+        {/* biome-ignore lint/a11y/useValidAnchor: Skip link deliberately focuses the landmark without mutating the URL fragment used by invitations. */}
         <a
           href="#main-content"
           onClick={(e) => {
@@ -99,13 +102,13 @@ export function Dashboard() {
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <ServerBanner />
-          {demo?.enabled && <DemoBar status={demo} />}
-          <Topbar email={session?.user.email} onMenu={() => setNavOpen(true)} />
+          <Topbar email={session?.user.email} />
           <main
             ref={mainRef}
             id="main-content"
             tabIndex={-1}
-            className="flex-1 p-4 outline-none sm:p-6 lg:p-8 print:p-0"
+            // Below `lg` the bottom bar covers the foot of the page, so the content ends above it.
+            className="flex-1 p-4 pb-28 outline-none sm:p-6 sm:pb-28 lg:p-8 print:p-0"
           >
             {isPending ? (
               <div className="space-y-4">
@@ -117,17 +120,26 @@ export function Dashboard() {
             ) : venues.length === 0 ? (
               <EmptyVenues />
             ) : venueId ? (
-              <>
+              // Keyed by screen, so each one arrives with the same short rise instead of snapping in.
+              <div key={active} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
                 {active === "agenda" && <AgendaView venueId={venueId} />}
                 {active === "floor" && <FloorView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
-                {active === "availability" && <AvailabilityView venueId={venueId} />}
+                {active === "availability" && <AvailabilityView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
                 {active === "waitlist" && <WaitlistView venueId={venueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
                 {active === "setup" && <SetupView venueId={venueId} role={role} />}
-              </>
+              </div>
             ) : null}
           </main>
         </div>
+        <BottomNav
+          active={active}
+          onSelect={(view) => goTo(view)}
+          onAdd={venueId && role && role !== "read" ? () => setAdding(true) : undefined}
+          onMore={() => setNavOpen(true)}
+        />
+        {venueId && <QuickAdd venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} open={adding} onOpenChange={setAdding} />}
+        <LazyAssistantDock />
       </div>
     </NavigationProvider>
   );

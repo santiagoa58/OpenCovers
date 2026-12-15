@@ -1,0 +1,365 @@
+# Seating plan: fit a whole day, with suggestions
+
+Status: proposed design, not built. Written 2026-12-15. To be built after pull request #15 lands.
+
+## Intent and why
+
+A venue fills up one booking at a time, and then an event arrives: a list of twelve parties with fixed
+arrival times, one party that must sit at a named table, one that always stays long. Today the staff member
+has to fit them by hand, one reservation at a time, and each change is real the moment it is saved.
+
+The seating plan is a worksheet for one day where nothing is real until Apply. The staff member can add
+parties, overfill the room on purpose, see exactly what no longer fits and why, take a suggested fix with one
+tap, and settle everything before a single reservation changes.
+
+The owner's own words for the priorities:
+
+- "Usually, the time is set. […] I would prefer the seat to be the one thing that we change."
+- "I should be able to work through this, keep everything smooth and simple, not be overwhelmed, and be able
+  to settle everything by the end and optimize it."
+- "If you do a recalibration, it shouldn't apply automatically, but you should be able to do that in the
+  background and then raise any concerns."
+- "It should be deterministic, and we should be able to optimize it consistently every single time."
+- "Maybe you don't want to use AI, or we run out of credits, or the AI is not responsive […] I should still
+  be able to make all of these changes."
+
+## Goals
+
+1. Add parties to a day's plan, one at a time or many at once from a pasted list.
+2. The arrival time is fixed by default. The table is what moves. A new time is the last fix offered.
+3. Pin a party to a table ("keep at T5"). A pinned party never moves when tables are suggested.
+4. Give one party a longer or shorter stay than the venue's usual length, and see what that does to the day.
+5. A party with no table can stay in the plan, marked as a problem, while the staff member makes room.
+6. Every problem is named in plain words and comes with ranked fixes that change only the plan.
+7. "Suggest tables" proposes where everyone goes. Same plan in, same answer out, every time.
+8. The plan is checked in the background after each edit. Nothing is applied automatically.
+9. The unfinished plan survives a refresh, a closed tab and a closed browser, on that device.
+10. Apply is all or nothing. The database still decides: no double booking can come out of a plan.
+11. The assistant can open, read and edit the same plan. Every action also has a button, and the worksheet
+    works when the assistant is off, out of credits or not answering.
+12. Phone-first: usable at 390 px wide, in the light and the dark palette, in English and Spanish, and at
+    large text sizes.
+
+## Non-goals
+
+- No offline use. The check, the suggestions and Apply need the engine. (Decided by the owner.)
+- No shared plans. The draft lives on one device; a colleague cannot open it. No new database table.
+  (Decided by the owner: "you don't need to add any modifications to the database".)
+- No plan that spans several days. One plan is one venue and one date.
+- The assistant does not place parties. It asks the engine and explains the answer.
+- No learning of how long a named guest stays. The stay length is typed by a person.
+- No change to the guest booking widget or to the MCP server in this work.
+- No stay control on the ordinary reservation panel in this work (a natural follow-up).
+
+## Anti-goals (it fails if this happens, even if it technically works)
+
+- A guest is moved, re-timed or emailed without a person pressing Apply on a summary that said so.
+- The same plan gives two different suggestions on two tries.
+- A wall of red: twenty problem rows with no order and no way forward.
+- A suggestion that quietly changes a time when a table change would have done it.
+- The worksheet needs the assistant for anything.
+- A cancelled reservation appears because someone rearranged tables.
+
+## Constraints
+
+From the repository's rules (`CLAUDE.md`), which this design keeps:
+
+- One transaction decides availability and booking. The exclusion constraint in PostgreSQL enforces
+  no-overlap; application code only predicts it.
+- Every write carries an idempotency key and produces a monotonic version per reservation.
+- A venue's data is isolated.
+- Store the minimum guest data. The device draft is new guest data at rest in a browser (see "The draft").
+- The contract comes first: `docs/contract/openapi.yaml`, `conformance.md` and `conformance-status.md`
+  change together, and the decision goes in `docs/adr/` (next number: 0030).
+- Every visible string is in `apps/web/src/i18n/catalog/` in English and Spanish.
+
+From what exists today:
+
+- `POST /v1/venues/{venueId}/seating-plan` (`apps/api/src/lib/seating-plan.ts`) applies table and party-size
+  changes for existing reservations atomically, with `expectedVersion` per reservation. It cannot change a
+  time or a stay, and cannot create a party. **It is not in `openapi.yaml` today**; this work documents it.
+- The engine already picks tables: fewest tables first, then fewest spare seats
+  (`pickCombination` in `apps/api/src/lib/reservations.ts`). Any free tables in the same zone may be joined;
+  there is no adjacency rule.
+- A reservation already carries its own length (`durationMinutes` at creation). The modify route cannot
+  change it. The venue's usual lengths are `turnTimes` (by party size).
+- The staff app has "Edit seating plan" in the floor's "…" menu
+  (`apps/web/src/components/floor/seating-plan-dialog.tsx`, `lib/seating-draft.ts`,
+  `lib/planning-conflicts.ts`): move existing parties between tables for a day, Undo steps, Apply. The draft
+  is kept in memory only and is lost on refresh.
+- The assistant's tools run on the server and call the HTTP API
+  (`apps/api/src/lib/assistant/tools.ts`). A change tool shows a card with Apply and Dismiss.
+- Every staff change to date, time, party size or tables emails the guest today (`app.ts`, modify and
+  seating-plan routes), when the venue has email on.
+
+## Approaches
+
+**A. The engine calculates; the device holds the draft. (Chosen.)**
+A new read-only endpoint takes the whole plan and answers with problems, fixes and, when asked, a suggested
+placement. The existing apply endpoint grows to carry times, stays and new parties. The worksheet keeps the
+draft in the browser and asks the engine after each edit.
+Trade-offs: one calculation serves the app, the assistant and later the MCP server; it reads the real
+allocations, including bookings that cross midnight and changes made by a colleague a second ago; it can be
+conformance-tested. It needs the network for every check, which the owner accepted.
+
+**B. The browser calculates.**
+The placement logic lives in the staff app and works on the reservations it has loaded.
+Trade-offs: instant and network-free, but the table-picking rules would exist twice (engine and app) and
+drift; the assistant, which runs on the server, could not use it; no conformance case can cover it.
+
+**C. Plans saved on the server.**
+A plan is a stored record that anyone on the team can open.
+Trade-offs: sharing and hand-over between devices, at the cost of a new table, new contract surface, retention
+and erasure rules for draft guest data, and conflict handling between two editors. The owner ruled out
+database changes for this.
+
+A was chosen because it keeps one source of truth for "does this fit" (the engine), keeps the database
+unchanged, and makes the assistant an optional client of the same calculation instead of a second brain.
+
+## What the staff member sees
+
+### Words
+
+| In the app (English) | Meaning |
+| --- | --- |
+| Seating plan | The worksheet for one day |
+| Party | One reservation in the plan, existing or new |
+| Stay | How long the party keeps its table ("Stay 2 h") |
+| Usual stay | The venue's length for that party size |
+| Keep at T5 | Pin: this party does not move when tables are suggested |
+| No table yet | A party in the plan without a table |
+| Problems | What stops the plan from being applied |
+| Suggest tables | Ask the engine to place every party that is free to move |
+| Apply plan | Make the plan real, all of it or none |
+
+Spanish wording is written with the catalog, not translated word by word.
+
+### Getting in
+
+- A visible **Plan seating** button on the floor and the agenda (today it hides in a "…" menu).
+- When the device holds an unfinished plan for the day on screen, a banner says so:
+  "Unfinished seating plan · 3 changes · 1 problem" with **Continue** and **Discard**.
+- The assistant can open it ("plan Saturday").
+
+### The worksheet (phone)
+
+```
+Seating plan · Sat, Dec 19                       [Close]
+Dinner ▾      12 parties · 46 guests · 2 problems
+────────────────────────────────────────────────
+⚠ 2 problems                         [Show first]
+────────────────────────────────────────────────
+19:30
+  Okafor · 6        T6        Stay 2 h      📌
+  Ruiz · 4          No table yet            ⚠
+     No table for 4 is free at 19:30.
+     → Join T3 + T4          → Move Lee to T2, seat Ruiz at T5
+     → Other times: 19:00 · 20:15
+20:00
+  Lee · 2           T5 → T2   Stay 1 h 30   changed
+  …
+────────────────────────────────────────────────
+[+ Add party] [Paste a list] [Suggest tables]   [Review and apply]
+```
+
+- **One service at a time.** The plan is worked per service (lunch, dinner), with a switch at the top.
+  Bookings of the neighbouring service still count as occupied tables.
+- **Each row is one party**: name, guests, table, stay, and marks for pinned, changed and problem.
+  Parties are grouped by arrival time.
+- **Tap a party** for a bottom sheet with, in this order: Table (the app's existing table picker, showing
+  which tables are free for that party's time and stay), Keep at this table, Stay (usual stay shown; − 15 /
+  + 15 minutes), Guests, and last, under "Change the time", Time. Then Reset this party, and for a party
+  added in the plan, Remove from plan.
+- **Changed parties** show old → new, so nothing is changed silently.
+- **Undo and Redo** for every edit, including "Suggest tables" as one step.
+
+### The worksheet (tablet and desktop)
+
+The same list on the left and, on the right, a **timeline**: one row per table, time across, one block per
+party. A longer stay visibly grows its block; an overlap is drawn where it happens. A party can be dragged
+to another table row. On a phone the timeline is a second tab ("Parties | Tables") that scrolls sideways
+with the table names fixed.
+
+### Problems and fixes
+
+A problem is written as a sentence about a party, never as a code. The kinds:
+
+| Problem | Example sentence |
+| --- | --- |
+| No table yet | "Ruiz (4) has no table." |
+| Two parties, one table | "Ruiz and Lee are both at T5 from 20:00 to 20:30." |
+| Table too small | "T2 seats 2; Ruiz is 4." |
+| Not enough seats at that time | "At 20:30 the plan has 46 guests and 40 seats." |
+| Outside opening hours | "22:45 is after the last seating of Dinner (22:00)." |
+| Changed by someone else | "Lee was changed by a colleague since you started." |
+| Table no longer exists | "T9 was removed." |
+
+Each problem carries its fixes, always in this order; a kind that does not apply is left out:
+
+1. **Another table** that is free for the party's time and stay.
+2. **Joined tables** that are free together.
+3. **Move one other party** that is not pinned, to free a table ("Move Lee to T2, seat Ruiz at T5").
+4. **A shorter stay**, with the exact length that makes it fit ("Fits if Okafor stays 1 h 45 instead of 2 h").
+5. **Another time**, the nearest earlier and later arrival that fits. Always last.
+
+When seats are short for the whole room, the problem says so and offers what can help: another time, or
+"Add a table" (a link to Settings → Room). The plan cannot invent seats.
+
+Tapping a fix changes the plan only, as one undoable step. With many problems, they are listed by arrival
+time, the count is shown once at the top, and "Show first" jumps to the earliest.
+
+### Suggest tables
+
+One button. The engine returns a placement for every party that is free to move; the worksheet shows it as
+a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a table" with the list, and
+**Use this** or **Not now**. Using it is one undoable step. Nothing is applied to real reservations.
+
+### Adding parties
+
+- **Add party**: name, guests, arrival time, and optionally a table, a stay and a note. The same controls as
+  the new-reservation form.
+- **Paste a list**: one party per line, read forgivingly, for example `Ruiz 4 20:30`, `20:30 Ruiz x4 T5`,
+  `García, 6, 21:00, 2h, window`. The app shows what it read as an editable table (name, guests, time,
+  table, stay, note) with unclear rows marked, before anything joins the plan. No assistant is needed.
+- A new party may be added with no table and with a table that is already taken. Both are allowed in the
+  plan and shown as problems.
+
+### Review and apply
+
+"Review and apply" opens a summary before anything is real:
+
+- Counts: new parties, table changes, stay changes, time changes.
+- **Who gets an email**, by name: only guests whose time or party size changed, and new parties with a
+  contact. A table-only move emails nobody.
+- Apply is disabled while a problem remains, and says which.
+
+After Apply, a notice offers Undo, as today. Undo restores tables, stays and times, and cancels the parties
+the plan created.
+
+If the engine refuses (a colleague booked the table a second ago), nothing is applied, the plan is kept, and
+the refused party is shown as a problem with fresh fixes.
+
+## The check and the suggestion (engine)
+
+New read-only route: `POST /v1/venues/{venueId}/seating-plan/check`. It changes nothing and needs no
+idempotency key.
+
+**Request**
+
+- `date`, and optionally `service` to limit the work to one service.
+- `mode`: `check` (report problems and fixes for the plan as given) or `suggest` (also propose tables).
+- `parties`: the edits. An existing party is `{ id, expectedVersion }` plus only what the plan changes:
+  `tables`, `partySize`, `time`, `durationMinutes`, `pinned`. A new party is
+  `{ clientId, time, partySize, durationMinutes?, tables?, pinned?, zone? }`. No names and no contacts are
+  sent; the check does not need them.
+
+Every booked or seated reservation of that date that is not listed counts as it is stored.
+
+**Response**
+
+- `parties`: for each party of the date, its resulting `tables`, `time`, `durationMinutes`, and `moved`.
+- `problems`: each with a `kind`, the parties and tables involved, the figures for the sentence (seats,
+  guests, times), and its `fixes` in the order above. Each fix is a small list of plan edits the app can
+  apply to the draft.
+- `summary`: parties, guests, and for the busiest moment, guests against seats.
+
+**Rules of the suggestion (`mode: suggest`)**
+
+Never moved: a seated party, a pinned party, and any party of another date or of a service outside the
+request. Free to move: every other booked party of the date, including ones the plan did not touch.
+
+The answer is the best placement under these aims, compared strictly in this order:
+
+1. The most parties have a table.
+2. The fewest existing parties change table.
+3. The fewest tables are joined.
+4. The fewest seats are left empty at occupied tables.
+5. Ties are broken by arrival time, then table name, then party id, so the result never depends on chance,
+   on the order of the request, or on the clock.
+
+A party is only placed where its zone allows, where the seats cover it, and where the table is free for its
+whole stay. The suggestion never changes a time, a stay or a party size; those appear only as fixes.
+
+The search is bounded so the answer comes back quickly (target: under one second for 60 tables and 300
+parties). With a bounded search the answer is the best found, not a proven optimum; the response says
+`complete: false` when the bound was reached. The exact search method is left to the builder, within the
+aims above and the determinism rule.
+
+## Apply (engine)
+
+`POST /v1/venues/{venueId}/seating-plan` keeps its shape and grows:
+
+- A change may also carry `time` and `durationMinutes`.
+- A new `create` list: `{ clientId, time, partySize, durationMinutes?, tables, guest?: { name, contact },
+  commentary? }`. Tables are required at apply time: a party without a table cannot be applied.
+- The body carries the plan's `date`. Every party's date is that date.
+
+One transaction, one idempotency key for the whole plan. All moving allocations are cleared first and then
+written, so swaps work, as today. A time is checked against the same opening-hours rules a staff booking
+meets. The exclusion constraint has the last word; a conflict returns `slot_taken` and nothing is applied.
+Each changed reservation gets its next version and a `modified` event; each new one a `created` event.
+The response names the reservations created, so Undo can cancel them.
+
+## Who gets an email (decided by the owner)
+
+A guest is emailed about a change **only when their date, time or party size changed**. A change of table
+alone emails nobody. This applies to an applied plan and, for consistency, to the ordinary modify route,
+which today also emails on a table-only change. A new party with a contact gets the usual confirmation.
+
+My call, not the owner's: a stay-only change emails nobody either, although the calendar entry in the
+confirmation email carries an end time. The guest booked an arrival, not a length.
+
+## The draft (device)
+
+- Kept in the browser's local storage, one draft per venue and date, saved on every edit.
+- It holds: for an existing party, its id, the version it was read at, and only the edits; for a new party,
+  what was typed (name, guests, time, table, stay, note, contact if given); and the pins. The Undo history
+  is not kept across a reload.
+- Guest data at rest in a browser is new for this app. To keep it small: a draft is deleted when it is
+  applied or discarded, when its date has passed, after 7 days without an edit, and when the staff member
+  signs out. Existing parties are stored by id only, never by name.
+- When the worksheet opens with a draft, it reads the day again. A party that a colleague changed since is
+  marked "changed by someone else" with **Keep my edit** or **Use theirs**; parties the draft did not touch
+  simply show their current state.
+
+## The assistant
+
+The plan lives in the browser, and the assistant's tools run on the server, so the plan tools are
+**client tools**: the server declares them without running them, and the staff app answers them from the
+open worksheet.
+
+- `openSeatingPlan(date, service?)`, `readSeatingPlan()`: counts, parties (names, guests, times, tables,
+  stays, pins; no contact details, as with every assistant tool), problems and their fixes.
+- `editSeatingPlan(edits)`: add parties, set a table, pin, set a stay, set a time, remove a new party.
+- `suggestSeatingPlan()`: runs the engine's suggestion and returns its summary.
+
+These tools change the draft only, so they do not ask for approval one by one; each shows as a step in the
+worksheet that Undo takes back. Applying the plan is never a tool: the person presses Apply on the review.
+The assistant's instructions say: change tables before times, never state a placement that did not come from
+the engine, and when the plan has problems, say how many and offer the first fix.
+
+A pasted or photographed guest list in the chat becomes `editSeatingPlan` with one party per row, replacing
+today's "one reservation card per row" for lists longer than a few rows.
+
+## Left to the builder
+
+- The search method of the suggestion, within the aims, the bound and the determinism rule.
+- Request size limits (proposed: 500 parties per check, 200 new parties per apply).
+- The exact Spanish wording, the timeline's drawing, the animation of moves.
+- Whether the existing in-app conflict helpers are kept for instant marks while a check is in flight; the
+  engine's answer is the one shown once it arrives.
+- The order of delivery. Proposed, one pull request each: (1) contract, ADR-0030 and conformance cases for
+  check, extended apply and the email rule; (2) the check route and the suggestion; (3) extended apply and
+  the email rule; (4) the worksheet with the device draft, problems and fixes; (5) the timeline and the
+  entry points; (6) the assistant's client tools.
+
+## Calls made here that the owner has not seen
+
+1. "Suggest tables" may move any booked party of the day that is not pinned or seated, not only the ones
+   added in the plan, because guests are not told their table. Fewest moves is the second aim.
+2. The plan is worked one service at a time.
+3. A stay-only change sends no email.
+4. Drafts are deleted after 7 days without an edit, when their date passes, and at sign-out.
+5. The assistant edits the draft without a per-step approval; only Apply needs the person.
+6. The ordinary modify route stops emailing on a table-only change, to match the plan.
+7. The timeline is part of the first version on tablet and desktop, and a second tab on phones.

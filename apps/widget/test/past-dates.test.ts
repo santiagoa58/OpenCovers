@@ -42,3 +42,12 @@ describe("the venue header", () => {
     expect(html.match(/<p /g)).toHaveLength(1);
   });
 });
+
+describe("the change deadline", () => {
+  it("writes the hour on the 24-hour clock, like the booking time beside it", async () => {
+    const { formatInstant } = await import("../src/dates");
+    const text = formatInstant("2026-12-15T20:30:00Z", "en");
+    expect(text).not.toMatch(/AM|PM/);
+    expect(text).toMatch(/\d{2}:30/);
+  });
+});

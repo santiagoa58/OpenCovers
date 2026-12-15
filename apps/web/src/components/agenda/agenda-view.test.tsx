@@ -41,9 +41,13 @@ function setup(initial: Reservation, extra: Parameters<typeof mockApi>[0] = {}) 
   return { api, state, user: userEvent.setup() };
 }
 
+function rowOf(guest: string) {
+  return screen.getByText(guest).closest("[data-slot=reservation-row]") as HTMLElement;
+}
+
 async function openRowMenu(user: ReturnType<typeof userEvent.setup>, guest = "Jane Doe") {
   const row = (await screen.findByText(guest)).closest("[data-slot=reservation-row]") as HTMLElement;
-  await user.click(within(row).getByRole("button"));
+  await user.click(within(row).getByRole("button", { name: /^Actions for/ }));
 }
 
 describe("AgendaView actions", () => {
@@ -89,7 +93,7 @@ describe("AgendaView actions", () => {
     expect(api.writes()[0].path).toBe("/v1/venues/v1/reservations/r1/status");
     expect(api.writes()[0].body).toEqual({ status: "seated" });
     expect(api.writes()[0].headers["Idempotency-Key"]).toBeTruthy();
-    expect(await screen.findByText("Seated")).toBeInTheDocument();
+    await waitFor(() => expect(within(rowOf("Jane Doe")).getByText("Seated")).toBeInTheDocument());
     expect(api.calls("GET", "/v1/venues/v1/agenda").length).toBeGreaterThan(agendaCallsBefore);
   });
 
@@ -118,7 +122,7 @@ describe("AgendaView actions", () => {
     });
     await openRowMenu(user);
 
-    await user.click(await screen.findByRole("menuitem", { name: "Mark attended" }));
+    await user.click(await screen.findByRole("menuitem", { name: "End visit" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "attended" });
@@ -136,7 +140,7 @@ describe("AgendaView actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Undo attended" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "seated" });
-    expect(await screen.findByText("Seated")).toBeInTheDocument();
+    await waitFor(() => expect(within(rowOf("Jane Doe")).getByText("Seated")).toBeInTheDocument());
   });
 
   it("shows shared-table names below the reservation label", async () => {
@@ -159,7 +163,7 @@ describe("AgendaView actions", () => {
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].path).toBe("/v1/venues/v1/reservations/r1/cancel");
-    expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
+    // The toast that offers Undo leaves when the cancel is sent; `use-reservation-actions.test.tsx` covers it.
     expect(await screen.findByText("Cancelled")).toBeInTheDocument();
   });
 
@@ -298,8 +302,8 @@ describe("AgendaView table assignment", () => {
 
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
-    await user.click(await screen.findByRole("button", { name: /Table 2/ }));
-    expect(screen.getByText("4 seats selected for 4 guests.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /^Table 2,/ }));
+    expect(screen.getByRole("button", { name: /^Table 2,.*Selected$/ })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
@@ -312,10 +316,10 @@ describe("AgendaView table assignment", () => {
 
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
-    await user.click(await screen.findByRole("button", { name: /Table 1/ }));
+    await user.click(await screen.findByRole("button", { name: /^Table 1,/ }));
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
-    expect(screen.getByText("2 seats selected for 4 guests.")).toBeInTheDocument();
+    expect(screen.getByText("Table 1 · 2 seats: not enough for 4 guests")).toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
   });
 
@@ -329,7 +333,7 @@ describe("AgendaView table assignment", () => {
 
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
-    await user.click(await screen.findByRole("button", { name: /Table 2/ }));
+    await user.click(await screen.findByRole("button", { name: /^Table 2,/ }));
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
@@ -380,10 +384,53 @@ describe("AgendaView overview", () => {
   it("summarizes the day without counting cancelled bookings", async () => {
     setupDay();
     await screen.findByText("Ana");
-    const stat = (label: string) => screen.getByText(label).nextElementSibling;
-    expect(stat("Reservations")).toHaveTextContent("2");
-    expect(stat("Covers")).toHaveTextContent("6");
-    expect(stat("Needs table")).toHaveTextContent("1");
+    const filters = within(screen.getByTestId("agenda-filters"));
+    const count = (label: string) => filters.getByText(label).nextElementSibling;
+    expect(count("All")).toHaveTextContent("2");
+    expect(count("To arrive")).toHaveTextContent("2");
+    expect(count("Needs table")).toHaveTextContent("1");
+    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 bookings · 6 guests");
+  });
+
+  it("narrows the list with a tap on a count, and back with a second tap", async () => {
+    const { user } = setupDay();
+    await screen.findByText("Ana");
+    await user.click(screen.getByRole("button", { name: /^Needs table/ }));
+    expect(screen.getByText("Beto")).toBeInTheDocument();
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Needs table/ }));
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+  });
+
+  it("folds the cancelled bookings under the day's list, one tap away, and opens them for a search", async () => {
+    const { user } = setupDay();
+    await screen.findByText("Ana");
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+    const fold = screen.getByRole("button", { name: "1 cancelled or no-show" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    await user.click(fold);
+    expect(screen.getByText("Cris")).toBeInTheDocument();
+    await user.click(fold);
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Find a guest, contact or table" }), "cri");
+    expect(screen.getByText("Cris")).toBeInTheDocument();
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
+  });
+
+  it("finds a reservation by guest or by table, and says when nothing matches", async () => {
+    const { user } = setupDay();
+    await screen.findByText("Ana");
+    const search = screen.getByRole("searchbox", { name: "Find a guest, contact or table" });
+    await user.type(search, "bet");
+    expect(screen.getByText("Beto")).toBeInTheDocument();
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "zzz");
+    expect(screen.getByText("No reservations match.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all reservations" }));
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+    expect(search).toHaveValue("");
   });
 
   it("groups the bookings by service", async () => {

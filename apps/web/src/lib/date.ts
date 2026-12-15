@@ -80,3 +80,9 @@ export function venueNow(timezone: string, instant = new Date()): { date: string
     return { date: toIsoDate(instant), time: `${String(instant.getHours()).padStart(2, "0")}:${String(instant.getMinutes()).padStart(2, "0")}` };
   }
 }
+
+/** The next quarter of an hour after `time` (HH:MM), the time a booking taken now most often starts from. */
+export function nextQuarter(time: string): string {
+  const total = Math.min(23 * 60 + 45, Math.ceil((Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) + 1) / 15) * 15);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}

@@ -26,7 +26,7 @@ function Shell({
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <BrandMark className="size-14 text-primary" />
+          <BrandMark className="size-14 text-brand" />
           <h1 className="font-display text-3xl">OpenCovers</h1>
         </div>
         <Card>

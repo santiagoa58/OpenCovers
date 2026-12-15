@@ -21,7 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
 import { useTables } from "@/hooks/use-tables";
 import { useFloorItems } from "@/hooks/use-floor-items";
-import { api } from "@/lib/api";
+import { api, type FloorItem } from "@/lib/api";
 import { FLOOR_ITEM_TYPES } from "@/lib/floor-item-types";
 
 export function FloorEditor({ venueId }: { venueId: string }) {
@@ -63,11 +63,31 @@ export function FloorEditor({ venueId }: { venueId: string }) {
     onError: (err) => toast.error(errorMessage(err, t("setup.floor.addFailed"))),
   });
 
-  const deleteItem = useMutation({
-    mutationFn: (itemId: string) => api.deleteFloorItem(venueId, itemId),
-    onSuccess: () => {
+  // A wall or a plant put back is a new item with the old one's size, label and place.
+  const restoreItem = async (item: FloorItem) => {
+    try {
+      const before = new Set((queryClient.getQueryData<{ items: FloorItem[] }>(["floor-items", venueId])?.items ?? []).map((i) => i.id));
+      const { items } = await api.addFloorItem(venueId, { type: item.type, label: item.label, width: item.width, height: item.height });
+      const added = items.find((i) => !before.has(i.id)) ?? items[items.length - 1];
+      if (added) await api.updateFloorItemLayout(venueId, added.id, { x: item.posX, y: item.posY, rotation: item.rotation });
+      toast.success(t("undo.itemRestored"));
+    } catch (err) {
+      toast.error(errorMessage(err, t("undo.failed")));
+    } finally {
       void queryClient.invalidateQueries({ queryKey: ["floor-items", venueId] });
+    }
+  };
+
+  const deleteItem = useMutation({
+    mutationFn: (itemId: string) => {
+      const item = queryClient.getQueryData<{ items: FloorItem[] }>(["floor-items", venueId])?.items.find((i) => i.id === itemId);
+      return api.deleteFloorItem(venueId, itemId).then(() => item);
     },
+    onSuccess: (item) => {
+      void queryClient.invalidateQueries({ queryKey: ["floor-items", venueId] });
+      toast.success(t("undo.itemDeleted"), item ? { action: { label: t("common.undo"), onClick: () => void restoreItem(item) } } : undefined);
+    },
+    onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
   });
 
   return (
@@ -83,7 +103,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
             if (cfg) addItem.mutate({ type, label: cfg.label, width: cfg.width, height: cfg.height });
           }}
         >
-          <SelectTrigger className="w-full sm:w-[180px]" aria-label={t("setup.floor.addElement")}>
+          <SelectTrigger className="w-full sm:w-[11.25rem] max-w-full" aria-label={t("setup.floor.addElement")}>
             <SelectValue placeholder={t("setup.floor.addElement")} />
           </SelectTrigger>
           <SelectContent>

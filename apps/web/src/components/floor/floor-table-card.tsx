@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightLeftIcon, XIcon } from "lucide-react";
+import { ArmchairIcon, ArrowRightLeftIcon, CheckCheckIcon, XIcon } from "lucide-react";
 import { StatusBadge } from "@/components/agenda/status-badge";
-import { ReconfirmationPill } from "@/components/preshift/pre-shift-view";
+import { ReconfirmationPill } from "@/components/preshift/reconfirmation-pill";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -24,6 +24,8 @@ interface CardTable {
   reservationId?: string;
   partySize?: number;
   guestName?: string;
+  until?: string;
+  overdue?: boolean;
 }
 
 /**
@@ -40,6 +42,8 @@ export function FloorTableCard({
   tableNames,
   enabled,
   onMoveRequest,
+  onOpen,
+  onQuickStatus,
   children,
 }: {
   venueId?: string;
@@ -48,6 +52,10 @@ export function FloorTableCard({
   enabled: boolean;
   /** Adds a "Move to…" button to the card, which closes it and calls this. */
   onMoveRequest?: () => void;
+  /** A click, a tap or Enter on the table: open the reservation, where everything can be done. */
+  onOpen?: () => void;
+  /** Adds the one-tap action to the card: seat the party that is due, or end the visit of the one seated. */
+  onQuickStatus?: (status: "seated" | "attended") => void;
   children: ReactElement;
 }) {
   const t = useT();
@@ -108,6 +116,12 @@ export function FloorTableCard({
           lastPointer.current = e.pointerType;
         }}
         onClick={() => {
+          // With somewhere to open, a click or a tap goes there; the card is the glance before it.
+          if (onOpen) {
+            hide();
+            onOpen();
+            return;
+          }
           // A mouse click already has the card open from hover; only touch and pen toggle on tap.
           if (lastPointer.current === "mouse") return;
           if (open) hide();
@@ -128,6 +142,11 @@ export function FloorTableCard({
         onKeyDown={(e: React.KeyboardEvent) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
+            if (onOpen) {
+              hide();
+              onOpen();
+              return;
+            }
             focusCard.current = true;
             if (open) contentRef.current?.focus();
             else show();
@@ -181,6 +200,22 @@ export function FloorTableCard({
                 }
               : undefined
           }
+          onOpen={
+            onOpen
+              ? () => {
+                  hide();
+                  onOpen();
+                }
+              : undefined
+          }
+          onQuickStatus={
+            onQuickStatus
+              ? (status) => {
+                  hide();
+                  onQuickStatus(status);
+                }
+              : undefined
+          }
         />
       </PopoverContent>
     </Popover>
@@ -195,6 +230,8 @@ function CardBody({
   open,
   onClose,
   onMoveRequest,
+  onOpen,
+  onQuickStatus,
 }: {
   venueId: string;
   reservationId: string;
@@ -203,6 +240,8 @@ function CardBody({
   open: boolean;
   onClose: () => void;
   onMoveRequest?: () => void;
+  onOpen?: () => void;
+  onQuickStatus?: (status: "seated" | "attended") => void;
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
@@ -247,6 +286,13 @@ function CardBody({
           <Row label={t("floor.card.when")}>
             {longDate(r.date)} · {displayTime(r.time)}
           </Row>
+          {table.until && (
+            <Row label={t("floor.card.until")}>
+              <span className={table.overdue ? "font-medium text-destructive" : undefined}>
+                {table.overdue ? t("floor.card.overdue", { time: displayTime(table.until) }) : displayTime(table.until)}
+              </span>
+            </Row>
+          )}
           <Row label={t("floor.card.service")}>{r.service || "—"}</Row>
           <Row label={t("floor.card.status")}>
             <StatusBadge status={r.status} />
@@ -265,10 +311,29 @@ function CardBody({
         </dl>
       )}
 
-      {onMoveRequest && (
-        <Button type="button" variant="outline" size="sm" className="w-full" onClick={onMoveRequest}>
-          <ArrowRightLeftIcon className="size-4" /> {t("floor.card.move")}
-        </Button>
+      {(onQuickStatus || onMoveRequest || onOpen) && (
+        <div className="grid grid-cols-2 gap-2">
+          {onQuickStatus && r?.status === "booked" && (
+            <Button type="button" size="sm" className="col-span-2" onClick={() => onQuickStatus("seated")}>
+              <ArmchairIcon className="size-4" /> {t("agenda.action.seat")}
+            </Button>
+          )}
+          {onQuickStatus && r?.status === "seated" && (
+            <Button type="button" size="sm" className="col-span-2" onClick={() => onQuickStatus("attended")}>
+              <CheckCheckIcon className="size-4" /> {t("reservation.action.end")}
+            </Button>
+          )}
+          {onMoveRequest && (
+            <Button type="button" variant="outline" size="sm" className={onOpen ? undefined : "col-span-2"} onClick={onMoveRequest}>
+              <ArrowRightLeftIcon className="size-4" /> {t("floor.card.move")}
+            </Button>
+          )}
+          {onOpen && (
+            <Button type="button" variant="outline" size="sm" className={onMoveRequest ? undefined : "col-span-2"} onClick={onOpen}>
+              {t("floor.card.open")}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

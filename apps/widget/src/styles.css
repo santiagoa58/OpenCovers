@@ -2,7 +2,7 @@
 
 /* Theme tokens with built-in defaults. `theme.ts` sets them per venue from validated theme data. */
 :root {
-  --oc-primary: #1f4d3a;
+  --oc-primary: #672654;
   --oc-on-primary: #ffffff;
   --oc-background: #ffffff;
   --oc-surface: #f5f3ef;
@@ -19,8 +19,8 @@
 @media (prefers-color-scheme: dark) {
   :root[data-scheme="system"] {
     color-scheme: dark;
-    --oc-primary: #6fcf9f;
-    --oc-on-primary: #0d2018;
+    --oc-primary: #e6bfd9;
+    --oc-on-primary: #33162a;
     --oc-background: #181715;
     --oc-surface: #262420;
     --oc-text: #f1eee8;

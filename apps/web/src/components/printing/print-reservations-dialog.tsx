@@ -155,7 +155,7 @@ export function PrintReservationsDialog({
             <legend className="text-sm font-medium">{t("preshift.print.scope")}</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(["day", "service", "time"] as const).map((option) => (
-                <label key={option} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent">
+                <label key={option} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm has-[:checked]:border-tint has-[:checked]:bg-accent">
                   <input
                     type="radio"
                     name="reservation-print-scope"

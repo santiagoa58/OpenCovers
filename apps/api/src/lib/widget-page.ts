@@ -216,6 +216,8 @@ export function widgetHtml(opts: { lang: string; title: string; assets: WidgetAs
   return (
     `<!doctype html><html lang="${escapeHtml(opts.lang)}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+    // The page follows the text size set on the guest's phone: its sizes are in rem.
+    `<meta name="text-scale" content="scale">` +
     `<meta name="robots" content="noindex"><title>${escapeHtml(opts.title)}</title>${styles}${scripts}</head>` +
     `<body><div id="root"></div></body></html>`
   );

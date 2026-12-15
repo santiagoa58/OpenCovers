@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, GaugeIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, GaugeIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
@@ -7,7 +7,7 @@ import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePacing } from "@/hooks/use-pacing";
-import type { PacingSlot } from "@/lib/api";
+import type { PacingService, PacingSlot } from "@/lib/api";
 import { useT } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
 import {
@@ -42,73 +42,48 @@ export function PacingView({
   const nav = useNavigation();
   const { data, isPending, isError, error, isRefetching, refetch } = usePacing(venueId, date);
 
-  const pacing = data?.pacing ?? [];
+  // The services in the order of the clock, whatever order they were set up in.
+  const pacing = [...(data?.pacing ?? [])].sort((a, b) => (a.slots[0]?.time ?? "").localeCompare(b.slots[0]?.time ?? ""));
 
   return (
-    <section aria-labelledby="floor-pacing-title" className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-        <div>
-          <h2 id="floor-pacing-title" className="font-display text-xl">{t("pacing.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("pacing.floorHint")}</p>
-        </div>
-      </div>
-
+    <section aria-labelledby="floor-pacing-title" className="space-y-3">
       {isPending ? (
-        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-40 w-full" />
       ) : isError && !data ? (
         <LoadError what={t("pacing.loadWhat")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
       ) : pacing.length === 0 ? (
-        <EmptyState
-          icon={GaugeIcon}
-          title={t("pacing.empty.title")}
-          description={t("pacing.empty.description")}
-          action={
-            nav && canEditSetup(nav.role) ? (
-              <Button className="mt-2" onClick={() => nav.goTo("setup", "services")}>
-                {t("pacing.empty.action")}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
         <>
-          {pacing.map((service) => (
-            <ServiceTimeline
-              key={service.service}
-              name={service.service}
-              slots={service.slots}
-              selectedTime={time}
-              onSelectTime={onSelectTime}
-            />
-          ))}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-muted-foreground">
-            <Legend level="low" label={t("pacing.level.low")} hint={t("pacing.hint.low", { percent: MEDIUM_FROM * 100 })} />
-            <Legend
-              level="medium"
-              label={t("pacing.level.medium")}
-              hint={t("pacing.hint.medium", { from: MEDIUM_FROM * 100, to: HIGH_FROM * 100 - 1 })}
-            />
-            <Legend level="high" label={t("pacing.level.high")} hint={t("pacing.hint.high", { percent: HIGH_FROM * 100 })} />
-          </div>
+          <h2 id="floor-pacing-title" className="px-1 font-display text-xl">{t("pacing.title")}</h2>
+          <EmptyState
+            icon={GaugeIcon}
+            title={t("pacing.empty.title")}
+            description={t("pacing.empty.description")}
+            action={
+              nav && canEditSetup(nav.role) ? (
+                <Button className="mt-2" onClick={() => nav.goTo("setup", "services")}>
+                  {t("pacing.empty.action")}
+                </Button>
+              ) : undefined
+            }
+          />
         </>
+      ) : (
+        <DayTimeline services={pacing} selectedTime={time} onSelectTime={onSelectTime} />
       )}
     </section>
   );
 }
 
 /**
- * A single timeline is easier to scan than wrapping each hour into disconnected rows.
- * The viewport stays a normal horizontal scroll area on touch devices, with buttons
- * for mouse and keyboard users. Only this strip scrolls, never the entire page.
+ * The whole day on one strip: each service in turn, its name above its slots. One row to scan instead of a block per
+ * service. Only this strip scrolls sideways, never the page; buttons do the same for mouse and keyboard.
  */
-function ServiceTimeline({
-  name,
-  slots,
+function DayTimeline({
+  services,
   selectedTime,
   onSelectTime,
 }: {
-  name: string;
-  slots: PacingSlot[];
+  services: PacingService[];
   selectedTime: string;
   onSelectTime: (time: string) => void;
 }) {
@@ -117,8 +92,8 @@ function ServiceTimeline({
   const stripRef = useRef<HTMLDivElement>(null);
   const [canScrollBack, setCanScrollBack] = useState(false);
   const [canScrollForward, setCanScrollForward] = useState(false);
-  const peak = peakSlot(slots);
-  const activeSlot = pacingSlotAtTime(selectedTime, slots)?.slot.time;
+  const active = services.map((service) => pacingSlotAtTime(selectedTime, service.slots)).find(Boolean);
+  const activeKey = active ? `${active.slot.time}` : undefined;
 
   const updateScrollState = useCallback(() => {
     const strip = stripRef.current;
@@ -127,20 +102,23 @@ function ServiceTimeline({
     setCanScrollForward(strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1);
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the strip is measured again when the services, and so its width, change
   useEffect(() => {
     updateScrollState();
     window.addEventListener("resize", updateScrollState);
     return () => window.removeEventListener("resize", updateScrollState);
-  }, [slots, updateScrollState]);
+  }, [services, updateScrollState]);
 
-  // Keep the selected floor snapshot in view, including after a URL reload or time-picker change.
+  // Keep the selected moment in view, including after a reload or a change in the time picker.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the selected moment is read from the page, which changes with these values
   useEffect(() => {
     const strip = stripRef.current;
     const selected = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!strip || !selected) return;
-    strip.scrollLeft = Math.max(0, selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2);
+    const left = selected.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
+    strip.scrollLeft = Math.max(0, left - (strip.clientWidth - selected.offsetWidth) / 2);
     updateScrollState();
-  }, [selectedTime, slots, updateScrollState]);
+  }, [selectedTime, services, updateScrollState]);
 
   const scroll = (direction: -1 | 1) => {
     const strip = stripRef.current;
@@ -155,63 +133,83 @@ function ServiceTimeline({
   };
 
   return (
-    <section className="min-w-0 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
-        <h3 className="font-display text-lg first-letter:uppercase">{name}</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {peak
-              ? t("pacing.peak", { covers: peak.covers, capacity: peak.capacity, time: displayTime(peak.time) })
-              : t("pacing.nothingBooked")}
-          </span>
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="size-11 sm:size-9"
-              aria-label={t("pacing.scrollEarlier")}
-              disabled={!canScrollBack}
-              onClick={() => scroll(-1)}
-            >
-              <ChevronLeftIcon aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="size-11 sm:size-9"
-              aria-label={t("pacing.scrollLater")}
-              disabled={!canScrollForward}
-              onClick={() => scroll(1)}
-            >
-              <ChevronRightIcon aria-hidden="true" />
-            </Button>
-          </div>
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
+        <div className="min-w-0">
+          <h2 id="floor-pacing-title" className="font-display text-xl">{t("pacing.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("pacing.floorHint")}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1 max-sm:hidden">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            className="size-11 sm:size-9"
+            aria-label={t("pacing.scrollEarlier")}
+            disabled={!canScrollBack}
+            onClick={() => scroll(-1)}
+          >
+            <ChevronLeftIcon aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            className="size-11 sm:size-9"
+            aria-label={t("pacing.scrollLater")}
+            disabled={!canScrollForward}
+            onClick={() => scroll(1)}
+          >
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
         </div>
       </div>
-      <div className="min-w-0 rounded-xl border bg-card px-2 pt-3 pb-2 sm:px-3">
+      <div className="min-w-0 rounded-xl border bg-card">
+        {/* biome-ignore lint/a11y/useSemanticElements: a named region that scrolls sideways; tests and screen readers find it by that role */}
         <div
           ref={stripRef}
           role="region"
-          aria-label={t("pacing.scrollRegion", { service: name })}
+          aria-label={t("pacing.scrollRegionDay")}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls must take focus, so the keyboard can scroll it
           tabIndex={0}
           onScroll={updateScrollState}
           data-testid="booking-load-strip"
-          className="relative flex min-w-0 snap-x snap-proximity gap-1.5 overflow-x-auto overscroll-x-contain rounded-md px-1 pt-1 pb-3 focus-visible:outline-2 focus-visible:outline-primary sm:gap-2"
+          className="flex min-w-0 snap-x snap-proximity divide-x overflow-x-auto overscroll-x-contain rounded-xl focus-visible:outline-2 focus-visible:outline-tint"
         >
-          {slots.map((slot) => (
-            <SlotColumn
-              key={slot.time}
-              slot={slot}
-              selected={slot.time === activeSlot}
-              onSelectTime={onSelectTime}
-            />
-          ))}
+          {services.map((service) => {
+            const peak = peakSlot(service.slots);
+            return (
+              <section key={service.service} aria-label={service.service} data-testid="booking-load-service" className="shrink-0 px-2 pt-2.5 pb-2 sm:px-3">
+                {/* The name stays in view while its slots scroll under it. */}
+                <div className="sticky left-2 flex w-max max-w-[calc(100vw-5rem)] items-baseline gap-2 pb-1.5 pl-1 max-xs:max-w-[calc(100vw-3.5rem)] max-xs:flex-col max-xs:items-start max-xs:gap-0 sm:left-3">
+                  <h3 className="font-display text-base first-letter:uppercase">{service.service}</h3>
+                  <span className="truncate text-xs text-muted-foreground tabular-nums max-xs:whitespace-normal">
+                    {peak
+                      ? t("pacing.peak", { covers: peak.covers, capacity: peak.capacity, time: displayTime(peak.time) })
+                      : t("pacing.nothingBooked")}
+                  </span>
+                </div>
+                <div className="flex gap-1">
+                  {service.slots.map((slot) => (
+                    <SlotColumn key={slot.time} slot={slot} selected={slot.time === activeKey} onSelectTime={onSelectTime} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
-      <p className="px-1 text-xs text-muted-foreground sm:hidden">{t("pacing.scrollHint")}</p>
-    </section>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-1 text-sm text-muted-foreground">
+        <Legend level="low" label={t("pacing.level.low")} hint={t("pacing.hint.low", { percent: MEDIUM_FROM * 100 })} />
+        <Legend
+          level="medium"
+          label={t("pacing.level.medium")}
+          hint={t("pacing.hint.medium", { from: MEDIUM_FROM * 100, to: HIGH_FROM * 100 - 1 })}
+        />
+        <Legend level="high" label={t("pacing.level.high")} hint={t("pacing.hint.high", { percent: HIGH_FROM * 100 })} />
+        <span className="text-xs sm:hidden">{t("pacing.scrollHint")}</span>
+      </div>
+    </>
   );
 }
 
@@ -237,12 +235,12 @@ function SlotColumn({
       aria-label={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
       onClick={() => onSelectTime(slot.time)}
       className={cn(
-        "flex w-[4.5rem] shrink-0 snap-start flex-col items-center gap-1 rounded-lg p-1.5 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary sm:w-[4.75rem]",
-        selected && "bg-primary/10 ring-2 ring-primary",
+        "flex w-14 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-tint max-sm:w-[3.75rem]",
+        selected && "bg-accent ring-2 ring-tint ring-inset",
       )}
       title={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
     >
-      <div className="flex h-[4.75rem] w-full items-end overflow-hidden rounded-md bg-muted/60 sm:h-20">
+      <div className="flex h-10 w-full items-end overflow-hidden rounded-md bg-muted/70">
         {slot.covers > 0 && (
           <div
             className={cn("w-full rounded-md transition-[height]", style.bar)}
@@ -250,10 +248,20 @@ function SlotColumn({
           />
         )}
       </div>
-      <div className={cn("whitespace-nowrap text-xs font-semibold tabular-nums", style.text)}>
-        {slot.covers}/{slot.capacity}
+      <div className={cn("whitespace-nowrap text-xs leading-4 font-semibold tabular-nums", selected ? "text-foreground" : "text-muted-foreground")}>
+        {displayTime(slot.time)}
       </div>
-      <div className="whitespace-nowrap text-[11px] leading-4 text-muted-foreground tabular-nums">{displayTime(slot.time)}</div>
+      {/* Guests booked. The seats it is out of are the same for every slot, so they are said once, in the legend. */}
+      <div className={cn("whitespace-nowrap text-[0.6875rem] leading-4 tabular-nums", slot.covers > 0 ? style.text : "text-muted-foreground/70")}>
+        {slot.covers > 0 ? (
+          <span aria-hidden="true" className="inline-flex items-center gap-0.5 font-semibold">
+            <UsersIcon className="size-3" />
+            {slot.covers}
+          </span>
+        ) : (
+          <span aria-hidden="true">—</span>
+        )}
+      </div>
     </button>
   );
 }

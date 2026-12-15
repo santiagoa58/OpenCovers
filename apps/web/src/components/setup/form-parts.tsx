@@ -68,10 +68,13 @@ export function StatusPanel({
   );
 }
 
-/** Save button fixed to the bottom of a long card, so it is reachable without scrolling back up. */
+/**
+ * Save button fixed to the bottom of a long card, so it is reachable without scrolling back up. On a phone and a
+ * tablet it stops above the bottom bar, which would otherwise lie over it and take the tap.
+ */
 export function SaveBar({ children, hint }: { children: ReactNode; hint?: string }) {
   return (
-    <div className="sticky bottom-0 z-[5] -mx-6 -mb-6 flex items-center gap-3 border-t bg-card/95 px-6 py-3 backdrop-blur">
+    <div className="sticky bottom-0 z-[5] max-lg:bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] -mx-6 -mb-6 flex items-center gap-3 border-t bg-card/95 px-6 py-3 backdrop-blur">
       {children}
       {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
     </div>

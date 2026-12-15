@@ -1,21 +1,17 @@
 import { errorMessage } from "@/lib/error-message";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { DateField } from "@/components/ui/date-field";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { TimeField } from "@/components/time-field";
-import { Textarea } from "@/components/ui/textarea";
+import { FieldMessage, FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { PartySizeField } from "@/components/reservation/party-size-field";
+import { useVenueConfig } from "@/hooks/use-venue-config";
 import {
   Select,
   SelectContent,
@@ -24,7 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ConsentSelect } from "@/components/reservation/consent-select";
-import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
+import { StaffNoteField } from "@/components/reservation/staff-note-field";
+import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import { api, COMMENTARY_MAX, type Consent, type Reservation } from "@/lib/api";
 import { formatReservationCommentary, parseReservationCommentary } from "@/lib/reservation-commentary";
@@ -64,6 +61,8 @@ export function EditReservationDialog({
 }) {
   const t = useT();
   const queryClient = useQueryClient();
+  const { announceEdited } = useReservationActions(venueId);
+  const { data: config } = useVenueConfig(venueId);
   const bookingDetails = formatReservationCommentary(reservation?.commentary, "");
   const staffNoteMax = Math.max(0, COMMENTARY_MAX - (bookingDetails ? bookingDetails.length + "\nStaff note: ".length : 0));
   const {
@@ -96,16 +95,24 @@ export function EditReservationDialog({
         queryClient.invalidateQueries({ queryKey: ["pacing", venueId] }),
         queryClient.invalidateQueries({ queryKey: ["reservation", venueId, reservation.id] }),
       ]);
-      toast.success(t("reservation.edit.done"));
+      announceEdited(reservation, t("reservation.edit.done"));
       onOpenChange(false);
     } catch (err) {
       toast.error(errorMessage(err, t("reservation.edit.failed")));
     }
   }
 
+  const locked = reservation?.status === "attended";
+
   return (
     <Dialog open={reservation !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="gap-5 sm:max-w-xl"
+        // Nothing is focused for the person on open: the first control is a date or a size, and a ring on it reads as a choice already made.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("reservation.edit.title")}</DialogTitle>
           <DialogDescription>
@@ -115,90 +122,121 @@ export function EditReservationDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="edit-guest-name">{t("reservation.guestName")}</Label>
-            <Input id="edit-guest-name" maxLength={200} {...register("name")} />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="edit-date">{t("reservation.edit.date")}</Label>
-              <Input id="edit-date" type="date" disabled={reservation?.status === "attended"}
-                {...register("date", { required: true })} />
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+          <FormSection title={t("reservation.section.when")}>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-date">{t("reservation.edit.date")}</Label>
+                <Controller
+                  name="date"
+                  control={control}
+                  rules={{ required: true }}
+                  render={({ field }) => (
+                    <DateField id="edit-date" label={t("reservation.edit.date")} value={field.value} onChange={field.onChange} disabled={locked} />
+                  )}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-time">{t("reservation.edit.time")}</Label>
+                <Controller
+                  name="time"
+                  control={control}
+                  rules={{ required: true }}
+                  render={({ field }) => (
+                    <TimeField
+                      id="edit-time"
+                      label={t("reservation.edit.time")}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      disabled={locked}
+                      step={config?.slotIntervalMinutes || 15}
+                      className="w-[8.75rem] sm:w-40"
+                    />
+                  )}
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-time">{t("reservation.edit.time")}</Label>
-              <Controller name="time" control={control} rules={{ required: true }}
+            <div className="space-y-1.5">
+              <span className="block text-sm leading-none font-medium">{t("reservation.partySize")}</span>
+              <Controller
+                name="partySize"
+                control={control}
+                rules={{ validate: (value) => Number.isFinite(value) && value >= 1 }}
                 render={({ field }) => (
-                  <TimeField id="edit-time" label={t("reservation.edit.time")} value={field.value} onChange={field.onChange}
-                    onBlur={field.onBlur} disabled={reservation?.status === "attended"} />
+                  <PartySizeField
+                    id="edit-party-size"
+                    label={t("reservation.partySize")}
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={locked}
+                    invalid={Boolean(errors.partySize)}
+                  />
+                )}
+              />
+              {errors.partySize && <FieldMessage>{t("reservation.atLeastOne")}</FieldMessage>}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("reservation.edit.scheduleHelp")}</p>
+          </FormSection>
+
+          <FormSection title={t("reservation.section.guest")}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-guest-name">{t("reservation.guestName")}</Label>
+                <Input id="edit-guest-name" maxLength={200} autoComplete="off" {...register("name")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-consent">{t("reservation.contactConsent")}</Label>
+                <Controller
+                  name="consent"
+                  control={control}
+                  render={({ field }) => (
+                    <ConsentSelect id="edit-consent" value={field.value} onChange={field.onChange} />
+                  )}
+                />
+              </div>
+            </div>
+          </FormSection>
+
+          <FormSection title={t("reservation.section.notes")}>
+            <StaffNoteField
+              id="edit-commentary"
+              maxLength={staffNoteMax}
+              originalCommentary={reservation?.commentary}
+              inputProps={register("commentary")}
+            />
+            <div className="space-y-1.5">
+              <Label>{t("reservation.edit.rating")}</Label>
+              <Controller
+                name="rating"
+                control={control}
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger className="w-full sm:w-48" aria-label={t("reservation.edit.rating")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_RATING}>{t("reservation.edit.noRating")}</SelectItem>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-party-size">{t("reservation.partySize")}</Label>
-              <Input id="edit-party-size" type="number" min={1} disabled={reservation?.status === "attended"}
-                {...register("partySize", { valueAsNumber: true, min: 1 })} />
-              {errors.partySize && <p className="text-sm text-destructive">{t("reservation.atLeastOne")}</p>}
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">{t("reservation.edit.scheduleHelp")}</p>
-          <div className="space-y-2">
-            <Label htmlFor="edit-consent">{t("reservation.contactConsent")}</Label>
-            <Controller
-              name="consent"
-              control={control}
-              render={({ field }) => (
-                <ConsentSelect id="edit-consent" value={field.value} onChange={field.onChange} />
-              )}
-            />
-          </div>
+          </FormSection>
 
-          <div className="space-y-2">
-            <Label>{t("reservation.edit.rating")}</Label>
-            <Controller
-              name="rating"
-              control={control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full" aria-label={t("reservation.edit.rating")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_RATING}>{t("reservation.edit.noRating")}</SelectItem>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <ReservationAnnotations commentary={reservation?.commentary} includeStaffNotes={false} />
-            <Label htmlFor="edit-commentary">{t("reservation.note")}</Label>
-            <Textarea
-              id="edit-commentary"
-              maxLength={staffNoteMax}
-              placeholder={t("reservation.notePlaceholder")}
-              {...register("commentary")}
-            />
-            <p className="text-sm text-muted-foreground">
-              {t("reservation.noteHint", { max: staffNoteMax })}
-            </p>
-          </div>
-
-          <DialogFooter>
+          <StickyFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting} className="sm:min-w-36">
               {isSubmitting ? t("common.saving") : t("common.save")}
             </Button>
-          </DialogFooter>
+          </StickyFooter>
         </form>
       </DialogContent>
     </Dialog>

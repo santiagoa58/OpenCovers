@@ -21,8 +21,9 @@ info:
     docs/adr/0021-widget-day-status-zones-waitlist.md: `public_read`,
     `public_booking`, `public_venue`, `self_service` and `public_days`.
 
-    A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
-    fails with `invalid_request`. A write made with a staff session
+    A request body over 16 KB under `/public/`, or over 256 KB on regular
+    routes, fails with `invalid_request`. The authenticated assistant chat
+    POST has a 12 MiB request body limit. A write made with a staff session
     cookie, not a key, fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
     body is not `application/json`.
@@ -585,6 +586,46 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Reservation" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/waitlist/{entryId}/unseat:
+    post:
+      operationId: waitlist.unseat
+      summary: Take a seat from the waitlist back
+      description: |
+        The undo of `waitlist.seat` (C80,
+        docs/adr/0029-waitlist-unseat.md). In one transaction it cancels the
+        walk-in reservation the seat created, which frees its tables, and
+        puts the entry back to `waiting`. The entry keeps its `createdAt`, so
+        it returns to its place in the queue, and an entry from the public
+        join keeps its leave link and reads `waiting` again. The cancel is
+        the reservation's own write: it takes the next version, stores the
+        key and emits `reservation.cancelled`. No email is sent to the guest
+        or to the venue.
+
+        Only an entry that is `seated`, whose walk-in is still `seated`, can
+        be unseated. An entry that is `waiting` or `cancelled`, and an entry
+        whose walk-in has ended (`attended`), was cancelled or was put in any
+        other status, fails with `invalid_transition` and changes nothing.
+        After an unseat `reservationId` still names the cancelled walk-in,
+        until the entry is seated again.
+
+        A repeat of the key for the same entry changes nothing and returns
+        200 with the current list, until the entry is seated again. The key
+        of an unseat of another entry, or of another kind of write (the seat
+        itself, or a direct cancel of the walk-in), fails with
+        `invalid_request`. A refused unseat stores no key.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/entryId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      responses:
+        "200":
+          description: The waiting entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WaitlistEntries" }
         default:
           $ref: "#/components/responses/Error"
 
@@ -1889,6 +1930,157 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OnlineBooking" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/assistant:
+    get:
+      operationId: assistant.status
+      summary: Whether the in-app assistant is set up
+      description: |
+        The staff app asks this before it offers the assistant. `enabled` is
+        true when the instance has a model for it, which a credential for the
+        model gateway provides (the server setting `AI_GATEWAY_API_KEY`, or a
+        Vercel OIDC token). Any member of the venue reads it, the
+        `read` role included, through a staff session only: a key of any role
+        fails with `forbidden`. Not exposed through MCP. See ADR-0027.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: Whether the assistant can be used
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/assistant/models:
+    get:
+      operationId: assistant.models
+      summary: Models available to the in-app assistant
+      description: |
+        Returns eligible Vercel AI Gateway models for a staff session. They are
+        OpenAI streaming chat models with vision, tools and structured output
+        and standard input and output prices each below $1 per million tokens.
+        The server refreshes this catalog at most once per minute. An instance
+        without a gateway credential returns `assistant_unavailable` (503).
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: The eligible models, default model and attachment limit
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models, defaultModel, maxAttachmentBytes]
+                properties:
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, input, output, pdf]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        input: { type: number, description: Maximum standard USD price per million input tokens }
+                        output: { type: number, description: Maximum standard USD price per million output tokens }
+                        pdf: { type: boolean }
+                  defaultModel: { type: [string, "null"] }
+                  maxAttachmentBytes: { type: integer }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/assistant/chat:
+    post:
+      operationId: assistant.chat
+      summary: One turn of the in-app assistant
+      description: |
+        The conversation of the staff app's assistant (ADR-0027, C79). The
+        request carries the whole conversation and the answer streams the
+        assistant's next message. Needs the `write` or `admin` role through a
+        staff session. A `read` role and a key of any role fail with
+        `forbidden`. Without a model on the instance it fails with
+        `assistant_unavailable` (503). Not exposed through MCP: an agent
+        with a key already has the tools of docs/contract/mcp.md.
+
+        The assistant reads and changes the venue of the path only, through
+        the routes of this contract and as the caller: the same role checks,
+        validation, idempotency keys, versions and events as a request from
+        the staff app. It reads reservations, the floor, table and time
+        availability, tables, services and the waitlist without asking. It
+        proposes a create, a modify, a status change, a cancel, a walk-in, a
+        waitlist add or a seat from the waitlist, and applies none of them
+        until the conversation sent back carries the person's approval of
+        that exact proposal. An approval sent again applies nothing twice,
+        because the write's `Idempotency-Key` is derived from the proposal.
+        A refused write comes back inside the stream as
+        `{ "ok": false, "code": "<error code>" }`, not as an HTTP error.
+
+        Venue tools withhold guest contact, consent, guest id and attribution.
+        They return names, party sizes, dates, times, tables, statuses and notes.
+        Staff attachments go to the model as supplied and can contain details
+        present in the original file.
+
+        The body is strict. `messages` are UI messages of the Vercel AI SDK
+        (`id`, `role` of `user` or `assistant`, and `parts`), at most 60. A
+        staff message holds up to 4000 characters of text and may include inline
+        image or model-supported PDF `file` parts. The conversation allows 8 MB
+        of decoded attachments and a 12 MB request body. External file URLs are
+        refused. A `system` message, an unknown field or a malformed part fails
+        with `invalid_request`. The body takes no venue id.
+
+        The answer is a UI message stream of the Vercel AI SDK: server-sent
+        events of JSON chunks, with the header
+        `x-vercel-ai-ui-message-stream: v1`. Its chunks are that protocol's
+        and are not specified further here.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [messages]
+              properties:
+                id:
+                  type: string
+                  maxLength: 100
+                  description: |
+                    The staff app's id of the conversation. It only scopes
+                    the idempotency keys of the writes.
+                model:
+                  type: string
+                  maxLength: 120
+                  description: A model ID from the venue's assistant model catalog. Omit to use the current default.
+                messages:
+                  type: array
+                  minItems: 1
+                  maxItems: 60
+                  items:
+                    type: object
+                    description: A UI message of the Vercel AI SDK.
+                locale:
+                  type: string
+                  enum: [en, es]
+                  description: The language the assistant answers in. Default `en`.
+                timeFormat:
+                  type: string
+                  enum: [12h, 24h]
+                  description: How the assistant writes times of day. Default `24h`.
+      responses:
+        "200":
+          description: The assistant's next message, streamed
+          content:
+            text/event-stream:
+              schema: { type: string }
         default:
           $ref: "#/components/responses/Error"
 
@@ -3704,7 +3896,10 @@ components:
         guestName: { type: string }
         guestContact: { type: string }
         status: { type: string, enum: [waiting, seated, cancelled] }
-        reservationId: { type: string, nullable: true }
+        reservationId:
+          type: string
+          nullable: true
+          description: The walk-in reservation the entry was last seated as. Null until it is seated. After `waitlist.unseat` it names the cancelled walk-in until the entry is seated again.
         createdAt: { type: string, format: date-time }
         date:
           type: string
@@ -4978,3 +5173,6 @@ components:
         - self_service_closed
         - reservation_changed
         - waitlist_unavailable
+        - assistant_attachment_invalid
+        - assistant_model_unavailable
+        - assistant_unavailable

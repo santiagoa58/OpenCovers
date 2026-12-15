@@ -1,6 +1,5 @@
 import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { longDate, todayIso } from "@/lib/date";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { AvailabilityView } from "./availability-view";
@@ -27,12 +26,15 @@ describe("AvailabilityView in Spanish", () => {
 
     expect(await screen.findByRole("heading", { name: "dinner" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Disponibilidad" })).toBeInTheDocument();
-    expect(screen.getByText(/Elige una hora libre para reservar mesa para 2 comensales\./)).toBeInTheDocument();
-    expect(screen.getByText(longDate(todayIso()))).toBeInTheDocument();
-    expect(screen.getByText("1 de 2 mesas disponibles")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Más comensales" })).toBeInTheDocument();
+    expect(screen.getByText(/Toca una hora libre para reservar mesa para 2 comensales\./)).toBeInTheDocument();
+    // The day reads as people say it, in Spanish, and the count is of times, not of tables.
+    expect(screen.getByText(/^Hoy · /)).toBeInTheDocument();
+    expect(screen.getByText("1 de 2 horas libres")).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Tamaño del grupo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "20:15, completo" })).toBeInTheDocument();
+    expect(screen.getByText("Completo: toca para ver por qué")).toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Availability" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "More guests" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Full: tap to see why")).not.toBeInTheDocument();
   });
 });

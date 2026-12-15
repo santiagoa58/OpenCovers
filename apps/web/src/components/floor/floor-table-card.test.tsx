@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FloorTable, Reservation } from "@/lib/api";
@@ -71,15 +71,17 @@ describe("FloorTableCard", () => {
     expect(node).not.toHaveAttribute("title");
   });
 
-  it("opens on keyboard focus and Enter moves focus into the card", async () => {
+  it("opens on keyboard focus, and Enter opens the reservation with its actions", async () => {
     const { user } = setup([OCCUPIED]);
     const node = await screen.findByLabelText("Table 1: Ana, 4 guests");
     act(() => node.focus());
     expect(node).toHaveFocus();
-    const card = await screen.findByRole("dialog");
+    const card = await screen.findByRole("dialog", { name: "Reservation for Ana" });
     expect(node).toHaveAttribute("aria-describedby", card.id);
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(card.contains(document.activeElement)).toBe(true));
+    const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
+    expect(await within(panel).findByRole("button", { name: "End visit" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Reservation for Ana" })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });

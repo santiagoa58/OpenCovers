@@ -64,7 +64,7 @@ export interface Theme {
 /** The widget's built-in theme, as `apps/widget/src/styles.css` and `apps/widget/src/theme.ts` set it. */
 export const DEFAULT_THEME = {
   colors: {
-    primary: "#1f4d3a",
+    primary: "#672654",
     onPrimary: "#ffffff",
     background: "#ffffff",
     surface: "#f5f3ef",
@@ -78,8 +78,8 @@ export const DEFAULT_THEME = {
 
 /** The widget's dark built-in colors, as the dark block of `apps/widget/src/styles.css` sets them. */
 export const DEFAULT_DARK_COLORS: Record<ColorKey, string> = {
-  primary: "#6fcf9f",
-  onPrimary: "#0d2018",
+  primary: "#e6bfd9",
+  onPrimary: "#33162a",
   background: "#181715",
   surface: "#262420",
   text: "#f1eee8",
@@ -129,6 +129,7 @@ const HEX = /^#[0-9a-f]{6}$/;
 
 /** A logo address the API accepts: `https`, a host, no credentials, no spaces, up to 2048 characters. */
 export function isLogoUrl(text: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
   if (text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
   try {
     const u = new URL(text);
@@ -143,6 +144,7 @@ export function isLogoUrl(text: string): boolean {
  * whitespace or control characters, up to 2048 characters.
  */
 export function isPrivacyNoticeUrl(text: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
   if (!/^https:\/\//i.test(text) || text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
   const authority = text.slice(8).split(/[/?#]/, 1)[0] ?? "";
   if (authority === "" || authority.includes("@")) return false;

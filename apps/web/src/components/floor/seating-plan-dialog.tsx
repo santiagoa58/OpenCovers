@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { cn } from "cn";
+import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import { api, type Reservation, type SeatingPlanChange, type Table } from "@/lib/api";
-import { shiftIso } from "@/lib/date";
+import { dateTime, longDate, shiftIso } from "@/lib/date";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
 import { draftChanges, draftIssues, editDraft, projectDraft, staleDraft, type Draft, type DraftIssue } from "@/lib/seating-draft";
@@ -34,8 +36,8 @@ export function SeatingPlanDialog({ venueId, date, onClose }: { venueId: string;
         onInteractOutside={event => event.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>{t("floor.draft.title", { date })}</DialogTitle>
-          <DialogDescription>{t("floor.draft.intro")}</DialogDescription>
+          <DialogTitle>{t("floor.draft.title")}</DialogTitle>
+          <DialogDescription>{t("floor.draft.intro", { date: longDate(date) })}</DialogDescription>
         </DialogHeader>
         {!reservations.data || !tables.data ? (
           <>
@@ -85,10 +87,25 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
   const shown = visible.filter(row => !normalizedSearch ||
     [name(row.id), ...(row.tables ?? []).map(tableName)].some(value => value.toLocaleLowerCase().includes(normalizedSearch)));
 
+  // The plan is undone by the plan that puts every party back: its old tables and size, at the version this save
+  // gave it. It runs from the toast after the dialog has closed, so it uses nothing of the component.
+  const undoPlan = async (inverse: SeatingPlanChange[]) => {
+    try {
+      await api.applySeatingPlan(venueId, inverse, crypto.randomUUID());
+      toast.success(t("undo.planUndone"));
+    } catch {
+      toast.error(t("undo.planFailed"));
+    } finally {
+      void queryClient.invalidateQueries();
+    }
+  };
+
   const save = useMutation({
-    mutationFn: (input: { changes: SeatingPlanChange[]; key: string }) => api.applySeatingPlan(venueId, input.changes, input.key),
-    onSuccess: () => {
-      toast.success(t("floor.draft.saved"));
+    mutationFn: (input: { changes: SeatingPlanChange[]; key: string; inverse: SeatingPlanChange[] | null }) =>
+      api.applySeatingPlan(venueId, input.changes, input.key),
+    onSuccess: (_answer, input) => {
+      const inverse = input.inverse;
+      toast.success(t("floor.draft.saved"), inverse ? { action: { label: t("common.undo"), onClick: () => void undoPlan(inverse) } } : undefined);
       void queryClient.invalidateQueries();
       onClose();
     },
@@ -154,7 +171,18 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
     if (!dirty || issues.length || stale || busy || loadError) return;
     const fingerprint = JSON.stringify(changes);
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
-    save.mutate({ changes, key: request.current.key });
+    // A party that had no table before cannot be put back by a plan (a plan always seats), so that save has no Undo.
+    // `live` holds the bookings as the server has them; the rows on screen already carry the draft.
+    const before = changes.map((change) => live.find((row) => row.id === change.id));
+    const inverse = before.every((row) => row && (row.tables?.length ?? 0) > 0)
+      ? changes.map((change, index) => ({
+          id: change.id,
+          expectedVersion: change.expectedVersion + 1,
+          partySize: (before[index] as Reservation).partySize,
+          tables: (before[index] as Reservation).tables as string[],
+        }))
+      : null;
+    save.mutate({ changes, key: request.current.key, inverse });
   }
 
   function issueText(issue: DraftIssue) {
@@ -173,32 +201,42 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
     ));
   }
 
+  const when = (row: { date: string; time: string }) =>
+    row.date === date ? displayTime(row.time) : t("floor.draft.adjacentDate", { date: dateTime(row.date, { day: "numeric", month: "short" }), time: displayTime(row.time) });
+  const blocked = stale || loadError || save.isError || issues.length > 0;
+
   return (
     <>
       <div className="space-y-4 min-w-0">
-        <div className="rounded-lg border bg-card p-3 space-y-2 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2" role="status">
-            <strong>{t("floor.draft.changed", { count: changes.length })}</strong>
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm",
+            blocked ? "border-destructive/50 bg-destructive/5" : dirty ? "border-tint/40 bg-primary/5" : "bg-muted/40",
+          )}
+        >
+          <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1" role="status">
+            {blocked && <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />}
+            {!blocked && dirty && <PencilLineIcon className="size-4 shrink-0 text-tint" aria-hidden />}
+            <strong className="font-semibold">{dirty ? t("floor.draft.changed", { count: changes.length }) : t("floor.draft.changedNone")}</strong>
             <span className={issues.length || stale ? "font-medium text-destructive" : "text-muted-foreground"}>
-              {stale ? t("floor.draft.stale") : issues.length ? t("floor.draft.issues") : t("floor.draft.ready")}
+              {stale ? t("floor.draft.stale") : issues.length ? t("floor.draft.issues") : dirty ? t("floor.draft.ready") : t("floor.draft.live")}
             </span>
-          </div>
+          </p>
           {(stale || loadError || save.isError) && (
             <div className="flex flex-wrap items-center gap-2" role="alert">
-              {loadError ? t("floor.draft.loadFailed") : save.isError ? errorMessage(save.error, t("floor.draft.failed")) : t("floor.draft.stale")}
+              {loadError ? t("floor.draft.loadFailed") : save.isError ? errorMessage(save.error, t("floor.draft.failed")) : null}
               <Button variant="outline" size="sm" disabled={busy} onClick={() => void reloadDraft()}>{t("floor.draft.reload")}</Button>
             </div>
           )}
-          <p className="text-muted-foreground">{t("floor.draft.live")}</p>
         </div>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <section className="min-w-0 space-y-3" aria-labelledby="draft-reservations">
-            <h3 id="draft-reservations" className="font-semibold">{t("floor.draft.reservations")}</h3>
-            <div className="flex flex-wrap gap-3 items-center text-sm">
-              <input className={fieldClass} type="search" aria-label={t("floor.draft.search")} placeholder={t("floor.draft.search")}
+            <h3 id="draft-reservations" className="text-sm font-semibold text-muted-foreground">{t("floor.draft.reservations")}</h3>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <input className={cn(fieldClass, "min-w-40 flex-1")} type="search" aria-label={t("floor.draft.search")} placeholder={t("floor.draft.search")}
                 value={search} onChange={event => setSearch(event.target.value)} />
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={adjacent} onChange={event => setAdjacent(event.target.checked)} />
+              <label className="flex min-h-10 items-center gap-2">
+                <input type="checkbox" className="size-4 accent-primary" checked={adjacent} onChange={event => setAdjacent(event.target.checked)} />
                 {t("floor.draft.adjacent")}
               </label>
             </div>
@@ -207,68 +245,90 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
               const guest = name(row.id);
               const rowIssues = issues.filter(issue => issue.id === row.id);
               const assigned = row.tables ?? [];
+              const picked = selected === row.id;
               return (
-                <article key={row.id} className={`rounded-lg border p-3 space-y-2 ${rowIssues.length ? "border-destructive/60" : selected === row.id ? "border-primary" : ""}`}>
-                  <div className="flex flex-wrap justify-between items-start gap-2">
-                    <button type="button" disabled={busy} aria-pressed={selected === row.id}
+                <article key={row.id} className={cn(
+                  "space-y-2.5 rounded-lg border bg-card p-3 transition-colors",
+                  rowIssues.length ? "border-destructive/60" : picked ? "border-tint ring-2 ring-tint/25" : "",
+                )}>
+                  <div className="flex items-center gap-2">
+                    <button type="button" disabled={busy} aria-pressed={picked}
                       aria-label={t("floor.draft.select", { name: guest })} draggable={!busy}
                       onClick={() => setSelected(current => current === row.id ? null : row.id)}
                       onDragStart={event => { event.dataTransfer.setData("text/plain", row.id); event.dataTransfer.effectAllowed = "move"; setDragging(true); }}
                       onDragEnd={() => setDragging(false)}
                       title={t("floor.draft.drag", { name: guest })}
-                      className="text-left font-semibold rounded-md px-1 py-1 cursor-grab hover:bg-accent aria-pressed:bg-accent">
-                      {guest}
+                      className="-ml-1 flex min-h-10 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md px-1 text-left hover:bg-accent aria-pressed:bg-accent">
+                      <GripVerticalIcon className="size-4 shrink-0 text-muted-foreground max-lg:hidden" aria-hidden />
+                      <span className="shrink-0 text-sm font-semibold tabular-nums">{when(row)}</span>
+                      <span className="min-w-0 truncate font-semibold">{guest}</span>
                     </button>
-                    <span className="text-xs text-muted-foreground py-1">
-                      {row.date === date ? displayTime(row.time) : t("floor.draft.adjacentDate", { date: row.date, time: displayTime(row.time) })}
-                      {draft[row.id] && <span className="ml-2 font-medium">{t("floor.draft.edit")}</span>}
-                    </span>
+                    {draft[row.id] && (
+                      <>
+                        <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-tint">{t("floor.draft.edit")}</span>
+                        <Button type="button" variant="ghost" size="icon-sm" disabled={busy} title={t("floor.draft.reset", { name: guest })}
+                          aria-label={t("floor.draft.reset", { name: guest })} onClick={() => resetRow(row.id)}>
+                          <RotateCcwIcon aria-hidden />
+                        </Button>
+                      </>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-2 items-end">
-                    <label className="grid gap-1 text-xs">
-                      {t("floor.draft.guests", { name: guest })}
-                      <input type="number" min={1} step={1} disabled={busy} className={fieldClass + " w-24"}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <div className="flex items-center gap-1">
+                      <UsersIcon className="mr-1 size-4 text-muted-foreground" aria-hidden />
+                      <Button type="button" variant="outline" size="icon-sm" disabled={busy || row.partySize <= 1}
+                        aria-label={t("floor.draft.fewer", { name: guest })} onClick={() => patch(row.id, { partySize: row.partySize - 1 })}>
+                        <MinusIcon aria-hidden />
+                      </Button>
+                      <input type="number" inputMode="numeric" min={1} step={1} disabled={busy} aria-label={t("floor.draft.guests", { name: guest })}
+                        className={cn(fieldClass, "min-h-8 w-12 px-1 text-center font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none")}
                         value={row.partySize || ""} onChange={event => patch(row.id, { partySize: Number(event.target.value) })} />
-                    </label>
-                    <label className="grid gap-1 text-xs">
-                      {t("floor.draft.move", { name: guest })}
-                      <select className={fieldClass} disabled={busy} value="" onChange={event => patch(row.id, { tables: [event.target.value] })}>
-                        <option value="" disabled>{t("floor.draft.choose")}</option>
+                      <Button type="button" variant="outline" size="icon-sm" disabled={busy}
+                        aria-label={t("floor.draft.more", { name: guest })} onClick={() => patch(row.id, { partySize: (row.partySize || 0) + 1 })}>
+                        <PlusIcon aria-hidden />
+                      </Button>
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-sm:basis-full">
+                      {!assigned.length && <span className="rounded-md border border-dashed border-destructive/50 px-2 py-1 text-xs font-medium text-destructive">{t("floor.draft.noTable")}</span>}
+                      {assigned.map(id => (
+                        <button type="button" key={id} disabled={busy}
+                          aria-label={t("floor.draft.remove", { table: tableName(id), name: guest })} title={t("floor.draft.remove", { table: tableName(id), name: guest })}
+                          onClick={() => patch(row.id, { tables: assigned.filter(table => table !== id) })}
+                          className="inline-flex min-h-8 items-center gap-1 rounded-md border bg-muted/60 pr-1 pl-2 text-sm font-medium hover:bg-accent">
+                          {tableName(id)}<XIcon className="size-3.5 text-muted-foreground" aria-hidden />
+                        </button>
+                      ))}
+                      <select className={cn(fieldClass, "min-h-8 max-w-36 text-xs font-medium")} disabled={busy} value="" aria-label={t("floor.draft.move", { name: guest })}
+                        onChange={event => patch(row.id, { tables: [event.target.value] })}>
+                        <option value="" disabled>{t("floor.draft.moveShort")}</option>
                         {tableOptions()}
                       </select>
-                    </label>
-                    <label className="grid gap-1 text-xs">
-                      {t("floor.draft.add", { name: guest })}
-                      <select className={fieldClass} disabled={busy} value="" onChange={event => patch(row.id, { tables: [...assigned, event.target.value] })}>
-                        <option value="" disabled>{t("floor.draft.choose")}</option>
-                        {tableOptions(assigned)}
-                      </select>
-                    </label>
+                      {!!assigned.length && (
+                        <select className={cn(fieldClass, "min-h-8 max-w-36 text-xs font-medium")} disabled={busy} value="" aria-label={t("floor.draft.add", { name: guest })}
+                          onChange={event => patch(row.id, { tables: [...assigned, event.target.value] })}>
+                          <option value="" disabled>{t("floor.draft.addShort")}</option>
+                          {tableOptions(assigned)}
+                        </select>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {assigned.map(id => (
-                      <Button type="button" key={id} variant="outline" size="sm" disabled={busy}
-                        aria-label={t("floor.draft.remove", { table: tableName(id), name: guest })}
-                        onClick={() => patch(row.id, { tables: assigned.filter(table => table !== id) })}>{tableName(id)} ×</Button>
-                    ))}
-                    {assigned.length > 1 && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => patch(row.id, { tables: [] })}>{t("floor.draft.unassign")}</Button>}
-                    {draft[row.id] && <Button type="button" variant="ghost" size="sm" disabled={busy}
-                      onClick={() => resetRow(row.id)}>{t("floor.draft.reset", { name: guest })}</Button>}
-                  </div>
-                  {!!rowIssues.length && <ul className="text-sm text-destructive space-y-1">
-                    {rowIssues.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}
+                  {!!rowIssues.length && <ul className="space-y-1 text-sm font-medium text-destructive">
+                    {rowIssues.map((issue) => { const text = issueText(issue); return <li key={text}>{text}</li>; })}
                   </ul>}
                 </article>
               );
             })}
           </section>
           <section className="min-w-0 space-y-3" aria-labelledby="draft-tables">
-            <h3 id="draft-tables" className="font-semibold">{t("floor.draft.tables")}</h3>
-            <p role="status" className="text-sm text-muted-foreground">{selected && rowById.has(selected) ? t("floor.draft.selected", { name: name(selected) }) : t("floor.draft.chooseParty")}</p>
-            <div className="grid grid-cols-2 gap-2">
+            <h3 id="draft-tables" className="text-sm font-semibold text-muted-foreground">{t("floor.draft.tables")}</h3>
+            <p role="status" className={cn("text-sm", selected && rowById.has(selected) ? "font-medium text-tint" : "text-muted-foreground")}>
+              {selected && rowById.has(selected) ? t("floor.draft.selected", { name: name(selected) }) : t("floor.draft.chooseParty")}
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
               {sortedTables.map(table => {
                 const occupants = visible.filter(row => row.tables?.includes(table.id));
                 const conflict = issues.some(issue => issue.type === "overlap" && issue.tableId === table.id);
+                const mine = !!selected && occupants.some(row => row.id === selected);
                 return (
                   <button key={table.id} type="button" disabled={busy || (!selected && !dragging)}
                     onClick={() => { if (selected) patch(selected, { tables: [table.id] }); }}
@@ -279,12 +339,19 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                       if (dragging && rowById.has(id)) { setSelected(id); patch(id, { tables: [table.id] }); }
                       setDragging(false);
                     }}
-                    className={`rounded-lg border p-2 text-left min-w-0 min-h-16 disabled:cursor-default enabled:hover:bg-accent ${conflict ? "border-destructive/60" : ""}`}>
-                    <span className="block text-sm font-semibold">{t("floor.draft.table", { name: table.name, seats: table.seats })}</span>
-                    {conflict && <span className="block text-xs text-destructive">{t("floor.draft.conflictTable")}</span>}
+                    className={cn(
+                      "min-h-16 min-w-0 rounded-lg border p-2 text-left transition-colors disabled:cursor-default enabled:hover:border-tint enabled:hover:bg-accent",
+                      conflict ? "border-destructive/60 bg-destructive/5" : mine ? "border-tint bg-primary/5" : occupants.length ? "bg-card" : "border-dashed bg-transparent",
+                    )}>
+                    <span className="sr-only">{t("floor.draft.table", { name: table.name, seats: table.seats })}</span>
+                    <span className="flex items-center justify-between gap-2" aria-hidden>
+                      <span className="truncate text-sm font-semibold">{table.name}</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"><UsersIcon className="size-3.5" />{table.seats}</span>
+                    </span>
+                    {conflict && <span className="block text-xs font-medium text-destructive">{t("floor.draft.conflictTable")}</span>}
                     {occupants.length ? occupants.map(row => (
-                      <span key={row.id} className="block break-words text-xs text-muted-foreground">{name(row.id)} · {row.date === date ? displayTime(row.time) : t("floor.draft.adjacentDate", { date: row.date, time: displayTime(row.time) })}</span>
-                    )) : <span className="block text-xs text-muted-foreground">{t("floor.draft.noBookings")}</span>}
+                      <span key={row.id} className="mt-0.5 block text-xs break-words text-foreground/80"><span className="font-medium tabular-nums">{when(row)}</span> {name(row.id)}</span>
+                    )) : <span className="mt-0.5 block text-xs text-muted-foreground">{t("floor.draft.noBookings")}</span>}
                   </button>
                 );
               })}
@@ -292,12 +359,14 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
           </section>
         </div>
       </div>
-      <DialogFooter className="sticky bottom-0 z-10 border-t bg-background py-3">
-        <Button variant="outline" disabled={busy} onClick={() => { if (!dirty || window.confirm(t("floor.draft.discardConfirm"))) onClose(); }}>
+      <DialogFooter className="sticky bottom-0 z-10 flex-row items-center gap-2 border-t bg-background py-3 sm:justify-end">
+        <Button variant="ghost" disabled={busy} onClick={() => { if (!dirty || window.confirm(t("floor.draft.discardConfirm"))) onClose(); }}>
           {dirty ? t("floor.draft.discard") : t("floor.draft.close")}
         </Button>
-        <Button variant="outline" disabled={busy || history.length < 2} onClick={undo}>{t("floor.draft.undo")}</Button>
-        <Button disabled={busy || !dirty || !!issues.length || stale || loadError} onClick={apply}>
+        <Button variant="outline" disabled={busy || history.length < 2} onClick={undo}>
+          <Undo2Icon aria-hidden /><span className="max-sm:sr-only">{t("floor.draft.undo")}</span>
+        </Button>
+        <Button className="max-sm:flex-1" disabled={busy || !dirty || !!issues.length || stale || loadError} onClick={apply}>
           {save.isPending ? t("floor.draft.applying") : t("floor.draft.apply")}
         </Button>
       </DialogFooter>
