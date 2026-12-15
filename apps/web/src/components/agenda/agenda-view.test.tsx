@@ -41,6 +41,10 @@ function setup(initial: Reservation, extra: Parameters<typeof mockApi>[0] = {}) 
   return { api, state, user: userEvent.setup() };
 }
 
+function rowOf(guest: string) {
+  return screen.getByText(guest).closest("[data-slot=reservation-row]") as HTMLElement;
+}
+
 async function openRowMenu(user: ReturnType<typeof userEvent.setup>, guest = "Jane Doe") {
   const row = (await screen.findByText(guest)).closest("[data-slot=reservation-row]") as HTMLElement;
   await user.click(within(row).getByRole("button", { name: /^Actions for/ }));
@@ -89,7 +93,7 @@ describe("AgendaView actions", () => {
     expect(api.writes()[0].path).toBe("/v1/venues/v1/reservations/r1/status");
     expect(api.writes()[0].body).toEqual({ status: "seated" });
     expect(api.writes()[0].headers["Idempotency-Key"]).toBeTruthy();
-    expect(await screen.findByText("Seated")).toBeInTheDocument();
+    await waitFor(() => expect(within(rowOf("Jane Doe")).getByText("Seated")).toBeInTheDocument());
     expect(api.calls("GET", "/v1/venues/v1/agenda").length).toBeGreaterThan(agendaCallsBefore);
   });
 
@@ -136,7 +140,7 @@ describe("AgendaView actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Undo attended" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "seated" });
-    expect(await screen.findByText("Seated")).toBeInTheDocument();
+    await waitFor(() => expect(within(rowOf("Jane Doe")).getByText("Seated")).toBeInTheDocument());
   });
 
   it("shows shared-table names below the reservation label", async () => {
@@ -380,10 +384,39 @@ describe("AgendaView overview", () => {
   it("summarizes the day without counting cancelled bookings", async () => {
     setupDay();
     await screen.findByText("Ana");
-    const stat = (label: string) => screen.getByText(label).nextElementSibling;
-    expect(stat("Reservations")).toHaveTextContent("2");
-    expect(stat("Covers")).toHaveTextContent("6");
-    expect(stat("Needs table")).toHaveTextContent("1");
+    const filters = within(screen.getByTestId("agenda-filters"));
+    const count = (label: string) => filters.getByText(label).nextElementSibling;
+    expect(count("All")).toHaveTextContent("2");
+    expect(count("To arrive")).toHaveTextContent("2");
+    expect(count("Needs table")).toHaveTextContent("1");
+    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 bookings · 6 covers");
+  });
+
+  it("narrows the list with a tap on a count, and back with a second tap", async () => {
+    const { user } = setupDay();
+    await screen.findByText("Ana");
+    await user.click(screen.getByRole("button", { name: /^Needs table/ }));
+    expect(screen.getByText("Beto")).toBeInTheDocument();
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Needs table/ }));
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+    expect(screen.getByText("Cris")).toBeInTheDocument();
+  });
+
+  it("finds a reservation by guest or by table, and says when nothing matches", async () => {
+    const { user } = setupDay();
+    await screen.findByText("Ana");
+    const search = screen.getByRole("searchbox", { name: "Find a guest, contact or table" });
+    await user.type(search, "bet");
+    expect(screen.getByText("Beto")).toBeInTheDocument();
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "zzz");
+    expect(screen.getByText("No reservations match.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all reservations" }));
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+    expect(search).toHaveValue("");
   });
 
   it("groups the bookings by service", async () => {

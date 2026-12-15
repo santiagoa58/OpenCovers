@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { cn } from "cn";
 import {
   CalendarPlusIcon,
   PrinterIcon,
+  SearchIcon,
 } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { PageHeader } from "@/components/layout/page-header";
-import { Stat } from "@/components/stat";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
@@ -21,7 +23,7 @@ import { useNavigation } from "@/components/layout/navigation";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
-import { useT } from "@/i18n";
+import { type MessageKey, useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
 import { useUrlDate } from "@/lib/url-state";
@@ -37,6 +39,16 @@ function groupByService(reservations: Reservation[]) {
   return groups;
 }
 
+type FilterId = "all" | "arriving" | "seated" | "finished" | "needsTable";
+
+const FILTERS: { id: FilterId; labelKey: MessageKey }[] = [
+  { id: "all", labelKey: "agenda.filter.all" },
+  { id: "arriving", labelKey: "agenda.filter.arriving" },
+  { id: "seated", labelKey: "agenda.filter.seated" },
+  { id: "finished", labelKey: "agenda.filter.finished" },
+  { id: "needsTable", labelKey: "agenda.stat.needsTable" },
+];
+
 export function AgendaView({ venueId }: { venueId: string }) {
   const t = useT();
   const [date, setDate] = useUrlDate();
@@ -47,6 +59,8 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const [cancelling, setCancelling] = useState<Reservation | null>(null);
   const [tracing, setTracing] = useState<Reservation | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FilterId>("all");
+  const [query, setQuery] = useState("");
   const readOnly = useNavigation()?.role === "read";
   const actions = useReservationActions(venueId);
   const { data, isPending, isError, error, isRefetching, refetch } = useAgenda(venueId, date);
@@ -58,7 +72,24 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const needTable = active.filter(
     (r) => ["booked", "seated"].includes(r.status) && (r.tables ?? []).length === 0,
   ).length;
-  const groups = groupByService(reservations);
+  const counts: Record<FilterId, number> = {
+    all: active.length,
+    arriving: reservations.filter((r) => r.status === "booked").length,
+    seated: reservations.filter((r) => r.status === "seated").length,
+    finished: reservations.filter((r) => r.status === "attended").length,
+    needsTable: needTable,
+  };
+  const words = query.trim().toLocaleLowerCase();
+  const visible = reservations.filter((r) => {
+    if (filter === "arriving" && r.status !== "booked") return false;
+    if (filter === "seated" && r.status !== "seated") return false;
+    if (filter === "finished" && r.status !== "attended") return false;
+    if (filter === "needsTable" && !(["booked", "seated"].includes(r.status) && (r.tables ?? []).length === 0)) return false;
+    if (!words) return true;
+    const haystack = [r.guest.name, r.guest.contact, ...(r.tables ?? []).map((id) => tableNames.get(id) ?? "")];
+    return haystack.some((text) => text?.toLocaleLowerCase().includes(words));
+  });
+  const groups = groupByService(visible);
 
   return (
     <div className="space-y-6">
@@ -72,7 +103,9 @@ export function AgendaView({ venueId }: { venueId: string }) {
               <PrinterIcon className="size-4" />
               {t("preshift.print")}
             </Button>
-            <Button onClick={() => setWalkInOpen(true)}>{t("agenda.walkIn")}</Button>
+            <Button className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
+              {t("agenda.walkIn")}
+            </Button>
           </>
         }
       />
@@ -86,8 +119,8 @@ export function AgendaView({ venueId }: { venueId: string }) {
         empty={reservations.length === 0}
         loadingContent={
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-24" />)}
+            <div className="flex gap-2">
+              {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-10 w-28 rounded-full" />)}
             </div>
             <Skeleton className="h-64 w-full" />
           </div>
@@ -100,12 +133,75 @@ export function AgendaView({ venueId }: { venueId: string }) {
           />
         }
       >
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label={t("agenda.stat.reservations")} value={active.length} />
-            <Stat label={t("agenda.stat.covers")} value={active.reduce((n, r) => n + r.partySize, 0)} />
-            <Stat label={t("agenda.stat.seated")} value={active.filter((r) => r.status === "seated").length} />
-            <Stat label={t("agenda.stat.needsTable")} value={needTable} tone={needTable > 0 ? "danger" : "default"} />
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              {/* The day's counts are also its filters: one tap narrows the list to who is still to arrive or seated. */}
+              <fieldset
+                aria-label={t("agenda.filter.label")}
+                data-testid="agenda-filters"
+                className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+              >
+                {FILTERS.filter(({ id }) => id !== "needsTable" || needTable > 0).map(({ id, labelKey }) => {
+                  const on = filter === id;
+                  const danger = id === "needsTable";
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setFilter(on ? "all" : id)}
+                      className={cn(
+                        "inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-[background-color,color,border-color,transform] duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:h-9",
+                        on
+                          ? danger
+                            ? "border-destructive bg-destructive text-white"
+                            : "border-primary bg-primary text-primary-foreground"
+                          : danger
+                            ? "border-transparent bg-danger-soft text-destructive hover:brightness-95"
+                            : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
+                      )}
+                    >
+                      <span>{t(labelKey)}</span>
+                      <span className={cn("tabular-nums", on ? "opacity-80" : danger ? "" : "text-muted-foreground")}>{counts[id]}</span>
+                    </button>
+                  );
+                })}
+              </fieldset>
+              <div className="relative md:w-72">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("agenda.search")}
+                  aria-label={t("agenda.search")}
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            {groups.length > 1 && (
+              <p className="px-1 text-sm text-muted-foreground tabular-nums" data-testid="agenda-summary">
+                {t("agenda.bookings", { count: active.length })} ·{" "}
+                {t("agenda.covers", { count: active.reduce((n, r) => n + r.partySize, 0) })}
+              </p>
+            )}
           </div>
+
+          {groups.length === 0 && (
+            <div className="rounded-xl border border-dashed bg-card px-6 py-10 text-center">
+              <p className="font-medium">{t("agenda.noMatches")}</p>
+              <Button
+                variant="link"
+                className="mt-1"
+                onClick={() => {
+                  setFilter("all");
+                  setQuery("");
+                }}
+              >
+                {t("agenda.clearFilters")}
+              </Button>
+            </div>
+          )}
 
           {groups.map((group) => (
             <section key={group.service} className="space-y-2">
