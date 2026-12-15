@@ -10,11 +10,14 @@ import {
   type UIMessage,
 } from "ai";
 import type { Context, Hono, MiddlewareHandler } from "hono";
-import { assistantModel } from "../lib/assistant/model";
+import { bodyLimit } from "hono/body-limit";
+import { assistantMessageError, MAX_ASSISTANT_ATTACHMENT_BYTES, MAX_ASSISTANT_BODY } from "../lib/assistant/attachments";
+import { assistantCatalog, defaultAssistantModel } from "../lib/assistant/catalog";
+import { assistantEnabled, assistantModel } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
 import { localDateTime } from "../lib/time";
-import { ASSISTANT_MAX_USER_TEXT, assistantChatSchema } from "./assistant-schemas";
+import { assistantChatSchema } from "./assistant-schemas";
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
@@ -28,11 +31,22 @@ const MAX_OUTPUT_TOKENS = 4000;
  * venue and the chat, a POST, is refused to the `read` role. Session only: an API key has the MCP server.
  */
 export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: MiddlewareHandler<AppEnv>) {
-  app.get("/v1/venues/:venueId/assistant", staffSessionOnly, (c) => c.json({ enabled: assistantModel() !== null }));
+  app.get("/v1/venues/:venueId/assistant", staffSessionOnly, (c) => c.json({ enabled: assistantEnabled() }));
+  app.get("/v1/venues/:venueId/assistant/models", staffSessionOnly, async (c) => {
+    if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
+    const models = await assistantCatalog().catch(() => null);
+    if (!models) return sendError(c, "transient");
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      models: models.map(({ id, name, input, output, pdf }) => ({ id, name, input, output, pdf })),
+      defaultModel: defaultAssistantModel(models)?.id ?? null,
+      maxAttachmentBytes: MAX_ASSISTANT_ATTACHMENT_BYTES,
+    });
+  });
 
-  app.post("/v1/venues/:venueId/assistant/chat", staffSessionOnly, async (c) => {
-    const model = assistantModel();
-    if (!model) return sendError(c, "assistant_unavailable");
+  const limit = bodyLimit({ maxSize: MAX_ASSISTANT_BODY, onError: (c) => sendError(c, "assistant_attachment_invalid") });
+  app.post("/v1/venues/:venueId/assistant/chat", staffSessionOnly, limit, async (c) => {
+    if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
     const parsed = assistantChatSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return sendError(c, "invalid_request");
     const { locale = "en", timeFormat = "24h" } = parsed.data;
@@ -44,11 +58,18 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     const api = venueApi(app, c, venueId, parsed.data.id ?? "");
     const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date });
     const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
-    if (!validated.success || !validated.data.every(acceptable)) return sendError(c, "invalid_request");
+    if (!validated.success) return sendError(c, "invalid_request");
+    const models = await assistantCatalog().catch(() => null);
+    if (!models) return sendError(c, "transient");
+    const selected = parsed.data.model;
+    const choice = selected ? models.find((entry) => entry.id === selected) : defaultAssistantModel(models);
+    if (!choice) return sendError(c, "assistant_model_unavailable");
     const messages = validated.data;
+    const invalid = assistantMessageError(messages, choice.pdf);
+    if (invalid) return sendError(c, invalid);
 
     const result = streamText({
-      model,
+      model: assistantModel(choice.id),
       instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, locale, timeFormat }),
       // A tool call cut short by Stop has no result, and a model rejects a history that holds one.
       messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
@@ -57,7 +78,7 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       stopWhen: isStepCount(MAX_STEPS),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // Staff are mid-service: a short think is enough to look a party up and propose one change.
-      reasoning: "low",
+      reasoning: choice.lowReasoning ? "low" : undefined,
       maxRetries: 1,
       abortSignal: c.req.raw.signal,
       onError: ({ error }) => logFailure(error),
@@ -76,18 +97,6 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       }),
     });
   });
-}
-
-/** The person's messages are text of a bounded size, and no message claims to be the system. */
-function acceptable(message: UIMessage): boolean {
-  if (message.role === "assistant") return true;
-  if (message.role !== "user") return false;
-  let length = 0;
-  for (const part of message.parts) {
-    if (part.type !== "text") return false;
-    length += part.text.length;
-  }
-  return length > 0 && length <= ASSISTANT_MAX_USER_TEXT;
 }
 
 // The conversation is the venue's guests and the staff's words, so a failure is logged by its kind and never whole:

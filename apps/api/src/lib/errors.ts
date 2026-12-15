@@ -56,6 +56,8 @@ export const ERRORS = {
   // The public waitlist of ADR-0021 (stage 11): a join refused for a closed date, the waitlist off, email off or a cap.
   waitlist_unavailable: { status: 409, retryable: false },
   // The in-app assistant of ADR-0027: the instance has no credential for the model gateway (`AI_GATEWAY_API_KEY` or a Vercel OIDC token).
+  assistant_model_unavailable: { status: 409, retryable: false },
+  assistant_attachment_invalid: { status: 400, retryable: false },
   assistant_unavailable: { status: 503, retryable: false },
 } as const satisfies Record<string, { status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503; retryable: boolean }>;
 

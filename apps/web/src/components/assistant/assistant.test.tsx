@@ -12,6 +12,10 @@ import { AssistantToggle } from "./assistant-toggle";
 const VENUE = "v1";
 const CHAT = `/v1/venues/${VENUE}/assistant/chat`;
 
+const MODELS = [`openai/first`, `openai/second`].map((id, index) => ({
+  id, name: index === 0 ? "First model" : "Second model", input: 0.2, output: 0.5, pdf: true,
+}));
+
 const reservation = {
   id: "r1",
   venueId: VENUE,
@@ -104,6 +108,7 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] 
       if (path === `/v1/venues/${VENUE}/waitlist`) return json({ entries: [] });
       if (path === "/v1/venues") return json({ venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] });
       if (path === `/v1/venues/${VENUE}/assistant`) return json({ enabled });
+      if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models: MODELS, defaultModel: MODELS[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
       if (path === `/v1/venues/${VENUE}/tables`) return json({ tables });
       if (path === `/v1/venues/${VENUE}/reservations/r1`) return json(reservation);
       return json({ code: "not_found" }, 404);
@@ -121,6 +126,7 @@ function sentCall(request: Sent, toolCallId: string) {
 async function ask(question: string) {
   const user = userEvent.setup();
   const box = await screen.findByRole("textbox", { name: "Message to the assistant" });
+  await screen.findByRole("option", { name: "First model" });
   await user.type(box, `${question}{Enter}`);
   return user;
 }
@@ -494,4 +500,30 @@ describe("what goes back to the server", () => {
     expect(sent.at(-1)?.id).toBe("m11");
     expect(recent(turns(1, "y".repeat(200_000)))).toHaveLength(2);
   });
+});
+
+
+it("keeps the chosen model and selected image in the proposal and approval requests", async () => {
+  const { chats } = mockServer({ answers: [PROPOSAL, APPLIED] });
+  const { container } = renderWithApp(<AssistantDock />);
+  const user = userEvent.setup();
+  await screen.findByRole("option", { name: "First model" });
+  const picker = screen.getByRole("combobox", { name: "Model" });
+  await user.selectOptions(picker, "openai/second");
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!input) throw new Error("The attachment picker is missing");
+  await user.upload(input, new File([new Uint8Array([1, 2, 3])], "schedule.webp", { type: "image/webp" }));
+  await screen.findByRole("button", { name: "Remove schedule.webp" });
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  const approve = await screen.findByRole("button", { name: "Apply" });
+  expect(picker).toBeDisabled();
+  await user.click(approve);
+  await waitFor(() => expect(chats()).toHaveLength(2));
+  for (const chat of chats()) {
+    const body = chat.body as { model: string; messages: UIMessage[] };
+    expect(body.model).toBe("openai/second");
+    expect(body.messages[0]).toMatchObject({ role: "user", parts: expect.arrayContaining([
+      { type: "file", mediaType: "image/webp", filename: "schedule.webp", url: "data:image/webp;base64,AQID" },
+    ]) });
+  }
 });

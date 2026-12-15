@@ -1,14 +1,12 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import type { ChatStatus, UIMessage } from "ai";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ChatStatus, FileUIPart, UIMessage } from "ai";
 import {
   ArrowDownIcon,
-  ArrowUpIcon,
   CheckIcon,
   CircleAlertIcon,
   HandIcon,
   LoaderCircleIcon,
   SparklesIcon,
-  SquareIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { cn } from "cn";
@@ -18,9 +16,8 @@ import { apiErrorText } from "@/lib/error-message";
 import { ChangeCard } from "./change-card";
 import { changePhase, changesOf, isWrite, shortDate, text, toToolCall, type ToolCall } from "./changes";
 import { useAssistantSession } from "./session";
-
-/** The longest message the server reads (`ASSISTANT_MAX_USER_TEXT`). */
-const MAX_TEXT = 4000;
+import { AssistantComposer } from "./assistant-composer";
+import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
 
 const SUGGESTIONS: MessageKey[] = [
   "assistant.suggestion.arrivals",
@@ -45,6 +42,10 @@ export function AssistantThread({
   status,
   error,
   outbox = null,
+  draft,
+  controls,
+  maxBytes,
+  pdf,
   onSend,
   onStop,
   onRetry,
@@ -53,8 +54,12 @@ export function AssistantThread({
   status: ChatStatus;
   error?: Error;
   /** A message the person sent that waits for a held cancellation to be applied first. */
-  outbox?: string | null;
-  onSend: (text: string) => void;
+  outbox?: AssistantSubmission | null;
+  draft: AssistantDraft;
+  controls: ReactNode;
+  maxBytes: number;
+  pdf: boolean;
+  onSend: (message: AssistantSubmission) => void;
   onStop: () => void;
   onRetry: () => void;
 }) {
@@ -99,7 +104,7 @@ export function AssistantThread({
     setAway(!atEnd);
   };
 
-  const send = (value: string) => {
+  const send = (value: AssistantSubmission) => {
     following.current = true;
     setAway(false);
     onSend(value);
@@ -117,17 +122,18 @@ export function AssistantThread({
 
   return (
     <>
+      {controls}
       <div className="relative min-h-0 flex-1">
         <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain">
           <div ref={content} className="flex min-h-full flex-col gap-4 px-4 py-4">
             {messages.length === 0 ? (
-              <Welcome onPick={send} />
+              <Welcome onPick={(text) => send({ text, files: [] })} disabled={!maxBytes || working} />
             ) : (
               messages.map((message, index) => (
                 <Message key={message.id} message={message} live={working && index === messages.length - 1} />
               ))
             )}
-            {outbox !== null && <Said text={outbox} waiting />}
+            {outbox !== null && <Said text={outbox.text} files={outbox.files} waiting />}
             {quiet && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />
@@ -186,12 +192,13 @@ export function AssistantThread({
           )}
         </div>
       )}
-      <Composer working={working} blocked={queued && undecided > 0} onSend={send} onStop={onStop} />
+      <AssistantComposer working={working} blocked={outbox !== null || (queued && undecided > 0)}
+        draft={draft} maxBytes={maxBytes} pdf={pdf} onSend={send} onStop={onStop} />
     </>
   );
 }
 
-function Welcome({ onPick }: { onPick: (text: string) => void }) {
+function Welcome({ onPick, disabled }: { onPick: (text: string) => void; disabled: boolean }) {
   const t = useT();
   return (
     <div className="flex flex-1 flex-col justify-center gap-5 py-6">
@@ -207,6 +214,7 @@ function Welcome({ onPick }: { onPick: (text: string) => void }) {
           <li key={key}>
             <button
               type="button"
+              disabled={disabled}
               onClick={() => onPick(t(key))}
               className="w-full rounded-xl border bg-card px-3.5 py-2.5 text-left text-sm shadow-xs transition-colors outline-none hover:border-ring/50 hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
@@ -224,7 +232,7 @@ function messageText(message: UIMessage): string {
 }
 
 /** Something the person said. `waiting` is a message that will be sent once a held cancellation has been applied. */
-function Said({ text: value, waiting = false }: { text: string; waiting?: boolean }) {
+function Said({ text: value, files = [], waiting = false }: { text: string; files?: FileUIPart[]; waiting?: boolean }) {
   const t = useT();
   return (
     <div className="flex flex-col items-end gap-1">
@@ -236,6 +244,11 @@ function Said({ text: value, waiting = false }: { text: string; waiting?: boolea
       >
         <span className="sr-only">{`${t("assistant.you")}: `}</span>
         {value}
+        {files.length > 0 && (
+          <span className="mt-1 block break-all text-xs opacity-90">
+            {files.map((file) => t("assistant.attachment.sent", { name: file.filename ?? t("assistant.attachment.unnamed") })).join("\n")}
+          </span>
+        )}
       </p>
       {waiting && <p className="text-xs text-muted-foreground">{t("assistant.outbox")}</p>}
     </div>
@@ -243,7 +256,7 @@ function Said({ text: value, waiting = false }: { text: string; waiting?: boolea
 }
 
 function Message({ message, live }: { message: UIMessage; live: boolean }) {
-  if (message.role === "user") return <Said text={messageText(message)} />;
+  if (message.role === "user") return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} />;
   if (message.role !== "assistant") return null;
 
   // Lookups that follow each other read as one short list, not as separate blocks.
@@ -335,74 +348,4 @@ function chatErrorText(error: Error, fallback: string): string {
     // Not an API error body.
   }
   return fallback;
-}
-
-function Composer({
-  working,
-  blocked,
-  onSend,
-  onStop,
-}: {
-  working: boolean;
-  blocked: boolean;
-  onSend: (text: string) => void;
-  onStop: () => void;
-}) {
-  const t = useT();
-  const [value, setValue] = useState("");
-  const field = useRef<HTMLTextAreaElement>(null);
-  const ready = value.trim().length > 0 && !working && !blocked;
-
-  useEffect(() => {
-    field.current?.focus();
-  }, []);
-
-  const submit = (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!ready) return;
-    onSend(value.trim());
-    setValue("");
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter sends; Shift+Enter is a new line; Enter that confirms an IME composition is neither.
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    submit();
-  };
-
-  return (
-    <form onSubmit={submit} className="border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="rounded-xl border border-input bg-card shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-        <textarea
-          ref={field}
-          rows={1}
-          value={value}
-          maxLength={MAX_TEXT}
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={onKeyDown}
-          aria-label={t("assistant.input.label")}
-          aria-describedby="assistant-input-hint"
-          placeholder={t("assistant.input.placeholder")}
-          className="block field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
-        />
-        <div className="flex items-center justify-end gap-2 px-2 pb-2 sm:justify-between">
-          {/* The keys are for a keyboard: a phone shows this line only when it has something to say. */}
-          <p id="assistant-input-hint" className={cn("min-w-0 pl-1 text-xs text-muted-foreground", !blocked && "max-sm:sr-only")}>
-            {blocked ? t("assistant.input.decideFirst") : t("assistant.input.hint")}
-          </p>
-          {working ? (
-            <Button type="button" variant="secondary" size="icon-sm" className="rounded-full" aria-label={t("assistant.stop")} onClick={onStop}>
-              <SquareIcon className="size-3 fill-current" />
-            </Button>
-          ) : (
-            <Button type="submit" size="icon-sm" className="rounded-full" aria-label={t("assistant.send")} disabled={!ready}>
-              <ArrowUpIcon />
-            </Button>
-          )}
-        </div>
-      </div>
-      <p className="mt-2 text-center text-[0.6875rem] leading-4 text-balance text-muted-foreground">{t("assistant.disclaimer")}</p>
-    </form>
-  );
 }

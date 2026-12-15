@@ -1,8 +1,21 @@
 {$SITE_ADDRESS:http://localhost} {
 	encode gzip
 
-	# Above the API's own limits (256 KB, and 16 KB under /v1/public), which answer with the JSON error.
-	request_body {
+	# Keep proxy limits above the API's JSON errors. Only the staff chat POST carries inline attachments.
+	@assistantChat {
+		method POST
+		path_regexp ^/v1/venues/[^/]+/assistant/chat$
+	}
+	@standardBody {
+		not {
+			method POST
+			path_regexp ^/v1/venues/[^/]+/assistant/chat$
+		}
+	}
+	request_body @assistantChat {
+		max_size 13MiB
+	}
+	request_body @standardBody {
 		max_size 1MiB
 	}
 

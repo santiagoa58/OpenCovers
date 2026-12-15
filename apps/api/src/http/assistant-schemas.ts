@@ -12,6 +12,7 @@ export const ASSISTANT_MAX_USER_TEXT = 4000;
  */
 export const assistantChatSchema = z.strictObject({
   id: z.string().min(1).max(100).optional(),
+  model: z.string().min(1).max(120).optional(),
   messages: z.array(z.unknown()).min(1).max(ASSISTANT_MAX_MESSAGES),
   locale: z.enum(["en", "es"]).optional(),
   timeFormat: z.enum(["12h", "24h"]).optional(),

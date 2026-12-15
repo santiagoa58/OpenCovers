@@ -6,7 +6,7 @@ Every error response is `{"code": "...", "message": "...", "retryable": true|fal
 
 ## Request errors
 
-- `invalid_request`: the request is malformed or fails validation. A body over 16 KB under `/v1/public/` or over 256 KB elsewhere gets it, and so does a staff write made with a session cookie whose body is not `application/json`. Not retryable.
+- `invalid_request`: the request is malformed or fails validation. A body over 16 KB under `/v1/public/` or over 256 KB on regular routes gets it (assistant chat has its own attachment limit), and so does a staff write made with a session cookie whose body is not `application/json`. Not retryable.
 - `venue_not_found`: the venue does not exist, or the caller cannot see it. Indistinguishable from not found. Not retryable.
 - `reservation_not_found`: the reservation does not exist, or the caller cannot see it. Not retryable.
 - `waitlist_entry_not_found`: the waitlist entry does not exist, or the caller cannot see it. Not retryable.
@@ -31,7 +31,9 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 
 The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assistant.md).
 
-- `assistant_unavailable`: the instance has no assistant, because no model is configured (the server has no credential for the model gateway: `AI_GATEWAY_API_KEY`, or a Vercel OIDC token). `POST /assistant/chat` only. `503`. Nothing is sent to a model and nothing is written. An administrator of the instance turns the assistant on; until then the same request fails the same way. Not retryable.
+- `assistant_unavailable`: the instance has no AI Gateway credential. Assistant model catalog and chat only. `503`. Not retryable. Configure a gateway credential first.
+- `assistant_model_unavailable`: the selected model is absent from the eligible catalog or the catalog has no eligible models. Assistant chat only. `409`. Choose a model from the refreshed catalog. Not retryable.
+- `assistant_attachment_invalid`: an assistant attachment is not an inline image or supported PDF, or exceeds the attachment or request size limit. Assistant chat only. `400`. Change the attachment before retrying. Not retryable.
 
 ## Auth
 

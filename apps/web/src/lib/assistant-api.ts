@@ -16,6 +16,29 @@ export async function getAssistantStatus(venueId: string): Promise<{ enabled: bo
   return (await res.json()) as { enabled: boolean };
 }
 
+export interface AssistantCatalogModel {
+  id: string;
+  name: string;
+  input: number;
+  output: number;
+  pdf: boolean;
+}
+
+export interface AssistantCatalog {
+  models: AssistantCatalogModel[];
+  defaultModel: string | null;
+  maxAttachmentBytes: number;
+}
+
+export async function getAssistantCatalog(venueId: string): Promise<AssistantCatalog> {
+  const res = await fetch(`/v1/venues/${encodeURIComponent(venueId)}/assistant/models`, { credentials: "same-origin" });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { code?: string } | null;
+    throw new ApiError(body?.code ?? "error", res.status);
+  }
+  return (await res.json()) as AssistantCatalog;
+}
+
 /** What a change made through the assistant can alter on the other screens. */
 const VENUE_DATA = ["agenda", "floor", "availability", "preshift", "waitlist", "reservation", "table-availability", "pacing"];
 

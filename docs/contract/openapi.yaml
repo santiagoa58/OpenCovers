@@ -21,8 +21,9 @@ info:
     docs/adr/0021-widget-day-status-zones-waitlist.md: `public_read`,
     `public_booking`, `public_venue`, `self_service` and `public_days`.
 
-    A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
-    fails with `invalid_request`. A write made with a staff session
+    A request body over 16 KB under `/public/`, or over 256 KB on regular
+    routes, fails with `invalid_request`. The authenticated assistant chat
+    POST has a 12 MiB request body limit. A write made with a staff session
     cookie, not a key, fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
     body is not `application/json`.
@@ -1958,6 +1959,43 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/assistant/models:
+    get:
+      operationId: assistant.models
+      summary: Models available to the in-app assistant
+      description: |
+        Returns eligible Vercel AI Gateway models for a staff session. They are
+        OpenAI streaming chat models with vision, tools and structured output
+        and standard input and output prices each below $1 per million tokens.
+        The server refreshes this catalog at most once per minute. An instance
+        without a gateway credential returns `assistant_unavailable` (503).
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: The eligible models, default model and attachment limit
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models, defaultModel, maxAttachmentBytes]
+                properties:
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, input, output, pdf]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        input: { type: number, description: Maximum standard USD price per million input tokens }
+                        output: { type: number, description: Maximum standard USD price per million output tokens }
+                        pdf: { type: boolean }
+                  defaultModel: { type: [string, "null"] }
+                  maxAttachmentBytes: { type: integer }
+        default:
+          $ref: "#/components/responses/Error"
+
   /venues/{venueId}/assistant/chat:
     post:
       operationId: assistant.chat
@@ -1984,15 +2022,18 @@ paths:
         A refused write comes back inside the stream as
         `{ "ok": false, "code": "<error code>" }`, not as an HTTP error.
 
-        No guest contact (email or phone), consent, guest id or attribution
-        is sent to the model or returned in the stream. Guest names, party
-        sizes, dates, times, tables, statuses and booking notes are.
+        Venue tools withhold guest contact, consent, guest id and attribution.
+        They return names, party sizes, dates, times, tables, statuses and notes.
+        Staff attachments go to the model as supplied and can contain details
+        present in the original file.
 
         The body is strict. `messages` are UI messages of the Vercel AI SDK
         (`id`, `role` of `user` or `assistant`, and `parts`), at most 60. A
-        message of the person holds text parts only, 4000 characters at most.
-        A `system` message, an unknown field or a malformed part fails with
-        `invalid_request`. The body takes no venue id.
+        staff message holds up to 4000 characters of text and may include inline
+        image or model-supported PDF `file` parts. The conversation allows 8 MB
+        of decoded attachments and a 12 MB request body. External file URLs are
+        refused. A `system` message, an unknown field or a malformed part fails
+        with `invalid_request`. The body takes no venue id.
 
         The answer is a UI message stream of the Vercel AI SDK: server-sent
         events of JSON chunks, with the header
@@ -2015,6 +2056,10 @@ paths:
                   description: |
                     The staff app's id of the conversation. It only scopes
                     the idempotency keys of the writes.
+                model:
+                  type: string
+                  maxLength: 120
+                  description: A model ID from the venue's assistant model catalog. Omit to use the current default.
                 messages:
                   type: array
                   minItems: 1
@@ -5128,4 +5173,6 @@ components:
         - self_service_closed
         - reservation_changed
         - waitlist_unavailable
+        - assistant_attachment_invalid
+        - assistant_model_unavailable
         - assistant_unavailable

@@ -1,8 +1,5 @@
 import { gateway, type LanguageModel } from "ai";
 
-/** The gateway model the assistant uses when `ASSISTANT_MODEL` is not set (ADR-0027). */
-export const DEFAULT_ASSISTANT_MODEL = "openai/gpt-6.1-terra";
-
 /** How the server proves itself to the Vercel AI Gateway. */
 export type AssistantAuth = "api-key" | "oidc";
 
@@ -30,12 +27,11 @@ export function assistantAuth(env: Record<string, string | undefined> = process.
   return null;
 }
 
-/**
- * The model of the in-app assistant, or null when the instance has none. Every model goes through the Vercel AI
- * Gateway: `ASSISTANT_MODEL` is a gateway model id (`creator/model`), never a provider's own SDK or key.
- */
-export function assistantModel(env: Record<string, string | undefined> = process.env): LanguageModel | null {
-  if (injected) return injected;
-  if (!assistantAuth(env)) return null;
-  return gateway(env.ASSISTANT_MODEL || DEFAULT_ASSISTANT_MODEL);
+export function assistantEnabled(): boolean {
+  return injected !== null || assistantAuth() !== null;
+}
+
+/** The route resolves this ID against the eligible gateway catalog before streaming. */
+export function assistantModel(id: string): LanguageModel {
+  return injected ?? gateway(id);
 }

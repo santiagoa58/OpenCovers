@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { DefaultChatTransport, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
 import { PlugZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,15 @@ import { useVenues } from "@/hooks/use-venues";
 import { toast } from "sonner";
 import { t as say, useT } from "@/i18n";
 import { api, type Reservation, type Venue } from "@/lib/api";
-import { assistantChatPath, getAssistantStatus, refreshVenueData } from "@/lib/assistant-api";
+import { assistantChatPath, getAssistantCatalog, getAssistantStatus, refreshVenueData } from "@/lib/assistant-api";
 import { venueNow } from "@/lib/date";
 import { undoWindow } from "@/lib/deferred";
 import { errorMessage } from "@/lib/error-message";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { AssistantPanel } from "./assistant-panel";
+import { AssistantModelPicker } from "./assistant-model-picker";
+import { useAssistantDraft, type AssistantSubmission } from "./assistant-draft";
 import { AssistantThread } from "./assistant-thread";
 import { changeKind, changePhase, changesOf, reservationIdOf, type ToolCall } from "./changes";
 import { AssistantSessionContext, type AssistantSession } from "./session";
@@ -26,7 +28,7 @@ const SENT_MESSAGES = 40;
 /** What the model is told about a change the person left undecided and moved on from. Not shown to the person. */
 const MOVED_ON = "The person wrote a new message instead of approving this change. It was not applied."; // i18n-ok
 
-/** The API refuses a body over 256 KB. Lookups are the bulk of a long conversation, so the oldest turns go first. */
+/** Give text and tool results a separate history budget from binary attachments. */
 const SENT_CHARACTERS = 120_000;
 
 /** The messages from the first thing the person said at or after `from`: a conversation is never cut mid-answer. */
@@ -36,14 +38,28 @@ function fromTurn(messages: UIMessage[], from: number): UIMessage[] {
 }
 
 /** The most recent part of the conversation, within what the server reads. */
-export function recent(messages: UIMessage[]): UIMessage[] {
+export function recent(messages: UIMessage[], maxAttachmentBytes = 0): UIMessage[] {
   let kept = messages.length > SENT_MESSAGES ? fromTurn(messages, messages.length - SENT_MESSAGES) : messages;
-  while (JSON.stringify(kept).length > SENT_CHARACTERS) {
+  while (overHistoryBudget(kept, maxAttachmentBytes)) {
     const shorter = fromTurn(kept, 1);
     if (shorter === kept) break;
     kept = shorter;
   }
   return kept;
+}
+
+function overHistoryBudget(messages: UIMessage[], maxAttachmentBytes: number): boolean {
+  let attachmentBytes = 0;
+  const textHistory = messages.map((message) => ({
+    ...message,
+    parts: message.parts.filter((part) => {
+      if (part.type !== "file") return true;
+      const base64 = part.url.slice(part.url.indexOf(",") + 1);
+      attachmentBytes += base64.length * 3 / 4 - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+      return false;
+    }),
+  }));
+  return attachmentBytes > maxAttachmentBytes || JSON.stringify(textHistory).length > SENT_CHARACTERS;
 }
 
 /** Rewrite the tool calls of a conversation that `change` returns something for. */
@@ -78,6 +94,24 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const setOpen = useAssistantStore((state) => state.setOpen);
   const queryClient = useQueryClient();
   const venueId = venue.id;
+  const draft = useAssistantDraft();
+  const [selectedModel, setSelectedModel] = useState<string>();
+  const assistantStatus = useQuery({
+    queryKey: ["assistant", venueId],
+    queryFn: () => getAssistantStatus(venueId),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const catalog = useQuery({
+    queryKey: ["assistant-models", venueId],
+    queryFn: () => getAssistantCatalog(venueId),
+    enabled: open && assistantStatus.data?.enabled === true,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const maxAttachmentBytes = catalog.data?.maxAttachmentBytes ?? 0;
+  const requestSettings = useRef({ model: selectedModel, maxAttachmentBytes });
 
   const transport = useMemo(
     () =>
@@ -86,7 +120,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
         credentials: "same-origin",
         prepareSendMessagesRequest: ({ id, messages }) => {
           const { locale, timeFormat } = useUiStore.getState();
-          return { body: { id, messages: recent(messages), locale, timeFormat } };
+          const { model, maxAttachmentBytes } = requestSettings.current;
+          return { body: { id, messages: recent(messages, maxAttachmentBytes), locale, timeFormat, model } };
         },
       }),
     [venueId],
@@ -97,6 +132,14 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
+
+  const needsPdf = draft.attachments.some(({ part }) => part.mediaType === "application/pdf") ||
+    messages.some((message) => message.parts.some((part) => part.type === "file" && part.mediaType === "application/pdf"));
+  const models = catalog.data?.models ?? [];
+  const eligible = needsPdf ? models.filter((model) => model.pdf) : models;
+  const model = eligible.find((entry) => entry.id === selectedModel) ??
+    eligible.find((entry) => entry.id === catalog.data?.defaultModel) ?? eligible[0];
+  requestSettings.current = { model: model?.id, maxAttachmentBytes };
 
   const [before, setBefore] = useState<Record<string, Reservation>>({});
   const remember = useCallback((callId: string, reservation: Reservation) => {
@@ -217,7 +260,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
 
   /** Send what the person wrote. Changes left undecided are dismissed for them, never applied behind a new request. */
   const sendNow = useCallback(
-    (value: string) => {
+    (value: AssistantSubmission) => {
       setMessages((current) =>
         rewriteCalls(current, (part) =>
           part.state === "approval-requested" || part.state === "approval-responded"
@@ -225,14 +268,14 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
             : null,
         ),
       );
-      void sendMessage({ text: value });
+      void sendMessage(value);
     },
     [setMessages, sendMessage],
   );
 
   // A message written while a cancellation was held waits here: the cancellation the person applied goes first,
   // and the message follows the answer to it.
-  const [outbox, setOutbox] = useState<string | null>(null);
+  const [outbox, setOutbox] = useState<AssistantSubmission | null>(null);
   const unsettled = changes.some((call) => ["pending", "queued"].includes(changePhase(call)));
   useEffect(() => {
     if (outbox === null || working || error || unsettled || held.length > 0) return;
@@ -240,12 +283,9 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     sendNow(outbox);
   }, [outbox, working, error, unsettled, held, sendNow]);
 
-  const send = (value: string) => {
+  const send = (value: AssistantSubmission) => {
+    if (outbox !== null) return;
     clearError();
-    if (outbox !== null) {
-      setOutbox(`${outbox}\n${value}`);
-      return;
-    }
     if (holding.current.size > 0) {
       setOutbox(value);
       // The rest of that step is dismissed, as a new message always does, so the step can be answered.
@@ -270,12 +310,19 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   return (
     <AssistantSessionContext.Provider value={session}>
       <AssistantPanel onClose={() => setOpen(false)} onNewChat={messages.length > 0 ? onNewChat : undefined}>
-        <Body venueId={venueId}>
+        <Body status={assistantStatus}>
           <AssistantThread
             messages={messages}
             status={status}
             error={error}
             outbox={outbox}
+            draft={draft}
+            controls={catalog.isPending ? <Skeleton className="m-3 h-9" /> : (
+              <AssistantModelPicker models={models} model={model} disabled={working || unsettled || held.length > 0 || outbox !== null}
+                failed={catalog.isError} needsPdf={needsPdf} onChange={setSelectedModel} onRetry={() => void catalog.refetch()} />
+            )}
+            maxBytes={model && !catalog.isError ? maxAttachmentBytes : 0}
+            pdf={model?.pdf ?? false}
             onSend={send}
             onStop={() => void stop()}
             onRetry={retry}
@@ -287,13 +334,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
 }
 
 /** The conversation when the server has the assistant turned on, and what to do about it when it has not. */
-function Body({ venueId, children }: { venueId: string; children: React.ReactNode }) {
+function Body({ status, children }: { status: UseQueryResult<{ enabled: boolean }>; children: React.ReactNode }) {
   const t = useT();
-  const status = useQuery({
-    queryKey: ["assistant", venueId],
-    queryFn: () => getAssistantStatus(venueId),
-    staleTime: 60_000,
-  });
 
   if (status.isPending) {
     return (
