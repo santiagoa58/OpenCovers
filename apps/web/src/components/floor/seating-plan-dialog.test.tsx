@@ -33,7 +33,7 @@ describe("SeatingPlanDialog", () => {
     expect(screen.getByText("Alice: 3 guests, only 2 assigned seats.")).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to" }), "50.1");
     expect(screen.getByText("50.1: Alice overlaps with Bob. Move either party.")).toBeInTheDocument();
-    const apply = screen.getByRole("button", { name: "Apply all changes" });
+    const apply = screen.getByRole("button", { name: "Apply changes" });
     expect(apply).toBeDisabled();
     expect(api.writes()).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Select Bob to move" }));
@@ -53,7 +53,7 @@ describe("SeatingPlanDialog", () => {
   it("retains the draft when the server rejects the final arrangement", async () => {
     const { user, api, close } = setup(409);
     await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to" }), "30");
-    await user.click(screen.getByRole("button", { name: "Apply all changes" }));
+    await user.click(screen.getByRole("button", { name: "Apply changes" }));
     await screen.findByRole("button", { name: "Reload live plan" });
     expect(screen.getByRole("button", { name: "Remove 30 from Alice" })).toBeInTheDocument();
     expect(close).not.toHaveBeenCalled();
@@ -63,7 +63,7 @@ describe("SeatingPlanDialog", () => {
     const { user, api, close } = setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to" }), "30");
-    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(close).toHaveBeenCalledOnce();
     expect(api.writes()).toHaveLength(0);
   });
