@@ -1,30 +1,30 @@
 import { errorMessage } from "@/lib/error-message";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
+import { ArmchairIcon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConsentSelect } from "@/components/reservation/consent-select";
+import { FieldMessage, FormSection, Seats, StickyFooter } from "@/components/reservation/form-parts";
+import { PartySizeField } from "@/components/reservation/party-size-field";
+import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { api, type Consent } from "@/lib/api";
 
 interface WalkInValues {
-  partySize: number;
   name: string;
   contact: string;
   consent: Consent;
 }
 
+/**
+ * A party that is at the door now. The one thing the host must say is how many; the table is the one they tapped
+ * on the plan or, without one, a free table the engine picks. Name and contact are there for whoever wants them.
+ */
 export function WalkInDialog({
   venueId,
   open,
@@ -40,22 +40,35 @@ export function WalkInDialog({
 }) {
   const t = useT();
   const queryClient = useQueryClient();
+  const [partySize, setPartySize] = useState(2);
+  const [tried, setTried] = useState(false);
+  const table = (useTables(tableId ? venueId : null).data?.tables ?? []).find((item) => item.id === tableId);
   const {
     register,
     control,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
-  } = useForm<WalkInValues>({ defaultValues: { partySize: 2, name: "", contact: "", consent: "unknown" } });
+    watch,
+    formState: { isSubmitting },
+  } = useForm<WalkInValues>({ defaultValues: { name: "", contact: "", consent: "unknown" } });
+  const hasContact = Boolean(watch("contact")?.trim());
 
   useEffect(() => {
-    if (open) reset({ partySize: 2, name: "", contact: "", consent: "unknown" });
+    if (!open) return;
+    reset({ name: "", contact: "", consent: "unknown" });
+    setPartySize(2);
+    setTried(false);
   }, [open, reset]);
 
+  const partyError = !Number.isFinite(partySize) ? t("reservation.partySizeRequired") : partySize < 1 ? t("reservation.atLeastOne") : null;
+  const tight = Boolean(table) && !partyError && partySize > (table?.seats ?? 0);
+
   async function onSubmit(values: WalkInValues) {
+    setTried(true);
+    if (partyError) return;
     try {
       await api.walkIn(venueId, {
-        partySize: values.partySize,
+        partySize,
         tables: tableId ? [tableId] : undefined,
         guest: {
           name: values.name || undefined,
@@ -75,7 +88,13 @@ export function WalkInDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="gap-5"
+        // Nothing is focused for the person on open: the first control is a date or a size, and a ring on it reads as a choice already made.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{tableName ? t("reservation.walkIn.titleAtTable", { table: tableName }) : t("reservation.walkIn.title")}</DialogTitle>
           <DialogDescription>
@@ -85,58 +104,77 @@ export function WalkInDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="walkin-party">{t("reservation.partySize")}</Label>
-            <Input
-              id="walkin-party"
-              type="number"
-              min={1}
-              {...register("partySize", {
-                required: t("reservation.partySizeRequired"),
-                valueAsNumber: true,
-                min: { value: 1, message: t("reservation.atLeastOne") },
-              })}
-            />
-            {errors.partySize && (
-              <p className="text-sm text-destructive">{errors.partySize.message}</p>
-            )}
-          </div>
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+          <FormSection title={t("reservation.partySize")}>
+            <PartySizeField id="walkin-party" label={t("reservation.partySize")} value={partySize} invalid={tried && Boolean(partyError)} onChange={setPartySize} />
+            {tried && partyError && <FieldMessage>{partyError}</FieldMessage>}
+          </FormSection>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="walkin-name">{t("reservation.guestName")}</Label>
-              <Input id="walkin-name" placeholder={t("reservation.guestNamePlaceholder")} {...register("name")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="walkin-contact">{t("reservation.contact")}</Label>
-              <Input
-                id="walkin-contact"
-                placeholder="jane@example.com" // i18n-ok
-                {...register("contact")}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="walkin-consent">{t("reservation.contactConsent")}</Label>
-            <Controller
-              name="consent"
-              control={control}
-              render={({ field }) => (
-                <ConsentSelect id="walkin-consent" value={field.value} onChange={field.onChange} />
+          <FormSection title={t("reservation.section.table")}>
+            <div className="flex items-start gap-3 rounded-xl border bg-card px-3.5 py-3 text-sm">
+              {tableName ? (
+                <>
+                  <ArmchairIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <p className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span className="font-semibold">{tableName}</span>
+                    {table && <Seats count={table.seats} className="text-muted-foreground" />}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <p className="min-w-0">
+                    <span className="font-medium">{t("reservation.auto.title")}</span>{" "}
+                    <span className="text-muted-foreground">{t("reservation.walkIn.autoHint")}</span>
+                  </p>
+                </>
               )}
-            />
-          </div>
+            </div>
+            {tight && table && (
+              <FieldMessage tone="warning">
+                {t("reservation.walkIn.tight", { table: table.name, seats: t("common.seats", { count: table.seats }), guests: t("common.guests", { count: partySize }) })}
+              </FieldMessage>
+            )}
+          </FormSection>
 
-          <DialogFooter>
+          <FormSection title={t("reservation.section.guest")} aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="walkin-name">{t("reservation.guestName")}</Label>
+                <Input id="walkin-name" autoComplete="off" placeholder={t("reservation.guestNamePlaceholder")} {...register("name")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="walkin-contact">{t("reservation.contact")}</Label>
+                <Input
+                  id="walkin-contact"
+                  autoComplete="off"
+                  placeholder="jane@example.com" // i18n-ok
+                  {...register("contact")}
+                />
+              </div>
+            </div>
+            {/* Consent is about the contact: without one there is nothing to consent to, and it stays "not asked". */}
+            {hasContact && (
+              <div className="space-y-1.5">
+                <Label htmlFor="walkin-consent">{t("reservation.contactConsent")}</Label>
+                <Controller
+                  name="consent"
+                  control={control}
+                  render={({ field }) => <ConsentSelect id="walkin-consent" value={field.value} onChange={field.onChange} />}
+                />
+              </div>
+            )}
+          </FormSection>
+
+          <StickyFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting} className="sm:min-w-36">
+              <ArmchairIcon />
               {isSubmitting ? t("reservation.walkIn.seating") : t("reservation.walkIn.seat")}
             </Button>
-          </DialogFooter>
+          </StickyFooter>
         </form>
       </DialogContent>
     </Dialog>

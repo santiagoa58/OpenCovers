@@ -31,16 +31,17 @@ describe("WalkInDialog", () => {
     expect(await screen.findByText("Guest seated")).toBeInTheDocument();
   });
 
-  it("names the consent select by its label, so a screen reader does not meet an unnamed button", () => {
-    setup();
+  it("asks for consent only once there is a contact, and names the select by its label", async () => {
+    const { user } = setup();
+    expect(screen.queryByRole("combobox", { name: "Contact consent" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Contact"), "jane@example.com");
     expect(screen.getByRole("combobox", { name: "Contact consent" })).toBeInTheDocument();
   });
 
   it("sends the party size, guest details and consent the host entered", async () => {
     const { api, user } = setup();
 
-    await user.clear(screen.getByLabelText("Party size"));
-    await user.type(screen.getByLabelText("Party size"), "4");
+    await user.click(screen.getByRole("radio", { name: "4 guests" }));
     await user.type(screen.getByLabelText("Guest name"), "Jane Doe");
     await user.type(screen.getByLabelText("Contact"), "jane@example.com");
     await user.click(screen.getByRole("combobox"));
@@ -67,7 +68,8 @@ describe("WalkInDialog", () => {
   it("rejects an empty party size before calling the server", async () => {
     const { api, user } = setup();
 
-    await user.clear(screen.getByLabelText("Party size"));
+    await user.click(screen.getByRole("radio", { name: "9 guests or more" }));
+    await user.clear(screen.getByRole("spinbutton", { name: "Party size" }));
     await user.click(screen.getByRole("button", { name: "Seat guest" }));
 
     expect(await screen.findByText("Party size is required.")).toBeInTheDocument();

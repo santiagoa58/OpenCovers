@@ -143,8 +143,7 @@ describe("EditReservationDialog", () => {
     const { api, user } = setup();
     await user.clear(screen.getByLabelText("Guest name"));
     await user.type(screen.getByLabelText("Guest name"), "Corrected Guest");
-    await user.clear(screen.getByLabelText("Party size"));
-    await user.type(screen.getByLabelText("Party size"), "3");
+    await user.click(screen.getByRole("radio", { name: "3 guests" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toMatchObject({

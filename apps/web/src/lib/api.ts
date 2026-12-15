@@ -253,7 +253,8 @@ export interface CreateReservationBody {
   date: string;
   time: string;
   partySize: number;
-  tables: string[];
+  /** Left out, the engine picks the tables that fit. */
+  tables?: string[];
   guest?: {
     name?: string;
     contact?: string;
