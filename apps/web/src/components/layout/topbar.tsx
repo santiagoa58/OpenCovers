@@ -18,6 +18,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
+import { AssistantToggle } from "@/components/assistant/assistant-toggle";
 import { useUiStore } from "@/stores/ui-store";
 import { LanguageSelect } from "./language-select";
 import { ThemeToggle } from "./theme-toggle";
@@ -52,6 +53,7 @@ export function Topbar({ email }: { email?: string }) {
         </div>
 
         <div className="flex items-center gap-1 sm:gap-3">
+          <AssistantToggle />
           <LanguageSelect />
           <ThemeToggle />
           <DropdownMenu>

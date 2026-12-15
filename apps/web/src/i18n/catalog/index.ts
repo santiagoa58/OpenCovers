@@ -1,5 +1,6 @@
 import type { Message } from "../define";
 import agenda from "./agenda";
+import assistant from "./assistant";
 import auth from "./auth";
 import availability from "./availability";
 import common from "./common";
@@ -22,6 +23,7 @@ import waitlist from "./waitlist";
 // collide, which `catalog.test.ts` checks.
 export const AREAS = {
   agenda,
+  assistant,
   auth,
   availability,
   common,
@@ -43,6 +45,7 @@ export const AREAS = {
 
 const en = {
   ...agenda.en,
+  ...assistant.en,
   ...auth.en,
   ...availability.en,
   ...common.en,
@@ -66,6 +69,7 @@ export type MessageKey = keyof typeof en;
 
 const es: Record<MessageKey, Message> = {
   ...agenda.es,
+  ...assistant.es,
   ...auth.es,
   ...availability.es,
   ...common.es,
