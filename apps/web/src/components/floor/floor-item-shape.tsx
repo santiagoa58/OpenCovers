@@ -16,7 +16,7 @@ function Foliage({ size, layers }: { size: number; layers: { count: number; len:
           const a = (360 / l.count) * i + l.turn;
           const tip = c - l.len;
           return (
-            <g key={`${li}-${i}`} transform={`rotate(${a} ${c} ${c})`}>
+            <g key={`${l.turn}-${a}`} transform={`rotate(${a} ${c} ${c})`}>
               <path d={`M${c} ${c} C${c - l.width} ${c - l.len * 0.5} ${c - l.width * 0.7} ${tip + 3} ${c} ${tip} C${c + l.width * 0.7} ${tip + 3} ${c + l.width} ${c - l.len * 0.5} ${c} ${c} Z`} className={l.tone} />
               <path d={`M${c} ${c - 1} L${c} ${tip + 3}`} className="stroke-tabletop/45" strokeWidth="0.7" strokeLinecap="round" fill="none" />
               <path d={`M${c} ${c - 1} C${c + l.width * 0.5} ${c - l.len * 0.5} ${c + l.width * 0.5} ${tip + 4} ${c} ${tip + 1}`} className="fill-black/10" />
@@ -30,7 +30,7 @@ function Foliage({ size, layers }: { size: number; layers: { count: number; len:
 
 function PlantShape() {
   return (
-    <svg viewBox="0 0 40 40" className="size-full" preserveAspectRatio="xMidYMid meet">
+    <svg aria-hidden="true" viewBox="0 0 40 40" className="size-full" preserveAspectRatio="xMidYMid meet">
       <circle cx="20" cy="22" r="16" className="fill-black/15" />
       <circle cx="20" cy="20" r="14" className="fill-wood stroke-wood-edge" {...STROKE} />
       <circle cx="20" cy="20" r="10" className="fill-black/25" />
@@ -49,7 +49,7 @@ function PlantShape() {
 
 function DoorShape() {
   return (
-    <svg viewBox="0 0 40 40" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 40 40" className="size-full" preserveAspectRatio="none">
       <path d="M4 36 A32 32 0 0 1 36 4" fill="none" className="stroke-muted-foreground/50" strokeWidth="1" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
       <rect x="2" y="2" width="4" height="36" rx="1" className="fill-tabletop stroke-muted-foreground/50" {...STROKE} />
     </svg>
@@ -58,7 +58,7 @@ function DoorShape() {
 
 function KitchenShape() {
   return (
-    <svg viewBox="0 0 120 80" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 120 80" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="118" height="78" rx="3" className="fill-tabletop/60 stroke-muted-foreground/50" {...STROKE} strokeWidth={3} />
       <rect x="6" y="6" width="108" height="18" rx="2" className={WOOD} {...STROKE} />
       <rect x="62" y="9" width="24" height="12" rx="2" className="fill-muted-foreground/40 stroke-muted-foreground/60" {...STROKE} />
@@ -78,7 +78,7 @@ function KitchenShape() {
 
 function BarShape() {
   return (
-    <svg viewBox="0 0 200 44" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 200 44" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="198" height="28" rx="4" className={WOOD} {...STROKE} />
       <rect x="4" y="4" width="192" height="8" rx="2" className="fill-tabletop/40" />
       {[30, 70, 110, 150, 185].map((cx) => (
@@ -90,7 +90,7 @@ function BarShape() {
 
 function CounterShape() {
   return (
-    <svg viewBox="0 0 120 40" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 120 40" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="118" height="38" rx="3" className="fill-tabletop stroke-muted-foreground/40" {...STROKE} />
       <rect x="4" y="4" width="112" height="14" rx="2" className={STONE} {...STROKE} />
       {[24, 48, 72].map((cx) => (
@@ -102,7 +102,7 @@ function CounterShape() {
 
 function WallShape() {
   return (
-    <svg viewBox="0 0 160 16" className="size-full drop-shadow-[0_2px_3px_rgb(0_0_0/0.4)]" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 160 16" className="size-full drop-shadow-[0_2px_3px_rgb(0_0_0/0.4)]" preserveAspectRatio="none">
       <rect x="0" y="0" width="160" height="16" rx="1.5" className="fill-muted-foreground/75 stroke-foreground/45" {...STROKE} />
       <rect x="0" y="0" width="160" height="5" rx="1.5" className="fill-tabletop/35" />
       <rect x="0" y="12" width="160" height="4" rx="1.5" className="fill-black/25" />
@@ -112,7 +112,7 @@ function WallShape() {
 
 function WindowShape() {
   return (
-    <svg viewBox="0 0 80 8" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 80 8" className="size-full" preserveAspectRatio="none">
       <rect x="0" y="0" width="80" height="8" className="fill-muted-foreground/50" />
       <rect x="2" y="2.5" width="76" height="3" className="fill-info-soft stroke-info/60" {...STROKE} />
     </svg>
@@ -121,7 +121,7 @@ function WindowShape() {
 
 function EntranceShape() {
   return (
-    <svg viewBox="0 0 48 16" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 48 16" className="size-full" preserveAspectRatio="none">
       <rect x="0" y="6" width="48" height="4" rx="2" className="fill-muted-foreground/40" />
       <path
         d="M34 2 L44 8 L34 14"
@@ -137,7 +137,7 @@ function EntranceShape() {
 
 function SofaShape() {
   return (
-    <svg viewBox="0 0 120 48" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 120 48" className="size-full" preserveAspectRatio="none">
       <rect x="2" y="4" width="118" height="44" rx="8" className="fill-black/15" />
       <rect x="1" y="1" width="118" height="44" rx="8" className="fill-muted stroke-muted-foreground/45" {...STROKE} />
       <rect x="1" y="1" width="118" height="15" rx="8" className="fill-muted-foreground/30" />
@@ -157,7 +157,7 @@ function SofaShape() {
 
 function ColumnShape() {
   return (
-    <svg viewBox="0 0 24 24" className="size-full" preserveAspectRatio="xMidYMid meet">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-full" preserveAspectRatio="xMidYMid meet">
       <circle cx="12" cy="13" r="10" className="fill-black/10" />
       <circle cx="12" cy="12" r="10" className="fill-muted stroke-muted-foreground/60" {...STROKE} />
       <circle cx="12" cy="12" r="6" className="fill-tabletop/60 stroke-muted-foreground/30" {...STROKE} />
@@ -167,10 +167,10 @@ function ColumnShape() {
 
 function StairsShape() {
   return (
-    <svg viewBox="0 0 72 96" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 72 96" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="70" height="94" rx="2" className="fill-tabletop stroke-muted-foreground/50" {...STROKE} />
-      {Array.from({ length: 9 }, (_, i) => (
-        <line key={i} x1="1" x2="71" y1={11 + i * 9.5} y2={11 + i * 9.5} className="stroke-muted-foreground/40" vectorEffect="non-scaling-stroke" strokeWidth="1" />
+      {Array.from({ length: 9 }, (_, i) => 11 + i * 9.5).map((y) => (
+        <line key={y} x1="1" x2="71" y1={y} y2={y} className="stroke-muted-foreground/40" vectorEffect="non-scaling-stroke" strokeWidth="1" />
       ))}
       <path d="M36 86 L36 12 M28 22 L36 12 L44 22" fill="none" className="stroke-tint" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -179,7 +179,7 @@ function StairsShape() {
 
 function RugShape() {
   return (
-    <svg viewBox="0 0 120 80" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 120 80" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="118" height="78" rx="4" className="fill-primary/10 stroke-tint/40" {...STROKE} />
       <rect x="8" y="8" width="104" height="64" rx="2" className="fill-none stroke-tint/40" strokeDasharray="4 3" {...STROKE} />
       <rect x="18" y="18" width="84" height="44" rx="2" className="fill-primary/10 stroke-tint/20" {...STROKE} />
@@ -189,7 +189,7 @@ function RugShape() {
 
 function LargePlantShape() {
   return (
-    <svg viewBox="0 0 64 64" className="size-full" preserveAspectRatio="xMidYMid meet">
+    <svg aria-hidden="true" viewBox="0 0 64 64" className="size-full" preserveAspectRatio="xMidYMid meet">
       <circle cx="32" cy="35" r="27" className="fill-black/15" />
       <circle cx="32" cy="32" r="22" className="fill-wood stroke-wood-edge" {...STROKE} />
       <circle cx="32" cy="32" r="17" className="fill-black/25" />
@@ -210,7 +210,7 @@ function LargePlantShape() {
 function UmbrellaShape() {
   const spokes = Array.from({ length: 8 }, (_, i) => i * 45 + 22.5);
   return (
-    <svg viewBox="0 0 96 96" className="size-full" preserveAspectRatio="xMidYMid meet">
+    <svg aria-hidden="true" viewBox="0 0 96 96" className="size-full" preserveAspectRatio="xMidYMid meet">
       <polygon points="48,6 77,18 90,48 77,78 48,90 19,78 6,48 19,18" transform="translate(2 3)" className="fill-black/10" />
       <polygon points="48,6 77,18 90,48 77,78 48,90 19,78 6,48 19,18" className="fill-tabletop stroke-muted-foreground/40" {...STROKE} />
       {spokes.map((a) => (
@@ -223,7 +223,7 @@ function UmbrellaShape() {
 
 function HostShape() {
   return (
-    <svg viewBox="0 0 56 40" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 56 40" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="54" height="38" rx="5" className={WOOD} {...STROKE} />
       <rect x="4" y="4" width="48" height="12" rx="3" className="fill-tabletop/45" />
       <rect x="8" y="22" width="22" height="12" rx="2" className="fill-[oklch(0.3_0.01_250)]" />
@@ -236,7 +236,7 @@ function HostShape() {
 
 function BanquetteShape() {
   return (
-    <svg viewBox="0 0 160 36" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 160 36" className="size-full" preserveAspectRatio="none">
       <rect x="2" y="4" width="158" height="32" rx="6" className="fill-black/15" />
       <rect x="1" y="1" width="158" height="32" rx="6" className="fill-primary/30 stroke-tint/55" {...STROKE} />
       <rect x="1" y="1" width="158" height="10" rx="5" className="fill-primary/35" />
@@ -253,7 +253,7 @@ function BanquetteShape() {
 function PlanterShape() {
   const blooms = [14, 32, 50, 68, 86, 104];
   return (
-    <svg viewBox="0 0 120 28" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 120 28" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="118" height="26" rx="4" className={WOOD} {...STROKE} />
       <rect x="5" y="5" width="110" height="18" rx="3" className="fill-black/30" />
       {blooms.map((x, i) => (
@@ -268,7 +268,7 @@ function PlanterShape() {
 
 function FireplaceShape() {
   return (
-    <svg viewBox="0 0 72 44" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 72 44" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="70" height="42" rx="3" className={STONE} {...STROKE} />
       <rect x="10" y="10" width="52" height="26" rx="2" className="fill-[oklch(0.25_0.01_50)]" />
       <ellipse cx="36" cy="26" rx="20" ry="8" className="fill-warning/45" />
@@ -281,7 +281,7 @@ function FireplaceShape() {
 function WineRackShape() {
   const cols = Array.from({ length: 9 }, (_, i) => 8 + i * 10);
   return (
-    <svg viewBox="0 0 96 24" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 96 24" className="size-full" preserveAspectRatio="none">
       <rect x="1" y="1" width="94" height="22" rx="2" className={WOOD} {...STROKE} />
       <line x1="2" y1="12" x2="94" y2="12" className="stroke-wood-edge" vectorEffect="non-scaling-stroke" strokeWidth="1" />
       {[6, 18].map((cy) =>
@@ -298,7 +298,7 @@ function WineRackShape() {
 
 function RestroomShape() {
   return (
-    <svg viewBox="0 0 40 40" className="size-full" preserveAspectRatio="xMidYMid meet">
+    <svg aria-hidden="true" viewBox="0 0 40 40" className="size-full" preserveAspectRatio="xMidYMid meet">
       <rect x="2" y="3" width="36" height="36" rx="7" className="fill-black/15" />
       <rect x="2" y="2" width="36" height="36" rx="7" className="fill-info-soft stroke-info/60" {...STROKE} />
       <text x="20" y="25" textAnchor="middle" fontSize="14" fontWeight="700" className="fill-info" style={{ fontFamily: "inherit" }}>
@@ -310,7 +310,7 @@ function RestroomShape() {
 
 function GenericShape() {
   return (
-    <svg viewBox="0 0 40 40" className="size-full" preserveAspectRatio="none">
+    <svg aria-hidden="true" viewBox="0 0 40 40" className="size-full" preserveAspectRatio="none">
       <rect x="2" y="2" width="36" height="36" rx="4" className={STONE} {...STROKE} />
     </svg>
   );
