@@ -56,7 +56,7 @@ describe("SeatingPlanDialog", () => {
     await user.clear(guests);
     await user.type(guests, "4");
     await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to" }), "30");
-    await user.click(screen.getByRole("button", { name: "Apply all changes" }));
+    await user.click(screen.getByRole("button", { name: "Apply changes" }));
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     const toast = await screen.findByText("Seating plan saved");
     // The test's `onClose` does not unmount the dialog, which keeps the page inert: click without the pointer check.
