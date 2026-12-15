@@ -32,13 +32,17 @@ describe("WaitlistView in Spanish", () => {
 
     expect(await screen.findByText("Ana")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Lista de espera" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sentar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sentar a Ana" })).toHaveTextContent("Sentar");
+    expect(screen.getByRole("button", { name: "Quitar a Ana de la lista de espera" })).toHaveTextContent("Quitar");
     expect(screen.getByText("Comensales").nextElementSibling).toHaveTextContent("2");
     expect(screen.getByText("Espera más larga").nextElementSibling).toHaveTextContent("20 min");
-    expect(screen.getByText("Grupo de 2")).toBeInTheDocument();
+    expect(screen.getByText("2 comensales")).toBeInTheDocument();
     expect(screen.getByText("Posición 1")).toBeInTheDocument();
+    expect(screen.getByText("Siguiente")).toBeInTheDocument();
+    expect(screen.getByText("Espera 20 min")).toBeInTheDocument();
+    expect(screen.getByText("Espera de 15 minutos o más")).toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Waitlist" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Seat" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Seat/ })).not.toBeInTheDocument();
   });
 });
