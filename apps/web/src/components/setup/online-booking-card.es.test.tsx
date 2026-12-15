@@ -117,11 +117,11 @@ describe("OnlineBookingCard in Spanish", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(screen.getByText("Zonas públicas")).toBeInTheDocument();
+    expect(screen.getByText("Zonas que el cliente puede elegir")).toBeInTheDocument();
     expect(screen.getByLabelText("Mostrar los nombres de los servicios")).toBeInTheDocument();
     await user.click(await screen.findByLabelText("terraza"));
     await user.click(screen.getByRole("button", { name: "Guardar reserva en línea" }));
     expect(await screen.findByText("Elige al menos dos zonas, o ninguna.")).toBeInTheDocument();
-    expect(screen.queryByText(/Pick at least two zones/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pick at least two areas/)).not.toBeInTheDocument();
   });
 });

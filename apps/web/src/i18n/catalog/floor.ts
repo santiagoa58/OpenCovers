@@ -125,7 +125,7 @@ export default defineMessages({
     "floor.move.titleNoName": "Move reservation",
     "floor.move.description": "Now at {table}, {guests}. Pick a free table.",
     "floor.move.none": "There are no free tables right now.",
-    "floor.move.noZone": "No zone",
+    "floor.move.noZone": "No area",
     "floor.move.to": "Move to {table}",
     "floor.move.tooSmall": { one: "{count} seat, too small", other: "{count} seats, too small" },
     "floor.table.reservedLabel": "{name}: {guest}, {guests}, reserved for {time}",

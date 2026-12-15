@@ -46,12 +46,12 @@ export default defineMessages({
       "Optional. Your own privacy notice: an https address with no spaces. You write and host it. OpenCovers writes no legal text. Leave it empty to show no link.",
     "onlinebooking.guest.title": "Guest choices",
     "onlinebooking.guest.description": "What guests can choose in the booking page.",
-    "onlinebooking.zones.legend": "Public zones",
+    "onlinebooking.zones.legend": "Areas guests can choose",
     "onlinebooking.zones.help":
-      "Guests choose a zone online only when two or more are selected. With none or one selected, the booking page shows no zone choice.",
+      "Guests choose an area online only when two or more are selected. With none or one selected, the booking page does not ask.",
     "onlinebooking.zones.fewer":
-      "Zones are set per table. Give your tables at least two different zones in the Tables setup to offer a choice.",
-    "onlinebooking.zones.unused": "no table uses this zone",
+      "Each table has an area. Give your tables at least two different areas in Tables & hours to offer a choice.",
+    "onlinebooking.zones.unused": "no table uses this area",
     "onlinebooking.serviceNames.label": "Show service names",
     "onlinebooking.serviceNames.help":
       "When on, available times are grouped by service (for example Lunch, Dinner) in the booking page.",
@@ -137,8 +137,8 @@ export default defineMessages({
     "onlinebooking.error.weekdays": "Pick at least one day.",
     "onlinebooking.error.services": "Pick at least one service.",
     "onlinebooking.error.privacyUrl": "An https address with no spaces, up to 2048 characters.",
-    "onlinebooking.error.zonesOne": "Pick at least two zones, or none.",
-    "onlinebooking.error.zonesMax": "At most 10 zones.",
+    "onlinebooking.error.zonesOne": "Pick at least two areas, or none.",
+    "onlinebooking.error.zonesMax": "At most 10 areas.",
     "onlinebooking.error.radius": "Whole number of pixels from 0 to 24.",
     "onlinebooking.error.darkRadius": "Whole number of pixels from 0 to 24, or empty for the same as light mode.",
     "onlinebooking.error.logoUrl": "An https address of an image, with no spaces, up to 2048 characters.",
@@ -189,11 +189,11 @@ export default defineMessages({
       "Opcional. Tu propio aviso de privacidad: una dirección https sin espacios. Lo redactas y lo alojas tú. OpenCovers no escribe textos legales. Déjala vacía para no mostrar ningún enlace.",
     "onlinebooking.guest.title": "Opciones del cliente",
     "onlinebooking.guest.description": "Lo que el cliente puede elegir en la página de reservas.",
-    "onlinebooking.zones.legend": "Zonas públicas",
+    "onlinebooking.zones.legend": "Zonas que el cliente puede elegir",
     "onlinebooking.zones.help":
       "El cliente elige zona en línea solo cuando hay dos o más seleccionadas. Con ninguna o una, la página de reservas no muestra la elección de zona.",
     "onlinebooking.zones.fewer":
-      "Las zonas se asignan por mesa. Da a tus mesas al menos dos zonas distintas en la configuración de Mesas para ofrecer una elección.",
+      "Cada mesa tiene una zona. Da a tus mesas al menos dos zonas distintas en Mesas y horarios para ofrecer una elección.",
     "onlinebooking.zones.unused": "ninguna mesa usa esta zona",
     "onlinebooking.serviceNames.label": "Mostrar los nombres de los servicios",
     "onlinebooking.serviceNames.help":

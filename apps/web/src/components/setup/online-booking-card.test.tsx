@@ -765,7 +765,7 @@ describe("OnlineBookingCard public zones and service names", () => {
 
     await user.click(await screen.findByLabelText("terrace"));
     await user.click(save());
-    expect(await screen.findByText("Pick at least two zones, or none.")).toBeInTheDocument();
+    expect(await screen.findByText("Pick at least two areas, or none.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -794,7 +794,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await screen.findByLabelText("zone0");
     for (const n of names) await user.click(screen.getByLabelText(n));
     await user.click(save());
-    expect(await screen.findByText("At most 10 zones.")).toBeInTheDocument();
+    expect(await screen.findByText("At most 10 areas.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -803,9 +803,9 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(await screen.findByText(/Zones are set per table/)).toBeInTheDocument();
+    expect(await screen.findByText(/Each table has an area/)).toBeInTheDocument();
     expect(screen.queryByLabelText("terrace")).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Public zones" })).toBeDisabled();
+    expect(screen.getByRole("group", { name: "Areas guests can choose" })).toBeDisabled();
   });
 
   it("shows a saved zone that no table has, marked, and lets it be removed", async () => {
@@ -816,7 +816,7 @@ describe("OnlineBookingCard public zones and service names", () => {
 
     const garden = await screen.findByLabelText(/garden/);
     expect(garden).toBeChecked();
-    expect(screen.getByText(/no table uses this zone/)).toBeInTheDocument();
+    expect(screen.getByText(/no table uses this area/)).toBeInTheDocument();
     await user.click(garden);
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));

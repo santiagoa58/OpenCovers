@@ -187,7 +187,7 @@ Notes: use `git config core.autocrlf input` only if you also edit on Windows out
 The staff app includes the live floor plan, agenda, floor editor, waitlist, online booking settings, team screen and assistant, on a desktop and on a phone.
 
 <p align="center">
-  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables filled with the colour of their state (free, reserved, late, seated, over time), a tag under each with the guest and the time, area chips, and the list of arriving and seated parties with Seat and End buttons" width="760">
+  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables filled with the colour of their state (free, reserved, late, seated, over time), a tag under each with the guest and the time or the next party, a count of each state, area chips and a Map and Guests switch" width="760">
 </p>
 <p align="center">
   <img src="docs/assets/agenda.webp" alt="Agenda for the day: filters by state with counts, a search box, and reservations with guest, party size, table, status and a Seat or End button" width="760">
@@ -197,13 +197,13 @@ The staff app includes the live floor plan, agenda, floor editor, waitlist, onli
   <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
 </p>
 <p align="center">
-  <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables and room elements (bar, kitchen, door, plant) arranged on the floor plan" width="700">
+  <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables dragged into place on a dotted grid, each with a rotate handle, and a list to add room elements" width="700">
 </p>
 <p align="center">
   <img src="docs/assets/waitlist.webp" alt="Waitlist: two parties waiting for a table, each with a Seat button" width="700">
 </p>
 <p align="center">
-  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: rules for online bookings, theme controls with a live preview, the public booking key and the embed code" width="560">
+  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: the switch that accepts online bookings, the services and days guests can book, and the party size and notice limits" width="560">
 </p>
 <p align="center">
   <img src="docs/assets/team.webp" alt="Team screen: members with their roles, invitations and the audit log" width="700">
