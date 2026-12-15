@@ -591,7 +591,7 @@ export function FloorCanvas({
                 <span
                   data-testid="floor-name-tag"
                   className={cn(
-                    "absolute left-1/2 top-full z-[2] -mt-2 flex max-w-[7.5rem] -translate-x-1/2 items-baseline gap-1 rounded-full border bg-card px-2 py-0.5 text-[11px] leading-tight font-medium text-card-foreground shadow-sm",
+                    "animate-in fade-in-0 zoom-in-90 duration-300 absolute left-1/2 top-full z-[2] -mt-2 flex max-w-[7.5rem] -translate-x-1/2 items-baseline gap-1 rounded-full border bg-card px-2 py-0.5 text-[11px] leading-tight font-medium text-card-foreground shadow-sm",
                     TONE_TAG[tone],
                   )}
                 >

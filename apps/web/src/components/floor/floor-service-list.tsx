@@ -153,7 +153,7 @@ function Row({
   const point = () => onPoint(tables.length > 0 ? tables : null);
   return (
     <li
-      className="relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 has-[[data-row-open]:focus-visible]:bg-accent/60"
+      className="animate-in fade-in-0 slide-in-from-left-1 duration-300 relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 has-[[data-row-open]:focus-visible]:bg-accent/60"
       onPointerEnter={point}
       onPointerLeave={() => onPoint(null)}
     >
