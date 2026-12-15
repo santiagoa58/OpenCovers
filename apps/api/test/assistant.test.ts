@@ -552,6 +552,47 @@ describe("write tools", () => {
     }
   });
 
+  it("name the entry they add to the waitlist, so the app can take it off again", async () => {
+    await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "Earlier" } });
+    const add = { tool: "addToWaitlist", input: { partySize: 3, guestName: "Rosa" }, id: "call-wait" };
+    setAssistantModel(scripted([add], { text: "Added." }));
+    const asked = await chat(owner, venueId, [userMessage("put Rosa, 3, on the waitlist")]);
+    const done = await chat(owner, venueId, decide(asked.messages, true));
+
+    const output = toolParts(done.assistant)[0]?.output as { ok: boolean; waiting: number; entry: { id: string; guestName: string; partySize: number } };
+    expect(output).toMatchObject({ ok: true, waiting: 2, entry: { guestName: "Rosa", partySize: 3 } });
+    const queue = await (await send(owner, "GET", `/v1/venues/${venueId}/waitlist`)).json();
+    expect(queue.entries.find((entry: { guestName: string }) => entry.guestName === "Rosa").id).toBe(output.entry.id);
+
+    // The same approved call sent again adds nothing and still names the same entry.
+    setAssistantModel(scripted({ text: "Added." }));
+    const again = await chat(owner, venueId, decide(asked.messages, true));
+    expect((toolParts(again.assistant)[0]?.output as typeof output).entry.id).toBe(output.entry.id);
+    expect((await (await send(owner, "GET", `/v1/venues/${venueId}/waitlist`)).json()).entries).toHaveLength(2);
+
+    // Undo in the app is the staff API's own removal of that entry.
+    const removed = await send(owner, "POST", `/v1/venues/${venueId}/waitlist/${output.entry.id}/cancel`);
+    expect(removed.status).toBe(200);
+    expect((await removed.json()).entries.map((entry: { guestName: string }) => entry.guestName)).toEqual(["Earlier"]);
+  });
+
+  it("seat a waiting party once approved, and the app's Undo puts the party back in its place", async () => {
+    const first = await (await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "First" } })).json();
+    await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "Second" } });
+    const entryId = first.entries[0].id as string;
+    setAssistantModel(scripted([{ tool: "seatFromWaitlist", input: { entryId }, id: "call-seat-wait" }], { text: "Seated." }));
+    const asked = await chat(owner, venueId, [userMessage("seat the first party waiting")]);
+    const done = await chat(owner, venueId, decide(asked.messages, true));
+
+    expect(toolParts(done.assistant)[0]?.output).toMatchObject({ ok: true, reservation: { status: "seated", guestName: "First" } });
+    const seated = await (await send(owner, "GET", `/v1/venues/${venueId}/waitlist`)).json();
+    expect(seated.entries.map((entry: { guestName: string }) => entry.guestName)).toEqual(["Second"]);
+
+    const undo = await send(owner, "POST", `/v1/venues/${venueId}/waitlist/${entryId}/unseat`, undefined, { "Idempotency-Key": crypto.randomUUID() });
+    expect(undo.status).toBe(200);
+    expect((await undo.json()).entries.map((entry: { guestName: string }) => entry.guestName)).toEqual(["First", "Second"]);
+  });
+
   it("cannot reach another venue's reservation", async () => {
     const other = await signUp();
     const otherVenue = await makeVenue(other, "Bar Otro");

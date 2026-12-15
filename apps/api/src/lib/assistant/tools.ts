@@ -293,7 +293,7 @@ export function assistantTools({ api, today }: ToolsContext) {
 
     cancelReservation: tool({
       description:
-        "Cancel a reservation and free its tables. It cannot be undone. The person approves it in the app before it is applied.",
+        "Cancel a reservation and free its tables. Once applied it is final. The person approves it in the app, which gives them a few seconds to take the approval back before it is applied.",
       inputSchema: z.object({ reservationId }),
       execute: async (input, { toolCallId }) =>
         reservationAnswer(await api.post(`/reservations/${segment(input.reservationId)}/cancel`, toolCallId)),
@@ -319,19 +319,29 @@ export function assistantTools({ api, today }: ToolsContext) {
         "Add a party to today's waitlist when no table is free. The person approves it in the app before it is applied.",
       inputSchema: z.object({ partySize, guestName: guestName.optional() }),
       execute: async (input, { toolCallId }) => {
+        // The API answers with the whole queue. The ids that already waited tell which entry is the new one, and
+        // the app needs that id to take the party off again when the person presses Undo.
+        const before = await api.get("/waitlist");
+        const known = new Set(before.ok ? list(record(before.data).entries).map((row) => String(record(row).id ?? "")) : []);
         const answer = await api.post("/waitlist", toolCallId, {
           partySize: input.partySize,
           guest: input.guestName ? { name: input.guestName } : undefined,
         });
         if (!answer.ok) return fail(answer.code);
         const entries = list(record(answer.data).entries).map(waitlistView);
-        return { ok: true as const, waiting: entries.length, entries };
+        const alike = (row: (typeof entries)[number]) => row.partySize === input.partySize && (row.guestName ?? "") === (input.guestName ?? "");
+        const unseen = entries.filter((row) => !known.has(row.id));
+        // A repeat of the same call adds nothing, so nothing is new: then it is the newest party that looks like it.
+        const [entry] = (unseen.some(alike) ? unseen.filter(alike) : entries.filter(alike)).sort((a, b) =>
+          b.waitingSince.localeCompare(a.waitingSince),
+        );
+        return { ok: true as const, waiting: entries.length, entry, entries };
       },
     }),
 
     seatFromWaitlist: tool({
       description:
-        "Seat a waiting party now: the engine picks a table and the entry leaves the waitlist. The person approves it in the app before it is applied.",
+        "Seat a waiting party now: the engine picks a table and the entry leaves the waitlist. The person approves it in the app before it is applied, and can undo it there: the party then waits again in the place it had.",
       inputSchema: z.object({ entryId: id.describe("Waitlist entry id, taken from listWaitlist") }),
       execute: async (input, { toolCallId }) =>
         reservationAnswer(await api.post(`/waitlist/${segment(input.entryId)}/seat`, toolCallId)),
