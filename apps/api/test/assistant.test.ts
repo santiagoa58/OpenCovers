@@ -626,6 +626,8 @@ describe("write tools", () => {
   });
 
   it("seat a waiting party once approved, and the app's Undo puts the party back in its place", async () => {
+    // Seating happens at the venue's current time, so this venue is open all day: the test must not depend on the clock.
+    await db.insert(services).values([{ venueId, name: "all day", openStart: "00:00", openEnd: "24:00" }]);
     const first = await (await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "First" } })).json();
     await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "Second" } });
     const entryId = first.entries[0].id as string;
