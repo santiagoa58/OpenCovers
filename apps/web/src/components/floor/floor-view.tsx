@@ -187,7 +187,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="floor-filter-bar">
           <DayNav date={date} onChange={setDate} showToday={false} />
           <div className="flex min-w-0 items-center gap-2">
-            <TimeField label={t("floor.time")} value={time} onChange={setTime} />
+            <TimeField label={t("floor.mapTime")} value={time} onChange={setTime} step={15} className="w-32 shrink-0 bg-background sm:w-28" />
             {live ? (
               <span
                 role="status"
@@ -197,7 +197,10 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                   <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
                   <span className="relative inline-flex size-2 rounded-full bg-success" />
                 </span>
-                <span data-testid="floor-selected-time" className="tabular-nums">{t("floor.live.at", { time: displayTime(time) })}</span>
+                <span data-testid="floor-selected-time">
+                  {t("floor.live")}
+                  <span className="sr-only"> · {displayTime(time)}</span>
+                </span>
               </span>
             ) : (
               <Button variant="outline" className="shrink-0 px-3" onClick={goLive}>

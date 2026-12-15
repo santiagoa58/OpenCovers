@@ -137,8 +137,7 @@ describe("FloorView", () => {
     const slot = await screen.findByTestId("floor-slot-16:45");
     await user.click(slot);
     expect(slot).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("combobox", { name: "Time hour" })).toHaveValue("16");
-    expect(screen.getByRole("combobox", { name: "Time minute" })).toHaveValue("45");
+    expect(screen.getByRole("combobox", { name: "Time shown on the map" })).toHaveValue("16:45");
     expect(window.location.search).toContain("time=16%3A45");
     expect(screen.getByText("Viewing 16:45")).toBeInTheDocument();
     expect(replace).toHaveBeenCalled();
@@ -452,8 +451,7 @@ describe("FloorView", () => {
     setup([table()]);
     expect(await screen.findByTestId("floor-slot-16:45")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Date")).toHaveValue("2026-11-20");
-    expect(screen.getByRole("combobox", { name: "Time hour" })).toHaveValue("16");
-    expect(screen.getByRole("combobox", { name: "Time minute" })).toHaveValue("45");
+    expect(screen.getByRole("combobox", { name: "Time shown on the map" })).toHaveValue("16:45");
   });
 
   it("gives date and time their own responsive toolbar without squeezing the page title", async () => {
@@ -462,9 +460,9 @@ describe("FloorView", () => {
     const toolbar = screen.getByTestId("floor-filter-bar");
     expect(toolbar).toHaveClass("flex-col", "sm:flex-row", "min-w-0");
     expect(screen.getByLabelText("Date").closest("[data-slot=date-field]")?.parentElement).toHaveClass("w-full", "min-w-0", "sm:w-auto");
-    const timePicker = screen.getByRole("group", { name: "Time" });
+    const timePicker = screen.getByRole("combobox", { name: "Time shown on the map" }).closest("[data-slot=time-field]");
     expect(timePicker).toHaveClass("border", "rounded-md");
-    expect(screen.getByText(/^Live · /)).toBeInTheDocument();
+    expect(screen.getByTestId("floor-selected-time")).toHaveTextContent(/^Live · /);
   });
 
   it("keeps off-slot time selections aligned across the timeline, floor query and reservation details", async () => {
@@ -487,7 +485,7 @@ describe("FloorView", () => {
     const user = userEvent.setup();
     const slot = await screen.findByTestId("floor-slot-16:45");
     expect(slot).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("combobox", { name: "Time minute" })).toHaveValue("46");
+    expect(screen.getByRole("combobox", { name: "Time shown on the map" })).toHaveValue("16:46");
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Viewing 16:46");
     expect(await details().findByText("Later Guest")).toBeInTheDocument();
     expect(details().queryByText("Early Guest")).not.toBeInTheDocument();
@@ -495,7 +493,7 @@ describe("FloorView", () => {
 
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Time minute" }), "30");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Time shown on the map" }), "16:30");
     expect(await details().findByText("Early Guest")).toBeInTheDocument();
     await waitFor(() => expect(details().queryByText("Later Guest")).not.toBeInTheDocument());
     expect(screen.getByTestId("floor-slot-16:30")).toHaveAttribute("aria-pressed", "true");
