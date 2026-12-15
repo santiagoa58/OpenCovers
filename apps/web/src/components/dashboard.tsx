@@ -9,7 +9,7 @@ import { useUiStore } from "@/stores/ui-store";
 import { sectionForTarget } from "@/lib/settings-section";
 import { useUrlParam, setUrlParams } from "@/lib/url-state";
 import { AgendaView } from "./agenda/agenda-view";
-import { AssistantDock } from "./assistant/assistant-dock";
+import { LazyAssistantDock } from "./assistant/assistant-lazy";
 import { AvailabilityView } from "./availability/availability-view";
 import { FloorView } from "./floor/floor-view";
 import { NavigationProvider, useScrollToSection } from "./layout/navigation";
@@ -139,7 +139,7 @@ export function Dashboard() {
           onMore={() => setNavOpen(true)}
         />
         {venueId && <QuickAdd venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} open={adding} onOpenChange={setAdding} />}
-        <AssistantDock />
+        <LazyAssistantDock />
       </div>
     </NavigationProvider>
   );
