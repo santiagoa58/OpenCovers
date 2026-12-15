@@ -431,6 +431,10 @@ describe("C77 seating a dated entry", () => {
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, todays.entryId));
     expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
     expect((await (await readEntry(todays.token)).json()).status).toBe("seated");
+    // An unseat puts it back (C80): the guest reads waiting again with the same link, and can still leave.
+    expect((await staff(v, "POST", `/waitlist/${todays.entryId}/unseat`, undefined, crypto.randomUUID())).status).toBe(200);
+    expect((await (await readEntry(todays.token)).json()).status).toBe("waiting");
+    expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
     // The status check comes first: a cancelled future entry is still invalid_transition.
     await staff(v, "POST", `/waitlist/${future.entryId}/cancel`);
     expect((await staff(v, "POST", `/waitlist/${future.entryId}/seat`)).status).toBe(409);

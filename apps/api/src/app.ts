@@ -145,6 +145,7 @@ import {
   cancelWaitlist,
   listWaitlist,
   seatWaitlist,
+  unseatWaitlist,
 } from "./lib/waitlist";
 
 const app = new Hono<AppEnv>();
@@ -944,6 +945,18 @@ app.post("/v1/venues/:venueId/waitlist/:id/seat", async (c) => {
   void notifyReservation(db, venueId, result.reservationId, reservation.version, "confirmation");
   void notifyReservation(db, venueId, result.reservationId, reservation.version, "notice");
   return c.json(toApi(reservation, venueId), 200);
+});
+
+// The undo of a seat (C80, ADR-0029). The guest is told nothing: the walk-in is cancelled, but the party still waits.
+app.post("/v1/venues/:venueId/waitlist/:id/unseat", async (c) => {
+  const venueId = c.req.param("venueId");
+  const id = c.req.param("id");
+  const key = c.req.header("Idempotency-Key");
+  if (!key) return error(c, "invalid_request");
+  const result = await unseatWaitlist(db, venueId, id, key, c.get("origin"));
+  if (!result.ok) return error(c, result.code);
+  const entries = await listWaitlist(db, venueId);
+  return c.json({ entries });
 });
 
 app.post("/v1/venues/:venueId/waitlist/:id/cancel", async (c) => {

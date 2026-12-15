@@ -588,6 +588,46 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/waitlist/{entryId}/unseat:
+    post:
+      operationId: waitlist.unseat
+      summary: Take a seat from the waitlist back
+      description: |
+        The undo of `waitlist.seat` (C80,
+        docs/adr/0029-waitlist-unseat.md). In one transaction it cancels the
+        walk-in reservation the seat created, which frees its tables, and
+        puts the entry back to `waiting`. The entry keeps its `createdAt`, so
+        it returns to its place in the queue, and an entry from the public
+        join keeps its leave link and reads `waiting` again. The cancel is
+        the reservation's own write: it takes the next version, stores the
+        key and emits `reservation.cancelled`. No email is sent to the guest
+        or to the venue.
+
+        Only an entry that is `seated`, whose walk-in is still `seated`, can
+        be unseated. An entry that is `waiting` or `cancelled`, and an entry
+        whose walk-in has ended (`attended`), was cancelled or was put in any
+        other status, fails with `invalid_transition` and changes nothing.
+        After an unseat `reservationId` still names the cancelled walk-in,
+        until the entry is seated again.
+
+        A repeat of the key for the same entry changes nothing and returns
+        200 with the current list, until the entry is seated again. The key
+        of an unseat of another entry, or of another kind of write (the seat
+        itself, or a direct cancel of the walk-in), fails with
+        `invalid_request`. A refused unseat stores no key.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/entryId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      responses:
+        "200":
+          description: The waiting entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WaitlistEntries" }
+        default:
+          $ref: "#/components/responses/Error"
+
   /venues/{venueId}/waitlist/{entryId}/cancel:
     post:
       operationId: waitlist.cancel
@@ -3811,7 +3851,10 @@ components:
         guestName: { type: string }
         guestContact: { type: string }
         status: { type: string, enum: [waiting, seated, cancelled] }
-        reservationId: { type: string, nullable: true }
+        reservationId:
+          type: string
+          nullable: true
+          description: The walk-in reservation the entry was last seated as. Null until it is seated. After `waitlist.unseat` it names the cancelled walk-in until the entry is seated again.
         createdAt: { type: string, format: date-time }
         date:
           type: string
