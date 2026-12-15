@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { MinusIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -14,13 +13,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useTables } from "@/hooks/use-tables";
 import { t as say, useT } from "@/i18n";
 import { api, type WaitlistEntry } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
 
-/** The party sizes one tap away. A larger party uses the stepper. */
-const QUICK_SIZES = [1, 2, 3, 4, 5, 6, 7, 8];
 const MAX_PARTY = 99;
 
 /** A choice drawn as a chip over its (hidden) radio: filled when chosen, ringed when the keyboard is on it. */
@@ -69,11 +67,12 @@ export function AddWaitlistDialog({
     setContact("");
   }, [open]);
 
-  const setParty = (value: number) => setPartySize(Math.min(MAX_PARTY, Math.max(1, Math.round(value) || 1)));
+  // NaN while the number field of a large party is empty.
+  const validParty = Number.isInteger(partySize) && partySize >= 1 && partySize <= MAX_PARTY;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || !validParty) return;
     setSubmitting(true);
     const known = new Set((queryClient.getQueryData<{ entries: WaitlistEntry[] }>(["waitlist", venueId])?.entries ?? []).map((e) => e.id));
     try {
@@ -110,40 +109,14 @@ export function AddWaitlistDialog({
         </DialogHeader>
 
         <form onSubmit={submit} className="space-y-5">
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t("waitlist.add.partySize")}</legend>
-            {/* Native radios under the chips: arrow keys move between sizes and a screen reader counts them. */}
-            <div className="grid grid-cols-8 gap-1.5">
-              {QUICK_SIZES.map((size) => (
-                <label key={size} className="relative">
-                  <input
-                    type="radio"
-                    name="wl-party"
-                    className="peer sr-only"
-                    aria-label={t("common.guests", { count: size })}
-                    checked={partySize === size}
-                    onChange={() => setParty(size)}
-                  />
-                  <span aria-hidden="true" className={cn(CHIP, "h-11 rounded-lg text-base tabular-nums")}>
-                    {size}
-                  </span>
-                </label>
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/60 px-3 py-2">
-              <span className="text-sm font-medium" aria-live="polite">
-                {t("common.guests", { count: partySize })}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" size="icon" aria-label={t("waitlist.add.fewer")} disabled={partySize <= 1} onClick={() => setParty(partySize - 1)}>
-                  <MinusIcon aria-hidden="true" />
-                </Button>
-                <Button type="button" variant="outline" size="icon" aria-label={t("waitlist.add.more")} disabled={partySize >= MAX_PARTY} onClick={() => setParty(partySize + 1)}>
-                  <PlusIcon aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          </fieldset>
+          {/* The same control as a reservation and a walk-in: eight sizes one tap away, and "9+" for a bigger party. */}
+          <div className="space-y-2">
+            <p className="text-sm font-medium">{t("waitlist.add.partySize")}</p>
+            <PartySizeField id="wl-party" label={t("waitlist.add.partySize")} value={partySize} invalid={!validParty} onChange={setPartySize} />
+            {!validParty && (
+              <p role="alert" className="text-sm text-destructive">{t("waitlist.add.partyRange", { max: MAX_PARTY })}</p>
+            )}
+          </div>
 
           {zones.length > 1 && (
             <fieldset className="space-y-2">
@@ -185,8 +158,8 @@ export function AddWaitlistDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? t("waitlist.add.adding") : t("waitlist.add.submit", { count: partySize })}
+            <Button type="submit" disabled={submitting || !validParty}>
+              {submitting ? t("waitlist.add.adding") : validParty ? t("waitlist.add.submit", { count: partySize }) : t("waitlist.add.submitPlain")}
             </Button>
           </DialogFooter>
         </form>

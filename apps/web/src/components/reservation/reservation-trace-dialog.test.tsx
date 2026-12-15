@@ -131,7 +131,7 @@ describe("ReservationTraceDialog", () => {
     const user = userEvent.setup();
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
 
-    expect(screen.getByRole("status", { name: "Loading the trace" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the history" })).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("This reservation no longer exists.");
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
@@ -154,9 +154,9 @@ describe("opening the trace from the agenda", () => {
     const row = (await screen.findByText("Jane Doe")).closest("[data-slot=reservation-row]") as HTMLElement;
     within(row).getByRole("button", { name: /^Actions for the .* reservation, Jane Doe$/ }).focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: "View trace" }));
+    await user.click(await screen.findByRole("menuitem", { name: "See history" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Reservation trace" });
+    const dialog = await screen.findByRole("dialog", { name: "Reservation history" });
     expect(await within(dialog).findAllByText("Online booking widget")).toHaveLength(3);
     expect(api.calls("GET", "/v1/venues/v1/reservations/r1/trace")).toHaveLength(1);
   });

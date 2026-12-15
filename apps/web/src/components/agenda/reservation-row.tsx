@@ -89,7 +89,7 @@ export function ReservationRow({
     <li
       data-slot="reservation-row"
       className={cn(
-        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_auto] md:gap-x-4",
+        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_9.5rem] md:gap-x-4",
         finished && "text-muted-foreground",
       )}
     >
@@ -110,7 +110,7 @@ export function ReservationRow({
             {reservation.guest.name || "—"}
           </button>
           {reservation.guest.contact && (
-            <div className="truncate text-xs text-muted-foreground">{reservation.guest.contact}</div>
+            <div className="truncate text-xs text-muted-foreground max-sm:hidden">{reservation.guest.contact}</div>
           )}
           {partyMembers && (
             <div className="line-clamp-2 text-xs leading-snug text-muted-foreground" title={partyMembers}>
@@ -119,7 +119,7 @@ export function ReservationRow({
           )}
         </div>
       </div>
-      <div className="relative z-[1] flex items-center gap-1 md:order-last">
+      <div className="relative z-[1] flex items-center justify-end gap-1 md:order-last">
         {quick && (
           <Button
             size="sm"

@@ -70,8 +70,9 @@ describe("AddWaitlistDialog", () => {
 
   it("takes a large party with the stepper and needs nothing but a size", async () => {
     const { api, user } = setup();
-    await user.click(screen.getByRole("radio", { name: "8 guests" }));
-    await user.click(screen.getByRole("button", { name: "One guest more" }));
+    // One way to give the size: the stepper is not there until the party is larger than the eight buttons.
+    expect(screen.queryByRole("button", { name: "One guest more" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "9 guests or more" }));
     await user.click(screen.getByRole("button", { name: "One guest more" }));
     expect(screen.getByRole("button", { name: "Add 10 guests" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "One guest fewer" }));
