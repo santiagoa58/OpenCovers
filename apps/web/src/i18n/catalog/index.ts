@@ -16,6 +16,7 @@ import publicprofile from "./publicprofile";
 import reservation from "./reservation";
 import setup from "./setup";
 import team from "./team";
+import undo from "./undo";
 import venue from "./venue";
 import waitlist from "./waitlist";
 
@@ -39,6 +40,7 @@ export const AREAS = {
   reservation,
   setup,
   team,
+  undo,
   venue,
   waitlist,
 };
@@ -61,6 +63,7 @@ const en = {
   ...reservation.en,
   ...setup.en,
   ...team.en,
+  ...undo.en,
   ...venue.en,
   ...waitlist.en,
 };
@@ -85,6 +88,7 @@ const es: Record<MessageKey, Message> = {
   ...reservation.es,
   ...setup.es,
   ...team.es,
+  ...undo.es,
   ...venue.es,
   ...waitlist.es,
 };

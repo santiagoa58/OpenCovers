@@ -119,6 +119,11 @@ export interface WaitlistEntry {
   status: string;
   reservationId: string | null;
   createdAt: string;
+  /** `widget` for a guest who joined online, with the date and the window of times they asked for (C76). */
+  source?: string;
+  date?: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
 }
 
 export interface TableAvailability {
@@ -574,9 +579,11 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  cancelReservation: (venueId: string, id: string) =>
+  // `keepalive` lets the request outlive the page: a cancel that waited for Undo is sent as the page goes away.
+  cancelReservation: (venueId: string, id: string, opts: { keepalive?: boolean } = {}) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/cancel`, {
       method: "POST",
+      keepalive: opts.keepalive,
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
 
@@ -621,8 +628,16 @@ export const api = {
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
 
-  cancelWaitlist: (venueId: string, id: string) =>
+  cancelWaitlist: (venueId: string, id: string, opts: { keepalive?: boolean } = {}) =>
     request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist/${id}/cancel`, {
+      method: "POST",
+      keepalive: opts.keepalive,
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }),
+
+  /** Takes a seat back: the walk-in is cancelled and the entry waits again, in its place in the queue (C80). */
+  unseatWaitlist: (venueId: string, id: string) =>
+    request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist/${id}/unseat`, {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),

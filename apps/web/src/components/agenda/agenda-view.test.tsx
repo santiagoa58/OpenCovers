@@ -163,7 +163,7 @@ describe("AgendaView actions", () => {
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].path).toBe("/v1/venues/v1/reservations/r1/cancel");
-    expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
+    // The toast that offers Undo leaves when the cancel is sent; `use-reservation-actions.test.tsx` covers it.
     expect(await screen.findByText("Cancelled")).toBeInTheDocument();
   });
 
