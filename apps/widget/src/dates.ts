@@ -32,7 +32,10 @@ export function formatDay(date: string, locale: string): string {
   );
 }
 
-/** An instant, such as `changeableUntil`, on the guest's own clock. */
+/**
+ * An instant, such as `changeableUntil`, on the guest's own clock. The hour is written on the 24-hour clock, like
+ * every other time of the page: "20:00" beside "8:00 PM" reads as two different conventions.
+ */
 export function formatInstant(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     weekday: "long",
@@ -40,6 +43,7 @@ export function formatInstant(iso: string, locale: string): string {
     month: "long",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(iso));
 }
 

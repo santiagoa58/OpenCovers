@@ -401,7 +401,21 @@ describe("AgendaView overview", () => {
     expect(screen.queryByText("Cris")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Needs table/ }));
     expect(screen.getByText("Ana")).toBeInTheDocument();
+  });
+
+  it("folds the cancelled bookings under the day's list, one tap away, and opens them for a search", async () => {
+    const { user } = setupDay();
+    await screen.findByText("Ana");
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+    const fold = screen.getByRole("button", { name: "1 cancelled or no-show" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    await user.click(fold);
     expect(screen.getByText("Cris")).toBeInTheDocument();
+    await user.click(fold);
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Find a guest, contact or table" }), "cri");
+    expect(screen.getByText("Cris")).toBeInTheDocument();
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
   });
 
   it("finds a reservation by guest or by table, and says when nothing matches", async () => {

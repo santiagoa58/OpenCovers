@@ -1,10 +1,6 @@
 import { useState } from "react";
 import { cn } from "cn";
-import {
-  CalendarPlusIcon,
-  PrinterIcon,
-  SearchIcon,
-} from "lucide-react";
+import { CalendarPlusIcon, ChevronRightIcon, PrinterIcon, SearchIcon } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { PageHeader } from "@/components/layout/page-header";
@@ -61,6 +57,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
+  const [showGone, setShowGone] = useState(false);
   const readOnly = useNavigation()?.role === "read";
   const actions = useReservationActions(venueId);
   const { data, isPending, isError, error, isRefetching, refetch } = useAgenda(venueId, date);
@@ -89,7 +86,12 @@ export function AgendaView({ venueId }: { venueId: string }) {
     const haystack = [r.guest.name, r.guest.contact, ...(r.tables ?? []).map((id) => tableNames.get(id) ?? "")];
     return haystack.some((text) => text?.toLocaleLowerCase().includes(words));
   });
-  const groups = groupByService(visible);
+  // The day's list is the bookings that are still alive. The cancelled and the no-shows wait in a folded group
+  // below it, so the counts above match the rows under them; a search opens the group.
+  const isGone = (r: Reservation) => r.status === "cancelled" || r.status === "no_show";
+  const groups = groupByService(visible.filter((r) => !isGone(r)));
+  const gone = visible.filter(isGone);
+  const goneOpen = showGone || words !== "" || groups.length === 0;
 
   return (
     <div className="space-y-6">
@@ -187,7 +189,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
             )}
           </div>
 
-          {groups.length === 0 && (
+          {groups.length === 0 && gone.length === 0 && (
             <div className="rounded-xl border border-dashed bg-card px-6 py-10 text-center">
               <p className="font-medium">{t("agenda.noMatches")}</p>
               <Button
@@ -230,6 +232,38 @@ export function AgendaView({ venueId }: { venueId: string }) {
               </ul>
             </section>
           ))}
+
+          {gone.length > 0 && (
+            <section className="space-y-2" data-testid="agenda-gone">
+              <button
+                type="button"
+                aria-expanded={goneOpen}
+                onClick={() => setShowGone(!goneOpen)}
+                className="flex min-h-10 w-full items-center gap-2 rounded-lg px-1 text-left text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <ChevronRightIcon className={cn("size-4 transition-transform", goneOpen && "rotate-90")} aria-hidden="true" />
+                {t("agenda.gone", { count: gone.length })}
+              </button>
+              {goneOpen && (
+                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                  {gone.map((r) => (
+                    <ReservationRow
+                      key={r.id}
+                      reservation={r}
+                      tableNames={tableNames}
+                      onAssign={() => setAssigning(r)}
+                      onCancel={() => setCancelling(r)}
+                      onStatus={(status) => void actions.setStatus(r, status, { onNeedsTable: () => setAssigning(r) })}
+                      onEdit={() => setEditing(r)}
+                      onTrace={() => setTracing(r)}
+                      onOpen={() => setOpenId(r.id)}
+                      readOnly={readOnly}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
       </AsyncContent>
 
       {printOpen && (
