@@ -461,7 +461,7 @@ describe("FloorView", () => {
     await screen.findByRole("heading", { name: "Booking load" });
     const toolbar = screen.getByTestId("floor-filter-bar");
     expect(toolbar).toHaveClass("flex-col", "sm:flex-row", "min-w-0");
-    expect(screen.getByLabelText("Date").parentElement).toHaveClass("w-full", "min-w-0", "sm:w-auto");
+    expect(screen.getByLabelText("Date").closest("[data-slot=date-field]")?.parentElement).toHaveClass("w-full", "min-w-0", "sm:w-auto");
     const timePicker = screen.getByRole("group", { name: "Time" });
     expect(timePicker).toHaveClass("border", "rounded-md");
     expect(screen.getByText(/^Live · /)).toBeInTheDocument();

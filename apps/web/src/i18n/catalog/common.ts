@@ -36,6 +36,9 @@ export default defineMessages({
     "common.partyOf": "Party of {count}",
     "common.language": "Language",
     "common.undo": "Undo",
+    "common.today": "Today",
+    "common.tomorrow": "Tomorrow",
+    "common.yesterday": "Yesterday",
   },
   es: {
     "common.cancel": "Cancelar",
@@ -71,5 +74,8 @@ export default defineMessages({
     "common.partyOf": "Grupo de {count}",
     "common.language": "Idioma",
     "common.undo": "Deshacer",
+    "common.today": "Hoy",
+    "common.tomorrow": "Mañana",
+    "common.yesterday": "Ayer",
   },
 });

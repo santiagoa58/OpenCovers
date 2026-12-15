@@ -1,10 +1,10 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/i18n";
 import { shiftIso, todayIso } from "@/lib/date";
 
-/** Previous day, date field, next day, and a way back to today. */
+/** Previous day, the date as people say it ("Today · Tue, Dec 15"), next day, and a way back to today. */
 export function DayNav({ date, onChange, showToday = true }: { date: string; onChange: (date: string) => void; showToday?: boolean }) {
   const t = useT();
   const today = todayIso();
@@ -19,12 +19,11 @@ export function DayNav({ date, onChange, showToday = true }: { date: string; onC
         >
           <ChevronLeftIcon />
         </Button>
-        <Input
-          type="date"
+        <DateField
           value={date}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          aria-label={t("agenda.dayNav.date")}
-          className="min-w-0 flex-1 sm:w-[10.5rem] sm:flex-none"
+          onChange={onChange}
+          label={t("agenda.dayNav.date")}
+          className="flex-1 bg-card sm:w-[13.5rem] sm:flex-none"
         />
         <Button
           variant="outline"
