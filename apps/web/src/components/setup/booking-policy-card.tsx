@@ -1,5 +1,6 @@
 import { errorMessage, isApiError } from "@/lib/error-message";
-import { useT } from "@/i18n";
+import { CalendarOffIcon, PlusIcon, XIcon } from "lucide-react";
+import { currentLocale, useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,12 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { api, type Role } from "@/lib/api";
 import {
   MAX_ACTIVE_PER_GUEST_MAX,
   MAX_ADVANCE_DAYS_MAX,
+  blockedRanges,
+  formatBlockedDates,
+  mergeRanges,
   parseForm,
   toForm,
   type BookingPolicyForm,
@@ -143,21 +146,12 @@ export function BookingPolicyCard({ venueId, role }: { venueId: string; role?: R
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="blocked-dates">{t("setup.policy.blockedDates")}</Label>
-              <Textarea
-                id="blocked-dates"
-                rows={5}
-                className="font-mono"
-                placeholder={"2026-12-25\n2026-12-31..2027-01-02"} // i18n-ok
-                {...field("blockedDates")}
-                onChange={(e) => setForm({ ...form, blockedDates: e.target.value })}
-              />
-              {error("blockedDates")}
-              <p className="text-sm text-muted-foreground">
-                {t("setup.policy.blockedHelp")}
-              </p>
-            </div>
+            <ClosedDates
+              value={form.blockedDates}
+              onChange={(blockedDates) => setForm({ ...form, blockedDates })}
+              disabled={!canEdit}
+              error={errors.blockedDates}
+            />
 
             {canEdit ? (
               <Button onClick={submit} disabled={save.isPending}>
@@ -170,5 +164,110 @@ export function BookingPolicyCard({ venueId, role }: { venueId: string; role?: R
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** "Fri, Dec 25, 2026", in the language of the app. */
+function dayLabel(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat(currentLocale(), { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(
+    new Date(year, month - 1, day),
+  );
+}
+
+/**
+ * The days guests cannot book: a list to read, a remove button on each, and two date pickers to add a day or a run
+ * of days. Nothing to type in a special format.
+ */
+function ClosedDates({
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  error?: string;
+}) {
+  const t = useT();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const ranges = blockedRanges(value);
+  const write = (next: { from: string; to: string }[]) => onChange(formatBlockedDates(mergeRanges(next)));
+  const backwards = from !== "" && to !== "" && to < from;
+
+  function add() {
+    if (!from || backwards) return;
+    write([...ranges, { from, to: to || from }]);
+    setFrom("");
+    setTo("");
+  }
+
+  return (
+    <fieldset className="space-y-3" aria-describedby="blocked-dates-help">
+      <legend className="text-sm leading-none font-medium">{t("setup.policy.blockedDates")}</legend>
+      <p id="blocked-dates-help" className="text-sm text-muted-foreground">{t("setup.policy.blockedHelp")}</p>
+
+      {ranges.length === 0 ? (
+        <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
+          <CalendarOffIcon aria-hidden="true" className="size-4" />
+          {t("setup.policy.blockedNone")}
+        </p>
+      ) : (
+        <ul data-testid="closed-dates" className="flex flex-wrap gap-2">
+          {ranges.map((range) => {
+            const label = range.from === range.to ? dayLabel(range.from) : t("setup.policy.blockedRange", { from: dayLabel(range.from), to: dayLabel(range.to) });
+            return (
+              <li key={`${range.from}:${range.to}`} className="inline-flex items-center gap-1 rounded-full border bg-muted/60 py-1 pr-1 pl-3 text-sm">
+                <CalendarOffIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                <span>{label}</span>
+                {!disabled && (
+                  <button
+                    type="button"
+                    aria-label={t("setup.policy.blockedRemove", { dates: label })}
+                    onClick={() => write(ranges.filter((other) => other !== range))}
+                    className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <XIcon aria-hidden="true" className="size-3.5" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {!disabled && (
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="blocked-from">{t("setup.policy.blockedFrom")}</Label>
+            <Input id="blocked-from" type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="blocked-to">{t("setup.policy.blockedTo")}</Label>
+            <Input
+              id="blocked-to"
+              type="date"
+              className="w-44"
+              min={from || undefined}
+              aria-invalid={backwards || undefined}
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </div>
+          <Button type="button" variant="outline" onClick={add} disabled={!from || backwards}>
+            <PlusIcon />
+            {t("setup.policy.blockedAdd")}
+          </Button>
+        </div>
+      )}
+      {backwards && <p role="alert" className="text-sm text-destructive">{t("setup.policy.blockedBackwards")}</p>}
+      {error && (
+        <p id="blockedDates-error" role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </fieldset>
   );
 }

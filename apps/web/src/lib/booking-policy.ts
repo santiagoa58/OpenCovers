@@ -126,3 +126,16 @@ export function parseForm(form: BookingPolicyForm): ParseResult {
     },
   };
 }
+
+/** The closed dates of the form, as the days and ranges its text holds. Lines that are not dates are left out. */
+export function blockedRanges(text: string): DateRange[] {
+  return text
+    .split(/[\n,;]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const [from, to = from] = entry.split("..");
+      return { from, to };
+    })
+    .filter((range) => isCalendarDate(range.from) && isCalendarDate(range.to) && range.to >= range.from); // i18n-ok
+}

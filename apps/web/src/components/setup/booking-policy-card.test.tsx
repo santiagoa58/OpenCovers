@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -71,7 +71,10 @@ describe("BookingPolicyCard", () => {
 
     await loaded();
     expect(screen.getByLabelText("Bookings per guest per day")).toHaveValue("2");
-    expect(screen.getByLabelText("Blocked dates")).toHaveValue("2026-12-24..2026-12-26\n2027-03-01");
+    // Closed dates are a list to read, not text in a special format.
+    const closed = within(screen.getByTestId("closed-dates"));
+    expect(closed.getByText("Thu, Dec 24, 2026 to Sat, Dec 26, 2026")).toBeInTheDocument();
+    expect(closed.getByText("Mon, Mar 1, 2027")).toBeInTheDocument();
   });
 
   it("saves edited values with the blocked dates sorted and merged", async () => {
@@ -82,9 +85,13 @@ describe("BookingPolicyCard", () => {
     const advance = await loaded();
     await user.clear(advance);
     await user.type(advance, "30");
-    const blocked = screen.getByLabelText("Blocked dates");
-    await user.clear(blocked);
-    await user.type(blocked, "2026-12-26,2026-12-25");
+    for (const item of screen.getAllByRole("button", { name: /^Remove / })) await user.click(item);
+    // Two days picked one at a time, out of order: they are saved as one run of days.
+    fireEvent.change(screen.getByLabelText("First day closed"), { target: { value: "2026-12-26" } });
+    await user.click(screen.getByRole("button", { name: "Add closed dates" }));
+    fireEvent.change(screen.getByLabelText("First day closed"), { target: { value: "2026-12-25" } });
+    await user.click(screen.getByRole("button", { name: "Add closed dates" }));
+    expect(within(screen.getByTestId("closed-dates")).getByText("Fri, Dec 25, 2026 to Sat, Dec 26, 2026")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save booking policy" }));
 
     await waitFor(() => expect(puts).toHaveLength(1));
@@ -104,7 +111,8 @@ describe("BookingPolicyCard", () => {
     const advance = await loaded();
     await user.clear(advance);
     await user.clear(screen.getByLabelText("Bookings per guest per day"));
-    await user.clear(screen.getByLabelText("Blocked dates"));
+    for (const item of screen.getAllByRole("button", { name: /^Remove / })) await user.click(item);
+    expect(screen.getByText("No closed dates. Guests can book any day a service runs.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save booking policy" }));
 
     await waitFor(() => expect(puts).toHaveLength(1));
@@ -119,13 +127,9 @@ describe("BookingPolicyCard", () => {
     const advance = await loaded();
     await user.clear(advance);
     await user.type(advance, "1001");
-    const blocked = screen.getByLabelText("Blocked dates");
-    await user.clear(blocked);
-    await user.type(blocked, "2026-02-30");
     await user.click(screen.getByRole("button", { name: "Save booking policy" }));
 
     expect(await screen.findByText(/Advance days must be a whole number from 0 to 1000/)).toBeInTheDocument();
-    expect(screen.getByText(/"2026-02-30" is not a valid date/)).toBeInTheDocument();
     expect(puts).toHaveLength(0);
   });
 
@@ -149,7 +153,10 @@ describe("BookingPolicyCard", () => {
     const advance = await loaded();
     expect(advance).toBeDisabled();
     expect(screen.getByLabelText("Bookings per guest per day")).toBeDisabled();
-    expect(screen.getByLabelText("Blocked dates")).toBeDisabled();
+    // The closed dates can be read, with nothing to remove or add.
+    expect(within(screen.getByTestId("closed-dates")).getByText("Mon, Mar 1, 2027")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add closed dates" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save booking policy" })).not.toBeInTheDocument();
   });
 });

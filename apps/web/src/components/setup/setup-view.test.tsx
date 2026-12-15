@@ -122,13 +122,13 @@ describe("SetupView", () => {
       },
     });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    const field = await screen.findByLabelText(/slot interval/i);
+    const field = await screen.findByLabelText(/time between booking times/i);
     await user.clear(field);
     await user.type(field, "30");
     await user.click(screen.getByRole("tab", { name: "Dining room" }));
     expect(document.getElementById("settings-venue")).not.toBeVisible();
     await user.click(screen.getByRole("tab", { name: "General" }));
-    expect(screen.getByLabelText(/slot interval/i)).toHaveValue(30);
+    expect(screen.getByLabelText(/time between booking times/i)).toHaveValue(30);
   });
 
   it("does not fetch the data of a section that was never opened", async () => {
