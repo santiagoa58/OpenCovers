@@ -168,6 +168,45 @@ describe("SetupView", () => {
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/services/dinner")).toHaveLength(1));
   });
 
+  it("offers Undo after a table is removed: the same table goes back, with its place on the plan", async () => {
+    const user = userEvent.setup();
+    open("room");
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      "GET /v1/venues/v1/services": { body: SERVICES },
+      "DELETE /v1/venues/v1/tables/t1": { body: { tables: [TABLES.tables[1]] } },
+      "POST /v1/venues/v1/tables": { body: TABLES },
+      "PATCH /v1/venues/v1/tables/t1": { body: TABLES },
+    });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    expect(screen.getByText(/You can undo this right after/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Remove table" }));
+    expect(await screen.findByText("Deleted table Mesa 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Table Mesa 1 is back")).toBeInTheDocument();
+    expect(api.calls("POST", "/v1/venues/v1/tables")[0].body).toEqual({ id: "t1", name: "Mesa 1", seats: 4, zone: "Terraza", shape: "round" });
+    expect(api.calls("PATCH", "/v1/venues/v1/tables/t1")[0].body).toEqual({ x: 0, y: 0, rotation: 0 });
+  });
+
+  it("offers Undo after a service is removed: the service goes back as it was", async () => {
+    const user = userEvent.setup();
+    open("room");
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      "GET /v1/venues/v1/services": { body: SERVICES },
+      "DELETE /v1/venues/v1/services/dinner": { body: { services: [] } },
+      "POST /v1/venues/v1/services": { body: SERVICES },
+    });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    await user.click(await screen.findByRole("button", { name: "Remove dinner" }));
+    await user.click(await screen.findByRole("button", { name: "Remove service" }));
+    expect(await screen.findByText("Deleted the dinner service")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("The dinner service is back")).toBeInTheDocument();
+    expect(api.calls("POST", "/v1/venues/v1/services")[0].body).toEqual(SERVICES.services[0]);
+  });
+
   it("keeps the table when the confirmation is declined", async () => {
     const user = userEvent.setup();
     open("room");

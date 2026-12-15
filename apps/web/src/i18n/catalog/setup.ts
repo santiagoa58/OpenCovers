@@ -34,7 +34,7 @@ export default defineMessages({
     "setup.tables.removed": "Table removed",
     "setup.tables.confirmTitle": "Remove {name}?",
     "setup.tables.confirmTitleFallback": "Remove table?",
-    "setup.tables.confirmDescription": "It leaves the floor plan and the availability, and this cannot be undone.",
+    "setup.tables.confirmDescription": "It leaves the floor plan and the availability. You can undo this right after.",
     "setup.tables.confirmLabel": "Remove table",
     "setup.tables.keepLabel": "Keep table",
 
@@ -47,7 +47,7 @@ export default defineMessages({
     "setup.services.removed": "Service removed",
     "setup.services.confirmTitle": "Remove {name}?",
     "setup.services.confirmTitleFallback": "Remove service?",
-    "setup.services.confirmDescription": "Its hours stop applying to availability and bookings, and this cannot be undone.",
+    "setup.services.confirmDescription": "Its hours stop applying to availability and bookings. You can undo this right after.",
     "setup.services.confirmLabel": "Remove service",
     "setup.services.keepLabel": "Keep service",
 
@@ -234,7 +234,7 @@ export default defineMessages({
     "setup.tables.removed": "Mesa quitada",
     "setup.tables.confirmTitle": "¿Quitar {name}?",
     "setup.tables.confirmTitleFallback": "¿Quitar la mesa?",
-    "setup.tables.confirmDescription": "Sale del plano de sala y de la disponibilidad, y no se puede deshacer.",
+    "setup.tables.confirmDescription": "Sale del plano de sala y de la disponibilidad. Podrás deshacerlo justo después.",
     "setup.tables.confirmLabel": "Quitar mesa",
     "setup.tables.keepLabel": "Conservar mesa",
 
@@ -246,7 +246,7 @@ export default defineMessages({
     "setup.services.removed": "Servicio quitado",
     "setup.services.confirmTitle": "¿Quitar {name}?",
     "setup.services.confirmTitleFallback": "¿Quitar el servicio?",
-    "setup.services.confirmDescription": "Su horario deja de aplicarse a la disponibilidad y a las reservas, y no se puede deshacer.",
+    "setup.services.confirmDescription": "Su horario deja de aplicarse a la disponibilidad y a las reservas. Podrás deshacerlo justo después.",
     "setup.services.confirmLabel": "Quitar servicio",
     "setup.services.keepLabel": "Conservar servicio",
 

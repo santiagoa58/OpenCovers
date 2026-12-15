@@ -1,4 +1,4 @@
-import { screen, within, waitFor } from "@testing-library/react";
+import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
@@ -49,6 +49,25 @@ describe("SeatingPlanDialog", () => {
       { id: "a", expectedVersion: 1, partySize: 3, tables: ["50.1"] },
       { id: "b", expectedVersion: 1, partySize: 2, tables: ["14"] },
     ] });
+  });
+  it("offers Undo after the plan is saved: every party goes back to its old table and size", async () => {
+    const { user, api, close } = setup();
+    const guests = await screen.findByRole("spinbutton", { name: "Guests for Alice" });
+    await user.clear(guests);
+    await user.type(guests, "4");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to" }), "30");
+    await user.click(screen.getByRole("button", { name: "Apply all changes" }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    const toast = await screen.findByText("Seating plan saved");
+    // The test's `onClose` does not unmount the dialog, which keeps the page inert: click without the pointer check.
+    fireEvent.click(within(toast.closest("li") as HTMLElement).getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Seating plan undone")).toBeInTheDocument();
+    const writes = api.calls("POST", "/v1/venues/v1/seating-plan");
+    expect(writes).toHaveLength(2);
+    expect(writes[0].body).toEqual({ changes: [{ id: "a", expectedVersion: 1, partySize: 4, tables: ["30"] }] });
+    // The way back: the old table and size, at the version the save gave the booking, under a new key.
+    expect(writes[1].body).toEqual({ changes: [{ id: "a", expectedVersion: 2, partySize: 2, tables: ["14"] }] });
+    expect(writes[1].headers["Idempotency-Key"]).not.toBe(writes[0].headers["Idempotency-Key"]);
   });
   it("retains the draft when the server rejects the final arrangement", async () => {
     const { user, api, close } = setup(409);

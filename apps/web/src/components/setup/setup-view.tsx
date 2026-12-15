@@ -252,12 +252,32 @@ function TablesSection({ venueId }: { venueId: string }) {
   const [removing, setRemoving] = useState<TableInfo | null>(null);
   const tables = data?.tables ?? [];
 
+  const refreshTables = () => {
+    for (const key of ["tables", "availability", "floor", "table-availability"]) {
+      void queryClient.invalidateQueries({ queryKey: [key, venueId] });
+    }
+  };
+
+  // A table keeps its id, so the one put back is the same table: its name, seats, area, shape and place on the plan.
+  const restore = async (table: TableInfo) => {
+    try {
+      await api.upsertTable(venueId, { id: table.id, name: table.name, seats: table.seats, zone: table.zone, shape: table.shape });
+      await api.updateTableLayout(venueId, table.id, { x: table.posX, y: table.posY, rotation: table.rotation });
+      toast.success(t("undo.tableRestored", { name: table.name }));
+    } catch (err) {
+      toast.error(errorMessage(err, t("undo.failed")));
+    } finally {
+      refreshTables();
+    }
+  };
+
   const remove = useMutation({
-    mutationFn: (id: string) => api.deleteTable(venueId, id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
-      void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("setup.tables.removed"));
+    mutationFn: (table: TableInfo) => api.deleteTable(venueId, table.id),
+    onSuccess: (_answer, table) => {
+      refreshTables();
+      toast.success(t("undo.tableDeleted", { name: table.name }), {
+        action: { label: t("common.undo"), onClick: () => void restore(table) },
+      });
     },
     onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
     onSettled: () => setRemoving(null),
@@ -320,7 +340,7 @@ function TablesSection({ venueId }: { venueId: string }) {
         confirmLabel={t("setup.tables.confirmLabel")}
         keepLabel={t("setup.tables.keepLabel")}
         pending={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.id)}
+        onConfirm={() => removing && remove.mutate(removing)}
         onClose={() => setRemoving(null)}
       />
       <TableFormDialog
@@ -343,12 +363,31 @@ function ServicesSection({ venueId }: { venueId: string }) {
   const [removing, setRemoving] = useState<Service | null>(null);
   const services = data?.services ?? [];
 
+  const refreshServices = () => {
+    for (const key of ["services", "availability", "pacing"]) {
+      void queryClient.invalidateQueries({ queryKey: [key, venueId] });
+    }
+  };
+
+  // The service goes back as the list gave it, party limits included, so nothing of it is lost.
+  const restore = async (service: Service) => {
+    try {
+      await api.upsertService(venueId, service);
+      toast.success(t("undo.serviceRestored", { name: service.name }));
+    } catch (err) {
+      toast.error(errorMessage(err, t("undo.failed")));
+    } finally {
+      refreshServices();
+    }
+  };
+
   const remove = useMutation({
-    mutationFn: (name: string) => api.deleteService(venueId, name),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
-      void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("setup.services.removed"));
+    mutationFn: (service: Service) => api.deleteService(venueId, service.name),
+    onSuccess: (_answer, service) => {
+      refreshServices();
+      toast.success(t("undo.serviceDeleted", { name: service.name }), {
+        action: { label: t("common.undo"), onClick: () => void restore(service) },
+      });
     },
     onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
     onSettled: () => setRemoving(null),
@@ -411,7 +450,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
         confirmLabel={t("setup.services.confirmLabel")}
         keepLabel={t("setup.services.keepLabel")}
         pending={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.name)}
+        onConfirm={() => removing && remove.mutate(removing)}
         onClose={() => setRemoving(null)}
       />
       <ServiceFormDialog

@@ -87,10 +87,25 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
   const shown = visible.filter(row => !normalizedSearch ||
     [name(row.id), ...(row.tables ?? []).map(tableName)].some(value => value.toLocaleLowerCase().includes(normalizedSearch)));
 
+  // The plan is undone by the plan that puts every party back: its old tables and size, at the version this save
+  // gave it. It runs from the toast after the dialog has closed, so it uses nothing of the component.
+  const undoPlan = async (inverse: SeatingPlanChange[]) => {
+    try {
+      await api.applySeatingPlan(venueId, inverse, crypto.randomUUID());
+      toast.success(t("undo.planUndone"));
+    } catch {
+      toast.error(t("undo.planFailed"));
+    } finally {
+      void queryClient.invalidateQueries();
+    }
+  };
+
   const save = useMutation({
-    mutationFn: (input: { changes: SeatingPlanChange[]; key: string }) => api.applySeatingPlan(venueId, input.changes, input.key),
-    onSuccess: () => {
-      toast.success(t("floor.draft.saved"));
+    mutationFn: (input: { changes: SeatingPlanChange[]; key: string; inverse: SeatingPlanChange[] | null }) =>
+      api.applySeatingPlan(venueId, input.changes, input.key),
+    onSuccess: (_answer, input) => {
+      const inverse = input.inverse;
+      toast.success(t("floor.draft.saved"), inverse ? { action: { label: t("common.undo"), onClick: () => void undoPlan(inverse) } } : undefined);
       void queryClient.invalidateQueries();
       onClose();
     },
@@ -156,7 +171,18 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
     if (!dirty || issues.length || stale || busy || loadError) return;
     const fingerprint = JSON.stringify(changes);
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
-    save.mutate({ changes, key: request.current.key });
+    // A party that had no table before cannot be put back by a plan (a plan always seats), so that save has no Undo.
+    // `live` holds the bookings as the server has them; the rows on screen already carry the draft.
+    const before = changes.map((change) => live.find((row) => row.id === change.id));
+    const inverse = before.every((row) => row && (row.tables?.length ?? 0) > 0)
+      ? changes.map((change, index) => ({
+          id: change.id,
+          expectedVersion: change.expectedVersion + 1,
+          partySize: (before[index] as Reservation).partySize,
+          tables: (before[index] as Reservation).tables as string[],
+        }))
+      : null;
+    save.mutate({ changes, key: request.current.key, inverse });
   }
 
   function issueText(issue: DraftIssue) {
