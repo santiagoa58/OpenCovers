@@ -135,10 +135,10 @@ export function AddWaitlistDialog({
                 {t("common.guests", { count: partySize })}
               </span>
               <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" size="icon-sm" aria-label={t("waitlist.add.fewer")} disabled={partySize <= 1} onClick={() => setParty(partySize - 1)}>
+                <Button type="button" variant="outline" size="icon" aria-label={t("waitlist.add.fewer")} disabled={partySize <= 1} onClick={() => setParty(partySize - 1)}>
                   <MinusIcon aria-hidden="true" />
                 </Button>
-                <Button type="button" variant="outline" size="icon-sm" aria-label={t("waitlist.add.more")} disabled={partySize >= MAX_PARTY} onClick={() => setParty(partySize + 1)}>
+                <Button type="button" variant="outline" size="icon" aria-label={t("waitlist.add.more")} disabled={partySize >= MAX_PARTY} onClick={() => setParty(partySize + 1)}>
                   <PlusIcon aria-hidden="true" />
                 </Button>
               </div>
