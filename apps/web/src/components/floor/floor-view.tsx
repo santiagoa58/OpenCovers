@@ -65,7 +65,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [moving, setMoving] = useState<Moving | null>(null);
   const [moveList, setMoveList] = useState(false);
   const [pointed, setPointed] = useState<string[] | null>(null);
-  // Below xl the room and the guest list share the screen one at a time.
+  // On a narrow screen the room and the guest list share it one at a time.
   const [pane, setPane] = useState<"room" | "guests">("room");
 
   const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time, live);
@@ -140,7 +140,9 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   }
 
   return (
-    <div className="space-y-6 print:space-y-0">
+    // A container: the room and the guest list sit side by side when this screen is wide enough, whatever else
+    // (the sidebar, the assistant) shares the window with it.
+    <div className="@container space-y-6 print:space-y-0">
       <div data-testid="floor-controls" className="print:hidden">
         <PageHeader
           title={t("floor.title")}
@@ -194,11 +196,11 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <PlanningConflictsBanner venueId={venueId} date={date} />
       </div>
 
-      {/* One column below xl: a switch keeps the room and the guest list one tap apart instead of a long scroll. */}
+      {/* One column when the screen is narrow: a switch keeps the room and the guest list one tap apart instead of a long scroll. */}
       <fieldset
         aria-label={t("floor.pane.label")}
         data-testid="floor-pane-switch"
-        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur xl:hidden print:hidden"
+        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur @5xl:hidden print:hidden"
       >
         {(["room", "guests"] as const).map((id) => (
           <button
@@ -222,8 +224,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         ))}
       </fieldset>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] print:block">
-        <div className={cn("min-w-0", pane !== "room" && "max-xl:hidden print:block")}>
+      <div className="grid items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_21rem] print:block">
+        <div className={cn("min-w-0", pane !== "room" && "@max-5xl:hidden print:block")}>
         <FloorRoom
           venueId={venueId}
           time={time}
@@ -300,8 +302,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
         <div
           className={cn(
-            "xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:[&>aside]:max-h-[calc(100dvh-6rem)]",
-            pane !== "guests" && "max-xl:hidden",
+            "@5xl:sticky @5xl:top-20 @5xl:max-h-[calc(100dvh-6rem)] @5xl:[&>aside]:max-h-[calc(100dvh-6rem)]",
+            pane !== "guests" && "@max-5xl:hidden",
           )}
         >
           <FloorServiceList
