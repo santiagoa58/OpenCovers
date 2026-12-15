@@ -4,7 +4,7 @@ import {
   ArrowRightLeftIcon,
   EllipsisIcon,
   ListIcon,
-  MapIcon,
+  LayoutGridIcon,
   PlusIcon,
   PrinterIcon,
   RadioIcon,
@@ -25,6 +25,7 @@ import { PlanningConflictsBanner } from "@/components/floor/planning-conflicts-b
 import { PacingView } from "@/components/pacing/pacing-view";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
+import { toneOf } from "@/components/floor/floor-canvas";
 import { FloorRoom } from "@/components/floor/floor-room";
 import { FloorServiceList, LATE_AFTER_MINUTES, shownInService } from "@/components/floor/floor-service-list";
 import { FreeTableDialog } from "@/components/floor/free-table-dialog";
@@ -93,6 +94,10 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
     bookable: bookability.get(table.id),
     late: live && table.state === "reserved" && table.time !== undefined && now - minutes(table.time) >= LATE_AFTER_MINUTES,
   }));
+  const seatedCovers = bookingTables.reduce((count, table) => {
+    const tone = toneOf(table);
+    return count + (tone === "seated" || tone === "overdue" ? (table.partySize ?? 0) : 0);
+  }, 0);
   const items = itemsData?.items ?? [];
   const arriving = reservations
     .filter((r) => r.status === "booked")
@@ -146,7 +151,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   return (
     // A container: the room and the guest list sit side by side when this screen is wide enough, whatever else
     // (the sidebar, the assistant) shares the window with it.
-    <div className="@container space-y-6 print:space-y-0">
+    <div className="@container space-y-4 sm:space-y-6 print:space-y-0">
       <div data-testid="floor-controls" className="print:hidden">
         <PageHeader
           title={t("floor.title")}
@@ -208,6 +213,14 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                 {t("floor.now")}
               </Button>
             )}
+            {/* On a phone the count sits beside the clock, so the colour key under it fits one line. */}
+            {bookingTables.length > 0 && (
+              <span data-testid="floor-covers" className="ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground tabular-nums sm:hidden">
+                <UsersIcon className="size-4 shrink-0" aria-hidden="true" />
+                <span aria-hidden="true" className="truncate">{t("floor.seatedShort", { count: seatedCovers })}</span>
+                <span className="sr-only">{t("floor.seatedCovers", { count: seatedCovers })}</span>
+              </span>
+            )}
           </div>
           {!live && (
             <p className="text-sm text-muted-foreground sm:ml-1">
@@ -242,11 +255,18 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
               pane === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {id === "room" ? <MapIcon className="size-4" aria-hidden="true" /> : <UsersIcon className="size-4" aria-hidden="true" />}
+            {id === "room" ? <LayoutGridIcon className="size-4" aria-hidden="true" /> : <UsersIcon className="size-4" aria-hidden="true" />}
             {t(id === "room" ? "floor.pane.room" : "floor.pane.guests")}
-            {id === "guests" && (
-              <span className={cn("tabular-nums", pane === id ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                {inService}
+            {id === "guests" && inService > 0 && (
+              <span
+                data-testid="floor-pane-count"
+                className={cn(
+                  "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
+                  pane === id ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground",
+                )}
+              >
+                <span aria-hidden="true">{inService}</span>
+                <span className="sr-only">{t("floor.pane.parties", { count: inService })}</span>
               </span>
             )}
           </button>

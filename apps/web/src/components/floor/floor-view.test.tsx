@@ -68,7 +68,9 @@ describe("FloorView", () => {
         partySize: 4,
       }),
     ]);
-    expect(await screen.findByText("4 guests seated")).toBeInTheDocument();
+    expect(await within(screen.getByTestId("floor-room")).findByText("4 guests seated")).toBeInTheDocument();
+    expect(screen.getByTestId("floor-covers")).toHaveTextContent("4 guests seated");
+    expect(screen.getByTestId("floor-covers")).toHaveTextContent("4 seated");
     // The key reads as a count of each state, and lists every state even at zero.
     const legend = within(screen.getByTestId("floor-legend"));
     expect(legend.getByText("Free").closest("li")).toHaveTextContent("2Free");

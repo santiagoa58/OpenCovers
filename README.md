@@ -187,13 +187,13 @@ Notes: use `git config core.autocrlf input` only if you also edit on Windows out
 The staff app includes the live floor plan, agenda, floor editor, waitlist, online booking settings, team screen and assistant, on a desktop and on a phone.
 
 <p align="center">
-  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables filled with the colour of their state (free, reserved, late, seated, over time), a tag under each with the guest and the time or the next party, a count of each state, area chips and a Map and Guests switch" width="760">
+  <img src="docs/assets/floor-plan.webp" alt="Live floor plan: tables filled with the colour of their state (free, reserved, late, seated, over time), a tag under each with the guest and the time or the next party, a count of each state, area chips and the guest list beside the plan" width="760">
 </p>
 <p align="center">
   <img src="docs/assets/agenda.webp" alt="Agenda for the day: filters by state with counts, a search box, and reservations with guest, party size, table, status and a Seat or End button" width="760">
 </p>
 <p align="center">
-  <img src="docs/assets/phone-floor.webp" alt="The floor plan on a phone: a Map and Guests switch, the map below it, and a bottom bar with Floor, Agenda, a plus button, Waitlist and More" width="260">
+  <img src="docs/assets/phone-floor.webp" alt="The floor plan on a phone: a Tables and Guests switch, the tables below it, and a bottom bar with Floor, Agenda, a plus button, Waitlist and More" width="260">
   <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
 </p>
 <p align="center">

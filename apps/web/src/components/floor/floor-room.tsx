@@ -91,12 +91,17 @@ export function FloorRoom({
 
       {tables.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* The key to the colours, as a count of each: "8 free, 2 late". Every state is always listed, so it stays put. */}
-          <ul className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-sm" data-testid="floor-legend" aria-label={t("floor.legend.label")}>
+          {/* The key to the colours, as a count of each: "8 free, 2 late". Every state is always listed, so it stays put.
+              On a phone it is one line that scrolls sideways rather than two that push the tables down. */}
+          <ul
+            className="flex items-center gap-x-3.5 gap-y-1.5 text-sm max-sm:w-full max-sm:overflow-x-auto max-sm:pr-6 max-sm:whitespace-nowrap max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:text-[0.8125rem] max-sm:[scrollbar-width:none] sm:flex-wrap"
+            data-testid="floor-legend"
+            aria-label={t("floor.legend.label")}
+          >
             {LEGEND.map(({ tone, labelKey, swatch }) => {
               const count = counts.get(tone) ?? 0;
               return (
-                <li key={tone} data-tone={tone} className={cn("inline-flex items-center gap-1.5", count === 0 && "text-muted-foreground")}>
+                <li key={tone} data-tone={tone} className={cn("inline-flex shrink-0 items-center gap-1.5", count === 0 && "text-muted-foreground")}>
                   <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-[5px]", swatch)} />
                   <span className="font-semibold tabular-nums">{count}</span>
                   <span>{t(labelKey)}</span>
@@ -104,12 +109,12 @@ export function FloorRoom({
               );
             })}
           </ul>
-          <span className="text-sm text-muted-foreground tabular-nums">{t("floor.seatedCovers", { count: covers })}</span>
+          <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">{t("floor.seatedCovers", { count: covers })}</span>
         </div>
       )}
 
       {areas.length > 1 && (
-        <fieldset aria-label={t("floor.area.label")} data-testid="floor-areas" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+        <fieldset aria-label={t("floor.area.label")} data-testid="floor-areas" className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
           {[null, ...areas].map((zone) => (
             <button
               key={zone ?? ""}

@@ -52,7 +52,7 @@ describe("FloorView in Spanish", () => {
     });
     renderWithApp(<FloorView venueId="v1" />);
     expect(await screen.findByRole("heading", { name: "Plano de sala" })).toBeInTheDocument();
-    expect(await screen.findByText("4 comensales sentados")).toBeInTheDocument();
+    expect(await within(screen.getByTestId("floor-room")).findByText("4 comensales sentados")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mesa 1, 2 plazas, crear una reserva" })).toBeInTheDocument();
     expect(screen.getByLabelText("Mesa 3: Ana, 4 comensales")).toBeInTheDocument();
     // The plan has one look: no switch between two ways of drawing it.
