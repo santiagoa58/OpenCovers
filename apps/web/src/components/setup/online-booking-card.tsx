@@ -32,7 +32,6 @@ import { useVenues } from "@/hooks/use-venues";
 import { api } from "@/lib/api";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import {
-  defaultThemeForm,
   parseForm,
   toForm,
   type OnlineBookingForm,
@@ -218,7 +217,6 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
               lowContrast={lowContrast}
               lowContrastDark={lowContrastDark}
               onThemeChange={setTheme}
-              onReset={() => setForm({ ...form, theme: defaultThemeForm() })}
             />
 
             <OnlineBookingEmbed

@@ -1,229 +1,226 @@
+import { useState } from "react";
+import { CheckIcon, PipetteIcon } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { useT, type MessageKey } from "@/i18n";
-import { COLOR_KEYS, FONTS, DEFAULT_DARK_COLORS, type ColorKey, type Font, type FormErrors, type ThemeForm } from "@/lib/online-booking";
+import { ACCENTS, CORNERS, FONT_ORDER, accentOf, fitAccent, nearestCorner, themePatchFor, type AccentId, type CornerId } from "@/lib/booking-look";
+import { FONT_STACKS, type Font, type FormErrors, type ThemeForm } from "@/lib/online-booking";
 import { ThemePreview } from "./online-booking-theme-preview";
 
-const COLOR_LABELS: Record<ColorKey, MessageKey> = {
-  primary: "onlinebooking.color.primary",
-  onPrimary: "onlinebooking.color.onPrimary",
-  background: "onlinebooking.color.background",
-  surface: "onlinebooking.color.surface",
-  text: "onlinebooking.color.text",
-  muted: "onlinebooking.color.muted",
-  border: "onlinebooking.color.border",
+const ACCENT_NAMES: Record<AccentId, MessageKey> = {
+  aubergine: "onlinebooking.accent.aubergine",
+  wine: "onlinebooking.accent.wine",
+  terracotta: "onlinebooking.accent.terracotta",
+  ochre: "onlinebooking.accent.ochre",
+  olive: "onlinebooking.accent.olive",
+  forest: "onlinebooking.accent.forest",
+  teal: "onlinebooking.accent.teal",
+  navy: "onlinebooking.accent.navy",
+  indigo: "onlinebooking.accent.indigo",
+  graphite: "onlinebooking.accent.graphite",
 };
 
-const FONT_LABELS: Record<Font, MessageKey> = {
+const CORNER_NAMES: Record<CornerId, MessageKey> = {
+  square: "onlinebooking.corners.square",
+  soft: "onlinebooking.corners.soft",
+  round: "onlinebooking.corners.round",
+};
+
+const FONT_NAMES: Record<Font, MessageKey> = {
   system: "onlinebooking.font.system",
   serif: "onlinebooking.font.serif",
   rounded: "onlinebooking.font.rounded",
 };
 
-function error(key: keyof FormErrors, errors: FormErrors) {
-  if (!errors[key]) return null;
-  return <p id={`ob-${key}-error`} role="alert" className="text-sm text-destructive">{errors[key]}</p>;
+const THEME_ERRORS = ["themeColors", "themeDarkColors", "themeRadius", "themeDarkRadius", "themeLogoUrl"] as const;
+
+/** One of a few choices, drawn as a tile: a small sample of the choice above its name. */
+function Choice({ pressed, onClick, sample, children }: { pressed: boolean; onClick: () => void; sample: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border bg-card px-2 py-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        pressed ? "border-primary bg-accent text-accent-foreground ring-1 ring-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      {sample}
+      {children}
+    </button>
+  );
 }
 
-/** Appearance editor; no API access or saved form state of its own. */
+/**
+ * The look of the booking page: one color, a corner style and a lettering. Everything else (text, panels, borders,
+ * the dark mode) is matched to the color in `lib/booking-look`, so there is no combination that reads badly. It has
+ * no API access or saved state of its own.
+ */
 export function OnlineBookingThemeEditor({
   theme,
   errors,
   lowContrast,
   lowContrastDark,
   onThemeChange,
-  onReset,
 }: {
   theme: ThemeForm;
   errors: FormErrors;
   lowContrast: number | null;
   lowContrastDark: number | null;
   onThemeChange: (patch: Partial<ThemeForm>) => void;
-  onReset: () => void;
 }) {
   const t = useT();
+  const accent = accentOf(theme);
+  const preset = ACCENTS.find((a) => a.hex === accent);
+  const custom = accent !== null && !preset;
+  // The color as it came out of the picker, kept to say when it had to be made darker.
+  const [picked, setPicked] = useState<string | null>(null);
+  const adjusted = custom && picked !== null && fitAccent(picked) === accent && picked.toLowerCase() !== accent;
+  const corner = CORNERS.find((c) => String(c.radius) === theme.radius.trim());
+  // A look saved before this editor may hold colors set one by one, or its own corners and font for dark mode.
+  const byHand = accent === null || !corner || theme.darkRadius !== "" || theme.darkFont !== "";
+  const logoHost = (() => {
+    try {
+      return theme.logoUrl ? new URL(theme.logoUrl).host : "";
+    } catch {
+      return theme.logoUrl;
+    }
+  })();
+  const problems = THEME_ERRORS.map((key) => errors[key]).filter(Boolean);
+
+  // A color makes the whole look a matched one, so corners saved as some other number of pixels move to the nearest style.
+  const pick = (hex: string) => onThemeChange({ ...themePatchFor(hex), radius: String((corner ?? nearestCorner(Number(theme.radius))).radius) });
+
   return (
-            <fieldset className="space-y-4">
-              <legend className="font-display text-lg">{t("onlinebooking.look.legend")}</legend>
-              <div className="grid gap-6 sm:grid-cols-2">
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    {COLOR_KEYS.map((k) => (
-                      <div key={k} className="flex items-center gap-2">
-                        <input
-                          id={`ob-color-${k}`}
-                          type="color"
-                          value={theme.colors[k]}
-                          onChange={(e) => onThemeChange({ colors: { ...theme.colors, [k]: e.target.value } })}
-                          className="h-8 w-10 shrink-0 cursor-pointer rounded border border-input bg-transparent"
-                        />
-                        <Label htmlFor={`ob-color-${k}`} className="font-normal">
-                          {t(COLOR_LABELS[k])}
-                        </Label>
-                      </div>
-                    ))}
-                  </div>
-                  {error("themeColors", errors)}
-                  <div className="space-y-3 rounded-lg border p-3">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-1">
-                        <Label htmlFor="ob-dark-palette">{t("onlinebooking.dark.label")}</Label>
-                        <p className="text-sm text-muted-foreground">
-                          {t("onlinebooking.dark.help")}
-                        </p>
-                      </div>
-                      <Switch
-                        id="ob-dark-palette"
-                        checked={theme.darkColors !== null}
-                        onCheckedChange={(on) =>
-                          onThemeChange({ darkColors: on ? { ...DEFAULT_DARK_COLORS } : null })
-                        }
-                      />
-                    </div>
-                    {theme.darkColors && (
-                      <>
-                        <div className="grid grid-cols-2 gap-3">
-                          {COLOR_KEYS.map((k) => (
-                            <div key={k} className="flex items-center gap-2">
-                              <input
-                                id={`ob-dark-color-${k}`}
-                                type="color"
-                                value={theme.darkColors?.[k] ?? DEFAULT_DARK_COLORS[k]}
-                                onChange={(e) =>
-                                  onThemeChange({
-                                    darkColors: { ...DEFAULT_DARK_COLORS, ...theme.darkColors, [k]: e.target.value },
-                                  })
-                                }
-                                className="h-8 w-10 shrink-0 cursor-pointer rounded border border-input bg-transparent"
-                              />
-                              <Label htmlFor={`ob-dark-color-${k}`} className="font-normal">
-                                {t("onlinebooking.dark.color", { color: t(COLOR_LABELS[k]).toLowerCase() })}
-                              </Label>
-                            </div>
-                          ))}
-                        </div>
-                        {error("themeDarkColors", errors)}
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="space-y-2">
-                            <Label htmlFor="ob-dark-radius">{t("onlinebooking.dark.radius")}</Label>
-                            <Input
-                              id="ob-dark-radius"
-                              inputMode="numeric"
-                              placeholder={t("onlinebooking.sameAsLight")}
-                              value={theme.darkRadius}
-                              aria-invalid={errors.themeDarkRadius ? true : undefined}
-                              aria-describedby={errors.themeDarkRadius ? "ob-themeDarkRadius-error" : undefined}
-                              onChange={(e) => onThemeChange({ darkRadius: e.target.value })}
-                            />
-                            {error("themeDarkRadius", errors)}
-                          </div>
-                          <div className="space-y-2">
-                            <Label htmlFor="ob-dark-font">{t("onlinebooking.dark.font")}</Label>
-                            <select
-                              id="ob-dark-font"
-                              value={theme.darkFont}
-                              onChange={(e) => onThemeChange({ darkFont: e.target.value as Font | "" })}
-                              className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
-                            >
-                              <option value="">{t("onlinebooking.sameAsLight")}</option>
-                              {FONTS.map((f) => (
-                                <option key={f} value={f}>
-                                  {t(FONT_LABELS[f])}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="ob-radius">{t("onlinebooking.radius")}</Label>
-                      <Input
-                        id="ob-radius"
-                        inputMode="numeric"
-                        value={theme.radius}
-                        aria-invalid={errors.themeRadius ? true : undefined}
-                        aria-describedby={errors.themeRadius ? "ob-themeRadius-error" : undefined}
-                        onChange={(e) => onThemeChange({ radius: e.target.value })}
-                      />
-                      {error("themeRadius", errors)}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="ob-font">{t("onlinebooking.font")}</Label>
-                      <select
-                        id="ob-font"
-                        value={theme.font}
-                        onChange={(e) => onThemeChange({ font: e.target.value as Font })}
-                        className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
-                      >
-                        {FONTS.map((f) => (
-                          <option key={f} value={f}>
-                            {t(FONT_LABELS[f])}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="ob-logo">{t("onlinebooking.logo.label")}</Label>
-                    <Input
-                      id="ob-logo"
-                      placeholder="https://example.com/logo.png" // i18n-ok
-                      value={theme.logoUrl}
-                      aria-invalid={errors.themeLogoUrl ? true : undefined}
-                      aria-describedby={errors.themeLogoUrl ? "ob-themeLogoUrl-error" : undefined}
-                      onChange={(e) => onThemeChange({ logoUrl: e.target.value })}
-                    />
-                    {error("themeLogoUrl", errors)}
-                    <p className="text-sm text-muted-foreground">
-                      {t("onlinebooking.logo.help")}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onReset}
-                  >
-                    {t("onlinebooking.resetLook")}
-                  </Button>
-                </div>
-                <div className="space-y-3 sm:sticky sm:top-36 sm:self-start">
-                  <ThemePreview theme={theme} />
-                  {theme.darkColors && (
-                    <ThemePreview
-                      theme={theme}
-                      colors={theme.darkColors}
-                      radiusText={theme.darkRadius}
-                      font={theme.darkFont || undefined}
-                      label={t("onlinebooking.preview.darkLabel")}
-                    />
+    <fieldset className="space-y-4">
+      <div className="space-y-1">
+        <legend className="font-display text-lg">{t("onlinebooking.look.legend")}</legend>
+        <p className="text-sm text-muted-foreground">{t("onlinebooking.look.help")}</p>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] md:gap-8">
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <p id="ob-accent-label" className="text-sm font-medium">{t("onlinebooking.look.color")}</p>
+            <div role="group" aria-labelledby="ob-accent-label" className="flex flex-wrap gap-2.5">
+              {ACCENTS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={accent === option.hex}
+                  aria-label={t(ACCENT_NAMES[option.id])}
+                  title={t(ACCENT_NAMES[option.id])}
+                  onClick={() => {
+                    setPicked(null);
+                    pick(option.hex);
+                  }}
+                  className={cn(
+                    "grid size-11 place-items-center rounded-full text-white transition-transform outline-none hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:size-10",
+                    accent === option.hex && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
                   )}
-                </div>
-              </div>
-              {lowContrast !== null && (
-                <div
-                  role="alert"
-                  className="rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                  style={{ background: option.hex }}
                 >
-                  {t("onlinebooking.contrast.light", { ratio: lowContrast })}
-                </div>
-              )}
-              {lowContrastDark !== null && (
-                <div
-                  role="alert"
-                  className="rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                  {accent === option.hex && <CheckIcon aria-hidden="true" className="size-5" />}
+                </button>
+              ))}
+              {/* Any other color: the browser's own picker, behind a swatch. */}
+              <label
+                title={t("onlinebooking.accent.custom")}
+                className={cn(
+                  "relative grid size-11 cursor-pointer place-items-center rounded-full border border-dashed border-muted-foreground/60 text-muted-foreground transition-transform hover:scale-105 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 sm:size-10",
+                  custom && "border-solid border-transparent text-white ring-2 ring-foreground ring-offset-2 ring-offset-card",
+                )}
+                style={custom ? { background: accent ?? undefined } : undefined}
+              >
+                {custom ? <CheckIcon aria-hidden="true" className="size-5" /> : <PipetteIcon aria-hidden="true" className="size-4.5" />}
+                <input
+                  type="color"
+                  aria-label={t("onlinebooking.accent.custom")}
+                  value={custom && accent ? accent : (picked ?? theme.colors.primary)}
+                  onChange={(e) => {
+                    setPicked(e.target.value);
+                    pick(e.target.value);
+                  }}
+                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                />
+              </label>
+            </div>
+            <p data-testid="look-color-name" className="text-sm text-muted-foreground">
+              {preset && t(ACCENT_NAMES[preset.id])}
+              {custom && t("onlinebooking.accent.customValue", { hex: accent ?? "" })}
+              {accent === null && t("onlinebooking.look.byHandColor")}
+              {adjusted && <span className="block">{t("onlinebooking.accent.adjusted")}</span>}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p id="ob-corners-label" className="text-sm font-medium">{t("onlinebooking.corners")}</p>
+            <div role="group" aria-labelledby="ob-corners-label" className="grid grid-cols-3 gap-2">
+              {CORNERS.map((option) => (
+                <Choice
+                  key={option.id}
+                  pressed={corner?.id === option.id}
+                  onClick={() => onThemeChange({ radius: String(option.radius), darkRadius: "" })}
+                  sample={<span aria-hidden="true" className="h-5 w-9 border-2 border-current" style={{ borderRadius: Math.min(option.radius, 10) }} />}
                 >
-                  {t("onlinebooking.contrast.dark", { ratio: lowContrastDark })}
-                </div>
-              )}
-            </fieldset>
+                  {t(CORNER_NAMES[option.id])}
+                </Choice>
+              ))}
+            </div>
+          </div>
 
+          <div className="space-y-2">
+            <p id="ob-font-label" className="text-sm font-medium">{t("onlinebooking.font")}</p>
+            <div role="group" aria-labelledby="ob-font-label" className="grid grid-cols-3 gap-2">
+              {FONT_ORDER.map((font) => (
+                <Choice
+                  key={font}
+                  pressed={theme.font === font}
+                  onClick={() => onThemeChange({ font, darkFont: "" })}
+                  sample={<span aria-hidden="true" className="text-xl leading-none font-semibold" style={{ fontFamily: FONT_STACKS[font] }}>Aa</span> /* i18n-ok */}
+                >
+                  {t(FONT_NAMES[font])}
+                </Choice>
+              ))}
+            </div>
+          </div>
 
+          {byHand && (
+            <p data-testid="look-by-hand" className="rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">
+              {t("onlinebooking.look.byHand")}
+            </p>
+          )}
 
+          {theme.logoUrl && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+              <p className="min-w-0 break-words text-muted-foreground">{t("onlinebooking.logo.saved", { host: logoHost })}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => onThemeChange({ logoUrl: "" })}>
+                {t("onlinebooking.logo.remove")}
+              </Button>
+            </div>
+          )}
+
+          {problems.map((problem) => (
+            <p key={problem} role="alert" className="text-sm text-destructive">{problem}</p>
+          ))}
+        </div>
+
+        <div className="max-md:order-first md:sticky md:top-36 md:self-start">
+          <ThemePreview theme={theme} />
+        </div>
+      </div>
+
+      {lowContrast !== null && (
+        <div role="alert" className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm">
+          {t("onlinebooking.contrast.light", { ratio: lowContrast })}
+        </div>
+      )}
+      {lowContrastDark !== null && (
+        <div role="alert" className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm">
+          {t("onlinebooking.contrast.dark", { ratio: lowContrastDark })}
+        </div>
+      )}
+    </fieldset>
   );
 }

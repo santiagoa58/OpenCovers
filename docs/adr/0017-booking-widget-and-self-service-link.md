@@ -560,3 +560,14 @@ Section 2 says "No table or zone choice", and the availability row of its table 
 - **Order of precedence.** (1) `data-lang` on the script tag, when it is one of the supported codes. (2) The `lang` of the host page's `<html>` element, reduced to the part before the first `-` or `_` and lower-cased, when that is exactly a supported code. (3) No `lang`, and the venue's `locale` applies. `?scheme=auto` and `lang` can both be present.
 - **Privacy and safety.** The script reads one fixed-vocabulary value from the page, the `<html>` `lang`, and writes into the URL only the matching entry of its own list, never the attribute or page text, as it does for `data-scheme`. Nothing but a height crosses `postMessage`, as before. The list in the script is a fifth place that must match the locales (`LOCALES`, `CATALOGS`); the locales test reads `embed.js` and fails when they differ.
 - **Not changed.** The confirmation email and the self-service link are not affected by this change.
+
+## Amendment 2026-12-15: Setup makes the look from one color
+
+The look editor in Setup no longer has a box for each color, a number of pixels, a dark section or a logo address. The theme keys of section 5 and the contract do not change: the engine and the widget read the same theme as before, and a client of the API can still set every key.
+
+- **What a venue chooses.** One color (ten on offer, or any other through the browser's picker), one of three corner styles (2, 8 or 16 px) and one of three letterings (the three fonts of section 5).
+- **What is worked out.** `apps/web/src/lib/booking-look.ts` makes both palettes from the color. A color on which white text has a contrast under 4.5 to 1 is made darker, hue kept, until it reaches it, and the editor says so. The neutrals carry a trace of the color's hue. Text on the background and on panels keeps 7 to 1 or more; secondary text, the color on the background and the button's text on the button keep 4.5 to 1 or more, in light and in dark. A test checks every pair for the ten colors on offer and for a sweep of 216 others.
+- **Dark mode.** A look made this way always carries its dark palette, so a visitor in dark mode gets a matched dark page. `darkRadius` and `darkFont` are no longer set in Setup. The built-in color stores no theme at all, as before.
+- **Logo.** Setup no longer asks for a logo address. A `logoUrl` saved earlier keeps working and Setup shows where it loads from, with a button to remove it.
+- **A look set by hand before.** It is shown and kept as it is until the venue picks a color; picking one replaces all of its colors, and moves corners saved as another number of pixels to the nearest style.
+- **Preview.** One preview with a light and dark switch replaces the two previews. It draws the day strip, the times, a field and the two buttons, which between them use every color of the look.
