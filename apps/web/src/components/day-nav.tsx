@@ -10,10 +10,12 @@ export function DayNav({ date, onChange, showToday = true }: { date: string; onC
   const today = todayIso();
   return (
     <>
-      <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
+      {/* With very large text the date takes the full width and the two arrows sit under it. */}
+      <div className="flex w-full min-w-0 items-center gap-1 max-2xs:grid max-2xs:grid-cols-2 sm:w-auto">
         <Button
           variant="outline"
           size="icon"
+          className="max-2xs:w-full"
           aria-label={t("agenda.dayNav.previous")}
           onClick={() => onChange(shiftIso(date, -1))}
         >
@@ -23,11 +25,12 @@ export function DayNav({ date, onChange, showToday = true }: { date: string; onC
           value={date}
           onChange={onChange}
           label={t("agenda.dayNav.date")}
-          className="flex-1 bg-card sm:w-[13.5rem] sm:flex-none"
+          className="flex-1 bg-card max-2xs:order-first max-2xs:col-span-2 sm:w-[13.5rem] sm:flex-none"
         />
         <Button
           variant="outline"
           size="icon"
+          className="max-2xs:w-full"
           aria-label={t("agenda.dayNav.next")}
           onClick={() => onChange(shiftIso(date, 1))}
         >

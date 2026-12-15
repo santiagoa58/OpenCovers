@@ -17,8 +17,15 @@ export function readableDate(iso: string, words: { today: string; tomorrow: stri
     month: "short",
     ...(year === Number(today.slice(0, 4)) ? {} : { year: "numeric" }),
   }).format(new Date(year, month - 1, day));
-  const word = iso === today ? words.today : iso === shiftIso(today, 1) ? words.tomorrow : iso === shiftIso(today, -1) ? words.yesterday : null;
+  const word = dayWord(iso, words);
   return word ? `${word} · ${short}` : short;
+}
+
+/** "Today", "Tomorrow" or "Yesterday" for a date that has such a word, else null. */
+export function dayWord(iso: string, words: { today: string; tomorrow: string; yesterday: string }): string | null {
+  if (!ISO.test(iso)) return null;
+  const today = todayIso();
+  return iso === today ? words.today : iso === shiftIso(today, 1) ? words.tomorrow : iso === shiftIso(today, -1) ? words.yesterday : null;
 }
 
 /**
@@ -43,20 +50,28 @@ export function DateField({
 }) {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
-  const text = readableDate(value, { today: t("common.today"), tomorrow: t("common.tomorrow"), yesterday: t("common.yesterday") });
+  const words = { today: t("common.today"), tomorrow: t("common.tomorrow"), yesterday: t("common.yesterday") };
+  const text = readableDate(value, words);
+  // In a narrow control (a small phone, or large text) "Today" alone is whole; "Today · T…" is not.
+  const word = dayWord(value, words);
   return (
     <div
       data-slot="date-field"
       className={cn(
-        "relative flex h-11 min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-base shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 sm:h-9 md:text-sm dark:bg-input/30",
+        "@container/date relative flex h-11 min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-base shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 sm:h-9 md:text-sm dark:bg-input/30",
         disabled && "opacity-50",
         className,
       )}
     >
-      <CalendarIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <span aria-hidden="true" className="min-w-0 flex-1 truncate font-medium first-letter:uppercase">
+      <CalendarIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground @max-[7rem]/date:hidden" />
+      <span aria-hidden="true" className={cn("min-w-0 flex-1 truncate font-medium first-letter:uppercase", word && "@max-[12.5rem]/date:hidden")}>
         {text}
       </span>
+      {word && (
+        <span aria-hidden="true" data-date-short="" className="hidden min-w-0 flex-1 truncate font-medium first-letter:uppercase @max-[12.5rem]/date:block">
+          {word}
+        </span>
+      )}
       <input
         ref={input}
         id={id}

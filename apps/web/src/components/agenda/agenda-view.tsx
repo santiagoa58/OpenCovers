@@ -101,7 +101,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
         actions={
           <>
             {/* On a phone the day and Print share one row: Print is its icon there, with its name for a screen reader. */}
-            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            <div className="flex w-full min-w-0 items-center gap-2 max-2xs:flex-wrap sm:w-auto">
               <DayNav date={date} onChange={setDate} />
               <Button variant="outline" className="shrink-0 max-sm:size-11 max-sm:px-0" onClick={() => setPrintOpen(true)}>
                 <PrinterIcon aria-hidden="true" className="size-4" />

@@ -36,15 +36,18 @@ export function BrandMark({ className }: { className?: string }) {
 export function BrandLogo({
   className,
   showWordmark = true,
+  wordmarkClassName,
 }: {
   className?: string;
   showWordmark?: boolean;
+  /** For a place that can run out of room for the name, such as a narrow drawer at a large text size. */
+  wordmarkClassName?: string;
 }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-brand", className)}>
       <BrandMark className="size-8" />
       {showWordmark && (
-        <span className="translate-y-[0.09em] font-display text-[1.375rem] leading-none text-foreground">
+        <span className={cn("translate-y-[0.09em] font-display text-[1.375rem] leading-none text-foreground", wordmarkClassName)}>
           {"OpenCovers"}
         </span>
       )}

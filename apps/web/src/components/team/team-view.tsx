@@ -154,18 +154,18 @@ function MembersCard({ venueId }: { venueId: string }) {
                 data-testid="team-member"
                 className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3 max-2xs:flex-col max-2xs:items-start max-2xs:gap-2">
                   <Avatar size="lg">
                     <AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">
                       {initials(m.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-2 font-medium">
-                      <span className="truncate">{m.name}</span>
+                    <div className="flex min-w-0 items-center gap-2 font-medium max-xs:flex-wrap">
+                      <span className="truncate max-xs:break-words max-xs:whitespace-normal">{m.name}</span>
                       {m.userId === me && <Pill tone="muted">{t("team.members.you")}</Pill>}
                     </div>
-                    <div className="truncate text-sm text-muted-foreground">{m.email}</div>
+                    <div className="truncate text-sm text-muted-foreground max-xs:break-all max-xs:whitespace-normal">{m.email}</div>
                   </div>
                 </div>
                 {onlyAdmin ? (
@@ -175,7 +175,7 @@ function MembersCard({ venueId }: { venueId: string }) {
                     </p>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-2 sm:justify-end">
+                  <div className="flex items-center justify-between gap-2 max-2xs:flex-wrap sm:justify-end">
                     <RoleSelect venueId={venueId} member={m} />
                     <div className="flex gap-1">
                       <MakeCreatorButton member={m} />

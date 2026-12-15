@@ -240,16 +240,16 @@ function ClosedDates({
 
       {!disabled && (
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="max-w-full min-w-0 space-y-1.5">
             <Label htmlFor="blocked-from">{t("setup.policy.blockedFrom")}</Label>
-            <Input id="blocked-from" type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input id="blocked-from" type="date" className="w-44 max-w-full" value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
-          <div className="space-y-1.5">
+          <div className="max-w-full min-w-0 space-y-1.5">
             <Label htmlFor="blocked-to">{t("setup.policy.blockedTo")}</Label>
             <Input
               id="blocked-to"
               type="date"
-              className="w-44"
+              className="w-44 max-w-full"
               min={from || undefined}
               aria-invalid={backwards || undefined}
               value={to}

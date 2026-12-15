@@ -94,7 +94,7 @@ function SectionTabs({
   };
 
   return (
-    <div className="sticky top-16 z-[5] -mx-4 border-b bg-background/95 px-4 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <div className="sticky top-16 z-[5] -mx-4 border-b bg-background/95 px-4 backdrop-blur max-[18rem]:top-0 max-2xs:static sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
       <div role="tablist" aria-label={t("setup.nav")} className="flex gap-2 overflow-x-auto py-2">
         {sections.map((section, index) => {
           const selected = section.id === active;
@@ -233,7 +233,7 @@ function RowActions({
 }) {
   const t = useT();
   return (
-    <div className="flex gap-1">
+    <div className="ml-auto flex gap-1">
       <Button variant="ghost" size="icon" aria-label={t("setup.row.edit", { name: label })} onClick={onEdit}>
         <PencilIcon className="size-4" />
       </Button>
@@ -293,7 +293,7 @@ function TablesSection({ venueId }: { venueId: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex items-center justify-between gap-4">
+      <CardHeader className="flex items-center justify-between gap-4 max-xs:flex-col max-xs:items-start">
         <div>
           <CardTitle>{t("setup.tables.title")}</CardTitle>
           <CardDescription>{t("setup.tables.description")}</CardDescription>
@@ -330,7 +330,7 @@ function TablesSection({ venueId }: { venueId: string }) {
                 </h4>
                 <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {list.map((tb) => (
-                    <li key={tb.id} className="flex items-center justify-between gap-2 rounded-lg border bg-background py-1.5 pr-1 pl-3">
+                    <li key={tb.id} className="flex items-center justify-between gap-2 rounded-lg border bg-background py-1.5 pr-1 pl-3 max-2xs:flex-wrap">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="truncate font-medium">{tb.name}</span>
                         <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">
@@ -417,7 +417,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
 
   return (
     <Card id="settings-services" className="scroll-mt-32">
-      <CardHeader className="flex items-center justify-between gap-4">
+      <CardHeader className="flex items-center justify-between gap-4 max-xs:flex-col max-xs:items-start">
         <div>
           <CardTitle>{t("setup.services.title")}</CardTitle>
           <CardDescription>{t("setup.services.description")}</CardDescription>
@@ -442,12 +442,12 @@ function ServicesSection({ venueId }: { venueId: string }) {
         ) : (
           <ul className="-my-2 divide-y">
             {services.map((sv) => (
-              <li key={sv.name} className="flex items-center justify-between gap-3 py-3">
+              <li key={sv.name} className="flex items-center justify-between gap-3 py-3 max-xs:flex-wrap">
                 <div className="min-w-0">
                   <div className="truncate font-medium first-letter:uppercase">{sv.name}</div>
                   <div className="text-sm text-muted-foreground">{formatDays(sv.days)}</div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 max-xs:w-full max-xs:justify-between">
                   <Pill tone="info">
                     {displayTime(sv.openStart)}–{displayTime(sv.openEnd)}
                   </Pill>

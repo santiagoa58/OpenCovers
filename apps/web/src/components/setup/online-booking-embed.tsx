@@ -15,7 +15,7 @@ function withCode(text: string, parts: Record<string, string>) {
     const start = offset;
     offset += piece.length;
     const name = /^\{(\w+)\}$/.exec(piece)?.[1];
-    return name && name in parts ? <code key={start}>{parts[name]}</code> : piece;
+    return name && name in parts ? <code key={start} className="break-all">{parts[name]}</code> : piece;
   });
 }
 

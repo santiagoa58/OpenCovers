@@ -191,7 +191,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         />
         <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="floor-filter-bar">
           <DayNav date={date} onChange={setDate} showToday={false} />
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <TimeField label={t("floor.mapTime")} value={time} onChange={setTime} step={15} className="w-32 shrink-0 bg-background sm:w-28" />
             {live ? (
               <span
@@ -242,7 +242,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       <fieldset
         aria-label={t("floor.pane.label")}
         data-testid="floor-pane-switch"
-        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur @5xl:hidden print:hidden"
+        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur max-[18rem]:top-1 max-2xs:static @5xl:hidden print:hidden"
       >
         {(["room", "guests"] as const).map((id) => (
           <button
@@ -251,11 +251,11 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
             aria-pressed={pane === id}
             onClick={() => setPane(id)}
             className={cn(
-              "inline-flex h-10 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
+              "inline-flex min-h-10 min-w-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium transition-colors max-2xs:gap-1 max-2xs:px-1",
               pane === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {id === "room" ? <LayoutGridIcon className="size-4" aria-hidden="true" /> : <UsersIcon className="size-4" aria-hidden="true" />}
+            {id === "room" ? <LayoutGridIcon className="size-4 shrink-0 max-[18rem]:hidden" aria-hidden="true" /> : <UsersIcon className="size-4 shrink-0 max-[18rem]:hidden" aria-hidden="true" />}
             {t(id === "room" ? "floor.pane.room" : "floor.pane.guests")}
             {id === "guests" && inService > 0 && (
               <span
@@ -349,7 +349,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
         <div
           className={cn(
-            "@5xl:sticky @5xl:top-20 @5xl:max-h-[calc(100dvh-6rem)] @5xl:[&>aside]:max-h-[calc(100dvh-6rem)]",
+            "min-w-0 @5xl:sticky @5xl:top-20 @5xl:max-h-[calc(100dvh-6rem)] @5xl:[&>aside]:max-h-[calc(100dvh-6rem)]",
             pane !== "guests" && "@max-5xl:hidden",
           )}
         >

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
+import { useTextScale } from "@/lib/text-scale";
 import { useUiStore } from "@/stores/ui-store";
 import { FloorTableCard } from "./floor-table-card";
 import { FloorItemShape } from "./floor-item-shape";
@@ -216,6 +217,7 @@ export function FloorCanvas({
   const resizeRef = useRef<ResizeTarget | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [frameWidth, setFrameWidth] = useState(0);
+  const text = useTextScale();
   const [zoomChoice, setZoomChoice] = useState<"fit" | "actual" | null>(null);
   // While something is dragged or resized the scale stays put, so the plan does not shrink or grow under the finger.
   const [heldScale, setHeldScale] = useState<number | null>(null);
@@ -345,13 +347,14 @@ export function FloorCanvas({
   const naturalWidth = extentX - cropX + MARGIN;
   const naturalHeight =
     mode === "view" ? Math.max(240, extentY - cropY + MARGIN + TAG_ROOM) : Math.max(MIN_HEIGHT, extentY + MARGIN);
-  const ratio = frameWidth > 0 ? Math.floor((frameWidth / naturalWidth) * 1000) / 1000 : 1;
+  // Names on the tables are drawn in pixels, so the whole plan grows with the person's text size instead.
+  const ratio = frameWidth > 0 ? Math.floor((frameWidth / (naturalWidth * text)) * 1000) / 1000 : 1;
   const fit = Math.min(ratio, 1);
   const zoom = zoomChoice ?? (fit >= AUTO_FIT_MIN ? "fit" : "actual");
   // A plan narrower than the screen grows to fill it while it is only looked at, so names on the tables are easier to
   // read from a distance. While it is being arranged it keeps its real size.
   const grow = mode === "view" && ratio >= MIN_GROW ? Math.min(ratio, MAX_GROW) : 1;
-  const scale = heldScale ?? (fit < 1 ? (zoom === "fit" ? fit : 1) : grow);
+  const scale = heldScale ?? Math.round((fit < 1 ? (zoom === "fit" ? fit : 1) : grow) * text * 1000) / 1000;
   const scaled = scale !== 1;
   const canvasWidth = scale > 1 ? Math.max(naturalWidth, Math.floor(frameWidth / scale)) : naturalWidth;
 

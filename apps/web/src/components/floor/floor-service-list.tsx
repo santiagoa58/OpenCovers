@@ -66,8 +66,8 @@ export function FloorServiceList({
   const seated = reservations.filter((r) => r.status === "seated");
 
   return (
-    <aside aria-labelledby="floor-service-title" data-testid="floor-service" className="flex min-h-0 flex-col rounded-xl border bg-card print:hidden">
-      <div className="flex items-baseline justify-between gap-2 border-b px-4 py-3">
+    <aside aria-labelledby="floor-service-title" data-testid="floor-service" className="flex min-h-0 min-w-0 flex-col rounded-xl border bg-card print:hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b px-4 py-3">
         <h2 id="floor-service-title" className="font-display text-lg">{t("floor.service.title")}</h2>
         {onOpenAgenda && (
           <Button variant="link" size="sm" className="h-auto p-0" onClick={onOpenAgenda}>
@@ -177,12 +177,12 @@ function Row({
   const point = () => onPoint(tables.length > 0 ? tables : null);
   return (
     <li
-      className="animate-in fade-in-0 slide-in-from-left-1 duration-300 relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 has-[[data-row-open]:focus-visible]:bg-accent/60"
+      className="animate-in fade-in-0 slide-in-from-left-1 duration-300 relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 max-2xs:flex-col max-2xs:items-stretch max-2xs:gap-2 has-[[data-row-open]:focus-visible]:bg-accent/60"
       onPointerEnter={point}
       onPointerLeave={() => onPoint(null)}
     >
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-baseline gap-x-2 max-xs:flex-wrap">
           <span className={cn("shrink-0 text-sm font-semibold tabular-nums", late && "text-warning", overdue && "text-destructive")}>
             {displayTime(r.time)}
           </span>

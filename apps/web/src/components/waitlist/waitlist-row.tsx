@@ -78,7 +78,7 @@ export function WaitlistRow({
         tone === "long" && "before:bg-destructive",
       )}
     >
-      <div className="flex min-w-0 items-start gap-3">
+      <div className="flex min-w-0 items-start gap-3 max-2xs:flex-col max-2xs:gap-2">
         <span
           className={cn(
             "mt-0.5 flex h-7 w-12 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
@@ -88,7 +88,7 @@ export function WaitlistRow({
           <span className="sr-only">{t("waitlist.position", { position })}</span>
           <span aria-hidden="true">{next ? t("waitlist.next") : `#${position}`}</span>
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-2xs:w-full">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className={cn("min-w-0 font-medium break-words", !entry.guestName && "text-muted-foreground")}>{name}</span>
             <Pill tone={WAIT_PILL[tone]} className="gap-1">
@@ -118,7 +118,7 @@ export function WaitlistRow({
           {entry.guestContact && <div className="mt-0.5 truncate text-sm text-muted-foreground">{entry.guestContact}</div>}
         </div>
       </div>
-      <div className="flex items-center gap-2 max-md:pl-15">
+      <div className="flex flex-wrap items-center gap-2 max-md:pl-15 max-xs:pl-0">
         <Button
           variant={next ? "default" : "outline"}
           className="max-md:flex-1"

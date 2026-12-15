@@ -31,7 +31,7 @@ export function TimeFormatSettings() {
           <p className="text-xs text-muted-foreground">{t("setup.display.timeHelp")}</p>
         </div>
         <Select value={timeFormat} onValueChange={(value) => setTimeFormat(value as TimeFormat)}>
-          <SelectTrigger className="w-[180px]" aria-label={t("setup.display.timeFormat")}>
+          <SelectTrigger className="w-[11.25rem] max-w-full" aria-label={t("setup.display.timeFormat")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

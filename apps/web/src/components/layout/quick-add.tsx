@@ -8,7 +8,7 @@ import { toIsoDate, venueNow } from "@/lib/date";
 import { useUrlParam, validTime } from "@/lib/url-state";
 
 const CHOICE =
-  "flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]";
+  "flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left max-xs:gap-3 max-2xs:p-3 outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]";
 
 /** The next quarter of an hour, the time a booking taken now most often starts from. */
 function nextQuarter(time: string): string {
@@ -54,24 +54,24 @@ export function QuickAdd({
           </SheetHeader>
           <SheetBody className="space-y-3">
             <button type="button" className={CHOICE} onClick={() => start("reservation")}>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-primary">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-primary max-2xs:hidden">
                 <CalendarPlusIcon className="size-5" aria-hidden="true" />
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 break-words">
                 <span className="block font-semibold">{t("floor.plan.addReservation")}</span>
                 <span className="block text-sm text-muted-foreground">{t("layout.add.reservationHint")}</span>
               </span>
-              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground max-xs:hidden" aria-hidden="true" />
             </button>
             <button type="button" className={CHOICE} onClick={() => start("walkIn")}>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-primary">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-primary max-2xs:hidden">
                 <UserRoundCheckIcon className="size-5" aria-hidden="true" />
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 break-words">
                 <span className="block font-semibold">{t("floor.plan.walkInNow")}</span>
                 <span className="block text-sm text-muted-foreground">{t("layout.add.walkInHint")}</span>
               </span>
-              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground max-xs:hidden" aria-hidden="true" />
             </button>
           </SheetBody>
         </SheetContent>

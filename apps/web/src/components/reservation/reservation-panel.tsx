@@ -161,9 +161,12 @@ function PanelContent({
         </div>
         <SheetDescription asChild>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="inline-flex items-center gap-1.5">
-              <ClockIcon className="size-4" aria-hidden="true" />
-              <span className="first-letter:uppercase">{longDate(r.date)}</span> · {displayTime(r.time)}
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <ClockIcon className="size-4 shrink-0" aria-hidden="true" />
+              {/* One run of text, so a long date wraps like a sentence when the text is large. */}
+              <span className="min-w-0">
+                <span className="inline-block first-letter:uppercase">{longDate(r.date)}</span> · {displayTime(r.time)}
+              </span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <UsersIcon className="size-4" aria-hidden="true" />
@@ -200,7 +203,7 @@ function PanelContent({
                 {selected.length === 0 && (
                   <p className="text-sm text-muted-foreground">{t("reservation.panel.chooseTableFirst")}</p>
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 max-xs:grid-cols-1">
                   <Button variant="outline" disabled={actions.pending} onClick={() => void change("no_show")}>
                     <UserRoundXIcon />
                     {t("common.status.noShow")}
@@ -219,7 +222,7 @@ function PanelContent({
                   {t("reservation.action.end")}
                 </Button>
                 <p className="text-sm text-muted-foreground">{t("reservation.panel.endHint")}</p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 max-xs:grid-cols-1">
                   <Button variant="outline" disabled={actions.pending} onClick={() => void change("booked")}>
                     <RotateCcwIcon />
                     {t("agenda.action.undoSeating")}

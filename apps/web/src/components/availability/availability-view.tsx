@@ -63,8 +63,8 @@ export function AvailabilityView({ venueId, timezone }: { venueId: string; timez
     <div className="space-y-5">
       <PageHeader title={t("availability.title")} description={t("availability.subtitle", { count: partySize })} />
 
-      <div className="grid gap-x-8 gap-y-4 rounded-xl border bg-card p-4 lg:grid-cols-[auto_minmax(0,28rem)] lg:items-end lg:justify-between">
-        <div className="space-y-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4 rounded-xl border bg-card p-4 lg:grid-cols-[auto_minmax(0,28rem)] lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-1.5">
           <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t("availability.day")}</p>
           <div className="flex flex-wrap items-center gap-2">
             <DayNav date={date} onChange={setDate} />

@@ -36,7 +36,7 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t("onlinebooking.preview.heading")}</p>
         <div role="group" aria-label={t("onlinebooking.preview.mode")} className="inline-flex rounded-full border bg-muted/60 p-0.5">
           {(["light", "dark"] as const).map((option) => (

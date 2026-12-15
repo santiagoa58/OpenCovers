@@ -177,9 +177,9 @@ function DayTimeline({
             return (
               <section key={service.service} aria-label={service.service} data-testid="booking-load-service" className="shrink-0 px-2 pt-2.5 pb-2 sm:px-3">
                 {/* The name stays in view while its slots scroll under it. */}
-                <div className="sticky left-2 flex w-max max-w-[calc(100vw-5rem)] items-baseline gap-2 pb-1.5 pl-1 sm:left-3">
+                <div className="sticky left-2 flex w-max max-w-[calc(100vw-5rem)] items-baseline gap-2 pb-1.5 pl-1 max-xs:max-w-[calc(100vw-3.5rem)] max-xs:flex-col max-xs:items-start max-xs:gap-0 sm:left-3">
                   <h3 className="font-display text-base first-letter:uppercase">{service.service}</h3>
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
+                  <span className="truncate text-xs text-muted-foreground tabular-nums max-xs:whitespace-normal">
                     {peak
                       ? t("pacing.peak", { covers: peak.covers, capacity: peak.capacity, time: displayTime(peak.time) })
                       : t("pacing.nothingBooked")}
@@ -248,7 +248,7 @@ function SlotColumn({
         {displayTime(slot.time)}
       </div>
       {/* Guests booked. The seats it is out of are the same for every slot, so they are said once, in the legend. */}
-      <div className={cn("whitespace-nowrap text-[11px] leading-4 tabular-nums", slot.covers > 0 ? style.text : "text-muted-foreground/70")}>
+      <div className={cn("whitespace-nowrap text-[0.6875rem] leading-4 tabular-nums", slot.covers > 0 ? style.text : "text-muted-foreground/70")}>
         {slot.covers > 0 ? (
           <span aria-hidden="true" className="inline-flex items-center gap-0.5 font-semibold">
             <UsersIcon className="size-3" />

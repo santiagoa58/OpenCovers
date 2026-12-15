@@ -217,7 +217,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   min={0}
                   max={OVERBOOKING_MAX}
                   step={1}
-                  className="w-40"
+                  className="w-40 max-w-full"
                   disabled={!canEditCeiling}
                   value={overbookingCeiling}
                   onChange={(e) => setOverbookingCeiling(e.target.value)}
@@ -264,7 +264,7 @@ function MinutesField({
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <div className="relative w-40">
+      <div className="relative w-40 max-w-full">
         <Input
           id={id}
           type="number"

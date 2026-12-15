@@ -89,12 +89,13 @@ export function ReservationRow({
     <li
       data-slot="reservation-row"
       className={cn(
-        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_9.5rem] md:gap-x-4",
+        // Narrow in text terms: the time and the actions share the first line and the name gets a whole line under it.
+        "relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 max-xs:grid-cols-[minmax(0,1fr)_auto] transition-colors hover:bg-muted/40 has-[[data-row-open]:focus-visible]:bg-accent/60 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_9.5rem] md:gap-x-4",
         finished && "text-muted-foreground",
       )}
     >
       <div className="font-display text-xl tabular-nums">{displayTime(reservation.time)}</div>
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3 max-xs:col-span-2 max-xs:row-start-2">
         <Avatar className="size-9 max-sm:hidden">
           <AvatarFallback className="text-xs">{guestInitials(reservation.guest.name)}</AvatarFallback>
         </Avatar>
@@ -119,12 +120,12 @@ export function ReservationRow({
           )}
         </div>
       </div>
-      <div className="relative z-[1] flex items-center justify-end gap-1 md:order-last">
+      <div className="relative z-[1] flex items-center justify-end gap-1 max-xs:col-start-2 max-xs:row-start-1 max-2xs:col-span-2 max-2xs:col-start-1 max-2xs:row-start-4 md:order-last">
         {quick && (
           <Button
             size="sm"
             variant={quick.status === "seated" ? "default" : "outline"}
-            className="min-w-[4.75rem]"
+            className="min-w-[4.75rem] max-2xs:flex-1"
             aria-label={t(quick.status === "seated" ? "agenda.seatNamed" : "agenda.endNamed", { name: guestLabel })}
             onClick={() => onStatus(quick.status)}
           >
@@ -165,7 +166,7 @@ export function ReservationRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] md:contents">
+      <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 md:contents">
         <span className="inline-flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
           <UsersIcon className="size-4" aria-hidden="true" />
           <span className="sr-only">{t("common.partyOf", { count: reservation.partySize })}</span>

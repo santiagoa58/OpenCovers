@@ -209,7 +209,7 @@ export function NewReservationDialog({
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <FormSection title={t("reservation.section.when")}>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 max-xs:grid-cols-1">
               <div className="space-y-1.5">
                 <Label htmlFor="reservation-date">{t("floor.date")}</Label>
                 <DateField

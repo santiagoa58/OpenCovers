@@ -80,7 +80,7 @@ function NavList({
                 className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-primary"
               />
             )}
-            <item.icon className="size-[18px] shrink-0" />
+            <item.icon className="size-[1.125rem] shrink-0" />
             <span className={cn(collapsed && "sr-only")}>{t(item.labelKey)}</span>
           </button>
         );
@@ -133,10 +133,10 @@ export function Sidebar({
           )}
         >
           {collapsed ? (
-            <PanelLeftOpenIcon className="size-[18px]" />
+            <PanelLeftOpenIcon className="size-[1.125rem]" />
           ) : (
             <>
-              <PanelLeftCloseIcon className="size-[18px]" />
+              <PanelLeftCloseIcon className="size-[1.125rem]" />
               {t("layout.nav.collapseShort")}
             </>
           )}
@@ -165,7 +165,7 @@ export function MobileNav({
       <SheetContent className="theme-sidebar sm:max-w-xs lg:hidden" aria-describedby={undefined}>
         <SheetHeader className="border-b-0 pb-1">
           <SheetTitle asChild>
-            <BrandLogo />
+            <BrandLogo wordmarkClassName="max-2xs:hidden" />
           </SheetTitle>
         </SheetHeader>
         <NavList
@@ -176,7 +176,7 @@ export function MobileNav({
           }}
           role={role}
         />
-        <div className="flex items-center justify-between gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
           <LanguageSelect named />
           <ThemeToggle named />
         </div>

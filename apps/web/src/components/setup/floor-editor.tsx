@@ -103,7 +103,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
             if (cfg) addItem.mutate({ type, label: cfg.label, width: cfg.width, height: cfg.height });
           }}
         >
-          <SelectTrigger className="w-full sm:w-[180px]" aria-label={t("setup.floor.addElement")}>
+          <SelectTrigger className="w-full sm:w-[11.25rem] max-w-full" aria-label={t("setup.floor.addElement")}>
             <SelectValue placeholder={t("setup.floor.addElement")} />
           </SelectTrigger>
           <SelectContent>

@@ -93,14 +93,14 @@ export function OnlineBookingThemeEditor({
   const pick = (hex: string) => onThemeChange({ ...themePatchFor(hex), radius: String((corner ?? nearestCorner(Number(theme.radius))).radius) });
 
   return (
-    <fieldset className="space-y-4">
+    <fieldset className="min-w-0 space-y-4">
       <div className="space-y-1">
         <legend className="font-display text-lg">{t("onlinebooking.look.legend")}</legend>
         <p className="text-sm text-muted-foreground">{t("onlinebooking.look.help")}</p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] md:gap-8">
-        <div className="space-y-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] md:gap-8">
+        <div className="min-w-0 space-y-5">
           <div className="space-y-2">
             <p id="ob-accent-label" className="text-sm font-medium">{t("onlinebooking.look.color")}</p>
             <div role="group" aria-labelledby="ob-accent-label" className="flex flex-wrap gap-2.5">

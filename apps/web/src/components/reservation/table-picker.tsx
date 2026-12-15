@@ -131,7 +131,8 @@ export function TablePicker({
             {zones.length > 1 && (
               <p className="text-xs font-semibold text-muted-foreground first-letter:uppercase">{zone || t("floor.move.noZone")}</p>
             )}
-            <div className="grid grid-cols-2 gap-2 @md:grid-cols-3">
+            {/* One column when there is room for only a few words a line (very large text); the status wraps instead of being cut. */}
+            <div className="grid grid-cols-1 gap-2 @[13rem]:grid-cols-2 @md:grid-cols-3">
               {tables
                 .filter((table) => (table.zone || "") === zone)
                 .map((table) => {
@@ -165,18 +166,18 @@ export function TablePicker({
                       )}
                     >
                       <span className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-sm font-semibold">{table.name}</span>
+                        <span className="min-w-0 text-sm font-semibold break-words">{table.name}</span>
                         <Seats count={table.seats} className={cn("text-sm", on ? "opacity-90" : hold ? "" : "text-muted-foreground")} />
                       </span>
-                      <span className="flex items-center gap-1.5 text-xs font-medium">
+                      <span className="flex items-start gap-1.5 text-xs font-medium">
                         {on && !hold ? (
-                          <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                          <CheckIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                         ) : hold ? (
-                          <ClockIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                          <ClockIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                         ) : (
-                          <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", checking ? "bg-muted-foreground/40" : "bg-success")} />
+                          <span aria-hidden="true" className={cn("mt-1 size-2 shrink-0 rounded-full", checking ? "bg-muted-foreground/40" : "bg-success")} />
                         )}
-                        <span className={cn("min-w-0 truncate", !on && !hold && !checking && "text-success")}>{status}</span>
+                        <span className={cn("min-w-0 break-words", !on && !hold && !checking && "text-success")}>{status}</span>
                       </span>
                     </button>
                   );

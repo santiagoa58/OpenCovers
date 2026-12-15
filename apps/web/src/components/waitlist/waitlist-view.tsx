@@ -145,7 +145,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
           />
         }
       >
-        <dl data-testid="waitlist-summary" className="grid grid-cols-3 divide-x overflow-hidden rounded-xl border bg-card">
+        <dl data-testid="waitlist-summary" className="grid grid-cols-3 divide-x overflow-hidden rounded-xl border bg-card max-xs:grid-cols-1 max-xs:divide-x-0 max-xs:divide-y">
           <Figure label={t("waitlist.stat.parties")} value={entries.length} />
           <Figure label={t("waitlist.stat.guests")} value={guests} />
           <Figure
@@ -190,8 +190,8 @@ export function WaitlistView({ venueId }: { venueId: string }) {
 /** One figure of the summary: the number with the word that says what it counts. */
 function Figure({ label, value, className }: { label: string; value: string | number; className?: string }) {
   return (
-    <div className="flex min-w-0 flex-col-reverse px-3 py-2.5 sm:px-4">
-      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+    <div className="flex min-w-0 flex-col-reverse px-3 py-2.5 max-xs:flex-row max-xs:items-baseline max-xs:justify-between max-xs:gap-3 max-2xs:flex-col-reverse max-2xs:items-start max-2xs:gap-0 sm:px-4">
+      <dt className="truncate text-xs text-muted-foreground max-xs:text-sm max-xs:whitespace-normal">{label}</dt>
       <dd className={cn("font-display text-2xl whitespace-nowrap tabular-nums", className)}>{value}</dd>
     </div>
   );

@@ -152,6 +152,10 @@
 }
 
 @theme {
+  /* Below this a screen is narrow in text terms: a small phone, or any phone set to large text. */
+  --breakpoint-xs: 22rem;
+  /* Below this there is room for a few words a line: a phone at about twice its usual text size. */
+  --breakpoint-2xs: 15rem;
   --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: "League Spartan", "Helvetica Neue", Arial, sans-serif;
 }
@@ -223,6 +227,10 @@
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
+  }
+  /* A fieldset is as wide as its longest word by default, which pushes a narrow page sideways at a large text size. */
+  fieldset {
+    min-width: 0;
   }
   /* A native select has a transparent background, so the browser paints its list on white while the text inherits
      the light dark-mode colour. Give the options the theme's own colours. */
