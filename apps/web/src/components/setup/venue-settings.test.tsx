@@ -56,7 +56,7 @@ function renderSettings(role?: Role) {
 }
 
 async function ceilingInput() {
-  const input = await screen.findByLabelText("Overbooking ceiling");
+  const input = await screen.findByLabelText("Extra guests without a table");
   await waitFor(() => expect(screen.getByLabelText("Time between booking times")).toHaveValue(30));
   return input;
 }

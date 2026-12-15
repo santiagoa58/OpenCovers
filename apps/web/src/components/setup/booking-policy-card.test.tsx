@@ -54,7 +54,7 @@ function renderCard(role?: Role) {
 }
 
 async function loaded() {
-  const advance = await screen.findByLabelText("Advance days");
+  const advance = await screen.findByLabelText("How many days ahead guests can book");
   await waitFor(() => expect(advance).toHaveValue("90"));
   return advance;
 }
@@ -129,7 +129,7 @@ describe("BookingPolicyCard", () => {
     await user.type(advance, "1001");
     await user.click(screen.getByRole("button", { name: "Save booking policy" }));
 
-    expect(await screen.findByText(/Advance days must be a whole number from 0 to 1000/)).toBeInTheDocument();
+    expect(await screen.findByText(/Days ahead must be a whole number from 0 to 1000/)).toBeInTheDocument();
     expect(puts).toHaveLength(0);
   });
 

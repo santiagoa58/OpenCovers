@@ -29,7 +29,7 @@ describe("BookingPolicyCard in Spanish", () => {
         </ThemeProvider>
       </QueryClientProvider>,
     );
-    expect(await screen.findByLabelText("Días de antelación")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Con cuántos días de antelación se puede reservar")).toBeInTheDocument();
     expect(screen.getByText("Política de reservas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guardar política de reservas" })).toBeInTheDocument();
     expect(screen.queryByText("Booking policy")).not.toBeInTheDocument();
