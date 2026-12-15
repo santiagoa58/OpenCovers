@@ -206,6 +206,15 @@ curl -X DELETE https://your-domain/v1/venues/VENUE_ID/members/USER_ID -H 'Cookie
 - Webhook endpoints the person made keep delivering. They are not deleted or disabled. `GET /v1/venues/VENUE_ID/webhooks` shows `creatorDepartedAt` on them, so review each and delete any you do not trust. Endpoints made before ADR-0011 have no known creator.
 - Invitations created, revoked and redeemed, removals, role changes and creator transfers, are recorded ([ADR-0010](adr/0010-membership-audit.md)). `GET /v1/venues/VENUE_ID/audit` (an `admin` session or key) lists them, newest first, with `limit` and `cursor`. It holds ids and a role only, no emails or tokens. The Team screen of the staff app shows the log to admins, newest first with a Load more button, and names the people who are still members. Former members show as a shortened id. The remove-member toast reports how many keys, sessions and webhooks the removal revoked or flagged.
 
+## Assistant
+
+The staff app can show an assistant: a chat panel where a member with the `write` or `admin` role asks for reservation changes in a sentence, sees each change as a preview, and applies or dismisses it ([ADR-0027](adr/0027-in-app-assistant.md)). It is off until you set `AI_GATEWAY_API_KEY`, a key of the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), on the API. `compose.prod.yaml` passes it through from `.env.prod`.
+
+- With the key set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. It never sends a guest's email or phone. Decide whether that fits what your venues tell their guests before you turn it on.
+- `ASSISTANT_MODEL` picks another gateway model, such as `openai/gpt-5-mini`. The model must support tool calls.
+- Every change the assistant proposes waits for the person's approval and is then made through the staff API as that person, so it has their role, the same validation and the same events as a change made by hand.
+- The API stores no conversation and logs no message. Model calls are billed to the gateway account of the key. Set a spending limit there: the chat route has no rate limit of its own.
+
 ## Environment
 
 The API reads these variables regardless of host:
@@ -227,3 +236,5 @@ The API reads these variables regardless of host:
 | `PUBLIC_CHALLENGE_SECRET` | no | Signs the public form challenge, at least 32 characters. Default: a random key per process, which is enough for one API process. Set it when several serve the widget. With `NODE_ENV=production` and no value, the API logs a warning at startup. |
 | `WIDGET_ADDRESS` | no | The booking widget's host, such as `book.example.com`. Caddy and the API both read it. Unset, a production API serves no widget page. It must not share the staff app's host name. See Booking widget. |
 | `WIDGET_DIST` | no | The widget build the API serves. Default: `apps/widget/dist` in the repository, which the image fills. |
+| `AI_GATEWAY_API_KEY` | no | A Vercel AI Gateway key. Set, the staff app has an assistant ([ADR-0027](adr/0027-in-app-assistant.md)). Unset, it has none and nothing is sent to a model provider. See Assistant. |
+| `ASSISTANT_MODEL` | no | The gateway model id the assistant uses. Default `anthropic/claude-sonnet-5.5`. |
