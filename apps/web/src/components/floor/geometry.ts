@@ -87,3 +87,17 @@ export function chairPositions(
   return pts;
 }
 
+/**
+ * Where a new table goes on the plan: the first free cell of a grid read row by row. A table the engine has just
+ * made sits at the top left corner, so without this three new tables are one pile until each is dragged away.
+ */
+export function freeTableCell(taken: { posX: number; posY: number }[], columns = 5): { x: number; y: number } {
+  const node = 80;
+  const pitch = node + 2 * GRID_SNAP;
+  const origin = 3 * GRID_SNAP;
+  for (let cell = 0; ; cell += 1) {
+    const x = origin + (cell % columns) * pitch;
+    const y = origin + Math.floor(cell / columns) * pitch;
+    if (!taken.some((table) => Math.abs(table.posX - x) < node && Math.abs(table.posY - y) < node)) return { x, y }; // i18n-ok
+  }
+}

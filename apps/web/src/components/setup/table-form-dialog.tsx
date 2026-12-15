@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { freeTableCell } from "@/components/floor/geometry";
+import { useTables } from "@/hooks/use-tables";
 import { api, type Table } from "@/lib/api";
 
 interface TableFormValues {
@@ -23,6 +25,20 @@ interface TableFormValues {
   seats: number;
   zone: string;
   shape: string;
+}
+
+/** A technical id made from the name a person typed ("Window 2" gives "window-2"), not yet used by another table. */
+export function tableIdFrom(name: string, taken: string[]): string {
+  const base =
+    name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32) || "table";
+  if (!taken.includes(base)) return base;
+  for (let n = 2; ; n += 1) if (!taken.includes(`${base}-${n}`)) return `${base}-${n}`;
 }
 
 interface TableFormDialogProps {
@@ -42,11 +58,14 @@ export function TableFormDialog({
   const queryClient = useQueryClient();
   const editing = Boolean(initial);
 
+  const existing = useTables(open && !editing ? venueId : null).data?.tables ?? [];
+
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    setValue,
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<TableFormValues>();
 
   useEffect(() => {
@@ -63,13 +82,20 @@ export function TableFormDialog({
 
   async function onSubmit(values: TableFormValues) {
     try {
-      await api.upsertTable(venueId, {
-        id: editing ? (initial as Table).id : values.id,
+      const id = editing ? (initial as Table).id : values.id;
+      const saved = await api.upsertTable(venueId, {
+        id,
         name: values.name,
         seats: values.seats,
         zone: values.zone || undefined,
         shape: values.shape,
       });
+      // A new table gets a free place on the plan, so several added in a row are not one pile in the corner.
+      if (!editing) {
+        const others = (saved.tables ?? existing).filter((table) => table.id !== id);
+        const cell = freeTableCell(others);
+        await api.updateTableLayout(venueId, id, { x: cell.x, y: cell.y, rotation: 0 }).catch(() => undefined);
+      }
       await queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
       toast.success(editing ? t("setup.table.updated") : t("setup.table.added"));
@@ -82,11 +108,6 @@ export function TableFormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        // The id is a technical key; a person adding a table starts with its name.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          document.getElementById("table-name")?.focus();
-        }}
       >
         <DialogHeader>
           <DialogTitle>{editing ? t("setup.table.editTitle") : t("setup.table.addTitle")}</DialogTitle>
@@ -96,30 +117,22 @@ export function TableFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="table-id">{t("setup.table.id")}</Label>
-              <Input
-                id="table-id"
-                placeholder="t1" // i18n-ok
-                disabled={editing}
-                {...register("id", { required: t("setup.table.idRequired") })}
-              />
-              {errors.id && (
-                <p className="text-sm text-destructive">{errors.id.message}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="table-name">{t("setup.form.name")}</Label>
-              <Input
-                id="table-name"
-                placeholder={t("setup.table.namePlaceholder")}
-                {...register("name", { required: t("setup.form.nameRequired") })}
-              />
-              {errors.name && (
-                <p className="text-sm text-destructive">{errors.name.message}</p>
-              )}
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="table-name">{t("setup.form.name")}</Label>
+            <Input
+              id="table-name"
+              placeholder={t("setup.table.namePlaceholder")}
+              {...register("name", {
+                required: t("setup.form.nameRequired"),
+                // The id follows the name until a person writes their own.
+                onChange: (event) => {
+                  if (!editing && !dirtyFields.id) setValue("id", tableIdFrom(event.target.value, existing.map((table) => table.id)));
+                },
+              })}
+            />
+            {errors.name && (
+              <p className="text-sm text-destructive">{errors.name.message}</p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -158,6 +171,24 @@ export function TableFormDialog({
           <div className="space-y-2">
             <Label htmlFor="table-zone">{t("setup.table.zone")}</Label>
             <Input id="table-zone" placeholder={t("setup.table.zonePlaceholder")} {...register("zone")} />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="table-id">{t("setup.table.id")}</Label>
+            <Input
+              id="table-id"
+              placeholder="t1" // i18n-ok
+              disabled={editing}
+              aria-describedby="table-id-help"
+              className="font-mono"
+              {...register("id", { required: t("setup.table.idRequired") })}
+            />
+            <p id="table-id-help" className="text-sm text-muted-foreground">
+              {editing ? t("setup.table.idFixed") : t("setup.table.idHelp")}
+            </p>
+            {errors.id && (
+              <p className="text-sm text-destructive">{errors.id.message}</p>
+            )}
           </div>
 
           <DialogFooter>

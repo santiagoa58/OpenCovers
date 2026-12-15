@@ -195,9 +195,11 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
       case "room":
         return (
           <>
+            {/* The two things a new venue needs first, tables and opening hours, come one after the other. The
+                plan they are arranged on is a long editor, so it comes after both. */}
             <TablesSection venueId={venueId} />
-            <FloorEditor venueId={venueId} />
             <ServicesSection venueId={venueId} />
+            <FloorEditor venueId={venueId} />
           </>
         );
       default:

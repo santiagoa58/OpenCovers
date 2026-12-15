@@ -197,6 +197,22 @@ describe("OnlineBookingCard", () => {
     expect(writeText).toHaveBeenCalledWith("pk_abc123");
   });
 
+  it("gives the whole booking link once booking is live: one button opens it, one copies it", async () => {
+    const user = userEvent.setup();
+    setup({ enabled: true, bookingKey: "pk_abc123" });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    const host = (await screen.findByLabelText("Address of the booking page")) as HTMLInputElement;
+    const link = `${host.value.replace(/\/+$/, "")}/w/pk_abc123`;
+    const open = screen.getByRole("link", { name: "Open booking page" });
+    expect(open).toHaveAttribute("href", link);
+    expect(open).toHaveAttribute("target", "_blank");
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Copy booking link" }));
+    expect(writeText).toHaveBeenCalledWith(link);
+  });
+
   it("shows both embed snippets with the shared address, and copies each", async () => {
     const user = userEvent.setup();
     setup({ enabled: true, bookingKey: "pk_abc123" });
@@ -284,6 +300,7 @@ describe("OnlineBookingCard", () => {
     expect(screen.queryByLabelText("Embed code with a fixed height")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Embed code with automatic height/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Address of the booking page")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open booking page" })).not.toBeInTheDocument();
   });
 
   it("rotates the key only after confirmation, and says the old key stops at once", async () => {

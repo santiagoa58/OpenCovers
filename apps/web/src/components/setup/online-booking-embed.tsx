@@ -1,4 +1,4 @@
-import { CopyIcon } from "lucide-react";
+import { CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,12 +49,39 @@ export function OnlineBookingEmbed({
   onRotate: () => void;
 }) {
   const t = useT();
-  const hostOk = widgetOrigin(host) !== null;
+  const origin = widgetOrigin(host);
+  const hostOk = origin !== null;
+  // The page guests book on, whole: staff open it to see it and send it to guests, without building it from parts.
+  const link = enabled && bookingKey && origin ? `${origin}/w/${bookingKey}` : null;
   const snippet = bookingKey ? embedSnippet(host, bookingKey, followDark) : "";
   const script = bookingKey ? scriptSnippet(host, bookingKey, followDark) : "";
   return (
             <div className="space-y-4 border-t pt-6">
               <h3 className="font-display text-lg">{t("onlinebooking.embed.title")}</h3>
+              {link && (
+                <div className="space-y-3 rounded-lg border bg-muted/40 p-4" data-testid="booking-link">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">{t("onlinebooking.link.label")}</p>
+                    <p className="font-mono text-sm break-all text-muted-foreground">{link}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild>
+                      <a href={link} target="_blank" rel="noreferrer">
+                        <ExternalLinkIcon aria-hidden="true" className="size-4" />
+                        {t("onlinebooking.link.open")}
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void copyText(link, t("onlinebooking.link.copied"), t("onlinebooking.copyFailed"))}
+                    >
+                      <CopyIcon aria-hidden="true" className="size-4" />
+                      {t("onlinebooking.link.copy")}
+                    </Button>
+                  </div>
+                </div>
+              )}
               {bookingKey ? (
                 <div className="space-y-2">
                   <Label htmlFor="ob-key">{t("onlinebooking.key.label")}</Label>

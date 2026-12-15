@@ -53,6 +53,14 @@ async function pickTables(user: ReturnType<typeof userEvent.setup>) {
 
 const table = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
 
+/** The live floor, whose clock moves on while the form is open. */
+let tick = () => {};
+function LiveFloor() {
+  const [time, setTime] = useState("20:30");
+  tick = () => setTime("20:31");
+  return <NewReservationDialog venueId="v1" date="2026-11-20" time={time} partySize={2} open onOpenChange={() => {}} />;
+}
+
 describe("NewReservationDialog", () => {
   afterEach(() => {
     resetApiMocks();
@@ -318,12 +326,6 @@ describe("NewReservationDialog", () => {
       "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
       "GET /v1/venues/v1/tables/availability": { body: { tables: TABLES.map((t) => ({ id: t.id, available: true })) } },
     });
-    let tick = () => {};
-    function LiveFloor() {
-      const [time, setTime] = useState("20:30");
-      tick = () => setTime("20:31");
-      return <NewReservationDialog venueId="v1" date="2026-11-20" time={time} partySize={2} open onOpenChange={() => {}} />;
-    }
     renderWithApp(<LiveFloor />);
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Guest name"), "Ana Souza");

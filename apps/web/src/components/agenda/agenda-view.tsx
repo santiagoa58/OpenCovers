@@ -12,6 +12,7 @@ import { CancelReservationDialog } from "@/components/reservation/cancel-reserva
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { ReservationPanel } from "@/components/reservation/reservation-panel";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
+import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { AsyncContent } from "@/components/async-content";
@@ -19,9 +20,10 @@ import { useNavigation } from "@/components/layout/navigation";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
+import { useVenues } from "@/hooks/use-venues";
 import { type MessageKey, useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
-import { longDate } from "@/lib/date";
+import { longDate, nextQuarter, venueNow } from "@/lib/date";
 import { useUrlDate } from "@/lib/url-state";
 import { ReservationRow } from "./reservation-row";
 
@@ -49,6 +51,9 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const t = useT();
   const [date, setDate] = useUrlDate();
   const [walkInOpen, setWalkInOpen] = useState(false);
+  // The time a booking taken from the agenda starts from; null while its form is closed.
+  const [bookingAt, setBookingAt] = useState<string | null>(null);
+  const timezone = useVenues().data?.venues.find((venue) => venue.id === venueId)?.timezone;
   const [printOpen, setPrintOpen] = useState(false);
   const [editing, setEditing] = useState<Reservation | null>(null);
   const [assigning, setAssigning] = useState<Reservation | null>(null);
@@ -108,9 +113,23 @@ export function AgendaView({ venueId }: { venueId: string }) {
                 <span className="max-sm:sr-only">{t("preshift.print")}</span>
               </Button>
             </div>
-            <Button className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
+            {/* A phone and a tablet add from the bottom bar; a wide screen has no bar, so the two actions are here. */}
+            <Button variant="outline" className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
               {t("agenda.walkIn")}
             </Button>
+            {!readOnly && (
+              <Button
+                className="max-lg:hidden"
+                onClick={() => {
+                  const now = new Date();
+                  const clock = timezone ? venueNow(timezone, now).time : `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+                  setBookingAt(nextQuarter(clock));
+                }}
+              >
+                <CalendarPlusIcon aria-hidden="true" className="size-4" />
+                {t("floor.plan.addReservation")}
+              </Button>
+            )}
           </>
         }
       />
@@ -273,6 +292,14 @@ export function AgendaView({ venueId }: { venueId: string }) {
         <PrintReservationsDialog venueId={venueId} date={date} initialScope="day" onClose={() => setPrintOpen(false)} />
       )}
       <WalkInDialog venueId={venueId} open={walkInOpen} onOpenChange={setWalkInOpen} />
+      <NewReservationDialog
+        venueId={venueId}
+        date={date}
+        time={bookingAt ?? ""}
+        partySize={2}
+        open={bookingAt !== null}
+        onOpenChange={(next) => !next && setBookingAt(null)}
+      />
       <AssignTablesDialog
         venueId={venueId}
         reservation={assigning}

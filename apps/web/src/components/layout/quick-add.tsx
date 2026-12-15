@@ -4,17 +4,11 @@ import { NewReservationDialog } from "@/components/reservation/new-reservation-d
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useT } from "@/i18n";
-import { toIsoDate, venueNow } from "@/lib/date";
+import { nextQuarter, toIsoDate, venueNow } from "@/lib/date";
 import { useUrlParam, validTime } from "@/lib/url-state";
 
 const CHOICE =
   "flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left max-xs:gap-3 max-2xs:p-3 outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]";
-
-/** The next quarter of an hour, the time a booking taken now most often starts from. */
-function nextQuarter(time: string): string {
-  const total = Math.min(23 * 60 + 45, Math.ceil((Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) + 1) / 15) * 15);
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
 
 /**
  * The two things added in the middle of a service, one tap from any screen: a reservation and a walk-in. The
