@@ -1898,8 +1898,9 @@ paths:
       summary: Whether the in-app assistant is set up
       description: |
         The staff app asks this before it offers the assistant. `enabled` is
-        true when the instance has a model for it, which the server setting
-        `AI_GATEWAY_API_KEY` provides. Any member of the venue reads it, the
+        true when the instance has a model for it, which a credential for the
+        model gateway provides (the server setting `AI_GATEWAY_API_KEY`, or a
+        Vercel OIDC token). Any member of the venue reads it, the
         `read` role included, through a staff session only: a key of any role
         fails with `forbidden`. Not exposed through MCP. See ADR-0027.
       parameters:

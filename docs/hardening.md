@@ -34,7 +34,7 @@ Put secrets in `.env.prod` and nothing else. `.env.prod` is git-ignored and excl
 | `BLOCKLIST_KEY` | The guest blocklist | Generate with `openssl rand -base64 32`, a different value from `BETTER_AUTH_SECRET`. Compose refuses to start without it. Never store it with a database dump. A dump restored under another key leaves the list inactive. During a rotation, set the old value as `BLOCKLIST_KEY_PREVIOUS`. See [ADR-0018](adr/0018-guest-blocklist.md). |
 | `POSTGRES_PASSWORD` | The database | Letters and digits only, because it goes inside the database URL. Compose refuses to start without it. Use a long random value. |
 | `RESEND_API_KEY` | Outgoing email | Optional. Create a key limited to sending. |
-| `AI_GATEWAY_API_KEY` | The assistant's model account | Optional. Setting it turns the staff app's assistant on, which sends guest names and notes (never contact details) to the model provider. Set a spending limit on the key. See [ADR-0027](adr/0027-in-app-assistant.md). |
+| `AI_GATEWAY_API_KEY` | The assistant's model account | Optional. Setting it turns the staff app's assistant on, which sends guest names and notes (never contact details) to the model provider. Set a spending limit on the key. An API that Vercel runs can use its OIDC token and store no key. See [ADR-0027](adr/0027-in-app-assistant.md). |
 
 If you run the API without Docker, `BETTER_AUTH_SECRET` and `BLOCKLIST_KEY` fall back to fixed development values that are public in the source. Anyone can forge sessions, or test contacts against a dump of the blocklist, if they are left in place. Always set both.
 

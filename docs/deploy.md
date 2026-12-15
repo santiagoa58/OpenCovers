@@ -208,12 +208,21 @@ curl -X DELETE https://your-domain/v1/venues/VENUE_ID/members/USER_ID -H 'Cookie
 
 ## Assistant
 
-The staff app can show an assistant: a chat panel where a member with the `write` or `admin` role asks for reservation changes in a sentence, sees each change as a preview, and applies or dismisses it ([ADR-0027](adr/0027-in-app-assistant.md)). It is off until you set `AI_GATEWAY_API_KEY`, a key of the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), on the API. `compose.prod.yaml` passes it through from `.env.prod`.
+The staff app can show an assistant: a chat panel where a member with the `write` or `admin` role asks for reservation changes in a sentence, sees each change as a preview, and applies or dismisses it ([ADR-0027](adr/0027-in-app-assistant.md)). Every model call goes through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), and the assistant is off until the API has a credential for it. `compose.prod.yaml` passes `AI_GATEWAY_API_KEY` through from `.env.prod`.
 
-- With the key set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. It never sends a guest's email or phone. Decide whether that fits what your venues tell their guests before you turn it on.
-- `ASSISTANT_MODEL` picks another gateway model, such as `openai/gpt-5-mini`. The model must support tool calls.
+The credential is one of two:
+
+| Credential | Where it works | What you store |
+| --- | --- | --- |
+| `AI_GATEWAY_API_KEY` | Any host: Docker Compose, Cloud Run, a VPS | A key from the gateway dashboard, as a secret (on Cloud Run, a Secret Manager secret mounted as the variable) |
+| Vercel OIDC token | Only an API that Vercel runs, and local development | Nothing. Vercel gives the running app a token with every request and rotates it. For local development, `vercel link` and `vercel env pull` write a short-lived `VERCEL_OIDC_TOKEN` |
+
+The key wins when both are present. Vercel issues the OIDC token to its own deployments only, so there is no keyless setup for the Compose stack or Cloud Run.
+
+- With a credential set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. It never sends a guest's email or phone. Decide whether that fits what your venues tell their guests before you turn it on.
+- The default model is `openai/gpt-6.1-terra`. `ASSISTANT_MODEL` picks another gateway model id, such as `anthropic/claude-sonnet-5.5`. The model must support tool calls.
 - Every change the assistant proposes waits for the person's approval and is then made through the staff API as that person, so it has their role, the same validation and the same events as a change made by hand.
-- The API stores no conversation and logs no message. Model calls are billed to the gateway account of the key. Set a spending limit there: the chat route has no rate limit of its own.
+- The API stores no conversation and logs no message. Model calls are billed to the gateway account of the key, or to the Vercel team of the project with OIDC. Set a spending limit there: the chat route has no rate limit of its own.
 
 ## Environment
 
@@ -237,4 +246,5 @@ The API reads these variables regardless of host:
 | `WIDGET_ADDRESS` | no | The booking widget's host, such as `book.example.com`. Caddy and the API both read it. Unset, a production API serves no widget page. It must not share the staff app's host name. See Booking widget. |
 | `WIDGET_DIST` | no | The widget build the API serves. Default: `apps/widget/dist` in the repository, which the image fills. |
 | `AI_GATEWAY_API_KEY` | no | A Vercel AI Gateway key. Set, the staff app has an assistant ([ADR-0027](adr/0027-in-app-assistant.md)). Unset, it has none and nothing is sent to a model provider. See Assistant. |
-| `ASSISTANT_MODEL` | no | The gateway model id the assistant uses. Default `anthropic/claude-sonnet-5.5`. |
+| `ASSISTANT_MODEL` | no | The gateway model id the assistant uses. Default `openai/gpt-6.1-terra`. |
+| `VERCEL_OIDC_TOKEN` | no | Instead of the key, for local development only: the short-lived token `vercel env pull` writes. An API that Vercel runs needs neither. |

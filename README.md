@@ -80,7 +80,7 @@ The staff app is built for a phone first: a bar at the bottom reaches the floor,
 
 ### ✨ An assistant in the staff app
 
-Staff can ask in their own words: "who is arriving in the next hour?", "move the Patel party to T5", "book a table for 4 tonight at 8". The assistant looks things up, and for every change it shows a preview card with what will change, and **Apply** or **Dismiss**. Nothing is written until a person approves it, and an applied change has **Undo**. It works through the venue's own API as the signed-in member, so the same roles, validation and no-double-booking rule apply, and it never sees a guest's phone or email. It is built on the [Vercel AI SDK](https://ai-sdk.dev) and is off until the server has `AI_GATEWAY_API_KEY` ([ADR-0027](docs/adr/0027-in-app-assistant.md), [deploy.md](docs/deploy.md)).
+Staff can ask in their own words: "who is arriving in the next hour?", "move the Patel party to T5", "book a table for 4 tonight at 8". The assistant looks things up, and for every change it shows a preview card with what will change, and **Apply** or **Dismiss**. Nothing is written until a person approves it, and an applied change has **Undo**. It works through the venue's own API as the signed-in member, so the same roles, validation and no-double-booking rule apply, and it never sees a guest's phone or email. It is built on the [Vercel AI SDK](https://ai-sdk.dev) and every model call goes through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) (default model `openai/gpt-6.1-terra`). It is off until the server has `AI_GATEWAY_API_KEY`, or a Vercel OIDC token when Vercel runs the API ([ADR-0027](docs/adr/0027-in-app-assistant.md), [deploy.md](docs/deploy.md)).
 
 ### 🪑 A visual floor plan
 

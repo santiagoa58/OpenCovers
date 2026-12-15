@@ -55,7 +55,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - GitHub: source of truth and CI (`.github/workflows/ci.yml`: typecheck + tests against a Postgres service).
 - The public website (opencovers.dev) and the hosted demo are no longer in this repository: the refactor of November 2026 removed `apps/site`, its deploy workflow and `apps/api/src/demo`. The legal values of the site's privacy page (tax id, address) are still never written in this repository.
 - Resend sends confirmation emails (optional; off until `RESEND_API_KEY` is set).
-- The Vercel AI Gateway runs the model of the staff app's assistant (optional; off until `AI_GATEWAY_API_KEY` is set; `ASSISTANT_MODEL` picks the model). It receives guest names and notes, never contact details (ADR-0027).
+- The Vercel AI Gateway runs the model of the staff app's assistant (optional; off until the API has `AI_GATEWAY_API_KEY` or, when Vercel runs it, its OIDC token; `ASSISTANT_MODEL` picks the gateway model, default `openai/gpt-6.1-terra`). It receives guest names and notes, never contact details (ADR-0027).
 
 ## Do not touch / be careful
 - Never commit `.env*` (only `*.example`), keys, tokens or guest data.

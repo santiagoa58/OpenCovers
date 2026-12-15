@@ -20,7 +20,8 @@ import type { AppEnv } from "./types";
 
 /** Model calls one message of the person may cost: lookups, the proposed changes, and the answer. */
 const MAX_STEPS = 8;
-const MAX_OUTPUT_TOKENS = 1500;
+// A reasoning model spends part of this thinking before it writes, so it is well above what an answer needs.
+const MAX_OUTPUT_TOKENS = 4000;
 
 /**
  * The in-app assistant (ADR-0027). It registers under the venue auth middleware, so a caller is a member of the
@@ -55,6 +56,8 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       toolApproval: assistantToolApproval,
       stopWhen: isStepCount(MAX_STEPS),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
+      // Staff are mid-service: a short think is enough to look a party up and propose one change.
+      reasoning: "low",
       maxRetries: 1,
       abortSignal: c.req.raw.signal,
       onError: ({ error }) => logFailure(error),

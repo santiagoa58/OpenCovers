@@ -6,7 +6,7 @@ export function assistantChatPath(venueId: string): string {
   return `/v1/venues/${encodeURIComponent(venueId)}/assistant/chat`;
 }
 
-/** Whether this server has the assistant turned on (`AI_GATEWAY_API_KEY`). */
+/** Whether this server has the assistant turned on (a credential for the Vercel AI Gateway). */
 export async function getAssistantStatus(venueId: string): Promise<{ enabled: boolean }> {
   const res = await fetch(`/v1/venues/${encodeURIComponent(venueId)}/assistant`, { credentials: "same-origin" });
   if (!res.ok) {

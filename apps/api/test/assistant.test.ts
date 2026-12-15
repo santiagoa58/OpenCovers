@@ -7,7 +7,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-import { assistantModel, DEFAULT_ASSISTANT_MODEL, setAssistantModel } from "../src/lib/assistant/model";
+import { assistantAuth, assistantModel, DEFAULT_ASSISTANT_MODEL, setAssistantModel } from "../src/lib/assistant/model";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, READ_TOOLS, WRITE_TOOLS } from "../src/lib/assistant/tools";
 import { nameMatches } from "../src/lib/assistant/views";
@@ -167,6 +167,8 @@ let venueId: string;
 beforeAll(async () => {
   await migrateDb();
   delete process.env.AI_GATEWAY_API_KEY;
+  delete process.env.VERCEL_OIDC_TOKEN;
+  delete process.env.VERCEL;
 });
 
 beforeEach(async () => {
@@ -192,11 +194,25 @@ describe("assistant availability", () => {
     expect(JSON.parse(turn.raw)).toEqual({ code: "assistant_unavailable", message: "assistant_unavailable", retryable: false });
   });
 
-  it("is on with a model, which the gateway key alone provides", async () => {
+  it("is on with a gateway credential: a key, or a Vercel OIDC token", async () => {
+    const idOf = (env: Record<string, string | undefined>) => {
+      const model = assistantModel(env);
+      return model && typeof model === "object" ? `${model.provider}:${model.modelId}` : model;
+    };
     expect(assistantModel({})).toBeNull();
-    expect(assistantModel({ AI_GATEWAY_API_KEY: "key" })).toBe(DEFAULT_ASSISTANT_MODEL);
-    expect(assistantModel({ AI_GATEWAY_API_KEY: "key", ASSISTANT_MODEL: "openai/some-model" })).toBe("openai/some-model");
+    expect(DEFAULT_ASSISTANT_MODEL).toBe("openai/gpt-6.1-terra");
+    // Every model is a model of the Vercel AI Gateway, never a provider's own SDK.
+    expect(idOf({ AI_GATEWAY_API_KEY: "key" })).toBe(`gateway:${DEFAULT_ASSISTANT_MODEL}`);
+    expect(idOf({ AI_GATEWAY_API_KEY: "key", ASSISTANT_MODEL: "openai/some-model" })).toBe("gateway:openai/some-model");
     expect(assistantModel({ ASSISTANT_MODEL: "openai/some-model" })).toBeNull();
+
+    // No key to store: the token Vercel gives an app it runs, or the one `vercel env pull` writes for development.
+    expect(assistantAuth({})).toBeNull();
+    expect(assistantAuth({ AI_GATEWAY_API_KEY: "key", VERCEL: "1" })).toBe("api-key");
+    expect(assistantAuth({ VERCEL: "1" })).toBe("oidc");
+    expect(assistantAuth({ VERCEL_OIDC_TOKEN: "token" })).toBe("oidc");
+    expect(idOf({ VERCEL: "1" })).toBe(`gateway:${DEFAULT_ASSISTANT_MODEL}`);
+    expect(idOf({ VERCEL_OIDC_TOKEN: "token", ASSISTANT_MODEL: "openai/some-model" })).toBe("gateway:openai/some-model");
 
     setAssistantModel(scripted({ text: "Hi" }));
     expect(await (await send(owner, "GET", `/v1/venues/${venueId}/assistant`)).json()).toEqual({ enabled: true });

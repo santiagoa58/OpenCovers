@@ -31,7 +31,7 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 
 The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assistant.md).
 
-- `assistant_unavailable`: the instance has no assistant, because no model is configured (`AI_GATEWAY_API_KEY` is not set on the server). `POST /assistant/chat` only. `503`. Nothing is sent to a model and nothing is written. An administrator of the instance turns the assistant on; until then the same request fails the same way. Not retryable.
+- `assistant_unavailable`: the instance has no assistant, because no model is configured (the server has no credential for the model gateway: `AI_GATEWAY_API_KEY`, or a Vercel OIDC token). `POST /assistant/chat` only. `503`. Nothing is sent to a model and nothing is written. An administrator of the instance turns the assistant on; until then the same request fails the same way. Not retryable.
 
 ## Auth
 
