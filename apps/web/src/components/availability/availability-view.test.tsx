@@ -50,27 +50,61 @@ describe("AvailabilityView", () => {
   it("lists each service's slots, counts the free ones and keeps the taken ones clickable", async () => {
     setup();
     expect(await screen.findByRole("heading", { name: "dinner" })).toBeInTheDocument();
-    expect(screen.getByText("2 of 3 tables available")).toBeInTheDocument();
+    // Times are counted, not tables, and a full time says so in words as well as in colour.
+    expect(screen.getByText("2 of 3 times free")).toBeInTheDocument();
+    expect(screen.getByText("20:00 – 20:30")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "20:00" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "20:15" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "20:15, full" })).toBeEnabled();
+    expect(screen.getByRole("list", { name: "What the colours mean" })).toHaveTextContent("Full: tap to see why");
   });
 
-  it("asks again for the new party size when the stepper changes it", async () => {
+  it("asks again for the new party size when another size is tapped", async () => {
     const { api, user } = setup();
     await screen.findByRole("heading", { name: "dinner" });
-    await user.click(screen.getByRole("button", { name: "More guests" }));
+    expect(screen.getByRole("radio", { name: "2 guests" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "3 guests" }));
     await waitFor(() =>
       expect(api.requests.some((r) => r.path.includes("partySize=3"))).toBe(true),
     );
-    expect(screen.getByLabelText("Party size")).toHaveValue(3);
+    expect(screen.getByRole("radio", { name: "3 guests" })).toBeChecked();
   });
 
-  it("never goes below one guest", async () => {
-    const { user } = setup();
+  it("takes a party over eight from a number field and never goes below one guest", async () => {
+    const { api, user } = setup();
     await screen.findByRole("heading", { name: "dinner" });
-    await user.click(screen.getByRole("button", { name: "Fewer guests" }));
-    expect(screen.getByRole("button", { name: "Fewer guests" })).toBeDisabled();
-    expect(screen.getByLabelText("Party size")).toHaveValue(1);
+    await user.click(screen.getByRole("radio", { name: "9 guests or more" }));
+    const field = screen.getByRole("spinbutton", { name: "Party size" });
+    expect(field).toHaveValue(9);
+    await user.click(screen.getByRole("button", { name: "One guest more" }));
+    await waitFor(() => expect(api.requests.some((r) => r.path.includes("partySize=10"))).toBe(true));
+    await user.click(screen.getByRole("radio", { name: "1 guest" }));
+    expect(new URLSearchParams(window.location.search).get("party")).toBe("1");
+  });
+
+  it("puts the services in the order of the day, whatever order the server lists them in", async () => {
+    mockApi({
+      [ROUTE]: { body: { availability: {
+        dinner: [{ time: "20:00", available: true, type: "standard" }],
+        breakfast: [{ time: "08:00", available: true, type: "standard" }],
+        lunch: [{ time: "13:00", available: true, type: "standard" }],
+      } } },
+    });
+    renderWithApp(<AvailabilityView venueId="v1" />);
+    await screen.findByRole("heading", { name: "dinner" });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["breakfast", "lunch", "dinner"]);
+  });
+
+  it("marks a free time whose service is nearly at its pacing limit", async () => {
+    mockApi({
+      [ROUTE]: { body: { availability: AVAILABILITY } },
+      "GET /v1/venues/v1/pacing": { body: { pacing: [{ service: "dinner", slots: [
+        { time: "20:00", capacity: 50, covers: 44 },
+        { time: "20:30", capacity: 50, covers: 10 },
+      ] }] } },
+    });
+    renderWithApp(<AvailabilityView venueId="v1" />);
+    expect(await screen.findByRole("button", { name: "20:00, nearly full" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "20:30" })).toBeInTheDocument();
   });
 
   it("opens the new reservation dialog for the chosen time", async () => {
@@ -81,7 +115,7 @@ describe("AvailabilityView", () => {
 
   it("explains an unavailable slot with the reasons and the nearest free times", async () => {
     const { api, user } = setup2();
-    await user.click(await screen.findByRole("button", { name: "20:15" }));
+    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
     expect(await screen.findByText("Why 20:15 is not available")).toBeInTheDocument();
     expect(await screen.findByText("No table fits 2 guests.")).toBeInTheDocument();
     expect(screen.getByText("Nearest free times")).toBeInTheDocument();
@@ -93,7 +127,7 @@ describe("AvailabilityView", () => {
 
   it("opens the new reservation dialog when a nearest time is picked", async () => {
     const { user } = setup2();
-    await user.click(await screen.findByRole("button", { name: "20:15" }));
+    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
     await user.click(await screen.findByRole("button", { name: "20:45" }));
     expect(await screen.findByText("New reservation")).toBeInTheDocument();
     await waitFor(() =>
@@ -103,7 +137,7 @@ describe("AvailabilityView", () => {
 
   it("shows an error line when the explanation cannot be loaded", async () => {
     const { user } = setup2({ status: 500, body: { code: "internal" } });
-    await user.click(await screen.findByRole("button", { name: "20:15" }));
+    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
     expect(await screen.findByText("Could not load the explanation.")).toBeInTheDocument();
   });
 
@@ -123,9 +157,9 @@ describe("AvailabilityView", () => {
     window.history.replaceState(null, "", "/?view=availability&date=2026-11-20&party=4");
     const { user } = setup();
     expect(await screen.findByRole("heading", { name: "dinner" })).toBeInTheDocument();
-    expect(screen.getByRole("spinbutton", { name: "Party size" })).toHaveValue(4);
+    expect(screen.getByRole("radio", { name: "4 guests" })).toBeChecked();
     expect(screen.getByLabelText("Date")).toHaveValue("2026-11-20");
-    await user.click(screen.getByRole("button", { name: "More guests" }));
+    await user.click(screen.getByRole("radio", { name: "5 guests" }));
     expect(new URLSearchParams(window.location.search).get("party")).toBe("5");
   });
 
