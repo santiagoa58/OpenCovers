@@ -103,7 +103,7 @@ export function FloorRoom({
           )}
           {soon > 0 && (
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-3.5 rounded-[5px] border-2 border-dashed border-info bg-tabletop" />
+              <span aria-hidden="true" className="size-3.5 rounded-[5px] border-2 border-dashed border-[oklch(0.45_0.15_255)] bg-tabletop" />
               <span className="font-medium">{t("floor.legend.soon")}</span>
               <span className="text-muted-foreground tabular-nums">{soon}</span>
             </span>

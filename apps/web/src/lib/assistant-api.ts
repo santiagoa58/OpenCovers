@@ -17,7 +17,7 @@ export async function getAssistantStatus(venueId: string): Promise<{ enabled: bo
 }
 
 /** What a change made through the assistant can alter on the other screens. */
-const VENUE_DATA = ["agenda", "floor", "availability", "preshift", "waitlist", "reservation", "table-availability"];
+const VENUE_DATA = ["agenda", "floor", "availability", "preshift", "waitlist", "reservation", "table-availability", "pacing"];
 
 /** Reload every screen's view of the venue after a change was applied or undone. */
 export function refreshVenueData(queryClient: QueryClient, venueId: string): Promise<unknown> {

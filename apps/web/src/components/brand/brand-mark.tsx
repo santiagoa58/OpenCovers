@@ -41,7 +41,7 @@ export function BrandLogo({
   showWordmark?: boolean;
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-primary", className)}>
+    <span className={cn("inline-flex items-center gap-1.5 text-brand", className)}>
       <BrandMark className="size-8" />
       {showWordmark && (
         <span className="translate-y-[0.09em] font-display text-[1.375rem] leading-none text-foreground">

@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { MobileNav, Sidebar } from "@/components/layout/sidebar";
+import { ThemeProvider } from "@/lib/theme";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp } from "@/test/mock-api";
 
@@ -30,8 +31,13 @@ describe("MobileNav", () => {
     const onSelect = vi.fn();
     const onOpenChange = vi.fn();
     renderWithApp(
-      <MobileNav open onOpenChange={onOpenChange} active="agenda" onSelect={onSelect} />,
+      <ThemeProvider>
+        <MobileNav open onOpenChange={onOpenChange} active="agenda" onSelect={onSelect} />
+      </ThemeProvider>,
     );
+    // On a phone the language and the appearance are chosen here, named in full.
+    expect(await screen.findByRole("button", { name: "Language: English" })).toHaveTextContent("English");
+    expect(screen.getByRole("button", { name: "Theme preference" })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Waitlist" }));
     expect(onSelect).toHaveBeenCalledWith("waitlist");
     expect(onOpenChange).toHaveBeenCalledWith(false);

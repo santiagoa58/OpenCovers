@@ -25,6 +25,9 @@ interface ThemeContextValue {
   setTheme: (theme: ThemePreference) => void;
 }
 
+/** `--background` of each palette as a hex colour, for the `theme-color` of the page. */
+const PAPER: Record<Theme, string> = { light: "#f8f5f0", dark: "#12100d" };
+
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -34,6 +37,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+    // A phone paints its own bars with this colour: the paper of the palette in use (`--background` in index.css).
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", PAPER[resolvedTheme]);
   }, [resolvedTheme]);
 
   useEffect(() => {

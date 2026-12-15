@@ -11,14 +11,15 @@ import { useT } from "@/i18n";
 
 const OPTIONS: ThemePreference[] = ["system", "light", "dark"];
 
-export function ThemeToggle() {
+export function ThemeToggle({ named = false }: { /** Write the choice out, where there is room. */ named?: boolean }) {
   const t = useT();
   const { theme, resolvedTheme, setTheme } = useTheme();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t("layout.theme.toggle")}>
+        <Button variant="ghost" size={named ? "sm" : "icon"} className={named ? "gap-1.5 px-2" : undefined} aria-label={t("layout.theme.toggle")}>
           {theme === "system" ? <MonitorIcon className="size-4" /> : resolvedTheme === "dark" ? <MoonIcon className="size-4" /> : <SunIcon className="size-4" />}
+          {named && <span className="text-sm font-medium">{t(`layout.theme.${theme}`)}</span>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

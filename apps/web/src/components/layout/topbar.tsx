@@ -35,7 +35,7 @@ export function Topbar({ email }: { email?: string }) {
     <header className="print:hidden sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
       <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
-          <BrandMark className="size-8 shrink-0 text-primary lg:hidden" />
+          <BrandMark className="size-8 shrink-0 text-brand lg:hidden" />
           {venues.length > 0 && (
             <Select value={venueId ?? ""} onValueChange={setVenue}>
               <SelectTrigger className="w-full min-w-0 sm:w-[220px]" aria-label={t("layout.topbar.venue")}>
@@ -54,8 +54,11 @@ export function Topbar({ email }: { email?: string }) {
 
         <div className="flex items-center gap-1 sm:gap-3">
           <AssistantToggle />
-          <LanguageSelect />
-          <ThemeToggle />
+          {/* On a phone these two live in the More sheet, so the venue name keeps its room. */}
+          <div className="contents max-sm:hidden">
+            <LanguageSelect />
+            <ThemeToggle />
+          </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="rounded-full" aria-label={t("layout.topbar.account", { initials })}>

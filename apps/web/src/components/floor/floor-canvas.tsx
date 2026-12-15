@@ -517,7 +517,8 @@ export function FloorCanvas({
                         ? "border-border bg-tabletop text-[oklch(0.25_0.02_70)]"
                         : "border-wood-edge bg-wood text-[oklch(0.25_0.02_70)]",
                     // A free table with a party due soon: still free, with a dashed edge and the arrival time on it.
-                    seatable && t.next && t.bookable === false && "border-dashed border-info",
+                    // The table top is light wood in both palettes, so this blue is the same dark one in both.
+                    seatable && t.next && t.bookable === false && "border-dashed border-[oklch(0.45_0.15_255)]",
                     mode === "view" && "group-hover:ring-2 group-hover:ring-primary/50",
                     seatable && "group-hover:border-primary",
                     moving && seatable && "border-primary ring-2 ring-primary/60 motion-safe:animate-pulse",
@@ -568,7 +569,7 @@ export function FloorCanvas({
                         <span aria-hidden="true" className="flex items-baseline justify-center gap-1 text-[10px] font-medium tabular-nums">
                           {t.seats}
                           {seatable && t.next && t.bookable === false && (
-                            <span className="text-[9px] font-semibold text-info">
+                            <span className="text-[9px] font-semibold text-[oklch(0.42_0.15_255)]">
                               {compactTime(t.next.time)}
                             </span>
                           )}

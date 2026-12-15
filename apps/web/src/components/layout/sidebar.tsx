@@ -11,6 +11,8 @@ import {
 import { cn } from "cn";
 import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { LanguageSelect } from "./language-select";
+import { ThemeToggle } from "./theme-toggle";
 import { useUiStore } from "@/stores/ui-store";
 import type { Role } from "@/lib/api";
 import { t, useT, type MessageKey } from "@/i18n";
@@ -104,7 +106,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-sidebar transition-[width] duration-200 print:hidden lg:flex",
+        "theme-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col border-r transition-[width] duration-200 print:hidden lg:flex",
         collapsed ? "w-[4.5rem]" : "w-60",
       )}
     >
@@ -114,7 +116,7 @@ export function Sidebar({
           collapsed ? "justify-center" : "px-5",
         )}
       >
-        {collapsed ? <BrandMark className="size-8 text-primary" /> : <BrandLogo />}
+        {collapsed ? <BrandMark className="size-8 text-brand" /> : <BrandLogo />}
       </div>
 
       <NavList active={active} onSelect={onSelect} role={role} collapsed={collapsed} />
@@ -160,7 +162,7 @@ export function MobileNav({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="bg-sidebar sm:max-w-xs lg:hidden" aria-describedby={undefined}>
+      <SheetContent className="theme-sidebar sm:max-w-xs lg:hidden" aria-describedby={undefined}>
         <SheetHeader className="border-b-0 pb-1">
           <SheetTitle asChild>
             <BrandLogo />
@@ -174,6 +176,10 @@ export function MobileNav({
           }}
           role={role}
         />
+        <div className="flex items-center justify-between gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
+          <LanguageSelect named />
+          <ThemeToggle named />
+        </div>
       </SheetContent>
     </Sheet>
   );
