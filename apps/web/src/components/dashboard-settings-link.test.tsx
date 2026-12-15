@@ -16,9 +16,9 @@ vi.mock("./agenda/agenda-view", () => ({
     const nav = useNavigation();
     return (
       <>
-        <button onClick={() => nav?.goTo("setup", "services")}>link services</button>
-        <button onClick={() => nav?.goTo("setup", "room")}>link room</button>
-        <button onClick={() => nav?.goTo("setup", "developers")}>link developers</button>
+        <button type="button" onClick={() => nav?.goTo("setup", "services")}>link services</button>
+        <button type="button" onClick={() => nav?.goTo("setup", "room")}>link room</button>
+        <button type="button" onClick={() => nav?.goTo("setup", "developers")}>link developers</button>
       </>
     );
   },

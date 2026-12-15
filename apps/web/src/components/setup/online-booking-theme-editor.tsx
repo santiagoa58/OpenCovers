@@ -103,6 +103,7 @@ export function OnlineBookingThemeEditor({
         <div className="min-w-0 space-y-5">
           <div className="space-y-2">
             <p id="ob-accent-label" className="text-sm font-medium">{t("onlinebooking.look.color")}</p>
+            {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
             <div role="group" aria-labelledby="ob-accent-label" className="flex flex-wrap gap-2.5">
               {ACCENTS.map((option) => (
                 <button
@@ -156,6 +157,7 @@ export function OnlineBookingThemeEditor({
 
           <div className="space-y-2">
             <p id="ob-corners-label" className="text-sm font-medium">{t("onlinebooking.corners")}</p>
+            {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
             <div role="group" aria-labelledby="ob-corners-label" className="grid grid-cols-3 gap-2">
               {CORNERS.map((option) => (
                 <Choice
@@ -172,6 +174,7 @@ export function OnlineBookingThemeEditor({
 
           <div className="space-y-2">
             <p id="ob-font-label" className="text-sm font-medium">{t("onlinebooking.font")}</p>
+            {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
             <div role="group" aria-labelledby="ob-font-label" className="grid grid-cols-3 gap-2">
               {FONT_ORDER.map((font) => (
                 <Choice

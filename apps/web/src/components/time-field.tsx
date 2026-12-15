@@ -103,6 +103,7 @@ export function TimeField({ id, label, value, onChange, onBlur, disabled, classN
   }
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: the parts of one time, shown as one inline field; a fieldset does not lay out that way in every browser
     <div role="group" aria-label={label} className={cn("flex h-11 w-fit max-w-full items-center gap-1 rounded-md border border-input bg-background px-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 sm:h-9", className)}>
       <select
         id={id}

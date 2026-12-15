@@ -102,6 +102,7 @@ function DayTimeline({
     setCanScrollForward(strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1);
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the strip is measured again when the services, and so its width, change
   useEffect(() => {
     updateScrollState();
     window.addEventListener("resize", updateScrollState);
@@ -109,6 +110,7 @@ function DayTimeline({
   }, [services, updateScrollState]);
 
   // Keep the selected moment in view, including after a reload or a change in the time picker.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the selected moment is read from the page, which changes with these values
   useEffect(() => {
     const strip = stripRef.current;
     const selected = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -163,10 +165,12 @@ function DayTimeline({
         </div>
       </div>
       <div className="min-w-0 rounded-xl border bg-card">
+        {/* biome-ignore lint/a11y/useSemanticElements: a named region that scrolls sideways; tests and screen readers find it by that role */}
         <div
           ref={stripRef}
           role="region"
           aria-label={t("pacing.scrollRegionDay")}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls must take focus, so the keyboard can scroll it
           tabIndex={0}
           onScroll={updateScrollState}
           data-testid="booking-load-strip"

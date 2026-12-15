@@ -313,7 +313,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                     </div>
                   </div>
                   {!!rowIssues.length && <ul className="space-y-1 text-sm font-medium text-destructive">
-                    {rowIssues.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}
+                    {rowIssues.map((issue) => { const text = issueText(issue); return <li key={text}>{text}</li>; })}
                   </ul>}
                 </article>
               );

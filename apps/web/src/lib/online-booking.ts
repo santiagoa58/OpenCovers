@@ -129,6 +129,7 @@ const HEX = /^#[0-9a-f]{6}$/;
 
 /** A logo address the API accepts: `https`, a host, no credentials, no spaces, up to 2048 characters. */
 export function isLogoUrl(text: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
   if (text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
   try {
     const u = new URL(text);
@@ -143,6 +144,7 @@ export function isLogoUrl(text: string): boolean {
  * whitespace or control characters, up to 2048 characters.
  */
 export function isPrivacyNoticeUrl(text: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
   if (!/^https:\/\//i.test(text) || text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
   const authority = text.slice(8).split(/[/?#]/, 1)[0] ?? "";
   if (authority === "" || authority.includes("@")) return false;

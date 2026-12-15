@@ -13,6 +13,7 @@ function siteBlocks(source: string): Map<string, string> {
   const text = source
     .replace(/^\s*#.*$/gm, "")
     .replace(/\{\$[^{}]*\}/g, (env) => `\u0000${placeholders.push(env) - 1}\u0000`);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the placeholders are marked with NUL on purpose, a character no Caddyfile holds
   const restore = (s: string) => s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => placeholders[Number(i)]);
   const blocks = new Map<string, string>();
   let depth = 0;
