@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Reservation } from "@/lib/api";
@@ -74,6 +74,20 @@ describe("EditReservationDialog", () => {
     });
     expect(req.headers["Idempotency-Key"]).toBeTruthy();
     expect(await screen.findByText("Reservation updated")).toBeInTheDocument();
+  });
+
+  it("offers Undo after saving: the reservation goes back to what it was", async () => {
+    const { api, user } = setup();
+
+    await user.clear(screen.getByLabelText("Staff note"));
+    await user.type(screen.getByLabelText("Staff note"), "Birthday");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    // The test keeps the dialog mounted, which blocks pointer events outside it; the app closes it first.
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(api.writes()).toHaveLength(2));
+    expect(api.writes()[1].body).toMatchObject({ date: "2026-11-20", time: "20:30", partySize: 2, rating: 4, commentary: "Window seat" });
+    expect(await screen.findByText("Changes undone")).toBeInTheDocument();
   });
 
   it("sends the edited note trimmed and the other values unchanged", async () => {

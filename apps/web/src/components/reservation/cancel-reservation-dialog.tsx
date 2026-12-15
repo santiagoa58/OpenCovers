@@ -11,7 +11,7 @@ import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
 
-/** Asks before cancelling, because a cancelled reservation cannot be reopened from the agenda. */
+/** Asks before cancelling: the cancel then waits a few seconds with Undo, and is final once it is sent. */
 export function CancelReservationDialog({
   reservation,
   pending,

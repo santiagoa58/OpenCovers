@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
@@ -29,6 +29,17 @@ describe("WalkInDialog", () => {
     expect(req.body).toEqual({ partySize: 2, guest: { consent: "unknown" } });
     expect(req.headers["Idempotency-Key"]).toBeTruthy();
     expect(await screen.findByText("Guest seated")).toBeInTheDocument();
+  });
+
+  it("offers Undo after seating: the walk-in is cancelled", async () => {
+    const { api, user } = setup({}, { "POST /v1/venues/v1/reservations/r1/cancel": { body: { id: "r1", status: "cancelled" } } });
+
+    await user.click(screen.getByRole("button", { name: "Seat guest" }));
+    // The test keeps the dialog mounted, which blocks pointer events outside it; the app closes it first.
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/reservations/r1/cancel")).toHaveLength(1));
+    expect(await screen.findByText("Booking undone. It is cancelled.")).toBeInTheDocument();
   });
 
   it("asks for consent only once there is a contact, and names the select by its label", async () => {

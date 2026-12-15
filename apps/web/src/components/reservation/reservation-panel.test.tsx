@@ -110,7 +110,7 @@ describe("ReservationPanel", () => {
     expect(await screen.findByText("Ana Pérez: visit ended. The table is free.")).toBeInTheDocument();
   });
 
-  it("asks before cancelling, because a cancellation cannot be undone", async () => {
+  it("asks before cancelling, because a cancellation is final once it is sent", async () => {
     const { api, user } = setup(reservation());
     const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
     await user.click(await within(panel).findByRole("button", { name: "Cancel reservation" }));

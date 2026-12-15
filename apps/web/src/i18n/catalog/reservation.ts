@@ -31,9 +31,9 @@ export default defineMessages({
     "reservation.assign.save": "Save tables",
     "reservation.cancel.title": "Cancel this reservation?",
     "reservation.cancel.description":
-      "{time}, party of {count} for {name}. It frees the tables and cannot be reopened from the agenda.",
+      "{time}, party of {count} for {name}. It frees the tables. You get a few seconds to undo it; after that it is final.",
     "reservation.cancel.descriptionUnnamed":
-      "{time}, party of {count} for the guest. It frees the tables and cannot be reopened from the agenda.",
+      "{time}, party of {count} for the guest. It frees the tables. You get a few seconds to undo it; after that it is final.",
     "reservation.cancel.keep": "Keep reservation",
     "reservation.cancel.cancelling": "Cancelling…",
     "reservation.cancel.confirm": "Cancel reservation",
@@ -170,9 +170,9 @@ export default defineMessages({
     "reservation.assign.save": "Guardar mesas",
     "reservation.cancel.title": "¿Cancelar esta reserva?",
     "reservation.cancel.description":
-      "{time}, grupo de {count} a nombre de {name}. Libera las mesas y no se puede reabrir desde la agenda.",
+      "{time}, grupo de {count} a nombre de {name}. Libera las mesas. Tienes unos segundos para deshacerlo; después es definitivo.",
     "reservation.cancel.descriptionUnnamed":
-      "{time}, grupo de {count} a nombre del cliente. Libera las mesas y no se puede reabrir desde la agenda.",
+      "{time}, grupo de {count} a nombre del cliente. Libera las mesas. Tienes unos segundos para deshacerlo; después es definitivo.",
     "reservation.cancel.keep": "Mantener reserva",
     "reservation.cancel.cancelling": "Cancelando…",
     "reservation.cancel.confirm": "Cancelar reserva",

@@ -1,6 +1,7 @@
 import { errorMessage } from "@/lib/error-message";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ export function EditReservationDialog({
 }) {
   const t = useT();
   const queryClient = useQueryClient();
+  const { announceEdited } = useReservationActions(venueId);
   const { data: config } = useVenueConfig(venueId);
   const bookingDetails = formatReservationCommentary(reservation?.commentary, "");
   const staffNoteMax = Math.max(0, COMMENTARY_MAX - (bookingDetails ? bookingDetails.length + "\nStaff note: ".length : 0));
@@ -93,7 +95,7 @@ export function EditReservationDialog({
         queryClient.invalidateQueries({ queryKey: ["pacing", venueId] }),
         queryClient.invalidateQueries({ queryKey: ["reservation", venueId, reservation.id] }),
       ]);
-      toast.success(t("reservation.edit.done"));
+      announceEdited(reservation, t("reservation.edit.done"));
       onOpenChange(false);
     } catch (err) {
       toast.error(errorMessage(err, t("reservation.edit.failed")));

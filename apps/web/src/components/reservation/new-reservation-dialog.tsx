@@ -1,6 +1,7 @@
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useForm } from "react-hook-form";
 import { NotebookPenIcon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -67,6 +68,7 @@ export function NewReservationDialog({
   const t = useT();
   const displayTime = useTimeDisplay();
   const queryClient = useQueryClient();
+  const { announceCreated } = useReservationActions(venueId);
   const tablesHeading = useId();
   const { data } = useTables(venueId);
   const { data: config } = useVenueConfig(venueId);
@@ -166,7 +168,7 @@ export function NewReservationDialog({
       await queryClient.invalidateQueries({ queryKey: ["table-availability", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
       const at = (created?.tables ?? []).map((id) => tables.find((table) => table.id === id)?.name ?? id).join(" + ");
-      toast.success(at ? t("reservation.new.doneAt", { tables: at }) : t("reservation.new.done"));
+      announceCreated(created, at ? t("reservation.new.doneAt", { tables: at }) : t("reservation.new.done"));
       onOpenChange(false);
     } catch (err) {
       const isConflict = isApiError(err, "slot_taken") || isApiError(err, "no_suitable_table");

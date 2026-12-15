@@ -1,6 +1,7 @@
 import { errorMessage } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { Controller, useForm } from "react-hook-form";
 import { ArmchairIcon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +41,7 @@ export function WalkInDialog({
 }) {
   const t = useT();
   const queryClient = useQueryClient();
+  const { announceCreated } = useReservationActions(venueId);
   const [partySize, setPartySize] = useState(2);
   const [tried, setTried] = useState(false);
   const table = (useTables(tableId ? venueId : null).data?.tables ?? []).find((item) => item.id === tableId);
@@ -67,7 +69,7 @@ export function WalkInDialog({
     setTried(true);
     if (partyError) return;
     try {
-      await api.walkIn(venueId, {
+      const created = await api.walkIn(venueId, {
         partySize,
         tables: tableId ? [tableId] : undefined,
         guest: {
@@ -79,7 +81,7 @@ export function WalkInDialog({
       await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
-      toast.success(t("reservation.walkIn.done"));
+      announceCreated(created, t("reservation.walkIn.done"));
       onOpenChange(false);
     } catch (err) {
       toast.error(errorMessage(err, t("reservation.walkIn.failed")));
