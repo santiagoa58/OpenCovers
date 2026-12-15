@@ -31,7 +31,6 @@ describe("reservation dialogs in Spanish", () => {
     await user.click(await screen.findByRole("button", { name: "Elegir mesas" }));
     expect(await screen.findByText("Elige una mesa para 2 comensales")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 plazas, Libre" }));
-    expect(screen.getByText("Mesa 2 · 4 plazas: suficiente para 2 comensales")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mesa 2, 4 plazas, Seleccionada" })).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "9 comensales o más" }));
     await user.clear(screen.getByRole("spinbutton", { name: "Tamaño del grupo" }));

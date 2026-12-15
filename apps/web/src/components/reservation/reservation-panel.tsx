@@ -7,6 +7,7 @@ import {
   CheckCheckIcon,
   ClockIcon,
   HistoryIcon,
+  MapPinIcon,
   PencilIcon,
   RotateCcwIcon,
   UserRoundXIcon,
@@ -168,6 +169,14 @@ function PanelContent({
               <UsersIcon className="size-4" aria-hidden="true" />
               {t("common.guests", { count: r.partySize })}
             </span>
+            {/* Where the party sits, said once here: the table grid below only marks the choice. */}
+            {r.tables && r.tables.length > 0 && (
+              <span data-testid="panel-tables" className="inline-flex items-center gap-1.5">
+                <MapPinIcon className="size-4" aria-hidden="true" />
+                <span className="sr-only">{t(r.tables.length === 1 ? "floor.card.table" : "floor.card.tables")}</span>
+                {names(r.tables)}
+              </span>
+            )}
           </div>
         </SheetDescription>
       </SheetHeader>

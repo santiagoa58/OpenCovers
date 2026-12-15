@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CheckIcon, CircleAlertIcon, CircleCheckIcon, ClockIcon, SparklesIcon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, ClockIcon, SparklesIcon } from "lucide-react";
 import { Seats } from "@/components/reservation/form-parts";
 import { useT } from "@/i18n";
 import type { Table, TableAvailability } from "@/lib/api";
@@ -40,7 +40,8 @@ export function bestFit(tables: Table[], partySize: number, taken: ReadonlySet<s
 /**
  * The venue's tables as an even grid of choices, grouped by zone. Every choice says the same three things in the
  * same places: the table's name, how many it seats, and whether it is free or until when it is taken. A line above
- * the grid says what is still to do, or that the chosen tables are enough.
+ * the grid speaks only when it adds something: what is still to do, that the chosen tables are too small, or what
+ * joined tables seat together. One table that fits says nothing more: its own card already shows it as chosen.
  *
  * A table another party holds during this reservation's table time says so. By default it stays choosable (the
  * engine decides, and its refusal is shown as a message); with `lockTaken` it cannot be chosen.
@@ -90,44 +91,39 @@ export function TablePicker({
 
   // The suggestion is help for a choice that is still open: once the chosen tables seat the party it would only be noise.
   const suggestion = selected.length === 0 || tooSmall ? bestFit(tables, partySize, new Set(taken.keys())) : [];
-  const suggested = suggestion.length > 0;
+  const showSuggestion = suggestion.length > 0 && !disabled && !checking;
+  const seats = t("common.seats", { count: totalSeats });
+  let summary: string | null = null;
+  if (selected.length === 0) summary = t("reservation.picker.pick", { guests });
+  else if (tooSmall) summary = t("reservation.picker.short", { tables: nameOf(selected), seats, guests });
+  else if (selected.length > 1) summary = t("reservation.picker.joined", { tables: nameOf(selected), seats });
 
   return (
     <div className="@container space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p
-          data-testid="table-picker-summary"
-          role={tooSmall ? "alert" : undefined}
-          className={cn(
-            "flex min-w-0 items-start gap-1.5 text-sm",
-            selected.length === 0 ? "text-muted-foreground" : tooSmall ? "font-medium text-destructive" : "font-medium text-success",
+      {(summary || showSuggestion) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {summary && (
+            <p
+              data-testid="table-picker-summary"
+              role={tooSmall ? "alert" : undefined}
+              className={cn("flex min-w-0 items-start gap-1.5 text-sm", tooSmall ? "font-medium text-destructive" : "text-muted-foreground")}
+            >
+              {tooSmall && <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+              <span className="min-w-0 break-words">{summary}</span>
+            </p>
           )}
-        >
-          {selected.length > 0 &&
-            (tooSmall ? (
-              <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            ) : (
-              <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            ))}
-          <span className="min-w-0 break-words">
-            {selected.length === 0
-              ? t("reservation.picker.pick", { guests })
-              : tooSmall
-                ? t("reservation.picker.short", { tables: nameOf(selected), seats: t("common.seats", { count: totalSeats }), guests })
-                : t("reservation.picker.enough", { tables: nameOf(selected), seats: t("common.seats", { count: totalSeats }), guests })}
-          </span>
-        </p>
-        {suggested && !disabled && !checking && (
-          <button
-            type="button"
-            onClick={() => onChange(suggestion)}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-primary/30 bg-accent px-3 text-sm font-medium text-accent-foreground transition-colors outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <SparklesIcon aria-hidden="true" className="size-3.5" />
-            {t("reservation.picker.bestFit", { tables: nameOf(suggestion) })}
-          </button>
-        )}
-      </div>
+          {showSuggestion && (
+            <button
+              type="button"
+              onClick={() => onChange(suggestion)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-primary/30 bg-accent px-3 text-sm font-medium text-accent-foreground transition-colors outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <SparklesIcon aria-hidden="true" className="size-3.5" />
+              {t("reservation.picker.bestFit", { tables: nameOf(suggestion) })}
+            </button>
+          )}
+        </div>
+      )}
 
       <fieldset aria-labelledby={labelledBy} className="min-w-0 space-y-3">
         {zones.map((zone) => (

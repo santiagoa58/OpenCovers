@@ -51,7 +51,14 @@ describe("TablePicker", () => {
   it("does not count the reservation's own tables as taken", () => {
     setup({ selected: ["t2"], ownTables: ["t2"], availability: [{ id: "t2", available: false, reservedUntil: "21:15" }] });
     expect(screen.getByRole("button", { name: "T2, 4 seats, Selected" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("T2 · 4 seats: enough for 4 guests");
+    expect(screen.queryByTestId("table-picker-summary")).not.toBeInTheDocument();
+  });
+
+  it("says what joined tables seat together, in a quiet line", () => {
+    setup({ selected: ["t2", "t3"] });
+    const summary = screen.getByTestId("table-picker-summary");
+    expect(summary).toHaveTextContent(/^T2 \+ T3 · \d+ seats together$/);
+    expect(summary).not.toHaveAttribute("role");
   });
 
   it("locks a taken table for a new booking, and nothing can be chosen while the state is being checked", () => {

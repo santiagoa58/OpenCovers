@@ -53,6 +53,9 @@ describe("ReservationPanel", () => {
     const { api, onClose, user } = setup(reservation());
     const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
     await user.click(await within(panel).findByRole("button", { name: "Seat" }));
+    // The header names the table once; a table that fits adds no line above the grid.
+    expect(within(panel).getByTestId("panel-tables")).toHaveTextContent(/^Table/);
+    expect(within(panel).queryByTestId("table-picker-summary")).not.toBeInTheDocument();
     await waitFor(() => expect(api.calls("POST", `${BASE}/status`)).toHaveLength(1));
     expect(api.calls("POST", `${BASE}/status`)[0].body).toEqual({ status: "seated" });
     expect(api.calls("POST", `${BASE}/status`)[0].headers["Idempotency-Key"]).toBeTruthy();

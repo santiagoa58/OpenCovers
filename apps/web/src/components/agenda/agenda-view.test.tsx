@@ -303,7 +303,7 @@ describe("AgendaView table assignment", () => {
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Assign tables" }));
     await user.click(await screen.findByRole("button", { name: /^Table 2,/ }));
-    expect(screen.getByText("Table 2 · 4 seats: enough for 4 guests")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Table 2,.*Selected$/ })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));

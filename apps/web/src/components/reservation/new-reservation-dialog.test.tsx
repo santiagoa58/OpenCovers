@@ -123,7 +123,7 @@ describe("NewReservationDialog", () => {
     await pickTables(user);
     await user.click(table("Table 1"));
     await user.click(table("Table 2"));
-    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 1 + Table 2 · 6 seats: enough for 2 guests");
+    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 1 + Table 2 · 6 seats together");
     await user.click(screen.getByRole("radio", { name: "6 guests" }));
     await submit(user);
 
@@ -136,7 +136,9 @@ describe("NewReservationDialog", () => {
     await pickTables(user);
     expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Pick a table for 3 guests");
     await user.click(screen.getByRole("button", { name: "Best fit: Table 2" }));
-    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 2 · 4 seats: enough for 3 guests");
+    // One table that fits says it on its own card; the line above the grid has nothing to add.
+    expect(screen.getByRole("button", { name: "Table 2, 4 seats, Selected" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("table-picker-summary")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Best fit/ })).not.toBeInTheDocument();
   });
 
@@ -164,7 +166,7 @@ describe("NewReservationDialog", () => {
     expect(taken).toBeDisabled();
     expect(screen.getByRole("button", { name: "Table 2, 4 seats, Free" })).toBeEnabled();
     await user.click(table("Table 2"));
-    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 2 · 4 seats: enough for 2 guests");
+    expect(screen.getByRole("button", { name: "Table 2, 4 seats, Selected" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not require a guest name or contact", async () => {
@@ -302,7 +304,7 @@ describe("NewReservationDialog", () => {
 
   it("preselects a table chosen directly from the floor and preserves the arrival time", async () => {
     const { api, user } = setup({}, TABLES, 2, "t2");
-    await waitFor(() => expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 2 · 4 seats: enough for 2 guests"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Table 2, 4 seats, Selected" })).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByRole("button", { name: "Pick tables" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("reservation-summary")).toHaveTextContent("Friday, November 20 at 20:30 · 2 guests · table held 2 hours");
     await submit(user);
