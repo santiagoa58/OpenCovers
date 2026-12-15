@@ -34,6 +34,15 @@ The route takes the `write` role like the seat. No MCP tool is added: an agent t
 - The undone walk-in stays in the data as a cancelled reservation with its events. Cover counts ignore cancelled reservations, so it does not count as a visit.
 - No schema change and no new error code.
 
+## The rest of Undo in the staff app
+
+This ADR is also the record of how the staff app undoes the other changes, none of which touches the engine or the contract:
+
+- **Changes the engine can reverse** act at once, and the confirmation offers Undo: a status (the reverse transition), a table move or a first table (the previous tables, or none), an edit (the previous values), a new booking or walk-in (a cancel), a saved seating plan (the plan that puts every party back, at the versions the save produced), a party added to the waitlist (its removal), a deleted table, service or floor item (created again with the same values).
+- **Changes the engine cannot reverse** (cancelling a reservation, removing a party from the waitlist) are held in the browser for six seconds with Undo, then sent. Leaving or hiding the page sends them at once with `keepalive`, and so does any other change to the same record. The request, when it leaves, is the ordinary write with its own idempotency key; if the server refuses it, the screen puts the record back and says so. Another device does not see the change during those seconds.
+- **The assistant** follows the same rule: an approved cancellation is held for the same window before its approval reaches the server.
+- **No Undo on purpose:** revoking an API key, removing a team member, revoking an invitation, rotating the booking key and transferring ownership. Each closes an access, and reopening it by a tap on a toast would be the wrong default; each asks before it acts.
+
 ## Alternatives considered
 
 - **Cancel the walk-in and add a new entry.** No engine change, but the party goes to the back of the queue and a public entry loses its link. This is the manual workaround the decision replaces.
