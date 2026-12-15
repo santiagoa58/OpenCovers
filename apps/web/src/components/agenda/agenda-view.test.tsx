@@ -389,7 +389,7 @@ describe("AgendaView overview", () => {
     expect(count("All")).toHaveTextContent("2");
     expect(count("To arrive")).toHaveTextContent("2");
     expect(count("Needs table")).toHaveTextContent("1");
-    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 bookings · 6 covers");
+    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 bookings · 6 guests");
   });
 
   it("narrows the list with a tap on a count, and back with a second tap", async () => {

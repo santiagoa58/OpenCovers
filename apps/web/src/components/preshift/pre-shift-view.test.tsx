@@ -43,7 +43,7 @@ describe("PreShiftView", () => {
     await screen.findByText("Ana");
     expect(screen.queryByText("Gone")).not.toBeInTheDocument();
     expect(screen.getByText("Reservations").nextElementSibling).toHaveTextContent("2");
-    expect(screen.getByText("Covers").nextElementSibling).toHaveTextContent("10");
+    expect(screen.getByText("Guests").nextElementSibling).toHaveTextContent("10");
     expect(screen.getByText("Large parties (6+)").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("Staff notes").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("8 large")).toBeInTheDocument();
