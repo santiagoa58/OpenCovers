@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Role } from "@/lib/api";
+import { AgendaView } from "../agenda/agenda-view";
 import { AvailabilityView } from "../availability/availability-view";
 import { FloorView } from "../floor/floor-view";
 import { PacingView } from "../pacing/pacing-view";
 import { NavigationProvider } from "./navigation";
 
-// Every call answers with an empty venue: no tables, no floor items, no services.
+// Every call answers with an empty venue: no tables, no floor items, no opening hours.
 function emptyVenue() {
   vi.stubGlobal(
     "fetch",
@@ -23,7 +24,13 @@ function emptyVenue() {
             ? { pacing: [] }
             : u.includes("/availability")
               ? { availability: {} }
-              : {};
+              : u.includes("/services")
+                ? { services: [] }
+                : u.includes("/reservations")
+                  ? { reservations: [] }
+                  : u.endsWith("/venues")
+                    ? { venues: [] }
+                    : {};
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }),
   );
@@ -40,43 +47,81 @@ function show(view: ReactElement, nav?: { role?: Role; goTo: () => void }) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const CASES: [string, () => ReactElement, string, string, string][] = [
-  ["Floor plan", () => <FloorView venueId="v1" />, "No tables yet", "Add tables", "room"],
-  ["Availability", () => <AvailabilityView venueId="v1" />, "No services configured", "Add services", "services"],
-  ["Pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "No services configured", "Add services", "services"],
-];
+describe("the empty state of Floor plan", () => {
+  const view = () => <FloorView venueId="v1" />;
 
-describe.each(CASES)("the empty state of %s", (_name, view, title, label, target) => {
-  it.each<Role>(["write", "admin"])("takes a %s to the right place in Settings", async (role) => {
+  it("takes an admin to the right place in Settings", async () => {
     emptyVenue();
     const goTo = vi.fn();
     const user = userEvent.setup();
-    show(view(), { role, goTo });
-    expect(await screen.findByText(title)).toBeInTheDocument();
+    show(view(), { role: "admin", goTo });
+    expect(await screen.findByText("No tables yet")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: label }));
+    await user.click(screen.getByRole("button", { name: "Add tables" }));
 
-    expect(goTo).toHaveBeenCalledExactlyOnceWith("setup", target);
+    expect(goTo).toHaveBeenCalledExactlyOnceWith("setup", "room");
   });
 
-  it("offers nothing to a read-only role, which cannot add anything", async () => {
+  // Tables are added by an admin only, so a write role is offered no button the engine would refuse.
+  it.each<Role>(["write", "read"])("offers nothing to a %s role, which cannot add tables", async (role) => {
     emptyVenue();
-    show(view(), { role: "read", goTo: vi.fn() });
-    expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    show(view(), { role, goTo: vi.fn() });
+    expect(await screen.findByText("No tables yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add tables" })).not.toBeInTheDocument();
   });
 
   it("offers nothing while the role is not known yet", async () => {
     emptyVenue();
     show(view(), { goTo: vi.fn() });
-    expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    expect(await screen.findByText("No tables yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add tables" })).not.toBeInTheDocument();
   });
 
   it("offers nothing outside the dashboard, where there is nowhere to go", async () => {
     emptyVenue();
     show(view());
-    expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    expect(await screen.findByText("No tables yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add tables" })).not.toBeInTheDocument();
+  });
+});
+
+// Without opening hours nothing can be booked, so every screen that would list times says so and lets the
+// person who may add them do it right there.
+const NO_HOURS: [string, () => ReactElement][] = [
+  ["Free times", () => <AvailabilityView venueId="v1" />],
+  ["Booking load", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />],
+  ["Agenda", () => <AgendaView venueId="v1" />],
+];
+
+describe.each(NO_HOURS)("%s in a venue without opening hours", (_name, view) => {
+  it("lets an admin add them in place, without leaving the screen", async () => {
+    emptyVenue();
+    const goTo = vi.fn();
+    const user = userEvent.setup();
+    show(view(), { role: "admin", goTo });
+    expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
+    expect(screen.getByText("Nothing can be booked until you add when you open, such as lunch or dinner.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add opening hours" }));
+
+    const form = await screen.findByRole("dialog");
+    expect(within(form).getByText("Opens")).toBeInTheDocument();
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  // The engine lets only an admin change opening hours, so nobody else is offered a form it would refuse.
+  it.each<Role | undefined>(["write", "read", undefined])("tells a %s role who can add them", async (role) => {
+    emptyVenue();
+    show(view(), { role, goTo: vi.fn() });
+    expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
+    expect(screen.getByText("Nothing can be booked until an admin adds when the venue opens.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
+  });
+
+  it("offers no button outside the dashboard, where the role is not known", async () => {
+    emptyVenue();
+    show(view());
+    expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
   });
 });

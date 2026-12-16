@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,7 +44,8 @@ export function InviteDialog({
     register,
     handleSubmit,
     reset,
-    formState: { isSubmitting },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm<InviteValues>({ defaultValues: { role: "read", email: "" } });
 
   useEffect(() => {
@@ -65,7 +67,8 @@ export function InviteDialog({
       await queryClient.invalidateQueries({ queryKey: ["invitations", venueId] });
       setToken(invitation.token);
     } catch (err) {
-      toast.error(errorMessage(err, t("team.invite.failed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("team.invite.failed")) }); // i18n-ok
     }
   }
 
@@ -159,6 +162,8 @@ export function InviteDialog({
                 {t("team.invite.emailHint")}
               </p>
             </div>
+
+            {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

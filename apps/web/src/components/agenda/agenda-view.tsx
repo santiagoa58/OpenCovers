@@ -15,6 +15,7 @@ import { ReservationTraceDialog } from "@/components/reservation/reservation-tra
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { AsyncContent } from "@/components/async-content";
 import { useNavigation } from "@/components/layout/navigation";
 import { useAgenda } from "@/hooks/use-agenda";
@@ -64,6 +65,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const [query, setQuery] = useState("");
   const [showGone, setShowGone] = useState(false);
   const readOnly = useNavigation()?.role === "read";
+  const noHours = useNoOpeningHours(venueId);
   const actions = useReservationActions(venueId);
   const { data, isPending, isError, error, isRefetching, refetch } = useAgenda(venueId, date);
   const reservations = data?.reservations ?? [];
@@ -150,11 +152,16 @@ export function AgendaView({ venueId }: { venueId: string }) {
           </div>
         }
         emptyContent={
-          <EmptyState
-            icon={CalendarPlusIcon}
-            title={t("agenda.empty.title")}
-            description={t("agenda.empty.description")}
-          />
+          // An empty day in a venue with no opening hours is not "nothing booked yet": nothing can be.
+          noHours ? (
+            <NoOpeningHours venueId={venueId} />
+          ) : (
+            <EmptyState
+              icon={CalendarPlusIcon}
+              title={t("agenda.empty.title")}
+              description={t("agenda.empty.description")}
+            />
+          )
         }
       >
           <div className="space-y-3">

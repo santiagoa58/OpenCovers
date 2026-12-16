@@ -2,6 +2,7 @@ import type * as React from "react";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
+import { DragHandle, useDragDismiss } from "@/components/ui/drag-dismiss";
 import { t } from "@/i18n";
 
 /** A panel that slides in from the right edge: the detail of one thing, with the screen behind it still in view. */
@@ -12,20 +13,24 @@ function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
 function SheetContent({
   className,
   children,
+  ref,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content>) {
+  const drag = useDragDismiss(ref);
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay
+        ref={drag.overlayRef}
         data-slot="sheet-overlay"
         className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] duration-300 dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       />
       <SheetPrimitive.Content
+        ref={drag.contentRef}
         data-slot="sheet-content"
         className={cn(
           // A sheet rising from the bottom on a phone, within reach of the thumb; a panel on the right from `sm` up.
           "fixed z-50 flex w-full flex-col bg-background shadow-2xl outline-none duration-300 ease-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in motion-reduce:animate-none",
-          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:rounded-t-3xl max-sm:border-t max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-(--sheet-max-height) max-sm:rounded-t-3xl max-sm:border-t max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
           "sm:inset-y-0 sm:right-0 sm:max-w-md sm:border-l sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right",
           className,
         )}
@@ -36,11 +41,13 @@ function SheetContent({
           props.onInteractOutside?.(event);
         }}
       >
-        <span aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border sm:hidden" />
+        <DragHandle />
         {children}
+        {/* The pull closes the sheet by pressing this, so it closes exactly as the X does. */}
+        <SheetPrimitive.Close ref={drag.closeRef} hidden tabIndex={-1} />
         <SheetPrimitive.Close
           data-slot="sheet-close"
-          className="absolute top-4 right-4 rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none [&_svg]:size-4"
+          className="absolute top-4 right-4 rounded-md p-2 text-muted-foreground max-sm:top-2.5 max-sm:right-2.5 max-sm:p-3.5 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none [&_svg]:size-4"
         >
           <XIcon />
           <span className="sr-only">{t("common.close")}</span>
@@ -51,7 +58,8 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-header" className={cn("space-y-1.5 border-b px-5 py-4 pr-14 max-sm:pt-3", className)} {...props} />;
+  // On a phone the header is part of what a thumb can grab to pull the sheet down.
+  return <div data-slot="sheet-header" data-drag-zone="" className={cn("space-y-1.5 border-b px-5 py-4 pr-14 max-sm:touch-none max-sm:pt-2", className)} {...props} />;
 }
 
 function SheetBody({ className, ...props }: React.ComponentProps<"div">) {

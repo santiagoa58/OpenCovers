@@ -3,19 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canEditSetup, useNavigation, useScrollToSection } from "./navigation";
 
 describe("canEditSetup", () => {
-  it("is true for write and admin only", () => {
-    expect(canEditSetup("write")).toBe(true);
+  // The engine accepts new tables, opening hours and floor pieces from an admin only; no button promises more.
+  it("is true for an admin only", () => {
     expect(canEditSetup("admin")).toBe(true);
+    expect(canEditSetup("write")).toBe(false);
     expect(canEditSetup("read")).toBe(false);
     expect(canEditSetup(undefined)).toBe(false);
   });
 });
 
+function Probe() {
+  return <p>{useNavigation() === null ? "none" : "some"}</p>;
+}
+
 describe("useNavigation", () => {
   it("is null outside the dashboard", () => {
-    function Probe() {
-      return <p>{useNavigation() === null ? "none" : "some"}</p>;
-    }
     expect(render(<Probe />).getByText("none")).toBeInTheDocument();
   });
 });

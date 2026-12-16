@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Reservation } from "@/lib/api";
@@ -172,7 +172,9 @@ describe("EditReservationDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Could not update the reservation.")).toBeInTheDocument();
+    // The reason stays inside the dialog, next to Save, and says what to try: it is not a notice that goes away.
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alert).toHaveTextContent("Could not update the reservation. Try again in a moment.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

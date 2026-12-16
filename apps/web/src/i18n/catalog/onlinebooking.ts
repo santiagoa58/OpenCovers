@@ -14,7 +14,7 @@ export default defineMessages({
     "onlinebooking.rotateFailed": "Could not rotate the booking key.",
     "onlinebooking.nothingToSave": "Nothing to save",
     "onlinebooking.missing.name": "The venue needs a name.",
-    "onlinebooking.missing.services": "Add at least one service under Services below.",
+    "onlinebooking.missing.services": "Add at least one service under Opening hours, in Tables & hours.",
     "onlinebooking.missing.bookable":
       "At least one ticked service has to open on at least one ticked day. Check the days each service runs on.",
     "onlinebooking.missing.generic": "Check the venue name and the services bookable online.",
@@ -30,7 +30,8 @@ export default defineMessages({
     "onlinebooking.services.none": "No services yet.",
     "onlinebooking.days.legend": "Days bookable online",
     "onlinebooking.party.title": "Party size and timing",
-    "onlinebooking.party.description": "Limits for the bookings guests make by themselves.",
+    "onlinebooking.party.description":
+      "Limits for the bookings guests make by themselves. Where one of these and a booking rule of the restaurant differ, the stricter one applies.",
     "onlinebooking.minParty": "Smallest party",
     "onlinebooking.maxParty": "Largest party",
     "onlinebooking.lead": "Minimum notice (minutes)",
@@ -60,9 +61,13 @@ export default defineMessages({
     "onlinebooking.origins.label": "Websites that may embed the page",
     "onlinebooking.origins.help":
       "One address per line, up to 10, as https://host. Empty means the page works only on its own address.",
-    "onlinebooking.look.legend": "Look of the booking page",
+    "onlinebooking.look.legend": "Color of the guest booking page",
     "onlinebooking.look.help":
-      "Pick one color. The text, panels, borders and the dark mode are matched to it, so the page always reads well.",
+      "What guests see when they book online. Pick one color: the text, panels, borders and the dark mode are matched to it, so the page always reads well.",
+    "onlinebooking.look.notApp": "This does not change the app your team uses.",
+    "onlinebooking.look.goToAppearance": "The app's own colors are in Appearance",
+    "onlinebooking.look.darkNote":
+      "Guests in dark mode see the lighter shade, so the button still stands out on a dark page. Black turns light grey.",
     "onlinebooking.look.color": "Color",
     "onlinebooking.look.byHandColor": "Colors set one by one",
     "onlinebooking.look.byHand":
@@ -173,7 +178,7 @@ export default defineMessages({
     "onlinebooking.rotateFailed": "No se pudo cambiar la clave de reservas.",
     "onlinebooking.nothingToSave": "No hay nada que guardar",
     "onlinebooking.missing.name": "El local necesita un nombre.",
-    "onlinebooking.missing.services": "Añade al menos un servicio en Servicios, más abajo.",
+    "onlinebooking.missing.services": "Añade al menos un servicio en Horario de apertura, dentro de Mesas y horarios.",
     "onlinebooking.missing.bookable":
       "Al menos un servicio marcado tiene que abrir en al menos un día marcado. Revisa los días en que funciona cada servicio.",
     "onlinebooking.missing.generic": "Revisa el nombre del local y los servicios que se pueden reservar en línea.",
@@ -189,7 +194,8 @@ export default defineMessages({
     "onlinebooking.services.none": "Aún no hay servicios.",
     "onlinebooking.days.legend": "Días reservables en línea",
     "onlinebooking.party.title": "Tamaño del grupo y plazos",
-    "onlinebooking.party.description": "Límites para las reservas que los clientes hacen por su cuenta.",
+    "onlinebooking.party.description":
+      "Límites para las reservas que los clientes hacen por su cuenta. Si uno de ellos y una regla de reserva del restaurante no coinciden, se aplica el más estricto.",
     "onlinebooking.minParty": "Grupo más pequeño",
     "onlinebooking.maxParty": "Grupo más grande",
     "onlinebooking.lead": "Antelación mínima (minutos)",
@@ -219,9 +225,13 @@ export default defineMessages({
     "onlinebooking.origins.label": "Webs que pueden incrustar la página",
     "onlinebooking.origins.help":
       "Una dirección por línea, hasta 10, con el formato https://host. Si está vacío, la página solo funciona en su propia dirección.",
-    "onlinebooking.look.legend": "Aspecto de la página de reservas",
+    "onlinebooking.look.legend": "Color de la página de reservas de los clientes",
     "onlinebooking.look.help":
-      "Elige un color. El texto, los paneles, los bordes y el modo oscuro se ajustan a él, así que la página siempre se lee bien.",
+      "Lo que ven tus clientes cuando reservan en línea. Elige un color: el texto, los paneles, los bordes y el modo oscuro se ajustan a él, así que la página siempre se lee bien.",
+    "onlinebooking.look.notApp": "Esto no cambia la aplicación que usa tu equipo.",
+    "onlinebooking.look.goToAppearance": "Los colores de la aplicación están en Apariencia",
+    "onlinebooking.look.darkNote":
+      "En modo oscuro tus clientes ven el tono más claro, para que el botón destaque sobre un fondo oscuro. El negro pasa a gris claro.",
     "onlinebooking.look.color": "Color",
     "onlinebooking.look.byHandColor": "Colores puestos uno a uno",
     "onlinebooking.look.byHand":

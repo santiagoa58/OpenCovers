@@ -1,4 +1,4 @@
-import { StarIcon } from "lucide-react";
+import { ChevronRightIcon, StarIcon } from "lucide-react";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
@@ -8,7 +8,21 @@ import type { PreShiftRow } from "@/lib/pre-shift";
 import { useTimeDisplay } from "@/lib/time-format";
 import { ReconfirmationPill } from "./reconfirmation-pill";
 
-export function PreShiftRowView({ row, selectedDate, reservedAtTime }: { row: PreShiftRow; selectedDate: string; reservedAtTime: boolean }) {
+/**
+ * One party of the selected time. With `onOpen` the whole row opens the reservation, so it can be seated, moved or
+ * edited from this list as it can from a table of the plan; without it (a printed list) the row is only read.
+ */
+export function PreShiftRowView({
+  row,
+  selectedDate,
+  reservedAtTime,
+  onOpen,
+}: {
+  row: PreShiftRow;
+  selectedDate: string;
+  reservedAtTime: boolean;
+  onOpen?: () => void;
+}) {
   const t = useT();
   const { reservation, tableNames, large, commentary } = row;
   const displayTime = useTimeDisplay();
@@ -16,8 +30,11 @@ export function PreShiftRowView({ row, selectedDate, reservedAtTime }: { row: Pr
     <li
       data-slot="preshift-row"
       className={cn(
-        "grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:grid-cols-[4rem_minmax(0,13rem)_6rem_8rem_minmax(0,1fr)] md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
+        "relative grid min-h-11 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:grid-cols-[4rem_minmax(0,13rem)_6rem_8rem_minmax(0,1fr)] md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
         large && "border-l-warning",
+        // The button on the name covers the row: the row answers the pointer, the press and the keyboard for it.
+        onOpen &&
+          "pr-11 transition-colors hover:bg-muted/50 active:bg-muted has-[[data-row-open]:focus-visible]:bg-accent/60 has-[[data-row-open]:focus-visible]:ring-[3px] has-[[data-row-open]:focus-visible]:ring-ring/50 has-[[data-row-open]:focus-visible]:ring-inset print:pr-4",
       )}
     >
       <div>
@@ -27,7 +44,19 @@ export function PreShiftRowView({ row, selectedDate, reservedAtTime }: { row: Pr
         )}
       </div>
       <div className="min-w-0">
-        <div className="truncate font-medium">{reservation.guest.name || "—"}</div>
+        {onOpen ? (
+          <button
+            type="button"
+            data-row-open=""
+            onClick={onOpen}
+            aria-label={t("agenda.openReservation", { time: displayTime(reservation.time), name: reservation.guest.name || t("agenda.rowGuestless") })}
+            className="block max-w-full truncate text-left font-medium outline-none after:absolute after:inset-0 after:content-['']"
+          >
+            {reservation.guest.name || "—"}
+          </button>
+        ) : (
+          <div className="truncate font-medium">{reservation.guest.name || "—"}</div>
+        )}
         <div className="text-xs text-muted-foreground">
           {t(reservedAtTime ? "preshift.reservedAtTime" : "preshift.arrivingInSlot")}
         </div>
@@ -71,6 +100,9 @@ export function PreShiftRowView({ row, selectedDate, reservedAtTime }: { row: Pr
           <ReservationAnnotations commentary={commentary} />
         </div>
       </div>
+      {onOpen && (
+        <ChevronRightIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground print:hidden" />
+      )}
     </li>
   );
 }

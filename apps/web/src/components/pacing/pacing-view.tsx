@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, GaugeIcon, UsersIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
-import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
-import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePacing } from "@/hooks/use-pacing";
@@ -39,8 +38,8 @@ export function PacingView({
   onSelectTime: (time: string) => void;
 }) {
   const t = useT();
-  const nav = useNavigation();
   const { data, isPending, isError, error, isRefetching, refetch } = usePacing(venueId, date);
+  const noHours = useNoOpeningHours(venueId);
 
   // The services in the order of the clock, whatever order they were set up in.
   const pacing = [...(data?.pacing ?? [])].sort((a, b) => (a.slots[0]?.time ?? "").localeCompare(b.slots[0]?.time ?? ""));
@@ -54,18 +53,8 @@ export function PacingView({
       ) : pacing.length === 0 ? (
         <>
           <h2 id="floor-pacing-title" className="px-1 font-display text-xl">{t("pacing.title")}</h2>
-          <EmptyState
-            icon={GaugeIcon}
-            title={t("pacing.empty.title")}
-            description={t("pacing.empty.description")}
-            action={
-              nav && canEditSetup(nav.role) ? (
-                <Button className="mt-2" onClick={() => nav.goTo("setup", "services")}>
-                  {t("pacing.empty.action")}
-                </Button>
-              ) : undefined
-            }
-          />
+          {/* Nothing to chart: the venue has no opening hours, or none on this day. */}
+          <NoOpeningHours venueId={venueId} scope={noHours ? "venue" : "day"} />
         </>
       ) : (
         <DayTimeline services={pacing} selectedTime={time} onSelectTime={onSelectTime} />

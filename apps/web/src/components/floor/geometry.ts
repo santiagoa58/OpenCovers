@@ -101,3 +101,43 @@ export function freeTableCell(taken: { posX: number; posY: number }[], columns =
     if (!taken.some((table) => Math.abs(table.posX - x) < node && Math.abs(table.posY - y) < node)) return { x, y }; // i18n-ok
   }
 }
+
+export interface PlanRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where a new piece goes on the plan: the free place nearest the middle of the part of the plan the person is
+ * looking at, on the grid. A piece dropped at the corner of the plan can land off the screen or under a table,
+ * and then nobody sees that it was added.
+ */
+export function freeSpot(view: PlanRect, size: { width: number; height: number }, taken: PlanRect[]): { x: number; y: number } {
+  const step = 2 * GRID_SNAP;
+  const gap = GRID_SNAP;
+  const minX = Math.max(0, Math.ceil((view.x + gap) / step) * step);
+  const minY = Math.max(0, Math.ceil((view.y + gap) / step) * step);
+  const maxX = view.x + view.width - size.width - gap;
+  const maxY = view.y + view.height - size.height - gap;
+  const middleX = view.x + view.width / 2 - size.width / 2;
+  const middleY = view.y + view.height / 2 - size.height / 2;
+  let best: { x: number; y: number; far: number } | null = null;
+  for (let y = minY; y <= maxY; y += step) {
+    for (let x = minX; x <= maxX; x += step) {
+      const far = (x - middleX) ** 2 + (y - middleY) ** 2;
+      if (best && far >= best.far) continue;
+      const free = !taken.some(
+        (other) =>
+          x < other.x + other.width + gap &&
+          other.x < x + size.width + gap &&
+          y < other.y + other.height + gap &&
+          other.y < y + size.height + gap,
+      );
+      if (free) best = { x, y, far };
+    }
+  }
+  // A view with no room left still shows the piece: in its middle, over whatever is there.
+  return best ? { x: best.x, y: best.y } : { x: Math.max(0, snap(middleX)), y: Math.max(0, snap(middleY)) };
+}

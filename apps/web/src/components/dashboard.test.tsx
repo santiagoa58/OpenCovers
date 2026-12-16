@@ -136,7 +136,18 @@ describe("Dashboard accessibility", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(await screen.findByText("AvailabilityView")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Availability" })[0]).toHaveAttribute("aria-current", "page");
+  });
+
+  it("keeps the free times at their address, titled for what they are, though no menu lists them", async () => {
+    window.history.replaceState(null, "", "/?view=availability&date=2026-11-20&party=3");
+    renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    expect(await screen.findByText("AvailabilityView")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Free times · La Taberna · OpenCovers"));
+
+    // Neither the sidebar nor the bar along the bottom names the screen, and neither lights another one for it.
+    expect(screen.queryByRole("button", { name: "Availability" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Free times" })).not.toBeInTheDocument();
+    for (const item of screen.getAllByRole("button")) expect(item).not.toHaveAttribute("aria-current");
   });
 
 });

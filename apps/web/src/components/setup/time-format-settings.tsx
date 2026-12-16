@@ -1,45 +1,24 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useT } from "@/i18n";
-import { useUiStore, type TimeFormat } from "@/stores/ui-store";
+import { useUiStore } from "@/stores/ui-store";
+import { Group, Segmented } from "./form-parts";
 
+/** How times are written on this device: two choices, both in view. Reservation times themselves do not change. */
 export function TimeFormatSettings() {
   const t = useT();
   const timeFormat = useUiStore((s) => s.timeFormat);
   const setTimeFormat = useUiStore((s) => s.setTimeFormat);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("setup.display.title")}</CardTitle>
-        <CardDescription>{t("setup.display.description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium">{t("setup.display.timeFormat")}</p>
-          <p className="text-xs text-muted-foreground">{t("setup.display.timeHelp")}</p>
-        </div>
-        <Select value={timeFormat} onValueChange={(value) => setTimeFormat(value as TimeFormat)}>
-          <SelectTrigger className="w-[11.25rem] max-w-full" aria-label={t("setup.display.timeFormat")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="12h">{t("setup.display.12h")}</SelectItem>
-            <SelectItem value="24h">{t("setup.display.24h")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </CardContent>
-    </Card>
+    <Group id="settings-time-format" title={t("setup.display.timeFormat")} description={t("setup.display.timeHelp")}>
+      <Segmented
+        label={t("setup.display.timeFormat")}
+        value={timeFormat}
+        onChange={setTimeFormat}
+        className="max-sm:flex"
+        options={[
+          { value: "12h", label: t("setup.display.12h"), hint: t("setup.display.12hExample") },
+          { value: "24h", label: t("setup.display.24h"), hint: t("setup.display.24hExample") },
+        ]}
+      />
+    </Group>
   );
 }

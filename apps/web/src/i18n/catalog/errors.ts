@@ -6,6 +6,8 @@ export default defineMessages({
   en: {
     "errors.serverUnreachable": "Can't connect to OpenCovers. Check your connection.",
     "errors.serverError": "OpenCovers isn't responding. Try again in a moment.",
+    "errors.hint.unreachable": "Check your connection and try again.",
+    "errors.hint.retry": "Try again in a moment.",
     "errors.api.invalid_request": "Some details aren't right. Check them and try again.",
     "errors.api.venue_not_found": "This restaurant no longer exists, or you don't have access to it.",
     "errors.api.reservation_not_found": "This reservation no longer exists.",
@@ -81,6 +83,8 @@ export default defineMessages({
   es: {
     "errors.serverUnreachable": "No se puede conectar con OpenCovers. Comprueba tu conexión.",
     "errors.serverError": "OpenCovers no responde. Inténtalo de nuevo en un momento.",
+    "errors.hint.unreachable": "Comprueba tu conexión e inténtalo de nuevo.",
+    "errors.hint.retry": "Inténtalo de nuevo en un momento.",
     "errors.api.invalid_request": "Algún dato no es correcto. Revísalos e inténtalo de nuevo.",
     "errors.api.venue_not_found": "Este restaurante ya no existe o no tienes acceso a él.",
     "errors.api.reservation_not_found": "Esta reserva ya no existe.",
