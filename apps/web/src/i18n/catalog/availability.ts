@@ -40,7 +40,7 @@ export default defineMessages({
     },
     "availability.back": "Volver a {screen}",
     "availability.partySize": "Tamaño del grupo",
-    "availability.loadWhat": "las horas libres",
+    "availability.loadWhat": "la lista de horas libres",
     "availability.freeOf": "{free} de {total} horas libres",
     "availability.why": "Por qué {time} no está disponible",
     "availability.explainFailed": "No se pudieron cargar los motivos. Vuelve a tocar la hora.",

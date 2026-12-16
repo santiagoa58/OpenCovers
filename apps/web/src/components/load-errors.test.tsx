@@ -35,7 +35,7 @@ afterEach(() => vi.unstubAllGlobals());
 const SCREENS: [string, () => ReactElement, string, string][] = [
   ["the agenda", () => <AgendaView venueId="v1" />, "Couldn't load the agenda.", "No reservations"],
   ["reservation details", () => <PreShiftView venueId="v1" date="2026-11-21" time="17:00" floorTables={[]} />, "Couldn't load the reservations.", "No reservations at this time"],
-  ["the floor plan", () => <FloorView venueId="v1" />, "Couldn't load the floor plan.", "No tables yet"],
+  ["the floor plan", () => <FloorView venueId="v1" />, "Couldn't load the floor.", "No tables yet"],
   ["availability", () => <AvailabilityView venueId="v1" />, "Couldn't load the free times.", "Closed this day"],
   ["the waitlist", () => <WaitlistView venueId="v1" />, "Couldn't load the waitlist.", "No one is waiting"],
   ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Couldn't load the busy times.", "Closed this day"],

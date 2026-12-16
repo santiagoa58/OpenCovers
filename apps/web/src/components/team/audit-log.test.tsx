@@ -75,7 +75,7 @@ describe("AuditLog", () => {
     );
     const card = await auditCard();
     await user.click(await within(card).findByRole("button", { name: "Load more" }));
-    expect(await within(card).findByText("Invitation revoked")).toBeInTheDocument();
+    expect(await within(card).findByText("Invitation cancelled")).toBeInTheDocument();
     expect(within(card).getByText("Invitation created")).toBeInTheDocument();
     expect(api.requests.at(-1)?.path).toContain("cursor=c1");
     await waitFor(() =>
@@ -164,7 +164,7 @@ describe("AuditLog", () => {
     );
     expect(
       await screen.findByText(
-        "Member removed. 2 API keys revoked, 1 device signed out, 1 webhook they created is still in place.",
+        "Member removed. 2 API keys deleted, 1 device signed out, 1 webhook they created is still in place.",
       ),
     ).toBeInTheDocument();
   });

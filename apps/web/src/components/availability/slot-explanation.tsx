@@ -6,6 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
+import { apiErrorText } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
 
 /**
@@ -65,8 +66,9 @@ export function SlotExplanation({
         ) : (
           <>
             <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-              {data.reasons.map((r) => (
-                <li key={`${r.code}-${r.message}`}>{r.message}</li>
+              {/* The app's own words for each reason, once: the engine can give two reasons with one code. */}
+              {[...new Set(data.reasons.map((r) => apiErrorText(r.code) ?? r.message))].map((reason) => (
+                <li key={reason}>{reason}</li>
               ))}
             </ul>
             {data.nearest.length > 0 && (

@@ -51,7 +51,7 @@ describe("FloorView in Spanish", () => {
       [ITEMS]: { body: { items: [] } },
     });
     renderWithApp(<FloorView venueId="v1" />);
-    expect(await screen.findByRole("heading", { name: "Plano de la sala" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sala" })).toBeInTheDocument();
     expect(await within(screen.getByTestId("floor-room")).findByText("4 personas sentadas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mesa 1, 2 asientos, libre" })).toBeInTheDocument();
     expect(screen.getByLabelText("Mesa 3: Ana, 4 personas")).toBeInTheDocument();

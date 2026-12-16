@@ -126,7 +126,8 @@ describe("AgendaView actions", () => {
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "attended" });
-    expect(await screen.findByText("Attended")).toBeInTheDocument();
+    // The filter above the list says "Ended" too, so the row's badge is the second one.
+    await waitFor(() => expect(screen.getAllByText("Ended").length).toBeGreaterThan(1));
   });
 
   it("offers undo for a mistakenly completed reservation", async () => {

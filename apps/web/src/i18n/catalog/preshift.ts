@@ -84,7 +84,7 @@ export default defineMessages({
     "preshift.print.colStatus": "Estado",
     "preshift.print.note": "Nota del equipo: {note}",
     "preshift.print.reconfirmation": "Reconfirmación: {status}",
-    "preshift.loadWhat": "las reservas",
+    "preshift.loadWhat": "la lista de reservas",
     "preshift.empty.title": "Sin reservas a esta hora",
     "preshift.empty.description": "Nadie tiene mesa ni llega a esa hora. Elige otra.",
     "preshift.stat.reservations": "Reservas",

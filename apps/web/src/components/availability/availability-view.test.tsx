@@ -118,7 +118,7 @@ describe("AvailabilityView", () => {
     const { api, user } = setup2();
     await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
     expect(await screen.findByText("Why 20:15 isn't free")).toBeInTheDocument();
-    expect(await screen.findByText("No table fits 2 guests.")).toBeInTheDocument();
+    expect(await screen.findByText("No free table fits this party at that time. Try another time.")).toBeInTheDocument();
     expect(screen.getByText("Nearest free times")).toBeInTheDocument();
     const req = api.requests.find((r) => r.path.includes("/availability/explain"));
     expect(req?.path).toContain("time=20:15");

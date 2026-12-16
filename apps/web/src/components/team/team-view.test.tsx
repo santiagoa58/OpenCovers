@@ -190,9 +190,9 @@ describe("TeamView", () => {
         body: { invitation: { ...INVITATION, status: "revoked" } },
       },
     });
-    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel invitation" }));
     expect(api.calls("DELETE", "/v1/venues/v1/invitations/i1")).toHaveLength(0);
-    await user.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel invitation" }));
     await waitFor(() =>
       expect(api.calls("DELETE", "/v1/venues/v1/invitations/i1")).toHaveLength(1),
     );
@@ -200,9 +200,9 @@ describe("TeamView", () => {
 
   it("keeps a pending invitation when the confirmation is declined", async () => {
     const { api, user } = setup();
-    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel invitation" }));
     expect(
-      await screen.findByRole("heading", { name: `Revoke the invitation for ${INVITATION.email}?` }),
+      await screen.findByRole("heading", { name: `Cancel the invitation for ${INVITATION.email}?` }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep invitation" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

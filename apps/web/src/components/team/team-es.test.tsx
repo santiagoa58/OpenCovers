@@ -62,7 +62,7 @@ describe("Team in Spanish", () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Quitar" }));
     expect(
       await screen.findByText(
-        "Miembro quitado. 2 claves de API revocadas, 1 sesión cerrada, 1 webhook que creó se mantiene.",
+        "Miembro quitado. 2 claves de API eliminadas, 1 sesión cerrada, 1 webhook que creó se mantiene.",
       ),
     ).toBeInTheDocument();
   });

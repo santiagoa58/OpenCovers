@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api";
 import { isServerUnreachable } from "@/lib/server-status";
-import { t, type MessageKey } from "@/i18n";
+import { currentLocale, t, type MessageKey } from "@/i18n";
 import { CATALOG } from "@/i18n/catalog";
 
 const apiKey = (code: string) => `errors.api.${code}` as MessageKey;
@@ -46,7 +46,8 @@ export function authErrorMessage(
   if (error?.code && has(authKey(error.code))) return t(authKey(error.code));
   // The demo challenge endpoint answers in the API's own vocabulary (`invalid_request`), not Better Auth's.
   if (error?.code && has(apiKey(error.code))) return t(apiKey(error.code));
-  return error?.message || fallback;
+  // The sign-in service words an unknown failure in English only, so other languages get the caller's own text.
+  return (currentLocale() === "en" && error?.message) || fallback;
 }
 
 export function isApiError(err: unknown, code: string): boolean {

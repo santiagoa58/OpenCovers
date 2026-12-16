@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api";
 import { CATALOG } from "@/i18n/catalog";
 import { t } from "@/i18n";
 import { authErrorMessage, errorMessage } from "./error-message";
+import { useUiStore } from "@/stores/ui-store";
 
 // The documented vocabulary lives in docs/contract/errors.md as "- `code`: ..." bullets.
 const errorsDoc = readFileSync(resolve(__dirname, "../../../../docs/contract/errors.md"), "utf8");
@@ -74,5 +75,16 @@ describe("authErrorMessage", () => {
   it("explains a demo sandbox at its limit", () => {
     expect(errorMessage(new ApiError("demo_limit_reached", 409), "f")).toMatch(/reached its limit.*to keep going/);
     expect(CATALOG.es["errors.api.demo_limit_reached" as keyof typeof CATALOG.es]).toMatch(/límite/);
+  });
+
+  it("keeps the caller's own words in Spanish when the sign-in service only has an English message", () => {
+    useUiStore.setState({ locale: "es" });
+    try {
+      expect(authErrorMessage({ status: 401, message: "Invalid email or password" }, "No se pudo iniciar sesión.")).toBe(
+        "No se pudo iniciar sesión.",
+      );
+    } finally {
+      useUiStore.setState({ locale: "en" });
+    }
   });
 });

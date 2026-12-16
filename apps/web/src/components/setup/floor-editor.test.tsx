@@ -68,9 +68,9 @@ describe("FloorEditor", () => {
     const api = setup();
     renderWithApp(<FloorEditor venueId="v1" />);
     const user = await arrange();
-    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you tap Save layout.");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you tap Save floor plan.");
     expect(screen.getByRole("button", { name: "Add element" })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Save layout" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save floor plan" })).toBeDisabled();
 
     drag(node("T1"));
     expect(node("T1").style.left).toBe("120px");
@@ -97,7 +97,7 @@ describe("FloorEditor", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 change not saved");
     drag(node("T1"), -40, 0);
     expect(node("T1").style.left).toBe("80px");
-    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you tap Save layout.");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you tap Save floor plan.");
   });
 
   it("adds a piece from the menu to the draft, picked out and clear of the tables", async () => {
@@ -169,7 +169,7 @@ describe("FloorEditor", () => {
     expect(screen.getByRole("button", { name: "Arrange the floor" })).toHaveFocus();
   });
 
-  it("sends exactly what changed on Save layout, in order, then says so once and leaves arranging", async () => {
+  it("sends exactly what changed on Save floor plan, in order, then says so once and leaves arranging", async () => {
     // The bar is removed before the plant is made, so the engine's answer to the new plant holds the plant alone.
     const api = setup({
       "POST /v1/venues/v1/floor-items": { body: { items: [NEW_PLANT] } },
@@ -189,8 +189,8 @@ describe("FloorEditor", () => {
     expect(screen.getByRole("status")).toHaveTextContent("4 changes not saved");
     expect(api.writes()).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: "Save layout" }));
-    expect(await screen.findByText("Floor layout saved")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save floor plan" }));
+    expect(await screen.findByText("Floor plan saved")).toBeInTheDocument();
     expect(sent(api)).toEqual([
       ["PATCH", "tables/t1", { x: 120, y: 104 }],
       ["PATCH", "tables/t2", { rotation: 90 }],
@@ -200,7 +200,7 @@ describe("FloorEditor", () => {
     ]);
     expect(screen.getByRole("button", { name: "Arrange the floor" })).toBeInTheDocument();
     expect(screen.queryByTestId("floor-arrange-bar")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Floor layout saved")).toHaveLength(1);
+    expect(screen.getAllByText("Floor plan saved")).toHaveLength(1);
   });
 
   it("keeps what a failed save did not save, says what was and was not saved, and retries only the rest", async () => {
@@ -214,10 +214,10 @@ describe("FloorEditor", () => {
     drag(node("T2"));
     fireEvent.focus(piece("Bar"));
     await user.click(screen.getByRole("button", { name: "Rotate Bar" }));
-    await user.click(screen.getByRole("button", { name: "Save layout" }));
+    await user.click(screen.getByRole("button", { name: "Save floor plan" }));
 
     const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(screen.getByRole("status")).toHaveTextContent("1 change was saved. 2 changes are still not saved. Couldn't save the layout.");
+    expect(screen.getByRole("status")).toHaveTextContent("1 change was saved. 2 changes are still not saved. Couldn't save the floor plan.");
     expect(sent(api)).toEqual([
       ["PATCH", "tables/t1", { x: 120, y: 104 }],
       ["PATCH", "tables/t2", { x: 280, y: 104 }],
@@ -228,7 +228,7 @@ describe("FloorEditor", () => {
 
     t2Fails = false;
     await user.click(retry);
-    expect(await screen.findByText("Floor layout saved")).toBeInTheDocument();
+    expect(await screen.findByText("Floor plan saved")).toBeInTheDocument();
     expect(sent(api).slice(2)).toEqual([
       ["PATCH", "tables/t2", { x: 280, y: 104 }],
       ["PATCH", "floor-items/i1", { rotation: 90 }],
@@ -251,14 +251,14 @@ describe("FloorEditor", () => {
     await user.click(screen.getByRole("button", { name: "Add element" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plant" }));
     await screen.findByRole("group", { name: "Plant" });
-    await user.click(screen.getByRole("button", { name: "Save layout" }));
+    await user.click(screen.getByRole("button", { name: "Save floor plan" }));
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getByRole("status")).toHaveTextContent("Nothing was saved. 1 change is still not saved.");
     // The plant exists by now, so it stays on the plan where it was put, as a piece that has still to be placed.
     expect(screen.getByRole("group", { name: "Plant" })).toBeInTheDocument();
     placeFails = false;
     await user.click(retry);
-    expect(await screen.findByText("Floor layout saved")).toBeInTheDocument();
+    expect(await screen.findByText("Floor plan saved")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/floor-items")).toHaveLength(1);
     expect(api.calls("PATCH", "/v1/venues/v1/floor-items/i2")).toHaveLength(2);
   });
@@ -274,8 +274,8 @@ describe("FloorEditor", () => {
     await screen.findByText("T1");
     expect(node("T1").style.left).toBe("120px");
     expect(screen.getByRole("status")).toHaveTextContent("1 change not saved");
-    expect(await screen.findByText("The floor layout has 1 change not saved")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save layout" })).toBeEnabled();
+    expect(await screen.findByText("The floor plan has 1 change not saved")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save floor plan" })).toBeEnabled();
     expect(api.writes()).toEqual([]);
   });
 
