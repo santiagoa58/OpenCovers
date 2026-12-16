@@ -2,16 +2,14 @@ import { defineMessages } from "../define";
 
 export default defineMessages({
   en: {
-    "availability.title": "Availability",
+    "availability.title": "Free times",
     "availability.subtitle": {
-      one: "Tap a free time to book a table for {count} guest.",
-      other: "Tap a free time to book a table for {count} guests.",
+      one: "Every time a party of {count} can be booked on this day. Tap one to book it.",
+      other: "Every time a party of {count} can be booked on this day. Tap one to book it.",
     },
+    "availability.back": "Back to {screen}",
     "availability.partySize": "Party size",
-    "availability.loadWhat": "availability",
-    "availability.empty.title": "No services configured",
-    "availability.empty.description": "Add services under Settings to see free tables.",
-    "availability.empty.action": "Add services",
+    "availability.loadWhat": "the free times",
     "availability.freeOf": "{free} of {total} times free",
     "availability.why": "Why {time} is not available",
     "availability.explainFailed": "Could not load the explanation.",
@@ -35,16 +33,14 @@ export default defineMessages({
     "availability.slot.nearlyFullLabel": "{time}, nearly full",
   },
   es: {
-    "availability.title": "Disponibilidad",
+    "availability.title": "Horas libres",
     "availability.subtitle": {
-      one: "Toca una hora libre para reservar mesa para {count} comensal.",
-      other: "Toca una hora libre para reservar mesa para {count} comensales.",
+      one: "Todas las horas de este día con sitio para {count} comensal. Toca una para reservarla.",
+      other: "Todas las horas de este día con sitio para {count} comensales. Toca una para reservarla.",
     },
+    "availability.back": "Volver a {screen}",
     "availability.partySize": "Tamaño del grupo",
-    "availability.loadWhat": "la disponibilidad",
-    "availability.empty.title": "No hay servicios configurados",
-    "availability.empty.description": "Añade servicios en Ajustes para ver las mesas libres.",
-    "availability.empty.action": "Añadir servicios",
+    "availability.loadWhat": "las horas libres",
     "availability.freeOf": "{free} de {total} horas libres",
     "availability.why": "Por qué {time} no está disponible",
     "availability.explainFailed": "No se pudo cargar la explicación.",

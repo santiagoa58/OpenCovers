@@ -36,9 +36,9 @@ const SCREENS: [string, () => ReactElement, string, string][] = [
   ["the agenda", () => <AgendaView venueId="v1" />, "Could not load the agenda", "No reservations"],
   ["reservation details", () => <PreShiftView venueId="v1" date="2026-11-21" time="17:00" floorTables={[]} />, "Could not load reservation details", "No matching reservations"],
   ["the floor plan", () => <FloorView venueId="v1" />, "Could not load the floor plan", "No tables yet"],
-  ["availability", () => <AvailabilityView venueId="v1" />, "Could not load availability", "No services configured"],
+  ["availability", () => <AvailabilityView venueId="v1" />, "Could not load the free times", "Closed this day"],
   ["the waitlist", () => <WaitlistView venueId="v1" />, "Could not load the waitlist", "No one is waiting"],
-  ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Could not load booking load", "No services configured"],
+  ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Could not load booking load", "Closed this day"],
 ];
 
 describe.each(SCREENS)("%s when it cannot be loaded", (_what, view, title, emptyText) => {
@@ -99,17 +99,26 @@ describe("Settings when its cards cannot be loaded", () => {
         expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
       }
     };
-    await inSection("General", ["the venue settings", "the booking policy"]);
-    await inSection("Online", ["online booking", "the public profile"]);
     await inSection("Tables & hours", ["the services"]);
     // The tables are read by the list and by the floor editor, and both say so.
     expect(screen.getAllByText("Could not load the tables")).toHaveLength(2);
-    await inSection("Developers", ["the API keys"]);
-    for (const name of ["Save settings", "Save booking policy", "Save public profile", "Save online booking"]) {
+    await inSection("Restaurant", ["the venue settings", "the booking policy"]);
+    // In Extras each row says so once it is opened; a closed row shows no state it could not read.
+    await user.click(screen.getByRole("tab", { name: "Extras" }));
+    expect(screen.queryByText("Off")).not.toBeInTheDocument();
+    for (const [row, what] of [
+      ["Online booking page", "online booking"],
+      ["Public profile", "the public profile"],
+      ["API keys", "the API keys"],
+    ]) {
+      await user.click(screen.getByRole("button", { name: new RegExp(row) }));
+      expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
+    }
+    for (const name of ["Save booking rules", "Save booking policy", "Save public profile", "Save online booking"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByText("No tables yet.")).not.toBeInTheDocument();
-    expect(screen.queryByText("No services yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No opening hours yet/)).not.toBeInTheDocument();
     expect(screen.queryByText("No keys yet.")).not.toBeInTheDocument();
   });
 
@@ -126,7 +135,7 @@ describe("Settings when its cards cannot be loaded", () => {
     const card = screen.getByText("Could not load the services").closest("[role=alert]") as HTMLElement;
     await user.click(retry.find((b) => card.contains(b)) as HTMLElement);
 
-    expect(await screen.findByText("No services yet.")).toBeInTheDocument();
+    expect(await screen.findByText(/No opening hours yet/)).toBeInTheDocument();
   });
 });
 

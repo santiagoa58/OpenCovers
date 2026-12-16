@@ -1,17 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
-import { SaveBar } from "./form-parts";
+import { SaveBar, SettingsCard } from "./form-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +36,7 @@ import { OnlineBookingEmbed } from "./online-booking-embed";
 import { OnlineBookingAvailabilityFields } from "./online-booking-availability-fields";
 import { OnlineBookingGuestFields } from "./online-booking-guest-fields";
 
-export function OnlineBookingCard({ venueId }: { venueId: string }) {
+export function OnlineBookingCard({ venueId, embedded }: { venueId: string; /** Inside a row of Extras, which shows the title. */ embedded?: boolean }) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data, isPending, isError, error: loadError, isRefetching, refetch } = useOnlineBooking(venueId);
@@ -131,7 +124,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
     setLowContrast(null);
     setLowContrastDark(null);
     if (Object.keys(result.update).length === 0) {
-      toast.success(t("onlinebooking.nothingToSave"));
+      toast.info(t("onlinebooking.nothingToSave"));
       return;
     }
     save.mutate(result.update);
@@ -158,12 +151,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   if (missing.length === 0) missing.push(t("onlinebooking.missing.generic"));
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("onlinebooking.title")}</CardTitle>
-        <CardDescription>{t("onlinebooking.description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
+    <SettingsCard title={t("onlinebooking.title")} description={t("onlinebooking.description")} embedded={embedded}>
         {isError && !data ? (
           <LoadError compact what={t("onlinebooking.loadWhat")} error={loadError} retrying={isRefetching} onRetry={() => void refetch()} />
         ) : isPending || !form || !data ? (
@@ -236,7 +224,6 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
             </SaveBar>
           </>
         )}
-      </CardContent>
 
       <Dialog open={confirmRotate} onOpenChange={setConfirmRotate}>
         <DialogContent>
@@ -260,6 +247,6 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </SettingsCard>
   );
 }

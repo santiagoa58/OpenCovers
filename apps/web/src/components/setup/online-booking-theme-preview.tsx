@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { MoonIcon, SunIcon } from "lucide-react";
-import { cn } from "cn";
 import { useLocale, useT } from "@/i18n";
 import { darkPaletteOf } from "@/lib/booking-look";
 import { FONT_STACKS, type ThemeForm } from "@/lib/online-booking";
 import { useTimeDisplay } from "@/lib/time-format";
+import { Segmented } from "./form-parts";
 
 const TIMES = ["19:30", "19:45", "20:00", "20:15", "20:30", "20:45"]; // i18n-ok
 const CHOSEN = "20:00"; // i18n-ok
@@ -38,24 +38,16 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t("onlinebooking.preview.heading")}</p>
-        {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
-        <div role="group" aria-label={t("onlinebooking.preview.mode")} className="inline-flex rounded-full border bg-muted/60 p-0.5">
-          {(["light", "dark"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={mode === option}
-              onClick={() => setMode(option)}
-              className={cn(
-                "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-8",
-                mode === option ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {option === "light" ? <SunIcon aria-hidden="true" className="size-3.5" /> : <MoonIcon aria-hidden="true" className="size-3.5" />}
-              {t(option === "light" ? "onlinebooking.preview.light" : "onlinebooking.preview.dark")}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label={t("onlinebooking.preview.mode")}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "light", label: t("onlinebooking.preview.light"), icon: SunIcon },
+            { value: "dark", label: t("onlinebooking.preview.dark"), icon: MoonIcon },
+          ]}
+        />
       </div>
 
       <div

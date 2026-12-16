@@ -3,8 +3,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   en: {
     "onlinebooking.title": "Online booking",
-    "onlinebooking.description":
-      "Guests book on your booking page or on your own website. Your general booking rules apply here too.",
+    "onlinebooking.description": "Guests book on your booking page or on your own website.",
     "onlinebooking.loadWhat": "online booking",
     "onlinebooking.saved": "Online booking saved",
     "onlinebooking.forbidden": "Only an admin can change this.",
@@ -30,12 +29,13 @@ export default defineMessages({
     "onlinebooking.services.none": "No opening hours yet. Add them in Tables & hours.",
     "onlinebooking.days.legend": "Days",
     "onlinebooking.party.title": "Party size and timing",
-    "onlinebooking.party.description": "Limits for reservations guests make themselves.",
+    "onlinebooking.party.description":
+      "Limits for reservations guests make themselves. Your restaurant's booking rules apply too.",
     "onlinebooking.minParty": "Smallest party",
     "onlinebooking.maxParty": "Largest party",
     "onlinebooking.lead": "Minimum notice (minutes)",
     "onlinebooking.horizon": "How far ahead guests can book (days)",
-    "onlinebooking.horizon.placeholder": "General rule, or 365",
+    "onlinebooking.horizon.placeholder": "Restaurant's rule, or 365",
     "onlinebooking.cutoff": "Guests can change a reservation until (minutes before)",
     "onlinebooking.open": "Reservations one guest can hold at once",
     "onlinebooking.open.placeholder": "No limit",
@@ -56,8 +56,11 @@ export default defineMessages({
     "onlinebooking.origins.label": "Website addresses",
     "onlinebooking.origins.help":
       "One per line, up to 10, like https://example.com. With none, the page only opens from its own link.",
-    "onlinebooking.look.legend": "Look of the booking page",
+    "onlinebooking.look.legend": "Color of the guest booking page",
     "onlinebooking.look.help": "Pick one color and the rest of the page is matched to it.",
+    "onlinebooking.look.notApp": "This doesn't change how OpenCovers looks for your team.",
+    "onlinebooking.look.goToAppearance": "Your team's colors are in Appearance",
+    "onlinebooking.look.darkNote": "Guests in dark mode see the lighter shade. Black becomes light grey.",
     "onlinebooking.look.color": "Color",
     "onlinebooking.look.byHandColor": "Custom colors",
     "onlinebooking.look.byHand": "This page has a custom look. Picking a color here replaces all of its colors.",
@@ -154,8 +157,7 @@ export default defineMessages({
   },
   es: {
     "onlinebooking.title": "Reservas en línea",
-    "onlinebooking.description":
-      "Tus clientes reservan en tu página de reservas o en tu propio sitio web. Tus reglas generales de reserva también se aplican aquí.",
+    "onlinebooking.description": "Tus clientes reservan en tu página de reservas o en tu propio sitio web.",
     "onlinebooking.loadWhat": "la sección de reservas en línea",
     "onlinebooking.saved": "Ajustes de reservas en línea guardados",
     "onlinebooking.forbidden": "Solo un admin puede cambiar esto.",
@@ -170,10 +172,10 @@ export default defineMessages({
       "Los horarios que elegiste no abren ninguno de los días que elegiste. Cambia los horarios o los días.",
     "onlinebooking.missing.generic": "Revisa el nombre de tu restaurante y los horarios que se pueden reservar.",
     "onlinebooking.enabled.label": "Aceptar reservas en línea",
-    "onlinebooking.live": "Activas",
-    "onlinebooking.off": "Desactivadas",
+    "onlinebooking.live": "Activa",
+    "onlinebooking.off": "Desactivada",
     "onlinebooking.enabled.help":
-      "Si están desactivadas, los clientes no pueden abrir tu página de reservas. Quien ya reservó puede seguir abriendo su reserva.",
+      "Si lo desactivas, los clientes no pueden abrir tu página de reservas. Quien ya reservó puede seguir abriendo su reserva.",
     "onlinebooking.incomplete": "Todavía no se pueden activar las reservas en línea. No se guardó nada.",
     "onlinebooking.what.title": "Qué pueden reservar los clientes",
     "onlinebooking.what.description": "Los horarios y los días que los clientes pueden reservar en línea.",
@@ -181,12 +183,13 @@ export default defineMessages({
     "onlinebooking.services.none": "Aún no hay horarios. Añádelos en Mesas y horarios.",
     "onlinebooking.days.legend": "Días",
     "onlinebooking.party.title": "Tamaño del grupo y plazos",
-    "onlinebooking.party.description": "Límites para las reservas que hacen los propios clientes.",
+    "onlinebooking.party.description":
+      "Límites para las reservas que hacen los propios clientes. Las reglas de reserva de tu restaurante también se aplican.",
     "onlinebooking.minParty": "Grupo más pequeño",
     "onlinebooking.maxParty": "Grupo más grande",
     "onlinebooking.lead": "Antelación mínima (minutos)",
     "onlinebooking.horizon": "Con cuánta antelación se puede reservar (días)",
-    "onlinebooking.horizon.placeholder": "Regla general, o 365",
+    "onlinebooking.horizon.placeholder": "La del restaurante, o 365",
     "onlinebooking.cutoff": "El cliente puede cambiar la reserva hasta (minutos antes)",
     "onlinebooking.open": "Reservas que un cliente puede tener a la vez",
     "onlinebooking.open.placeholder": "Sin límite",
@@ -210,8 +213,11 @@ export default defineMessages({
     "onlinebooking.origins.label": "Direcciones de los sitios web",
     "onlinebooking.origins.help":
       "Una por línea, hasta 10, como https://example.com. Si no hay ninguna, la página solo se abre desde su propio enlace.",
-    "onlinebooking.look.legend": "Aspecto de la página de reservas",
+    "onlinebooking.look.legend": "Color de la página de reservas de los clientes",
     "onlinebooking.look.help": "Elige un color y el resto de la página se ajusta a él.",
+    "onlinebooking.look.notApp": "Esto no cambia cómo ve OpenCovers tu equipo.",
+    "onlinebooking.look.goToAppearance": "Los colores de tu equipo están en Apariencia",
+    "onlinebooking.look.darkNote": "En modo oscuro tus clientes ven el tono más claro. El negro pasa a gris claro.",
     "onlinebooking.look.color": "Color",
     "onlinebooking.look.byHandColor": "Colores personalizados",
     "onlinebooking.look.byHand":

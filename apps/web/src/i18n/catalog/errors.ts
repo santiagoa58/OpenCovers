@@ -6,6 +6,8 @@ export default defineMessages({
   en: {
     "errors.serverUnreachable": "Can't reach the server. Check your connection and try again in a moment.",
     "errors.serverError": "The server is not responding right now. Try again in a moment.",
+    "errors.hint.unreachable": "Check your connection and try again.",
+    "errors.hint.retry": "Try again in a moment.",
     "errors.api.invalid_request": "Some of the details are not valid. Check them and try again.",
     "errors.api.venue_not_found": "This venue no longer exists or you cannot access it.",
     "errors.api.reservation_not_found": "This reservation no longer exists.",
@@ -81,6 +83,8 @@ export default defineMessages({
   es: {
     "errors.serverUnreachable": "No se puede conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo en un momento.",
     "errors.serverError": "El servidor no responde ahora mismo. Inténtalo de nuevo en un momento.",
+    "errors.hint.unreachable": "Comprueba tu conexión e inténtalo de nuevo.",
+    "errors.hint.retry": "Inténtalo de nuevo en un momento.",
     "errors.api.invalid_request": "Algunos datos no son válidos. Revísalos e inténtalo de nuevo.",
     "errors.api.venue_not_found": "Este local ya no existe o no tienes acceso a él.",
     "errors.api.reservation_not_found": "Esta reserva ya no existe.",

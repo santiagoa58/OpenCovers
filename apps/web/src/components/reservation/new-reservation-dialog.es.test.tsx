@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { NavigationProvider } from "@/components/layout/navigation";
 import { NewReservationDialog } from "./new-reservation-dialog";
 import { ReservationTraceDialog } from "./reservation-trace-dialog";
 import { WalkInDialog } from "./walk-in-dialog";
@@ -35,9 +36,50 @@ describe("reservation dialogs in Spanish", () => {
     await user.click(screen.getByRole("radio", { name: "9 comensales o más" }));
     await user.clear(screen.getByRole("spinbutton", { name: "Tamaño del grupo" }));
     await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
-    expect(await screen.findByText("Indica el tamaño del grupo.")).toBeInTheDocument();
+    // Under the field and again in the alert above the buttons, both in Spanish.
+    expect(await screen.findAllByText("Indica el tamaño del grupo.")).toHaveLength(2);
+    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    expect(alert).toHaveTextContent("¿Cuántos comensales?");
+    expect(alert).toHaveTextContent("Cambiar el tamaño del grupo");
     expect(screen.queryByText("New reservation")).not.toBeInTheDocument();
     expect(screen.queryByText("Party size is required.")).not.toBeInTheDocument();
+  });
+
+  it("new reservation: a refused booking, its reason and the ways out, in Spanish", async () => {
+    mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+      "GET /v1/venues/v1/tables/availability": { body: { tables: TABLES.map((t) => ({ id: t.id, available: true })) } },
+      "POST /v1/venues/v1/reservations": { status: 409, body: { code: "slot_taken" } },
+    });
+    const user = userEvent.setup();
+    renderWithApp(
+      <NavigationProvider value={{ goTo: vi.fn(), openFreeTimes: vi.fn(), role: "write" }}>
+        <NewReservationDialog venueId="v1" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={vi.fn()} />
+      </NavigationProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Ver todas las horas libres" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Elegir mesas" }));
+    await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 plazas, Libre" }));
+    await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
+
+    await waitFor(() => expect(document.querySelector("[data-slot=form-alert]")).not.toBeNull());
+    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    expect(alert).toHaveTextContent("Esa mesa está ocupada");
+    expect(alert).toHaveTextContent("Elegir otra mesa");
+    expect(alert).toHaveTextContent("Elegir por mí");
+    expect(alert).not.toHaveTextContent("That table is taken");
+  });
+
+  it("walk-in: a table that is taken and the way to any free one, in Spanish", async () => {
+    mockApi({ "POST /v1/venues/v1/reservations/walk-in": { status: 409, body: { code: "slot_taken" } } });
+    const user = userEvent.setup();
+    renderWithApp(<WalkInDialog venueId="v1" open onOpenChange={vi.fn()} tableId="t7" tableName="Mesa 7" />);
+    await user.click(screen.getByRole("button", { name: /Sentar/ }));
+
+    await waitFor(() => expect(document.querySelector("[data-slot=form-alert]")).not.toBeNull());
+    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    expect(alert).toHaveTextContent("Mesa 7 está ocupada");
+    expect(alert).toHaveTextContent("Sentar en cualquier mesa libre");
   });
 
   it("walk-in: title at a table and the consent options", async () => {

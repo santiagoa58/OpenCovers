@@ -3,13 +3,13 @@ import type { ChatStatus, FileUIPart, UIMessage } from "ai";
 import {
   ArrowDownIcon,
   CheckIcon,
-  CircleAlertIcon,
   HandIcon,
   LoaderCircleIcon,
   SparklesIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
 import { apiErrorText } from "@/lib/error-message";
@@ -141,13 +141,15 @@ export function AssistantThread({
               </p>
             )}
             {error && !working && (
-              <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-danger-soft/60 px-3 py-2 text-sm">
-                <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-                <p className="min-w-0 flex-1 break-words">{chatErrorText(error, t("assistant.error.generic"))}</p>
-                <Button variant="outline" size="xs" onClick={onRetry}>
-                  {t("common.tryAgain")}
-                </Button>
-              </div>
+              <InlineAlert
+                action={
+                  <Button variant="outline" size="sm" onClick={onRetry}>
+                    {t("common.tryAgain")}
+                  </Button>
+                }
+              >
+                {chatErrorText(error, t("assistant.error.generic"))}
+              </InlineAlert>
             )}
           </div>
         </div>

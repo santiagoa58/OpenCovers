@@ -218,11 +218,121 @@ describe("editing room elements", () => {
     Element.prototype.setPointerCapture = vi.fn();
     const onItemUpdate = vi.fn();
     renderWithApp(<FloorCanvas tables={[]} items={[item]} mode="edit" onItemUpdate={onItemUpdate} />);
+    // The handles belong to the piece that is picked out.
+    fireEvent.focus(screen.getByRole("group", { name: "Bar" }));
     const handle = screen.getByTitle("Resize");
     fireEvent.pointerDown(handle, { clientX: 200, clientY: 88 });
     fireEvent.pointerMove(handle, { clientX: 240, clientY: 104 });
     fireEvent.pointerUp(handle);
     expect(onItemUpdate).toHaveBeenCalledTimes(1);
     expect(onItemUpdate).toHaveBeenCalledWith("i1", { width: 200, height: 64 });
+  });
+});
+
+describe("the plan of the editor", () => {
+  const tables = [
+    { id: "a", name: "A", seats: 2, shape: "square", posX: 80, posY: 80 },
+    { id: "b", name: "B", seats: 4, shape: "round", posX: 240, posY: 80 },
+  ];
+  const item = { id: "i1", type: "plant", label: "Plant", posX: 400, posY: 80, width: 28, height: 28 };
+  const node = (name: string) => screen.getByText(name).closest("[data-node]") as HTMLElement;
+
+  function drag(el: HTMLElement, end: "pointerUp" | "pointerCancel" | "none" = "pointerUp") {
+    fireEvent.pointerDown(el, { clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(el, { clientX: 140, clientY: 124 });
+    if (end !== "none") fireEvent[end](el);
+  }
+
+  it("is only a picture while it is locked: nothing takes a drag, the touch or the focus, and there are no handles", () => {
+    const onTableUpdate = vi.fn();
+    const onItemUpdate = vi.fn();
+    renderWithApp(
+      <FloorCanvas tables={tables} items={[item]} mode="edit" locked onTableUpdate={onTableUpdate} onItemUpdate={onItemUpdate} />,
+    );
+    for (const el of [node("A"), screen.getByRole("img", { name: "Plant" }).parentElement as HTMLElement]) {
+      expect(el.className).not.toContain("touch-none");
+      expect(el.className).not.toContain("cursor-move");
+      expect(el).not.toHaveAttribute("tabindex");
+      drag(el);
+      fireEvent.keyDown(el, { key: "ArrowRight" });
+    }
+    expect(onTableUpdate).not.toHaveBeenCalled();
+    expect(onItemUpdate).not.toHaveBeenCalled();
+    expect(node("A").style.left).toBe("80px");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Resize")).not.toBeInTheDocument();
+  });
+
+  it("draws the locked plan exactly where the arranged one is, not cropped or enlarged as the live floor", () => {
+    const { unmount } = renderWithApp(<FloorCanvas tables={tables} mode="edit" locked />);
+    const locked = { left: node("A").style.left, top: node("A").style.top, height: screen.getByTestId("floor-canvas").style.height };
+    unmount();
+    renderWithApp(<FloorCanvas tables={tables} mode="edit" />);
+    expect({ left: node("A").style.left, top: node("A").style.top, height: screen.getByTestId("floor-canvas").style.height }).toEqual(locked);
+    expect(locked.left).toBe("80px");
+  });
+
+  it("shows the handles of the one table or piece that is picked out", () => {
+    renderWithApp(<FloorCanvas tables={tables} items={[item]} mode="edit" />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    fireEvent.pointerDown(node("A"), { clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(node("A"));
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Rotate A"]);
+    fireEvent.focus(screen.getByRole("group", { name: "Plant" }));
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Rotate Plant", "Remove Plant"]);
+  });
+
+  it("lifts a table while it is held and reports where it was dropped, on the grid", () => {
+    const onTableUpdate = vi.fn();
+    renderWithApp(<FloorCanvas tables={tables} mode="edit" onTableUpdate={onTableUpdate} />);
+    drag(node("A"), "none");
+    expect(node("A")).toHaveAttribute("data-held");
+    expect(node("A").style.left).toBe("120px");
+    expect(onTableUpdate).not.toHaveBeenCalled();
+    fireEvent.pointerUp(node("A"));
+    expect(node("A")).not.toHaveAttribute("data-held");
+    expect(onTableUpdate).toHaveBeenCalledTimes(1);
+    expect(onTableUpdate).toHaveBeenCalledWith("a", { x: 120, y: 104 });
+  });
+
+  it("draws the table where its owner says once the drag is over, so a move that is not taken does not stay", () => {
+    renderWithApp(<FloorCanvas tables={tables} mode="edit" />);
+    drag(node("A"));
+    expect(node("A").style.left).toBe("80px");
+  });
+
+  it("puts a table back when Escape is pressed during a drag, and when the browser takes the touch away", () => {
+    const onTableUpdate = vi.fn();
+    renderWithApp(<FloorCanvas tables={tables} mode="edit" onTableUpdate={onTableUpdate} />);
+    drag(node("A"), "none");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(node("A").style.left).toBe("80px");
+    expect(node("A")).not.toHaveAttribute("data-held");
+    fireEvent.pointerUp(node("A"));
+    drag(node("B"), "pointerCancel");
+    expect(node("B").style.left).toBe("240px");
+    expect(onTableUpdate).not.toHaveBeenCalled();
+  });
+
+  it("moves a table or a piece that has the focus one grid step with an arrow key, five with Shift", () => {
+    const onTableUpdate = vi.fn();
+    const onItemUpdate = vi.fn();
+    renderWithApp(<FloorCanvas tables={tables} items={[item]} mode="edit" onTableUpdate={onTableUpdate} onItemUpdate={onItemUpdate} />);
+    const a = screen.getByRole("group", { name: "A, 2 seats" });
+    expect(a).toHaveAttribute("tabindex", "0");
+    expect(a).toHaveAccessibleDescription("The arrow keys move it one step, or five with Shift.");
+    fireEvent.keyDown(a, { key: "ArrowRight" });
+    expect(onTableUpdate).toHaveBeenLastCalledWith("a", { x: 88, y: 80 }, true);
+    fireEvent.keyDown(a, { key: "ArrowUp", shiftKey: true });
+    expect(onTableUpdate).toHaveBeenLastCalledWith("a", { x: 80, y: 40 }, true);
+    fireEvent.keyDown(screen.getByRole("group", { name: "Plant" }), { key: "ArrowDown" });
+    expect(onItemUpdate).toHaveBeenLastCalledWith("i1", { x: 400, y: 88 }, true);
+  });
+
+  it("never steps a table off the top or the left of the plan", () => {
+    const onTableUpdate = vi.fn();
+    renderWithApp(<FloorCanvas tables={[{ ...tables[0], posX: 0, posY: 0 }]} mode="edit" onTableUpdate={onTableUpdate} />);
+    fireEvent.keyDown(screen.getByRole("group", { name: "A, 2 seats" }), { key: "ArrowLeft" });
+    expect(onTableUpdate).not.toHaveBeenCalled();
   });
 });

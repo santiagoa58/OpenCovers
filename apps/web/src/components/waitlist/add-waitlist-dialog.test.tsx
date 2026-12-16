@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WaitlistEntry } from "@/lib/api";
@@ -96,5 +96,25 @@ describe("AddWaitlistDialog", () => {
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Lee taken off the waitlist again")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/waitlist/w2/cancel")).toHaveLength(1);
+  });
+
+  it("says inside the dialog why a party could not be added, and lets the person try again", async () => {
+    let refuse = true;
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      [`POST ${ADD}`]: () => (refuse ? { status: 409, body: { code: "waitlist_unavailable" } } : { body: { entries: [entry("w2", "Lee", 0)] } }),
+    });
+    const close = vi.fn();
+    renderWithApp(<Host venueId="v1" onClose={close} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add 2 guests" }));
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alert).toHaveTextContent("The waitlist is not available for that date.");
+    expect(close).not.toHaveBeenCalled();
+    // The message leaves with the next try, and the dialog closes once it works.
+    refuse = false;
+    await user.click(screen.getByRole("button", { name: "Add 2 guests" }));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(api.calls("POST", ADD)).toHaveLength(2);
   });
 });

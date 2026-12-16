@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Pill, type PillTone } from "@/components/pill";
 import { Badge } from "@/components/ui/badge";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -94,12 +95,15 @@ export function AuditLog({ venueId }: { venueId: string }) {
         {audit.isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : audit.isError && entries.length === 0 ? (
-          <div role="alert" className="flex items-center gap-3 py-2 text-sm text-destructive">
+          <InlineAlert
+            action={
+              <Button variant="outline" size="sm" onClick={() => void audit.refetch()}>
+                {t("common.tryAgain")}
+              </Button>
+            }
+          >
             {errorMessage(audit.error, t("team.audit.loadFailed"))}
-            <Button variant="outline" size="sm" onClick={() => void audit.refetch()}>
-              {t("common.tryAgain")}
-            </Button>
-          </div>
+          </InlineAlert>
         ) : entries.length === 0 ? (
           <div className="py-2 text-sm text-muted-foreground">{t("team.audit.empty")}</div>
         ) : (
@@ -141,9 +145,7 @@ export function AuditLog({ venueId }: { venueId: string }) {
           </Table>
         )}
         {audit.isError && entries.length > 0 && (
-          <div role="alert" className="text-sm text-destructive">
-            {errorMessage(audit.error, t("team.audit.loadMoreFailed"))}
-          </div>
+          <InlineAlert>{errorMessage(audit.error, t("team.audit.loadMoreFailed"))}</InlineAlert>
         )}
         {audit.hasNextPage && (
           <Button

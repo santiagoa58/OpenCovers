@@ -36,11 +36,21 @@ describe("errorMessage", () => {
     expect(errorMessage(new ApiError("whatever", 429), "x")).toMatch(/try again/i);
   });
 
-  it("falls back for unknown codes and plain errors without leaking them", () => {
-    expect(errorMessage(new ApiError("db_exploded", 500), "Could not save.")).toBe("Could not save.");
-    expect(errorMessage(new ApiError("__proto__", 500), "Could not save.")).toBe("Could not save.");
-    expect(errorMessage(new TypeError("Failed to fetch"), "Could not save.")).toBe("Could not save.");
-    expect(errorMessage("boom", "Could not save.")).toBe("Could not save.");
+  it("falls back for unknown codes and plain errors without leaking them, and says what to try", () => {
+    expect(errorMessage(new ApiError("db_exploded", 500), "Could not save.")).toBe("Could not save. Try again in a moment.");
+    expect(errorMessage(new ApiError("__proto__", 500), "Could not save.")).toBe("Could not save. Try again in a moment.");
+    expect(errorMessage("boom", "Could not save.")).toBe("Could not save. Try again in a moment.");
+  });
+
+  it("points at the connection when the server did not answer at all", () => {
+    expect(errorMessage(new TypeError("Failed to fetch"), "Could not save.")).toBe("Could not save. Check your connection and try again.");
+    expect(errorMessage(new ApiError("error", 503), "Could not save.")).toBe("Could not save. Check your connection and try again.");
+  });
+
+  it("leaves alone a fallback that already says what to do", () => {
+    expect(errorMessage("boom", "Could not undo. Remove the party from the list instead.", { complete: true })).toBe(
+      "Could not undo. Remove the party from the list instead.",
+    );
   });
 });
 

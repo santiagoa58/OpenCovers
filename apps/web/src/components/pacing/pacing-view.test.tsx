@@ -51,11 +51,28 @@ describe("PacingView", () => {
     );
   });
 
-  it("tells the host to configure services when there are none", async () => {
+  it("says the day is closed when no opening hours cover it", async () => {
     mockPacing([]);
     renderView();
 
-    expect(await screen.findByText("No services configured")).toBeInTheDocument();
+    expect(await screen.findByText("Closed this day")).toBeInTheDocument();
+  });
+
+  it("says the venue has no opening hours when it has none at all", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        new Response(JSON.stringify(String(url).includes("/services") ? { services: [] } : { pacing: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    renderView();
+
+    expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
+    // Outside the dashboard nobody's role is known, so the form that only an admin may send is not offered.
+    expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
   });
 
   it("names the peak slot of a service and says so when nothing is booked", async () => {

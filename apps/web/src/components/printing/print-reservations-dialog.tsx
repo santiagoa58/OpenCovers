@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 import { TimeField } from "@/components/time-field";
 import { LoadError } from "@/components/load-error";
 import { useAgenda } from "@/hooks/use-agenda";
@@ -50,6 +51,7 @@ export function PrintReservationsDialog({
   onClose: () => void;
 }) {
   const t = useT();
+  const serviceId = useId();
   const displayTime = useTimeDisplay();
   const [scope, setScope] = useState<PrintScope>(initialScope);
   const [time, setTime] = useState(initialTime ?? nowTime);
@@ -170,16 +172,16 @@ export function PrintReservationsDialog({
           </fieldset>
 
           {scope === "service" && (
-            <label className="flex flex-col gap-1 text-sm">
+            <label htmlFor={serviceId} className="flex flex-col gap-1 text-sm">
               <span className="font-medium">{t("preshift.print.serviceLabel")}</span>
-              <select
+              <NativeSelect
+                id={serviceId}
                 aria-label={t("preshift.print.serviceLabel")}
-                className="h-11 rounded-md border border-input bg-background px-3 sm:h-9"
                 value={selectedService}
                 onChange={(event) => setService(event.target.value)}
               >
                 {services.map((name) => <option key={name} value={name}>{name || t("agenda.service")}</option>)}
-              </select>
+              </NativeSelect>
             </label>
           )}
 

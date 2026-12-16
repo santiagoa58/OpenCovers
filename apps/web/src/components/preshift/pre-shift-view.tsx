@@ -17,17 +17,22 @@ import { parseReservationCommentary } from "@/lib/reservation-commentary";
 
 import { useTimeDisplay } from "@/lib/time-format";
 
-/** Contextual reservation details in the Floor plan; date and time come from the floor controls. */
+/**
+ * Contextual reservation details in the Floor plan; date and time come from the floor controls. With `onOpen` each
+ * party of the list opens its reservation, as a table of the plan does.
+ */
 export function PreShiftView({
   venueId,
   date,
   time,
   floorTables,
+  onOpen,
 }: {
   venueId: string;
   date: string;
   time: string;
   floorTables: FloorTable[];
+  onOpen?: (reservationId: string) => void;
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
@@ -82,6 +87,7 @@ export function PreShiftView({
           <h2 id="floor-reservation-details-title" className="font-display text-2xl">{t("preshift.title")}</h2>
           <p className="mt-1 text-sm text-muted-foreground print:hidden">
             {t("preshift.subtitle")}
+            {onOpen && ` ${t("preshift.openHint")}`}
           </p>
           <p className="hidden text-sm print:block">
             {longDate(date)} · {displayTime(time)}
@@ -161,6 +167,7 @@ export function PreShiftView({
                 row={row}
                 selectedDate={date}
                 reservedAtTime={reservedIds.has(row.reservation.id)}
+                onOpen={onOpen ? () => onOpen(row.reservation.id) : undefined}
               />
             ))}
           </ul>
