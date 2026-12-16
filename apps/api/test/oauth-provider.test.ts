@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
+import dns from "node:dns";
+import { syncBuiltinESMExports } from "node:module";
 import { createServer, type Socket } from "node:net";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -560,16 +562,43 @@ describe("client metadata documents", () => {
     expect(await cimdRows()).toBe(1);
   });
 
+  // The transport asks the system resolver itself, so the answer is stubbed at the resolver: the test needs no
+  // real DNS and no IPv6, and it fails if the transport ever stops checking the answer before it connects.
+  async function withDnsAnswer(answer: { address: string; family: 4 | 6 }[], run: () => Promise<void>): Promise<string[]> {
+    const asked: string[] = [];
+    const real = dns.promises.lookup;
+    dns.promises.lookup = (async (hostname: string) => {
+      asked.push(hostname);
+      return answer;
+    }) as unknown as typeof dns.promises.lookup;
+    syncBuiltinESMExports();
+    try {
+      await run();
+    } finally {
+      dns.promises.lookup = real;
+      syncBuiltinESMExports();
+    }
+    return asked;
+  }
+
   it("the metadata transport refuses a name that resolves to loopback, before any connection", async () => {
     const sockets: Socket[] = [];
     const server = createServer((socket) => {
       sockets.push(socket);
       socket.destroy();
     });
-    await new Promise<void>((resolve) => server.listen({ port: 0, host: "::" }, resolve));
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen({ port: 0, host: "127.0.0.1" }, resolve);
+    });
     const { port } = server.address() as { port: number };
+    const refuses = () => expect(metadataFetcher(`https://metadata.test:${port}/client.json`)).rejects.toThrow(/public-routable/);
     try {
-      await expect(metadataFetcher(`https://localhost:${port}/client.json`)).rejects.toThrow();
+      // Without the check the transport would connect to the answer, which is this server, and the socket would count.
+      expect(await withDnsAnswer([{ address: "127.0.0.1", family: 4 }], refuses)).toEqual(["metadata.test"]);
+      await withDnsAnswer([{ address: "::1", family: 6 }], refuses);
+      // One loopback answer among public ones is enough to refuse.
+      await withDnsAnswer([{ address: "93.184.216.34", family: 4 }, { address: "127.0.0.1", family: 4 }], refuses);
       expect(sockets).toHaveLength(0);
     } finally {
       server.close();
