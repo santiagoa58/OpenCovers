@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { ApiError } from "@/lib/api";
+import { ApiError, type Layouts } from "@/lib/api";
 
 /** Where the chat of one venue is posted. The venue is in the path: the assistant never chooses it. */
 export function assistantChatPath(venueId: string): string {
@@ -38,6 +38,31 @@ export async function getAssistantCatalog(venueId: string): Promise<AssistantCat
   return (await res.json()) as AssistantCatalog;
 }
 
+/** Which part of the layouts a proposed change is about. */
+export interface LayoutSubject {
+  kind: "now" | "planned" | "saved" | "removed" | "ended" | "dropped" | "undone";
+  layoutId?: string;
+  choiceId?: string;
+}
+
+/** The layouts as they are and as a proposed change would leave them, or why it cannot be applied. */
+export type LayoutProposal = { ok: true; subject: LayoutSubject; was: Layouts; view: Layouts } | { ok: false; code: string; details?: unknown };
+
+/** Tries a change of the floor layouts that the assistant proposed. Nothing is written. */
+export async function previewLayoutChange(venueId: string, call: { tool: string; input: object }): Promise<LayoutProposal> {
+  const res = await fetch(`/v1/venues/${encodeURIComponent(venueId)}/assistant/layout-preview`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(call),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { code?: string } | null;
+    throw new ApiError(body?.code ?? "error", res.status);
+  }
+  return (await res.json()) as LayoutProposal;
+}
+
 /** What a change made through the assistant can alter on the other screens. */
 const VENUE_DATA = [
   "agenda",
@@ -54,6 +79,9 @@ const VENUE_DATA = [
   "online-booking",
   "public-profile",
   "members",
+  "layouts",
+  "layout-proposal",
+  "seating-day",
 ];
 
 /** Reload every screen's view of the venue after a change was applied or undone. */

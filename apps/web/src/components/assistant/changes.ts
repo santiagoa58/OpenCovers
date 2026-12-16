@@ -25,6 +25,10 @@ export const WRITE_TOOLS = [
   "updatePublicProfile",
   "changeMemberRole",
   "removeMember",
+  "switchLayout",
+  "saveLayout",
+  "removeLayout",
+  "takeBackLayout",
 ] as const;
 
 export type WriteTool = (typeof WRITE_TOOLS)[number];
@@ -158,6 +162,13 @@ export type ChangeKind =
   | "publicProfile"
   | "memberRole"
   | "memberRemove"
+  | "layoutUse"
+  | "layoutNew"
+  | "layoutSave"
+  | "layoutRemove"
+  | "layoutEnd"
+  | "layoutDrop"
+  | "layoutUndo"
   | "unknown";
 
 const MANY: Record<string, ChangeKind> = {
@@ -181,6 +192,17 @@ const SETUP: Partial<Record<string, ChangeKind>> = {
   removeMember: "memberRemove",
 };
 
+/** The changes of the floor layouts, shown as the server says they would leave the room. */
+const LAYOUTS = ["switchLayout", "saveLayout", "removeLayout", "takeBackLayout"];
+export const isLayout = (call: ToolCall): boolean => LAYOUTS.includes(call.name);
+
+/** Going back, by what is taken back. */
+const TAKE_BACK: Record<string, ChangeKind> = {
+  end_current: "layoutEnd",
+  drop_planned: "layoutDrop",
+  undo_last_change: "layoutUndo",
+};
+
 export const isSetup = (call: ToolCall): boolean => SETUP[call.name] !== undefined;
 
 /** The changes with no way back once the server has them. Their approval is held for a few seconds first. */
@@ -188,7 +210,7 @@ const FINAL: ChangeKind[] = ["cancel", "cancelMany", "waitlistRemove", "memberRe
 export const isFinal = (kind: ChangeKind): boolean => FINAL.includes(kind);
 
 /** The changes that take something away, shown in red. */
-export const isRemoval = (kind: ChangeKind): boolean => isFinal(kind) || kind === "hoursRemove" || kind === "tableRemove";
+export const isRemoval = (kind: ChangeKind): boolean => isFinal(kind) || kind === "hoursRemove" || kind === "tableRemove" || kind === "layoutRemove";
 
 /** The reservations a bulk change is about, once each. */
 export const reservationIdsOf = (call: ToolCall): string[] => [...new Set(names(call.input.reservationIds) ?? [])];
@@ -223,6 +245,14 @@ export function changeKind(call: ToolCall): ChangeKind {
       return "waitlistRemove";
     case "changeManyReservations":
       return MANY[String(call.input.action)] ?? "unknown";
+    case "switchLayout":
+      return "layoutUse";
+    case "saveLayout":
+      return call.input.layout === undefined ? "layoutNew" : "layoutSave";
+    case "removeLayout":
+      return "layoutRemove";
+    case "takeBackLayout":
+      return TAKE_BACK[String(call.input.what)] ?? "unknown";
     default:
       return SETUP[call.name] ?? "unknown";
   }
@@ -255,6 +285,13 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   publicProfile: "assistant.change.publicProfile",
   memberRole: "assistant.change.memberRole",
   memberRemove: "assistant.change.memberRemove",
+  layoutUse: "assistant.change.layoutUse",
+  layoutNew: "layouts.edit.newTitle",
+  layoutSave: "assistant.change.layoutSave",
+  layoutRemove: "assistant.change.layoutRemove",
+  layoutEnd: "assistant.change.layoutEnd",
+  layoutDrop: "assistant.change.layoutDrop",
+  layoutUndo: "assistant.change.layoutUndo",
   unknown: "assistant.change.unknown",
 };
 

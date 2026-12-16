@@ -32,6 +32,7 @@ const ACTIVITY: Record<string, MessageKey> = {
   explainTime: "assistant.activity.explainTime",
   getSettings: "assistant.activity.getSettings",
   listTeam: "assistant.activity.listTeam",
+  getLayouts: "assistant.activity.getLayouts",
   getReservation: "assistant.activity.getReservation",
   getFloorStatus: "assistant.activity.getFloorStatus",
   findFreeTables: "assistant.activity.findFreeTables",

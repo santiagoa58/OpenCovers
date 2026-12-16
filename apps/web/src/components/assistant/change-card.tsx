@@ -11,6 +11,8 @@ import {
   CircleXIcon,
   ClockIcon,
   GlobeIcon,
+  Grid2x2CheckIcon,
+  Grid2x2PlusIcon,
   HourglassIcon,
   ListPlusIcon,
   ListXIcon,
@@ -30,12 +32,13 @@ import {
 import { cn } from "cn";
 import { StatusBadge } from "@/components/agenda/status-badge";
 import { Button } from "@/components/ui/button";
+import { useLayouts } from "@/hooks/use-layouts";
 import { useTables } from "@/hooks/use-tables";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT, type MessageKey } from "@/i18n";
 import { FieldMessage } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
-import { api, type Reservation, type Table, type WaitlistEntry } from "@/lib/api";
+import { api, ApiError, type Reservation, type Table, type WaitlistEntry } from "@/lib/api";
 import { refreshVenueData } from "@/lib/assistant-api";
 import { undoWindow } from "@/lib/deferred";
 import { apiErrorText, errorMessage, isApiError } from "@/lib/error-message";
@@ -49,6 +52,7 @@ import {
   changeTitle,
   count,
   isFinal,
+  isLayout,
   isRemoval,
   isSetup,
   modifyRows,
@@ -68,6 +72,8 @@ import {
   type ToolCall,
 } from "./changes";
 import { heldWords } from "./held";
+import { layoutOutcome, layoutRefusal, layoutSentence } from "./layout-changes";
+import { FindTables, LayoutDetails, useLayoutChange } from "./layout-details";
 import { ManyDetails, useManyReservations } from "./many-details";
 import { useAssistantSession } from "./session";
 import { SetupDetails, useSetupChange } from "./setup-details";
@@ -99,6 +105,13 @@ const KIND_ICON: Record<ChangeKind, ComponentType<{ className?: string }>> = {
   publicProfile: StoreIcon,
   memberRole: UserCogIcon,
   memberRemove: UserMinusIcon,
+  layoutUse: Grid2x2CheckIcon,
+  layoutNew: Grid2x2PlusIcon,
+  layoutSave: PencilLineIcon,
+  layoutRemove: Trash2Icon,
+  layoutEnd: Undo2Icon,
+  layoutDrop: Undo2Icon,
+  layoutUndo: Undo2Icon,
   unknown: PencilLineIcon,
 };
 
@@ -138,6 +151,7 @@ const REFUSED: Record<string, MessageKey> = {
   opening_hours_need_both_times: "assistant.refused.bothTimes",
   table_not_found: "assistant.refused.tableNotFound",
   table_name_taken: "assistant.refused.tableNameTaken",
+  extra_table_of_a_layout: "assistant.refused.extraTable",
 };
 
 /**
@@ -149,6 +163,8 @@ export function ChangeCard({ call }: { call: ToolCall }) {
   const { held, sentHere } = useAssistantSession();
   const phase = changePhase(call);
   if (phase === "draft") return null;
+  // A change of the layouts that cannot be done is answered at once, for the assistant to put right: nobody was asked.
+  if (isLayout(call) && !call.approvalId) return null;
   if (phase !== "pending" || sentHere.includes(call.id)) return <Outcome call={call} />;
   return held.includes(call.id) ? <Holding call={call} /> : <Preview call={call} />;
 }
@@ -161,6 +177,7 @@ function Preview({ call }: { call: ToolCall }) {
   const destructive = isRemoval(kind);
   const setup = useSetupChange(call);
   const many = useManyReservations(call);
+  const layout = useLayoutChange(call, true);
   const reservationId = reservationIdOf(call);
   const tables = useTables(venueId).data?.tables ?? [];
   const reservation = useQuery({
@@ -178,10 +195,11 @@ function Preview({ call }: { call: ToolCall }) {
   const entry = waitlist.data?.entries.find((item) => item.id === text(call.input.entryId));
 
   const read = reservationId ? reservation : onWaitlist ? waitlist : null;
-  const error = setup.error ?? (read && !read.data && !read.isFetching ? read.error : null);
+  const error = setup.error ?? (isLayout(call) && !layout.data && !layout.isFetching ? layout.error : null) ?? (read && !read.data && !read.isFetching ? read.error : null);
   const missing = Boolean(error);
-  const waiting = !missing && (!setup.ready || (read !== null && (!read.data || (onWaitlist && !entry && read.isFetching))));
-  const blocked = setup.blocked ?? (onWaitlist && !waiting && !entry ? "assistant.refused.notOnWaitlist" : undefined);
+  const waiting = !missing && (!setup.ready || (isLayout(call) && !layout.data) || (read !== null && (!read.data || (onWaitlist && !entry && read.isFetching))));
+  const refused = setup.blocked ?? (onWaitlist && !waiting && !entry ? "assistant.refused.notOnWaitlist" : undefined);
+  const blocked = refused ? t(refused) : layout.data?.ok === false ? layoutRefusal(layout.data, false) : undefined;
   const bulk = call.name === "changeManyReservations";
   const edits = kind === "modify" || kind === "move";
   const nothingToDo =
@@ -231,25 +249,27 @@ function Preview({ call }: { call: ToolCall }) {
         {waiting ? (
           <p className="flex items-center gap-2 text-muted-foreground">
             <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />
-            {isSetup(call) ? t("common.loading") : t("assistant.card.loading")}
+            {isSetup(call) || isLayout(call) ? t("common.loading") : t("assistant.card.loading")}
           </p>
         ) : missing ? (
           <>
             <FieldMessage>
-              {errorMessage(error, t(isSetup(call) ? "assistant.card.loadSetupFailed" : onWaitlist ? "assistant.card.loadWaitlistFailed" : "assistant.card.loadFailed"))}
+              {errorMessage(error, t(isLayout(call) ? "assistant.layout.loadFailed" : isSetup(call) ? "assistant.card.loadSetupFailed" : onWaitlist ? "assistant.card.loadWaitlistFailed" : "assistant.card.loadFailed"))}
             </FieldMessage>
-            <Button size="sm" variant="outline" className="mt-2" onClick={() => (read ? void read.refetch() : setup.again())}>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => (isLayout(call) ? void layout.refetch() : read ? void read.refetch() : setup.again())}>
               {t("common.tryAgain")}
             </Button>
           </>
         ) : isSetup(call) ? (
           <SetupDetails call={call} change={setup} />
+        ) : isLayout(call) ? (
+          layout.data?.ok && <LayoutDetails outcome={layout.data} tables={tables} />
         ) : bulk ? (
           <ManyDetails call={call} many={many} />
         ) : (
           !blocked && <Details call={call} kind={kind} reservation={reservation.data} entry={entry} tables={tables} />
         )}
-        {blocked && <FieldMessage className={setup.subject && "mt-2"}>{t(blocked)}</FieldMessage>}
+        {blocked && <FieldMessage className={setup.subject && "mt-2"}>{blocked}</FieldMessage>}
         {isFinal(kind) && !waiting && !missing && !blocked && <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.cancelNote")}</p>}
       </div>
 
@@ -433,6 +453,10 @@ function Outcome({ call }: { call: ToolCall }) {
   const result = resultReservation(call);
   const setup = useSetupChange(call);
   const was = record(call.output?.before);
+  const layout = isLayout(call) ? layoutOutcome(call.output) : null;
+  const live = useLayouts(layout ? venueId : null).data;
+  // Only the last change of the layouts can be taken back, and only it says who needs a table now.
+  const latest = layout && (!live || live.version <= layout.view.version) ? layout.view : null;
   const who =
     snapshot?.guest.name ??
     result?.guestName ??
@@ -444,6 +468,7 @@ function Outcome({ call }: { call: ToolCall }) {
   const title = changeTitle(call);
 
   const summary = (): string => {
+    if (isLayout(call)) return layout ? layoutSentence(layout) : t("assistant.card.nothingChanges");
     switch (kind) {
       case "move":
       case "modify": {
@@ -492,6 +517,7 @@ function Outcome({ call }: { call: ToolCall }) {
 
   /** Why the server did not make the change. */
   const refusal = (): string => {
+    if (isLayout(call)) return layoutRefusal(call.output ?? {}, true);
     const code = text(call.output?.code);
     const holding = count(call.output?.reservations);
     const next = text(call.output?.nextDate);
@@ -508,13 +534,18 @@ function Outcome({ call }: { call: ToolCall }) {
         const ids = await undoMany(venueId, call);
         markUndone(call.id, ids.length < changedCount(call) ? ids : undefined);
         if (ids.length === 0) setUndoError(t("assistant.undoFailed"));
+      } else if (layout) {
+        await api.undoLayouts(venueId, layout.view.version);
+        markUndone(call.id);
       } else {
         await undoChange(venueId, call, snapshot);
         markUndone(call.id);
       }
     } catch (err) {
       const tooLate = kind === "waitlistSeat" && isApiError(err, "invalid_transition");
-      setUndoError(tooLate ? t("waitlist.unseatTooLate") : errorMessage(err, t("assistant.undoFailed")));
+      const by = layout && err instanceof ApiError && err.code === "layouts_changed" ? text(err.details?.by) : undefined;
+      if (by) setUndoError(t("assistant.layout.undoChanged", { name: by }));
+      else setUndoError(tooLate ? t("waitlist.unseatTooLate") : errorMessage(err, t("assistant.undoFailed")));
     } finally {
       setUndoing(false);
       void refreshVenueData(queryClient, venueId);
@@ -589,7 +620,7 @@ function Outcome({ call }: { call: ToolCall }) {
     return <ChangeRecord tone="muted" icon={Undo2Icon} status={t("assistant.status.undone")} title={summary()} who={who} struck quiet />;
   }
 
-  return (
+  const done = (
     <ChangeRecord
       tone="success"
       icon={CircleCheckIcon}
@@ -599,7 +630,7 @@ function Outcome({ call }: { call: ToolCall }) {
       note={undoError ?? afterwards()}
       alert={Boolean(undoError)}
       action={
-        canUndo(call, snapshot) ? (
+        (layout ? latest?.undo : canUndo(call, snapshot)) ? (
           <Button variant="outline" size="sm" disabled={undoing} onClick={() => void undo()}>
             <Undo2Icon aria-hidden="true" />
             {undoing ? t("assistant.undoing") : t("assistant.undo")}
@@ -607,6 +638,14 @@ function Outcome({ call }: { call: ToolCall }) {
         ) : undefined
       }
     />
+  );
+  // What is on the server now: parties that were given a table since are no longer counted.
+  const needTable = latest ? (live?.version === latest.version ? live : latest).needTable : [];
+  return (
+    <div className="space-y-2">
+      {done}
+      {needTable.length > 0 && <FindTables days={needTable} />}
+    </div>
   );
 }
 

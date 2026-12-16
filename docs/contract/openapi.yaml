@@ -2354,7 +2354,7 @@ paths:
         the routes of this contract and as the caller: the same role checks,
         validation, idempotency keys, versions and events as a request from
         the staff app. It reads reservations, the floor, table and time
-        availability, tables, services and the waitlist without asking. It
+        availability, tables, services, floor layouts and the waitlist without asking. It
         proposes a create, a modify, a status change, a cancel, a walk-in, a
         waitlist add or a seat from the waitlist, and applies none of them
         until the conversation sent back carries the person's approval of
@@ -2362,6 +2362,12 @@ paths:
         because the write's `Idempotency-Key` is derived from the proposal.
         A refused write comes back inside the stream as
         `{ "ok": false, "code": "<error code>" }`, not as an HTTP error.
+
+        It also proposes changes of the floor layouts (ADR-0032). Each is
+        tried with `dryRun` first, and one that cannot be done is answered
+        to the model with the reason and never proposed. A proposal carries
+        the version of the layouts it was made against, so once they changed
+        it fails with `layouts_changed`.
 
         Venue tools withhold guest contact, consent, guest id and attribution.
         They return names, party sizes, dates, times, tables, statuses and notes.
@@ -2442,6 +2448,61 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/assistant/layout-preview:
+    post:
+      operationId: assistant.previewLayoutChange
+      summary: What a proposed change of the floor layouts would do
+      description: |
+        For the card of a proposal of the assistant's chat (C79): the call's
+        tool and input, tried against the layouts as they are now. It writes
+        nothing and asks no model. Needs the `write` or `admin` role through
+        a staff session. A `read` role and a key of any role fail with
+        `forbidden`. A tool that does not change the layouts, or an input it
+        does not take, fails with `invalid_request`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tool, input]
+              properties:
+                tool: { type: string, enum: [switchLayout, saveLayout, removeLayout, takeBackLayout] }
+                input: { type: object, description: The input of the call as the chat proposed it. }
+      responses:
+        "200":
+          description: The layouts before and after, or why the change cannot be applied
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, subject, was, view]
+                    properties:
+                      ok: { type: boolean, const: true }
+                      subject:
+                        type: object
+                        description: What the change is about.
+                        required: [kind]
+                        properties:
+                          kind: { type: string, enum: [now, planned, saved, removed, ended, dropped, undone] }
+                          layoutId: { type: string }
+                          choiceId: { type: string }
+                      was: { $ref: "#/components/schemas/Layouts" }
+                      view: { $ref: "#/components/schemas/Layouts" }
+                  - type: object
+                    required: [ok, code, message]
+                    properties:
+                      ok: { type: boolean, const: false }
+                      code: { type: string, description: "A code of the vocabulary such as `layouts_changed`, or a reason of the tool's own." }
+                      message: { type: string, description: The reason as the model is given it. Not for people. }
+                      details: { type: object }
         default:
           $ref: "#/components/responses/Error"
 

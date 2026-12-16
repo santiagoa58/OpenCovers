@@ -23,3 +23,9 @@ export const assistantGuestListSchema = z.strictObject({
   model: z.string().min(1).max(120).optional(),
   files: z.array(z.unknown()).min(1).max(20),
 });
+
+/** A proposed change of the floor layouts, as the model called the tool. The tool's own schema checks `input`. */
+export const assistantLayoutPreviewSchema = z.strictObject({
+  tool: z.string().min(1).max(100),
+  input: z.unknown(),
+});

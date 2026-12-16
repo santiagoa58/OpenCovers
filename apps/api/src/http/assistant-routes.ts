@@ -22,11 +22,12 @@ import {
 } from "../lib/assistant/attachments";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../lib/assistant/catalog";
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
+import { layoutProposals } from "../lib/assistant/layout-tools";
 import { guestListSchema, planTools } from "../lib/assistant/plan-tools";
 import { assistantInstructions, guestListInstructions } from "../lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, offeredTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
 import { localDateTime } from "../lib/time";
-import { assistantChatSchema, assistantGuestListSchema } from "./assistant-schemas";
+import { assistantChatSchema, assistantGuestListSchema, assistantLayoutPreviewSchema } from "./assistant-schemas";
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
@@ -96,7 +97,8 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     if (!venue) return sendError(c, "venue_not_found");
 
     const api = venueApi(app, c, venueId, parsed.data.id ?? "");
-    const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date });
+    const layouts = layoutProposals({ api, timezone: venue.timezone });
+    const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date, layouts });
     const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
     if (!validated.success) return sendError(c, "invalid_request");
     const selected = parsed.data.model;
@@ -117,7 +119,8 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       messages: await convertToModelMessages(sent, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       activeTools: offeredTools(tools, venue.role),
-      toolApproval: assistantToolApproval,
+      // A change of the layouts that cannot be done runs at once, only to tell the model why: it never writes.
+      toolApproval: async ({ toolCall }) => ((await layouts.refuses(toolCall)) ? "not-applicable" : assistantToolApproval({ toolCall })),
       prepareStep: ({ stepNumber }) => ({
         toolChoice: stepNumber >= MAX_STEPS - 1 || spent + stepNumber >= MAX_TURN_STEPS ? "none" : "auto",
       }),
@@ -149,6 +152,19 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
         },
       }),
     });
+  });
+
+  // What a proposed change of the floor layouts would do as things are now, for its card (ADR-0032). Writes nothing and
+  // asks no model: it is the same dry run that let the proposal become a card.
+  app.post("/v1/venues/:venueId/assistant/layout-preview", staffSessionOnly, async (c) => {
+    const parsed = assistantLayoutPreviewSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return sendError(c, "invalid_request");
+    const venueId = c.req.param("venueId");
+    const venue = await venueOf(app, c, venueId);
+    if (!venue) return sendError(c, "venue_not_found");
+    const layouts = layoutProposals({ api: venueApi(app, c, venueId, ""), timezone: venue.timezone });
+    const proposal = await layouts.preview(parsed.data.tool, parsed.data.input);
+    return proposal ? c.json(proposal) : sendError(c, "invalid_request");
   });
 
   // One model call with one possible answer. What it read goes back to the staff app, which shows it to the person;
@@ -291,7 +307,7 @@ function venueApi(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string, chatId
     post: (path, toolCallId, body) => write("POST", path, toolCallId, body),
     put: (path, toolCallId, body) => write("PUT", path, toolCallId, body),
     patch: (path, toolCallId, body) => write("PATCH", path, toolCallId, body),
-    delete: (path, toolCallId) => write("DELETE", path, toolCallId),
+    delete: (path, toolCallId, body) => write("DELETE", path, toolCallId, body),
   };
 }
 

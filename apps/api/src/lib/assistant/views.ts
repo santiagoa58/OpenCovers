@@ -9,6 +9,8 @@ export interface TableRef {
 export interface TableView extends TableRef {
   seats: number;
   zone?: string;
+  /** In the room only while a floor layout puts it out. */
+  extra?: true;
 }
 
 export interface ReservationView {
@@ -48,6 +50,21 @@ export function tableView(raw: unknown): TableView {
     name: text(table.name) ?? String(table.id ?? ""),
     seats: number(table.seats) ?? 0,
     zone: text(table.zone),
+    ...(table.layoutOnly === true ? { extra: true as const } : {}),
+  };
+}
+
+/** What the layout on at that time does to a table: the API marks it on the rows of a date and time. */
+export function layoutMark(raw: unknown, tables: readonly TableRef[]): { closed?: true; joinedWith?: string[]; seatsTogether?: number; until?: string } {
+  const row = record(raw);
+  const unavailable = record(row.unavailable);
+  const joined = record(row.joined);
+  const id = String(row.id ?? "");
+  const others = list(joined.tables).filter((table) => table !== id);
+  return {
+    ...(row.closed === true || unavailable.reason === "closed" ? { closed: true as const } : {}),
+    ...(others.length ? { joinedWith: others.map((other) => tables.find((table) => table.id === other)?.name ?? String(other)), seatsTogether: number(joined.seats) } : {}),
+    ...(typeof unavailable.until === "string" ? { until: unavailable.until } : {}),
   };
 }
 

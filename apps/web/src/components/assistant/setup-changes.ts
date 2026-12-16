@@ -211,6 +211,7 @@ export function setupChange(call: ToolCall, now: SetupNow, words: Words): SetupC
       const asked = text(input.table);
       const current = asked ? now.tables?.find((table) => table.id === tableId(asked, now.tables ?? [])) : undefined;
       const subject = current?.name || asked || text(input.name);
+      if (current?.layoutOnly) return { subject, rows: [], blocked: "assistant.refused.extraTable" };
       if (asked && !current) return { subject, rows: [], blocked: "assistant.refused.tableNotFound" };
       if (call.name === "removeTable") return { subject, rows: [] };
       if (!asked && now.tables?.some((table) => sameName(table.name, text(input.name) ?? ""))) {

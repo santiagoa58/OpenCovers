@@ -58,8 +58,8 @@ export function UseLayout({
   const [failure, setFailure] = useState<string | null>(null);
 
   const name = layoutName(view, pick.layoutId, false);
-  const use = pick.changes ? t("layouts.use.changes") : t("layouts.use.title", { name });
-  const useOn = (day: string) => (pick.changes ? t("layouts.use.changesDate", { date: day }) : t("layouts.use.titleDate", { name, date: day }));
+  const label = pick.changes ? t("layouts.use.changes") : t("layouts.use.title", { name });
+  const titleOn = (day: string) => (pick.changes ? t("layouts.use.changesDate", { date: day }) : t("layouts.use.titleDate", { name, date: day }));
   const when: LayoutWhen = date
     ? { date, ...(length === "hours" ? hours : {}) }
     : { now: true, until: length === "today" ? "today" : length === "until" ? until : null };
@@ -83,7 +83,7 @@ export function UseLayout({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{date ? useOn(shortDate(date)) : use}</DialogTitle>
+        <DialogTitle>{date ? titleOn(shortDate(date)) : label}</DialogTitle>
         <DialogDescription id={lengthId}>{t("layouts.use.how")}</DialogDescription>
       </DialogHeader>
       <SegmentedControl fill labelledBy={lengthId} value={length} onChange={setLength} options={lengths} className="[&>button]:px-2" />
@@ -107,7 +107,7 @@ export function UseLayout({
           {t("layouts.use.back")}
         </Button>
         <Button type="button" disabled={actions.pending || sameHours} onClick={() => void confirm()}>
-          {actions.pending ? t("common.saving") : use}
+          {actions.pending ? t("common.saving") : label}
         </Button>
       </StickyFooter>
     </>

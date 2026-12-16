@@ -1,9 +1,10 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { addDays } from "../time";
+import { LAYOUT_WRITE_TOOLS, layoutTools, type LayoutProposals } from "./layout-tools";
 import { APP_TOOLS, openScreen, planTools } from "./plan-tools";
 import { setupTools } from "./setup-tools";
-import { list, nameMatches, record, reservationView, tableView, waitlistView, type ReservationView, type TableView } from "./views";
+import { layoutMark, list, nameMatches, record, reservationView, tableView, waitlistView, type ReservationView, type TableView } from "./views";
 
 /** One answer of the venue's own HTTP API: its JSON body, or the error code it refused with. */
 export type VenueAnswer = { ok: true; data: unknown } | { ok: false; code: string; details?: unknown };
@@ -18,13 +19,14 @@ export interface VenueApi {
   post(path: string, toolCallId: string, body?: unknown): Promise<VenueAnswer>;
   put(path: string, toolCallId: string, body: unknown): Promise<VenueAnswer>;
   patch(path: string, toolCallId: string, body: unknown): Promise<VenueAnswer>;
-  delete(path: string, toolCallId: string): Promise<VenueAnswer>;
+  delete(path: string, toolCallId: string, body?: unknown): Promise<VenueAnswer>;
 }
 
 export interface ToolsContext {
   api: VenueApi;
   /** Today's date in the venue's time zone. */
   today: string;
+  layouts: LayoutProposals;
 }
 
 /** The most reservations one answer lists, and so the most one call can change: the model names them by id. */
@@ -54,7 +56,7 @@ const segment = (value: string) => encodeURIComponent(value);
  * that exact call (`WRITE_TOOL_APPROVAL`). Both act through `VenueApi`, so the HTTP routes keep deciding what the
  * caller may do, what is valid, and what gets recorded.
  */
-export function assistantTools({ api, today }: ToolsContext) {
+export function assistantTools({ api, today, layouts }: ToolsContext) {
   let catalog: Promise<TableView[]> | undefined;
   const tableCatalog = () =>
     (catalog ??= api.get("/tables").then((answer) => (answer.ok ? list(record(answer.data).tables).map(tableView) : [])));
@@ -163,17 +165,19 @@ export function assistantTools({ api, today }: ToolsContext) {
 
     getFloorStatus: tool({
       description:
-        "The floor at a moment (default now): each table with its seats and zone, and the party holding it, if any. Use it to see which tables are free or who sits where.",
+        "The floor at a moment (default now): each table with its seats and zone, and the party holding it, if any. Use it to see which tables are free or who sits where. A table that is `closed` then takes no party, and tables joined then are used together.",
       inputSchema: z.object({ date: date.optional(), time: time.optional() }),
       execute: async (input) => {
         const answer = await api.get("/floor", { date: input.date, time: input.time });
         if (!answer.ok) return fail(answer.code);
+        const known = await tableCatalog();
         return {
           ok: true as const,
           tables: list(record(answer.data).tables).map((raw) => {
             const table = record(raw);
             return {
               ...tableView(table),
+              ...layoutMark(table, known),
               occupied: table.occupied === true,
               reservationId: typeof table.reservationId === "string" ? table.reservationId : undefined,
               guestName: typeof table.guestName === "string" && table.guestName !== "" ? table.guestName : undefined,
@@ -186,12 +190,13 @@ export function assistantTools({ api, today }: ToolsContext) {
 
     findFreeTables: tool({
       description:
-        "Which tables are free for a party at a date and time, for the length of a booking of that size, and which are held and until when. Use it before moving a party or booking a specific table.",
+        "Which tables are free for a party at a date and time, for the length of a booking of that size, which are held and until when, and which the floor layout then does not offer. Joined tables are free together: book all of them. Use it before moving a party or booking a specific table.",
       inputSchema: z.object({ date, time, partySize }),
       execute: async (input) => {
         const answer = await api.get("/tables/availability", input);
         if (!answer.ok) return fail(answer.code);
-        const known = new Map((await tableCatalog()).map((table) => [table.id, table]));
+        const catalogNow = await tableCatalog();
+        const known = new Map(catalogNow.map((table) => [table.id, table]));
         const rows = list(record(answer.data).tables).map((raw) => {
           const row = record(raw);
           const tableId = String(row.id ?? "");
@@ -200,9 +205,17 @@ export function assistantTools({ api, today }: ToolsContext) {
             available: row.available === true,
             heldBy: typeof row.reservedBy === "string" ? row.reservedBy : undefined,
             heldUntil: typeof row.reservedUntil === "string" ? row.reservedUntil : undefined,
+            ...layoutMark(row, catalogNow),
+            offered: row.unavailable === undefined,
           };
         });
-        return { ok: true as const, free: rows.filter((row) => row.available), held: rows.filter((row) => !row.available) };
+        const those = (wanted: (row: (typeof rows)[number]) => boolean) => rows.filter(wanted).map(({ offered: _offered, available: _available, ...row }) => row);
+        return {
+          ok: true as const,
+          free: those((row) => row.available),
+          held: those((row) => row.offered && !row.available),
+          notOffered: those((row) => !row.offered),
+        };
       },
     }),
 
@@ -235,9 +248,17 @@ export function assistantTools({ api, today }: ToolsContext) {
     }),
 
     listTables: tool({
-      description: "Every table of the venue: id, name, seats and zone.",
+      description:
+        "Every table of the venue: id, name, seats, zone and place on the floor plan. `extra` marks a table that is in the room only while a floor layout puts it out. It does not say which are closed at a time: getLayouts, getFloorStatus and findFreeTables do.",
       inputSchema: z.object({}),
-      execute: async () => ({ ok: true as const, tables: await tableCatalog() }),
+      execute: async () => {
+        const answer = await api.get("/tables");
+        if (!answer.ok) return fail(answer.code);
+        return {
+          ok: true as const,
+          tables: list(record(answer.data).tables).map((raw) => ({ ...tableView(raw), x: Number(record(raw).posX), y: Number(record(raw).posY) })),
+        };
+      },
     }),
 
     listServices: tool({
@@ -441,6 +462,7 @@ export function assistantTools({ api, today }: ToolsContext) {
     }),
 
     ...setupTools({ api, today }),
+    ...layoutTools(layouts),
   };
 }
 
@@ -459,6 +481,7 @@ export const READ_TOOLS = [
   "listWaitlist",
   "getSettings",
   "listTeam",
+  "getLayouts",
 ] as const satisfies readonly (keyof AssistantTools)[];
 
 /** The tools that change something. Each of their calls waits for the person's approval, whatever its input. */
@@ -481,6 +504,7 @@ export const WRITE_TOOLS = [
   "updatePublicProfile",
   "changeMemberRole",
   "removeMember",
+  ...LAYOUT_WRITE_TOOLS,
 ] as const satisfies readonly (keyof AssistantTools)[];
 
 /**
@@ -502,7 +526,9 @@ export const ADMIN_TOOLS = [
 
 export function offeredTools(tools: AssistantTools, role: string): (keyof AssistantTools)[] {
   const names = Object.keys(tools) as (keyof AssistantTools)[];
-  return role === "admin" ? names : names.filter((name) => !(ADMIN_TOOLS as readonly string[]).includes(name));
+  if (role === "admin") return names;
+  const withheld: readonly string[] = role === "write" ? ADMIN_TOOLS : [...ADMIN_TOOLS, ...WRITE_TOOLS];
+  return names.filter((name) => !withheld.includes(name));
 }
 
 /**
