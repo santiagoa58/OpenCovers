@@ -4,6 +4,7 @@ export default defineMessages({
   en: {
     "preshift.title": "Reservation details",
     "preshift.subtitle": "Table reservations in effect and arrivals in the selected time slot.",
+    "preshift.openHint": "Tap one to open it.",
     "preshift.service": "Service",
     "preshift.allServices": "All services",
     "preshift.print": "Print",
@@ -55,6 +56,7 @@ export default defineMessages({
   es: {
     "preshift.title": "Detalles de las reservas",
     "preshift.subtitle": "Mesas reservadas y llegadas en la franja horaria seleccionada.",
+    "preshift.openHint": "Toca una para abrirla.",
     "preshift.service": "Servicio",
     "preshift.allServices": "Todos los servicios",
     "preshift.print": "Imprimir",

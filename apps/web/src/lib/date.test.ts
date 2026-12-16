@@ -1,5 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { elapsed, shiftIso } from "./date";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { elapsed, nowTime, setVenueTimezone, shiftIso, todayIso, toIsoDate } from "./date";
+
+describe("the venue's clock", () => {
+  afterEach(() => {
+    setVenueTimezone(undefined);
+    vi.useRealTimers();
+  });
+
+  it("reads today and now in the venue's time zone once it is known", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Noon in UTC: already the 17th on Kiritimati (UTC+14), still the small hours of the 16th in Pago Pago (UTC-11).
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    setVenueTimezone("Pacific/Kiritimati");
+    expect(todayIso()).toBe("2026-12-17");
+    expect(nowTime()).toBe("02:00");
+    setVenueTimezone("Pacific/Pago_Pago");
+    expect(todayIso()).toBe("2026-12-16");
+    expect(nowTime()).toBe("01:00");
+  });
+
+  it("falls back to the device's own day without a venue", () => {
+    expect(todayIso()).toBe(toIsoDate(new Date()));
+  });
+});
 
 describe("shiftIso", () => {
   it("crosses month and year boundaries", () => {

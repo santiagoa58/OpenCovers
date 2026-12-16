@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { BanIcon, CalendarXIcon, ChevronDownIcon, CircleDotIcon, CircleIcon } from "lucide-react";
+import { BanIcon, ChevronDownIcon, ChevronLeftIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { cn } from "cn";
 import { DayNav } from "@/components/day-nav";
-import { EmptyState } from "@/components/empty-state";
 import { AsyncContent } from "@/components/async-content";
-import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { useNavigation } from "@/components/layout/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { viewLabel, type ViewId } from "@/components/layout/sidebar";
+import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { servicesInOrder } from "@/components/reservation/time-options";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { useAvailability } from "@/hooks/use-availability";
 import { usePacing } from "@/hooks/use-pacing";
 import { useT } from "@/i18n";
 import { venueNow } from "@/lib/date";
-import { useNow, useUrlDate, useUrlPartySize } from "@/lib/url-state";
+import { useNow, useUrlDate, useUrlParam, useUrlPartySize } from "@/lib/url-state";
 import type { AvailabilitySlot, PacingSlot } from "@/lib/api";
 import { SlotExplanation } from "@/components/availability/slot-explanation";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
@@ -40,9 +41,20 @@ export function pastSlotCount(slots: AvailabilitySlot[], now: string | null): nu
   return count;
 }
 
+/** The screens the free times can be opened from, and so gone back to. */
+const ORIGINS: ViewId[] = ["floor", "agenda", "waitlist", "setup", "team"];
+
+/**
+ * Every time of a day a party of a given size can still be booked; a tap on one opens the booking form at that
+ * time. It has no entry in the menu: it opens from the New reservation form and the + sheet, and its header leads
+ * back to the screen it was opened from (`from` in the address), the floor plan when there is none.
+ */
 export function AvailabilityView({ venueId, timezone }: { venueId: string; timezone?: string }) {
   const t = useT();
   const nav = useNavigation();
+  const from = useUrlParam("from");
+  const origin = ORIGINS.find((view) => view === from) ?? "floor";
+  const noHours = useNoOpeningHours(venueId);
   const [date, setDate] = useUrlDate();
   const [partySize, setPartySize] = useUrlPartySize();
   // What the number field shows while it is being typed in; the address only ever holds a whole party.
@@ -61,7 +73,16 @@ export function AvailabilityView({ venueId, timezone }: { venueId: string; timez
 
   return (
     <div className="space-y-5">
-      <PageHeader title={t("availability.title")} description={t("availability.subtitle", { count: partySize })} />
+      <div className="space-y-1">
+        {nav && (
+          <Button variant="ghost" size="sm" className="-ml-2.5 min-h-11 text-muted-foreground sm:min-h-0" onClick={() => nav.goTo(origin)}>
+            <ChevronLeftIcon aria-hidden="true" />
+            <span className="sr-only">{t("availability.back", { screen: viewLabel(origin) })}</span>
+            <span aria-hidden="true">{viewLabel(origin)}</span>
+          </Button>
+        )}
+        <PageHeader title={t("availability.title")} description={t("availability.subtitle", { count: partySize })} />
+      </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4 rounded-xl border bg-card p-4 lg:grid-cols-[auto_minmax(0,28rem)] lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1.5">
@@ -91,18 +112,7 @@ export function AvailabilityView({ venueId, timezone }: { venueId: string; timez
         what={t("availability.loadWhat")}
         empty={services.length === 0}
         loadingContent={<Skeleton className="h-64 w-full" />}
-        emptyContent={
-          <EmptyState
-            icon={CalendarXIcon}
-            title={t("availability.empty.title")}
-            description={t("availability.empty.description")}
-            action={nav && canEditSetup(nav.role) && (
-              <Button className="mt-2" onClick={() => nav.goTo("setup", "services")}>
-                {t("availability.empty.action")}
-              </Button>
-            )}
-          />
-        }
+        emptyContent={<NoOpeningHours venueId={venueId} scope={noHours ? "venue" : "day"} />}
       >
         <div className="space-y-6">
           <ul aria-label={t("availability.legend")} className="flex flex-wrap gap-x-5 gap-y-1.5 px-1 text-sm">
@@ -142,6 +152,7 @@ export function AvailabilityView({ venueId, timezone }: { venueId: string; timez
         partySize={partySize}
         open={Boolean(slot)}
         onOpenChange={(open) => !open && setSlot(null)}
+        freeTimesLink={false}
       />
     </div>
   );

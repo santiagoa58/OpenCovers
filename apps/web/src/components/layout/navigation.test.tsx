@@ -1,6 +1,6 @@
 import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canEditSetup, useNavigation, useScrollToSection } from "./navigation";
+import { canAddOpeningHours, canEditSetup, useNavigation, useScrollToSection } from "./navigation";
 
 describe("canEditSetup", () => {
   it("is true for write and admin only", () => {
@@ -11,11 +11,22 @@ describe("canEditSetup", () => {
   });
 });
 
+describe("canAddOpeningHours", () => {
+  // The engine accepts new opening hours from an admin only; the button must not promise more than that.
+  it("is true for an admin only", () => {
+    expect(canAddOpeningHours("admin")).toBe(true);
+    expect(canAddOpeningHours("write")).toBe(false);
+    expect(canAddOpeningHours("read")).toBe(false);
+    expect(canAddOpeningHours(undefined)).toBe(false);
+  });
+});
+
+function Probe() {
+  return <p>{useNavigation() === null ? "none" : "some"}</p>;
+}
+
 describe("useNavigation", () => {
   it("is null outside the dashboard", () => {
-    function Probe() {
-      return <p>{useNavigation() === null ? "none" : "some"}</p>;
-    }
     expect(render(<Probe />).getByText("none")).toBeInTheDocument();
   });
 });
