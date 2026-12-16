@@ -56,8 +56,8 @@ function SaveButtons({ screen }: { screen: PlanScreen }) {
   const { state, applying, view, locked, toSettle, left, showNext } = screen;
   if (locked) {
     return (
-      <Button disabled={applying.sending} onClick={() => void applying.again()}>
-        {applying.sending ? t("seating.applying") : t("seating.unknown.again")}
+      <Button pending={applying.sending} pendingLabel={t("seating.applying")} onClick={() => void applying.again()}>
+        {t("seating.unknown.again")}
       </Button>
     );
   }

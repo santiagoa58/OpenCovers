@@ -8,9 +8,6 @@ import { planKey, useSeatingStore } from "@/stores/seating-store";
 import { openPlan, usePlanning } from "./open-plan";
 import { usePlan } from "./use-plan";
 
-// Kept for the assistant and the layouts, which still open the worksheet from here.
-export { openPlan } from "./open-plan";
-
 /** The way into the worksheet of the day on screen. */
 export function PlanSeatingButton({ date, className }: { date: string; className?: string }) {
   const t = useT();

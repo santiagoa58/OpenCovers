@@ -7,7 +7,7 @@ import { MotionProvider } from "@/components/ui/motion-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { takeInviteToken } from "@/lib/invite-link";
 import { queryClient } from "@/lib/query-client";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import "./index.css";
 
 const inviteToken = takeInviteToken();

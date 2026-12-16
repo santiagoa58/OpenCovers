@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_THEMES } from "@/lib/app-themes";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { translateIn } from "@/i18n";

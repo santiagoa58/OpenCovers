@@ -33,8 +33,8 @@ export function ServerUnreachable({ onRetry }: { onRetry: () => void }) {
             {t("auth.unreachable.description")}
           </p>
         </div>
-        <Button onClick={retry} disabled={trying} className="w-full">
-          {trying ? t("common.trying") : t("common.tryAgain")}
+        <Button onClick={retry} pending={trying} pendingLabel={t("common.trying")} className="w-full">
+          {t("common.tryAgain")}
         </Button>
       </div>
     </main>

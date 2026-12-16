@@ -1,5 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { nodeKey, type FloorCanvasHandle } from "@/components/floor/floor-canvas";
+import { nodeKey, type FloorCanvasHandle } from "@/components/floor/canvas-model";
 import { freeSpot, type PlanRect } from "@/components/floor/geometry";
 import type { FloorItem, Table } from "@/lib/api";
 import { FLOOR_ITEM_TYPES } from "@/lib/floor-item-types";

@@ -192,8 +192,8 @@ function InviteForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? t("team.invite.submitting") : t("team.invite.submit")}
+        <Button type="submit" pending={isSubmitting} pendingLabel={t("team.invite.submitting")}>
+          {t("team.invite.submit")}
         </Button>
       </DialogFooter>
     </form>

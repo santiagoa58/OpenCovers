@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CanvasItem } from "@/components/floor/floor-canvas";
+import type { CanvasItem } from "@/components/floor/canvas-model";
 import type { FloorItem, Table } from "@/lib/api";
 
 export interface Place {

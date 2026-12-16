@@ -122,8 +122,8 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? t("venue.create.submitting") : t("venue.create.submit")}
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("venue.create.submitting")}>
+              {t("venue.create.submit")}
             </Button>
           </DialogFooter>
         </form>

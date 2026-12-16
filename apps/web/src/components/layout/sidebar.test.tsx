@@ -2,8 +2,9 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { BottomNav } from "@/components/layout/bottom-nav";
-import { inMenu, MobileNav, Sidebar, viewLabel } from "@/components/layout/sidebar";
-import { ThemeProvider } from "@/lib/theme";
+import { inMenu, viewLabel } from "@/components/layout/nav-items";
+import { MobileNav, Sidebar } from "@/components/layout/app-sidebar";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp } from "@/test/mock-api";
 

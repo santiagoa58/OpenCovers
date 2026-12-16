@@ -68,8 +68,8 @@ export function SignInForm() {
 
       {serverError && <InlineAlert>{serverError}</InlineAlert>}
 
-      <Button type="submit" className="w-full" disabled={isSubmitting}>
-        {isSubmitting ? t("auth.signIn.submitting") : t("auth.signIn.submit")}
+      <Button type="submit" className="w-full" pending={isSubmitting} pendingLabel={t("auth.signIn.submitting")}>
+        {t("auth.signIn.submit")}
       </Button>
     </form>
   );

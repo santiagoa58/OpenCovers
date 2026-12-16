@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { MAX_ASSISTANT_ATTACHMENT_BYTES, MAX_ASSISTANT_BODY } from "../lib/assistant/attachments";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../lib/assistant/catalog";
-import { layoutProposals } from "../lib/assistant/layout-tools";
+import { layoutProposals } from "../lib/assistant/layout-proposals";
 import { assistantEnabled } from "../lib/assistant/model";
 import { assistantChat } from "./assistant-chat";
 import { assistantGuestList } from "./assistant-guest-list";

@@ -82,9 +82,9 @@ export function WalkInDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting || walkIn.noHours} className="sm:min-w-36">
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("reservation.walkIn.seating")} disabled={walkIn.noHours} className="sm:min-w-36">
               <ArmchairIcon />
-              {isSubmitting ? t("reservation.walkIn.seating") : t("reservation.walkIn.seat")}
+              {t("reservation.walkIn.seat")}
             </Button>
           </StickyFooter>
         </form>

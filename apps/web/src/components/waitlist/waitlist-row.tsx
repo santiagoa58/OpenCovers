@@ -1,4 +1,4 @@
-import { ArmchairIcon, ClockIcon, GlobeIcon, LoaderCircleIcon, MapPinIcon, UsersIcon, XIcon } from "lucide-react";
+import { ArmchairIcon, ClockIcon, GlobeIcon, MapPinIcon, UsersIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { AnimatedRow } from "@/components/ui/motion-list";
@@ -55,12 +55,14 @@ export function WaitlistRow({
         <Button
           variant={position === 1 ? "default" : "outline"}
           className="max-md:flex-1"
-          disabled={seating || disabled}
+          pending={seating}
+          pendingLabel={t("waitlist.seating")}
+          disabled={disabled}
           onClick={onSeat}
           aria-label={t("waitlist.seatNamed", { name })}
         >
-          {seating ? <LoaderCircleIcon aria-hidden="true" className="animate-spin" /> : <ArmchairIcon aria-hidden="true" />}
-          {seating ? t("waitlist.seating") : t("waitlist.seat")}
+          <ArmchairIcon aria-hidden="true" />
+          {t("waitlist.seat")}
         </Button>
         <Button variant="ghost" className="text-muted-foreground" disabled={seating} onClick={onRemove} aria-label={t("waitlist.removeNamed", { name })}>
           <XIcon aria-hidden="true" />

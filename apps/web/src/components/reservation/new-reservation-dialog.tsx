@@ -76,8 +76,8 @@ export function NewReservationDialog({
               {t("common.cancel")}
             </Button>
             {/* Without any opening hours nothing can be booked: the note in "When" says so and how to add them. */}
-            <Button type="submit" disabled={isSubmitting || (facts.closedDay && booking.noHours)} className="sm:min-w-36">
-              {isSubmitting ? t("reservation.new.creating") : t("reservation.new.create")}
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("reservation.new.creating")} disabled={facts.closedDay && booking.noHours} className="sm:min-w-36">
+              {t("reservation.new.create")}
             </Button>
           </StickyFooter>
         </form>

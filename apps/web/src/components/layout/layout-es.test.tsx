@@ -1,7 +1,8 @@
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LoadError } from "@/components/load-error";
-import { Sidebar, viewLabel } from "@/components/layout/sidebar";
+import { Sidebar } from "@/components/layout/app-sidebar";
+import { viewLabel } from "@/components/layout/nav-items";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp } from "@/test/mock-api";
 

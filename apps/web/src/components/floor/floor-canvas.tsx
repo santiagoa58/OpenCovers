@@ -10,9 +10,6 @@ import { useNodeSelection } from "./use-node-selection";
 import { usePlanGestures } from "./use-plan-gestures";
 import { usePlanView } from "./use-plan-view";
 
-export type { CanvasItem, CanvasTable, FloorCanvasHandle, TableTone } from "./canvas-model";
-export { nodeKey } from "./canvas-model";
-
 interface FloorCanvasProps extends TableCallbacks {
   tables: CanvasTable[];
   items?: CanvasItem[];

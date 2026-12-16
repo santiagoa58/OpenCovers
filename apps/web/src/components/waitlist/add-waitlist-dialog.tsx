@@ -63,8 +63,8 @@ export function AddWaitlistDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={submitting || !validParty}>
-              {submitLabel(t, submitting, validParty, partySize)}
+            <Button type="submit" pending={submitting} pendingLabel={t("waitlist.add.adding")} disabled={!validParty}>
+              {submitLabel(t, validParty, partySize)}
             </Button>
           </DialogFooter>
         </form>
@@ -73,8 +73,7 @@ export function AddWaitlistDialog({
   );
 }
 
-function submitLabel(t: ReturnType<typeof useT>, submitting: boolean, validParty: boolean, partySize: number): string {
-  if (submitting) return t("waitlist.add.adding");
+function submitLabel(t: ReturnType<typeof useT>, validParty: boolean, partySize: number): string {
   return validParty ? t("waitlist.add.submit", { count: partySize }) : t("waitlist.add.submitPlain");
 }
 

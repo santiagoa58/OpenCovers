@@ -62,9 +62,9 @@ function Queued({ title, who }: RecordProps) {
 function UndoButton({ undoing, onUndo }: { undoing: boolean; onUndo: () => void }) {
   const t = useT();
   return (
-    <Button variant="outline" size="sm" disabled={undoing} onClick={onUndo}>
+    <Button variant="outline" size="sm" pending={undoing} pendingLabel={t("assistant.undoing")} onClick={onUndo}>
       <Undo2Icon aria-hidden="true" />
-      {undoing ? t("assistant.undoing") : t("assistant.undo")}
+      {t("assistant.undo")}
     </Button>
   );
 }

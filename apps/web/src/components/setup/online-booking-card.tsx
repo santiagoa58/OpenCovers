@@ -63,8 +63,8 @@ function OnlineBookingForm({ venueId, data }: { venueId: string; data: OnlineBoo
       />
 
       <SaveBar hint={t("onlinebooking.saveHint")}>
-        <Button onClick={submit} disabled={saving}>
-          {saving ? t("common.saving") : t("onlinebooking.saveButton")}
+        <Button onClick={submit} pending={saving} pendingLabel={t("common.saving")}>
+          {t("onlinebooking.saveButton")}
         </Button>
       </SaveBar>
 

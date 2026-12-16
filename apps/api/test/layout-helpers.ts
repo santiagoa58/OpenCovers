@@ -4,9 +4,10 @@ import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import type { LayoutChanges } from "../src/lib/layout-room";
+import type { LayoutsView } from "../src/lib/layouts";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { addDays, localDateTime } from "../src/lib/time";
-import type { Json } from "./seating-helpers";
+import type { Reply, ReservationBody } from "./api-body";
 
 export const ZONE = "Europe/Madrid";
 export const TODAY = localDateTime(new Date(), ZONE).date;
@@ -42,21 +43,21 @@ export async function layoutVenue(venue: Partial<typeof venues.$inferInsert> = {
     return { cookie: res.headers.get("set-cookie") as string };
   };
   const ana = await staff("write", "Ana");
-  const send = async (method: string, path: string, body?: unknown, who: Record<string, string> = ana) => {
+  const send = async <T = unknown>(method: string, path: string, body?: unknown, who: Record<string, string> = ana): Promise<Reply<T>> => {
     const res = await app.request(`/v1/venues/${id}${path}`, {
       method,
       headers: { "content-type": "application/json", origin: "http://localhost:3000", "Idempotency-Key": crypto.randomUUID(), ...who },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: res.status, body: (await res.json()) as Json };
+    return { status: res.status, body: (await res.json()) as Reply<T>["body"] };
   };
-  const layouts = async () => (await send("GET", "/layouts")).body;
+  const layouts = async () => (await send<LayoutsView>("GET", "/layouts")).body;
   const save = async (body: Record<string, unknown>) =>
-    send("PUT", "/layouts", { expectedVersion: (await layouts()).version, schedules: [], extraTables: [], ...body });
+    send<LayoutsView>("PUT", "/layouts", { expectedVersion: (await layouts()).version, schedules: [], extraTables: [], ...body });
   const choose = async (body: Record<string, unknown>) =>
-    send("POST", "/layouts/choices", { expectedVersion: (await layouts()).version, ...body });
+    send<LayoutsView>("POST", "/layouts/choices", { expectedVersion: (await layouts()).version, ...body });
   const book = async (body: Record<string, unknown>) => {
-    const res = await send("POST", "/reservations", { date: DAY, time: "20:00", partySize: 2, ...body });
+    const res = await send<ReservationBody>("POST", "/reservations", { date: DAY, time: "20:00", partySize: 2, ...body });
     if (res.status !== 200) throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
     return res.body;
   };

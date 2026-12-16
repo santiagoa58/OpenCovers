@@ -65,8 +65,8 @@ function OutsideBookingFields({ venueId, config }: { venueId: string; config: Ve
       </div>
 
       <SaveBar>
-        <Button onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? t("common.saving") : t("setup.outside.save")}
+        <Button onClick={() => save.mutate()} pending={save.isPending} pendingLabel={t("common.saving")}>
+          {t("setup.outside.save")}
         </Button>
       </SaveBar>
     </>

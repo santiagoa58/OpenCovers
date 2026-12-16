@@ -13,7 +13,8 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { events, sentEmails, venues } from "../src/db/schema";
 import { saturdayAhead } from "./dates";
-import { seatingVenue, type Json } from "./seating-helpers";
+import type { ReservationBody } from "./api-body";
+import { seatingVenue } from "./seating-helpers";
 
 const DATE = saturdayAhead();
 const ROOM = [{ id: "t1", seats: 4 }, { id: "t2", seats: 4 }, { id: "t3", seats: 2 }];
@@ -75,7 +76,7 @@ describe("applying a plan", () => {
     const v = await seatingVenue("plan", ROOM);
     const a = await v.book({ date: DATE, time: "20:00", partySize: 2, tables: ["t1"] });
     const party = { clientId: "ruiz", time: "20:30", partySize: 2, tables: ["t2"] };
-    const cases: [Json, number, string][] = [
+    const cases: [Record<string, unknown>, number, string][] = [
       [{ date: DATE, create: [{ ...party, time: "23:30" }] }, 400, "outside_hours"],
       [{ date: DATE, create: [{ ...party, time: "20:05" }] }, 400, "outside_hours"],
       [{ date: DATE, create: [{ ...party, partySize: 5 }] }, 400, "party_size_too_large"],
@@ -206,7 +207,7 @@ describe("who gets an email", () => {
 
   it("writes to a guest whose time or party size changed, to a new one and to a cancelled one, and to nobody else", async () => {
     const v = await seatingVenue("mail", [...ROOM, { id: "t4", seats: 4 }, { id: "t5", seats: 4 }], on);
-    const booked: Record<string, Json> = {};
+    const booked: Record<string, ReservationBody> = {};
     for (const [i, name] of ["table", "stay", "time", "size", "gone"].entries()) {
       booked[name] = await v.book({ date: DATE, time: "19:00", partySize: 2, tables: [`t${i + 1}`], guest: guest(name) });
     }

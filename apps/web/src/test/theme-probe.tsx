@@ -1,4 +1,4 @@
-import { useTheme } from "@/lib/theme";
+import { useTheme } from "@/lib/theme-context";
 
 /** Shows the theme and has a button for each choice, to try the theme provider. */
 export function Probe() {

@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { tableIdFrom } from "@/components/setup/table-form-dialog";
+import { tableIdFrom } from "@/components/setup/table-id";
 import { useT, type Translate } from "@/i18n";
 import type { Table } from "@/lib/api";
 

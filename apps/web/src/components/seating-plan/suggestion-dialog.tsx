@@ -6,9 +6,6 @@ import { useTimeDisplay } from "@/lib/time-format";
 import type { Suggestion } from "./read-suggestion";
 import type { PlanWords } from "./words";
 
-// Kept for the assistant, which still reads suggestions from here.
-export { readSuggestion } from "./read-suggestion";
-
 /** The suggestion before it is in the plan: who would sit where, and who still would not. */
 export function SuggestionDialog({
   suggestion,

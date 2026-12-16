@@ -1,5 +1,5 @@
 import { type RefObject, useState } from "react";
-import type { FloorCanvasHandle } from "@/components/floor/floor-canvas";
+import type { FloorCanvasHandle } from "@/components/floor/canvas-model";
 import { freeSpot } from "@/components/floor/geometry";
 import type { FloorItem, Table } from "@/lib/api";
 import { type LayoutDraft, putOut } from "./layout-draft";

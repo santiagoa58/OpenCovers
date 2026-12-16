@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TimeList } from "../src/App";
+import { TimeList } from "../src/TimeList";
 import { translator } from "../src/messages";
 import { VenueHeader } from "../src/ui";
 

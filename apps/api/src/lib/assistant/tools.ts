@@ -1,5 +1,6 @@
 import { LAYOUT_WRITE_TOOLS } from "./layout-inputs";
-import { layoutTools, type LayoutProposals } from "./layout-tools";
+import type { LayoutProposals } from "./layout-proposals";
+import { layoutTools } from "./layout-tools";
 import { APP_TOOLS, openScreen, planTools } from "./plan-tools";
 import {
   addToWaitlistTool,
@@ -28,8 +29,6 @@ import {
 import { setupTools } from "./setup-tools";
 import { createToolEnv } from "./tool-env";
 import type { VenueApi } from "./venue-api";
-
-export type { VenueAnswer, VenueApi } from "./venue-api";
 
 export interface ToolsContext {
   api: VenueApi;

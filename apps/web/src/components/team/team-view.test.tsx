@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Sidebar } from "@/components/layout/sidebar";
+import { Sidebar } from "@/components/layout/app-sidebar";
 import type { Invitation, Member } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { TeamView } from "./team-view";

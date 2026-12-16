@@ -1,7 +1,7 @@
 import { SearchIcon } from "lucide-react";
 import { useNavigation } from "@/components/layout/navigation";
 import { InlineAlert } from "@/components/inline-alert";
-import { openPlan } from "@/components/seating-plan/plan-entry";
+import { openPlan } from "@/components/seating-plan/open-plan";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { Layouts } from "@/lib/api";

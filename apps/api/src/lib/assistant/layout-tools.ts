@@ -5,9 +5,6 @@ import { APPROVED, date, removeInput, saveInput, switchInput, TABLES_BY, takeBac
 import type { LayoutProposals } from "./layout-proposals";
 import { record } from "./views";
 
-export { LAYOUT_WRITE_TOOLS } from "./layout-inputs";
-export { layoutProposals, type LayoutProposals } from "./layout-proposals";
-
 export function layoutTools(layouts: LayoutProposals) {
   /** The app keeps the whole answer for its card. The model gets it in words. */
   const toModelOutput = async ({ output }: { output: unknown }) => {

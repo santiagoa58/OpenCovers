@@ -1,5 +1,5 @@
 import { type RefObject, useRef, useState } from "react";
-import { type FloorCanvasHandle, nodeKey } from "@/components/floor/floor-canvas";
+import { type FloorCanvasHandle, nodeKey } from "@/components/floor/canvas-model";
 import { type LayoutDraft, unitOf } from "./layout-draft";
 import type { ShownTable } from "./use-layout-tables";
 

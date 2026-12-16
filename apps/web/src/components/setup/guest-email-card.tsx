@@ -102,8 +102,8 @@ function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueC
       </div>
 
       <SaveBar>
-        <Button onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? t("common.saving") : t("setup.email.save")}
+        <Button onClick={() => save.mutate()} pending={save.isPending} pendingLabel={t("common.saving")}>
+          {t("setup.email.save")}
         </Button>
       </SaveBar>
     </>

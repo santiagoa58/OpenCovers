@@ -1,5 +1,5 @@
 import type { Navigation } from "@/components/layout/navigation";
-import type { ViewId } from "@/components/layout/sidebar";
+import type { ViewId } from "@/components/layout/nav-items";
 import { setUrlParams, validDate } from "@/lib/url-state";
 import { isPlanTool, PLAN_TOOLS, runPlanTool, type PlanContext } from "./plan-tools";
 

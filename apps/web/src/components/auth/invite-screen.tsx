@@ -129,8 +129,8 @@ export function InviteJoin({ token, onDone }: { token: string; onDone: () => voi
     <Shell description={t("auth.invite.joinDescription")}>
       <div className="space-y-4">
         {error && <InlineAlert>{error}</InlineAlert>}
-        <Button className="w-full" onClick={join} disabled={pending}>
-          {pending ? t("auth.invite.joining") : t("auth.invite.join")}
+        <Button className="w-full" onClick={join} pending={pending} pendingLabel={t("auth.invite.joining")}>
+          {t("auth.invite.join")}
         </Button>
         <Button variant="ghost" className="w-full" onClick={onDone} disabled={pending}>
           {t("auth.invite.notNow")}

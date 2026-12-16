@@ -19,8 +19,8 @@ function VenueRulesForm({ venueId, role, config }: { venueId: string; role?: Rol
       <OverbookingGroup form={form} change={change} disabled={!canEdit} />
       {canEdit ? (
         <SaveBar hint={t("setup.venue.saveHint")}>
-          <Button onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? t("common.saving") : t("setup.venue.save")}
+          <Button onClick={() => save.mutate()} pending={save.isPending} pendingLabel={t("common.saving")}>
+            {t("setup.venue.save")}
           </Button>
         </SaveBar>
       ) : (

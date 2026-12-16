@@ -52,8 +52,8 @@ export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanSt
           <Button type="button" variant="outline" onClick={onClose}>
             {t("seating.review.back")}
           </Button>
-          <Button type="button" disabled={!fresh || problemCount > 0} onClick={onApply}>
-            {fresh ? t("seating.review") : t("seating.checking")}
+          <Button type="button" pending={!fresh} pendingLabel={t("seating.checking")} disabled={problemCount > 0} onClick={onApply}>
+            {t("seating.review")}
           </Button>
         </DialogFooter>
       </DialogContent>

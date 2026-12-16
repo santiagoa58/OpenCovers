@@ -1,4 +1,4 @@
-import { viewLabel } from "@/components/layout/sidebar";
+import { viewLabel } from "@/components/layout/nav-items";
 import type { MessageKey, Translate } from "@/i18n";
 import { SCREENS } from "./app-tools";
 import { shortDate, text, type ToolCall } from "./changes";

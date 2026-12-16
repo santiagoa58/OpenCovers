@@ -10,7 +10,7 @@ import {
 } from "ai";
 import type { Context, Hono } from "hono";
 import { assistantMessageError, lastTurnHasFile, withTextFilesInline } from "../lib/assistant/attachments";
-import { layoutProposals } from "../lib/assistant/layout-tools";
+import { layoutProposals } from "../lib/assistant/layout-proposals";
 import { assistantModel, assistantEnabled } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, offeredTools } from "../lib/assistant/tools";

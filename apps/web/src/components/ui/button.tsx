@@ -1,6 +1,7 @@
 import type * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { LoaderCircleIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 // A button that is turned off only for a moment (the others in a list while one of them is at work) does not flash
@@ -22,10 +23,10 @@ const buttonVariants = cva(
         link: "text-tint underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-11 sm:h-9 px-4 py-2 has-[>svg]:px-3 max-xs:h-auto max-xs:min-h-11",
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-10 sm:h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 max-xs:h-auto max-xs:min-h-10 max-xs:py-1.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4 max-xs:h-auto max-xs:min-h-10 max-xs:py-2",
+        default: "h-11 sm:h-9 px-4 py-2 has-[>svg,>[data-idle]>svg]:px-3 max-xs:h-auto max-xs:min-h-11",
+        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg,>[data-idle]>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-10 sm:h-8 gap-1.5 rounded-md px-3 has-[>svg,>[data-idle]>svg]:px-2.5 max-xs:h-auto max-xs:min-h-10 max-xs:py-1.5",
+        lg: "h-10 rounded-md px-6 has-[>svg,>[data-idle]>svg]:px-4 max-xs:h-auto max-xs:min-h-10 max-xs:py-2",
         icon: "size-11 sm:size-9",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8",
@@ -39,26 +40,55 @@ const buttonVariants = cva(
   }
 )
 
+// While a button works, what it said stays where it is, unseen, so the button and what stands beside it keep their size.
+// A spinner sits over it, and `pendingLabel` ("Saving…") is what a screen reader hears in its place.
+function PendingContent({ label, children }: { label?: string; children: React.ReactNode }) {
+  return (
+    <>
+      <span data-idle className="invisible contents" aria-hidden={label ? true : undefined}>
+        {children}
+      </span>
+      <span aria-hidden="true" className="absolute inset-0 flex animate-fade items-center justify-center">
+        <LoaderCircleIcon className="animate-spin" />
+      </span>
+      {label ? <span className="sr-only">{label}</span> : null}
+    </>
+  )
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
+  pending = false,
+  pendingLabel,
+  disabled,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    /** The request this button sends is under way: it keeps its box, shows a spinner and takes no taps. */
+    pending?: boolean
+    /** What a screen reader hears while it is pending, in place of the button's own text. */
+    pendingLabel?: string
   }) {
   const Comp = asChild ? Slot.Root : "button"
+  const working = pending && !asChild
 
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      aria-busy={pending || undefined}
+      disabled={disabled || pending}
+      className={cn(buttonVariants({ variant, size, className: cn(working && "relative disabled:opacity-100", className) }))}
       {...props}
-    />
+    >
+      {working ? <PendingContent label={pendingLabel}>{children}</PendingContent> : children}
+    </Comp>
   )
 }
 

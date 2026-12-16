@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Context, Hono } from "hono";
-import type { VenueAnswer, VenueApi } from "../lib/assistant/tools";
+import type { VenueAnswer, VenueApi } from "../lib/assistant/venue-api";
 import type { AppEnv } from "./types";
 
 /** The session's credentials, and nothing else of the request, for the calls the assistant makes on its behalf. */

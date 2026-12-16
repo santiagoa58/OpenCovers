@@ -4,12 +4,31 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { setAssistantModel } from "../src/lib/assistant/model";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
+import type { LayoutsView } from "../src/lib/layouts";
 import { addDays } from "../src/lib/time";
 import { chat, decide, scripted, sentToModel, toolParts, userMessage } from "./assistant-helpers";
 import { changes, DAY, GROUPS, layoutVenue, RAIN } from "./layout-helpers";
-import type { Json } from "./seating-helpers";
 
 type Venue = Awaited<ReturnType<typeof layoutVenue>>;
+
+/** What a layout tool answers once it ran: the layouts as the app draws them, what they were, and what the change was. */
+interface LayoutAnswer {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  subject: { kind: string; choiceId: string };
+  was: Pick<LayoutsView, "version" | "on">;
+  view: LayoutsView;
+}
+
+/** A table in a list the model reads, with what the layout on makes of it. */
+interface TableLine {
+  name: string;
+  closed?: boolean;
+  extra?: boolean;
+  joinedWith?: string[];
+  seatsTogether?: number;
+}
 
 beforeAll(async () => {
   await migrateDb();
@@ -17,11 +36,11 @@ beforeAll(async () => {
 });
 afterEach(() => setAssistantModel(null));
 
-const preview = async (v: Venue, tool: string, input: Record<string, unknown>): Promise<Json> => {
+const preview = async (v: Venue, tool: string, input: Record<string, unknown>): Promise<LayoutAnswer> => {
   const { version } = await v.layouts();
   const res = await v.send("POST", "/assistant/layout-preview", { tool, input: { version, ...input } });
   expect(res.status).toBe(200);
-  return res.body;
+  return res.body as LayoutAnswer;
 };
 /** Asks, and answers the card: what the person sees in the app, then Apply. */
 async function applied(v: Venue, tool: string, input: Record<string, unknown>) {
@@ -30,7 +49,7 @@ async function applied(v: Venue, tool: string, input: Record<string, unknown>) {
   setAssistantModel(model);
   const asked = await chat(who, v.id, [userMessage("please")]);
   const done = await chat(who, v.id, decide(asked.messages, true));
-  return { who, model, asked, done, output: toolParts(done.assistant)[0].output as Json };
+  return { who, model, asked, done, output: toolParts(done.assistant)[0].output as LayoutAnswer };
 }
 
 describe("reading the layouts", () => {
@@ -42,7 +61,7 @@ describe("reading the layouts", () => {
     const model = scripted([{ tool: "getLayouts", input: {} }], [{ tool: "getLayouts", input: { date: DAY, time: "20:00" } }], { text: "Here." });
     setAssistantModel(model);
     const turn = await chat(await v.staff("write", "Bea"), v.id, [userMessage("which layouts?")]);
-    const [now, then] = toolParts(turn.assistant).map((part) => part.output as Json);
+    const [now, then] = toolParts(turn.assistant).map((part) => part.output as Record<string, unknown>);
     expect(now).toMatchObject({
       ok: true,
       version: 2,
@@ -75,12 +94,16 @@ describe("reading the layouts", () => {
       ),
     );
     const turn = await chat(await v.staff("write", "Bea"), v.id, [userMessage("what is free?")]);
-    const [floor, free, all] = toolParts(turn.assistant).map((part) => part.output as Json);
-    const row = (rows: Json[], name: string) => rows.find((each) => each.name === name);
+    const [floor, free, all] = toolParts(turn.assistant).map((part) => part.output) as [
+      { tables: TableLine[] },
+      { free: TableLine[]; notOffered: TableLine[] },
+      { tables: TableLine[] },
+    ];
+    const row = (rows: TableLine[], name: string) => rows.find((each) => each.name === name);
     expect(row(floor.tables, "P1")).toMatchObject({ closed: true });
     expect(row(floor.tables, "T1")).toMatchObject({ joinedWith: ["T2"], seatsTogether: 5 });
     expect(row(floor.tables, "Extra 1")).toMatchObject({ extra: true });
-    expect(free.free.map((each: Json) => each.name).sort()).toEqual(["Extra 1", "P2", "T1", "T2"]);
+    expect(free.free.map((each) => each.name).sort()).toEqual(["Extra 1", "P2", "T1", "T2"]);
     expect(row(free.free, "T2")).toMatchObject({ joinedWith: ["T1"], seatsTogether: 5 });
     expect(free.notOffered).toEqual([expect.objectContaining({ name: "P1", closed: true })]);
     expect(row(all.tables, "Extra 1")).toMatchObject({ extra: true });
@@ -100,7 +123,7 @@ describe("proposing a change of the layouts", () => {
     expect(await v.layouts()).toMatchObject({ version: 0, choices: [] });
 
     const done = await chat(who, v.id, decide(asked.messages, true));
-    const output = toolParts(done.assistant)[0].output as Json;
+    const output = toolParts(done.assistant)[0].output as LayoutAnswer;
     expect(output).toMatchObject({ ok: true, subject: { kind: "planned" }, was: { version: 0 }, view: { version: 1, undo: { by: "Bea" } } });
     expect(output.view.choices[0]).toMatchObject({ id: output.subject.choiceId, changes: { closed: ["p1", "p2"] }, by: "Bea" });
     const told = sentToModel(model);

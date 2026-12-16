@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { dayKey, readDay } from "@/components/seating-plan/use-plan";
-import { readSuggestion } from "@/components/seating-plan/suggestion-dialog";
+import { readSuggestion } from "@/components/seating-plan/read-suggestion";
 import { planWords } from "@/components/seating-plan/words";
 import { t } from "@/i18n";
 import { api, ApiError, type PlanAnswer, type SeatFirst } from "@/lib/api";

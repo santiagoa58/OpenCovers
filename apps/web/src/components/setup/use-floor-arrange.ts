@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { FloorCanvasHandle } from "@/components/floor/floor-canvas";
+import type { FloorCanvasHandle } from "@/components/floor/canvas-model";
 import { useT } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { arrangeStatus, type SaveFailure } from "./floor-arrange-status";

@@ -5,11 +5,12 @@ import { migrateDb } from "../src/db/migrate";
 import { tables } from "../src/db/schema";
 import { addDays } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
-import { seatingVenue, type Json } from "./seating-helpers";
+import type { PartyName, PlanAnswer, PlanFix, ReservationBody } from "./api-body";
+import { seatingVenue } from "./seating-helpers";
 
 const DATE = saturdayAhead();
-const kinds = (answer: Json) => answer.problems.map((p: Json) => p.kind);
-const tablesOf = (answer: Json, ref: string) => answer.parties.find((p: Json) => (p.id ?? p.clientId) === ref).tables;
+const kinds = (answer: PlanAnswer) => answer.problems.map((p) => p.kind);
+const tablesOf = (answer: PlanAnswer, ref: string) => answer.parties.find((p) => (p.id ?? p.clientId) === ref)?.tables;
 
 beforeAll(async () => {
   await migrateDb();
@@ -62,7 +63,7 @@ describe("problems and fixes", () => {
     expect(body.problems).toHaveLength(1);
     expect(body.problems[0]).toMatchObject({ kind: "no_table", parties: [{ clientId: "ruiz" }] });
     expect(body.problems[0].fixes[0]).toEqual({ kind: "table", edits: [{ clientId: "ruiz", tables: ["t2"] }] });
-    expect(body.problems[0].fixes.at(-1).kind).toBe("time");
+    expect(body.problems[0].fixes.at(-1)?.kind).toBe("time");
   });
 
   it("joins free tables when no single one is large enough", async () => {
@@ -78,10 +79,10 @@ describe("problems and fixes", () => {
     const { body } = await v.check({ date: DATE, parties: [ruiz] });
     expect(body.problems[0].fixes[0]).toEqual({ kind: "move", edits: [{ id: lee.id, tables: ["t2"] }, { clientId: "ruiz", tables: ["t5"] }] });
     const pinned = await v.check({ date: DATE, parties: [ruiz, { id: lee.id, expectedVersion: 1, pinned: true }] });
-    expect(pinned.body.problems[0].fixes.map((f: Json) => f.kind)).not.toContain("move");
+    expect(pinned.body.problems[0].fixes.map((f) => f.kind)).not.toContain("move");
     await v.send(`/reservations/${lee.id}/status`, { status: "seated" });
     const seated = await v.check({ date: DATE, parties: [ruiz] });
-    expect(seated.body.problems[0].fixes.map((f: Json) => f.kind)).not.toContain("move");
+    expect(seated.body.problems[0].fixes.map((f) => f.kind)).not.toContain("move");
   });
 
   it("names the exact stay that makes a party fit, and asks nobody for more than half of theirs", async () => {
@@ -89,9 +90,9 @@ describe("problems and fixes", () => {
     const okafor = await v.book({ date: DATE, time: "19:30", partySize: 6 });
     const late = await v.check({ date: DATE, parties: [{ clientId: "ruiz", time: "21:15", partySize: 4, tables: ["t6"] }] });
     expect(late.body.problems[0]).toMatchObject({ kind: "table_clash", tables: ["t6"], from: "21:15", to: "21:30" });
-    expect(late.body.problems[0].fixes.find((f: Json) => f.kind === "stay")).toEqual({ kind: "stay", edits: [{ id: okafor.id, durationMinutes: 105 }] });
+    expect(late.body.problems[0].fixes.find((f) => f.kind === "stay")).toEqual({ kind: "stay", edits: [{ id: okafor.id, durationMinutes: 105 }] });
     const soon = await v.check({ date: DATE, parties: [{ clientId: "ruiz", time: "20:15", partySize: 4, tables: ["t6"] }] });
-    expect(soon.body.problems[0].fixes.map((f: Json) => f.kind)).not.toContain("stay");
+    expect(soon.body.problems[0].fixes.map((f) => f.kind)).not.toContain("stay");
   });
 
   it("reports each party that has to give way once, however many sit at one table", async () => {
@@ -102,7 +103,7 @@ describe("problems and fixes", () => {
     expect(status).toBe(200);
     // All but one have to move. Told pair by pair this was almost twenty thousand problems.
     expect(body.problems).toHaveLength(199);
-    expect(new Set(body.problems.map((p: Json) => p.parties[0].clientId)).size).toBe(199);
+    expect(new Set(body.problems.map((p) => p.parties[0].clientId)).size).toBe(199);
     expect(JSON.stringify(body).length).toBeLessThan(1_000_000);
     expect(performance.now() - started).toBeLessThan(5_000);
   });
@@ -111,7 +112,7 @@ describe("problems and fixes", () => {
     const v = await seatingVenue("chk", [{ id: "t1", seats: 4 }], { turnTimes: [{ upTo: 20, minutes: 60 }] });
     await v.book({ date: DATE, time: "20:30", partySize: 4 });
     const { body } = await v.check({ date: DATE, parties: [{ clientId: "ruiz", time: "20:45", partySize: 4 }] });
-    const times = body.problems[0].fixes.filter((f: Json) => f.kind === "time").map((f: Json) => f.edits[0].time);
+    const times = body.problems[0].fixes.filter((f) => f.kind === "time").map((f) => f.edits[0].time);
     expect(times).toEqual(["19:30", "21:30"]);
   });
 
@@ -137,7 +138,7 @@ describe("problems and fixes", () => {
       { kind: "table_removed", tables: ["t9"] },
       { kind: "not_bookable", reason: { code: "outside_hours", details: { rule: "hours" } } },
     ]);
-    expect(body.problems[2].fixes.map((f: Json) => f.kind)).toEqual(["time"]);
+    expect(body.problems[2].fixes.map((f) => f.kind)).toEqual(["time"]);
   });
 
   it("marks a party a colleague changed or cancelled", async () => {
@@ -147,7 +148,7 @@ describe("problems and fixes", () => {
     await v.send(`/reservations/${a.id}/modify`, { partySize: 3 });
     await v.send(`/reservations/${b.id}/cancel`, {});
     const { body } = await v.check({ date: DATE, parties: [{ id: a.id, expectedVersion: 1 }, { id: b.id, expectedVersion: 1 }] });
-    expect(body.problems.map((p: Json) => [p.kind, p.parties[0].id]).sort()).toEqual([["reservation_changed", a.id], ["reservation_changed", b.id]].sort());
+    expect(body.problems.map((p) => [p.kind, p.parties[0].id]).sort()).toEqual([["reservation_changed", a.id], ["reservation_changed", b.id]].sort());
   });
 
   it("sees the party from the night before that still holds a table", async () => {
@@ -168,9 +169,9 @@ describe("problems and fixes", () => {
     expect(tablesOf((await v.check({ date: DATE, parties: [] })).body, old.id)).toEqual([]);
     const within = await v.check({ date: DATE, parties: [{ clientId: "ruiz", time: "20:30", partySize: 2 }] });
     expect(within.body.problems).toEqual([]);
-    expect(within.body.parties.at(-1).overbooking).toEqual({ guests: 5, ceiling: 5 });
+    expect(within.body.parties.at(-1)?.overbooking).toEqual({ guests: 5, ceiling: 5 });
     const over = await v.check({ date: DATE, parties: [{ clientId: "ruiz", time: "20:30", partySize: 3 }] });
-    expect(over.body.problems.map((p: Json) => p.parties[0])).toEqual([{ clientId: "ruiz" }]);
+    expect(over.body.problems.map((p) => p.parties[0])).toEqual([{ clientId: "ruiz" }]);
   });
 });
 
@@ -184,7 +185,7 @@ describe("suggest", () => {
     ];
     const big = (await v.check({ date: DATE, mode: "suggest", parties })).body;
     expect([tablesOf(big, "six"), tablesOf(big, "four-a"), tablesOf(big, "four-b")]).toEqual([["t1", "t2"], [], []]);
-    expect(big.parties.every((p: Json) => p.time === "20:00" && p.durationMinutes === 120)).toBe(true);
+    expect(big.parties.every((p) => p.time === "20:00" && p.durationMinutes === 120)).toBe(true);
     expect(big.suggestion).toEqual({ complete: true });
     const guests = (await v.check({ date: DATE, mode: "suggest", seatFirst: "most_guests", parties })).body;
     expect([tablesOf(guests, "six"), tablesOf(guests, "four-a"), tablesOf(guests, "four-b")]).toEqual([[], ["t1"], ["t2"]]);
@@ -200,13 +201,23 @@ function sequence(seed: number) {
   };
 }
 
-const ref = (party: Json) => party.id ?? party.clientId;
-function edited(plan: Json[], edits: Json[], stored: Json[]): Json[] {
+/** A party of a plan as it is sent: a stored one by `id` with the version it was read at, a new one by `clientId`. */
+interface PlanEntry extends PartyName {
+  expectedVersion?: number;
+  tables?: string[];
+  partySize?: number;
+  time?: string;
+  durationMinutes?: number;
+  pinned?: boolean;
+}
+
+const ref = (party: PartyName) => party.id ?? party.clientId;
+function edited(plan: PlanEntry[], edits: PlanFix["edits"], stored: ReservationBody[]): PlanEntry[] {
   const next = plan.map((party) => ({ ...party }));
   for (const { id, clientId, ...edit } of edits) {
     const at = next.findIndex((party) => ref(party) === (id ?? clientId));
     if (at >= 0) Object.assign(next[at], edit);
-    else next.push({ id, expectedVersion: stored.find((r) => r.id === id).version, ...edit });
+    else next.push({ id, expectedVersion: stored.find((r) => r.id === id)?.version, ...edit });
   }
   return next;
 }
@@ -218,18 +229,18 @@ type Room = { id: string; seats: number; zone: string }[];
 const randomRoom = (next: Next): Room => Array.from({ length: 3 + next(3) }, (_, i) => ({ id: `t${i}`, seats: 2 + 2 * next(3), zone: next(3) ? "main" : "bar" }));
 const randomTime = (next: Next) => `${19 + next(4)}:${["00", "15", "30", "45"][next(4)]}`;
 
-async function bookRandomParties(v: Venue, next: Next): Promise<Json[]> {
-  const stored: Json[] = [];
+async function bookRandomParties(v: Venue, next: Next): Promise<ReservationBody[]> {
+  const stored: ReservationBody[] = [];
   for (let i = 0; i < 5; i++) {
-    const res = await v.send("/reservations", { date: DATE, time: randomTime(next), partySize: 1 + next(6), zone: next(4) ? undefined : "main" });
+    const res = await v.send<ReservationBody>("/reservations", { date: DATE, time: randomTime(next), partySize: 1 + next(6), zone: next(4) ? undefined : "main" });
     if (res.status === 200) stored.push(res.body);
   }
   return stored;
 }
 
 /** A plan that edits some of the stored parties at random and adds a few new ones. */
-function randomPlan(stored: Json[], room: Room, next: Next): Json[] {
-  const plan: Json[] = stored.filter(() => next(2)).map((r) => ({
+function randomPlan(stored: ReservationBody[], room: Room, next: Next): PlanEntry[] {
+  const plan: PlanEntry[] = stored.filter(() => next(2)).map((r) => ({
     id: r.id,
     expectedVersion: r.version,
     ...(next(2) ? { tables: [room[next(room.length)].id] } : {}),
@@ -245,31 +256,31 @@ function randomPlan(stored: Json[], room: Room, next: Next): Json[] {
 }
 
 /** Every fix a problem offers must settle that problem and leave fewer problems than before. Answers how many were tried. */
-async function expectFixesSettle(v: Venue, { round, plan, stored, body }: { round: number; plan: Json[]; stored: Json[]; body: Json }): Promise<number> {
+async function expectFixesSettle(v: Venue, { round, plan, stored, body }: { round: number; plan: PlanEntry[]; stored: ReservationBody[]; body: PlanAnswer }): Promise<number> {
   let fixesTried = 0;
   for (const problem of body.problems) {
-    const order = problem.fixes.map((f: Json) => ["table", "join", "move", "stay", "time"].indexOf(f.kind));
+    const order = problem.fixes.map((f) => ["table", "join", "move", "stay", "time"].indexOf(f.kind));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     for (const fix of problem.fixes) {
       fixesTried++;
       const after = (await v.check({ date: DATE, parties: edited(plan, fix.edits, stored) })).body;
       const label = JSON.stringify({ round, problem, fix, after: after.problems });
       const people = JSON.stringify(problem.parties);
-      expect(after.problems.some((p: Json) => p.kind === problem.kind && JSON.stringify(p.parties) === people), label).toBe(false);
+      expect(after.problems.some((p) => p.kind === problem.kind && JSON.stringify(p.parties) === people), label).toBe(false);
       expect(after.problems.length, label).toBeLessThan(body.problems.length);
     }
   }
   return fixesTried;
 }
 
-const summary = (parties: Json[]) => parties.map((p: Json) => [p.time, p.partySize, p.durationMinutes, p.tables.join()].join(" ")).sort();
+const summary = (parties: PlanAnswer["parties"]) => parties.map((p) => [p.time, p.partySize, p.durationMinutes, p.tables.join()].join(" ")).sort();
 
 /** Take the first fix of what is left, until the plan is clean or stuck: a clean one must apply. Answers whether it did. */
-async function settleAndApply(v: Venue, { round, plan: start, stored }: { round: number; plan: Json[]; stored: Json[] }): Promise<boolean> {
+async function settleAndApply(v: Venue, { round, plan: start, stored }: { round: number; plan: PlanEntry[]; stored: ReservationBody[] }): Promise<boolean> {
   let plan = start;
   for (let step = 0; step < 10; step++) {
     const now = (await v.check({ date: DATE, parties: plan })).body;
-    const fix = now.problems.flatMap((p: Json) => p.fixes)[0];
+    const fix = now.problems.flatMap((p) => p.fixes)[0];
     if (now.problems.length > 0 && fix) {
       plan = edited(plan, fix.edits, stored);
       continue;
@@ -302,7 +313,7 @@ describe("on days of every kind", () => {
       fixesTried += await expectFixesSettle(v, { round, plan, stored, body });
       // Suggest, then settle what is left.
       const suggestion = (await v.check({ date: DATE, mode: "suggest", parties: plan })).body;
-      plan = edited(plan, suggestion.parties.filter((p: Json) => p.moved).map((p: Json) => ({ ...(p.id ? { id: p.id } : { clientId: p.clientId }), tables: p.tables })), stored);
+      plan = edited(plan, suggestion.parties.filter((p) => p.moved).map((p) => ({ ...(p.id ? { id: p.id } : { clientId: p.clientId }), tables: p.tables })), stored);
       if (await settleAndApply(v, { round, plan, stored })) applied++;
     }
     expect(fixesTried).toBeGreaterThan(60);

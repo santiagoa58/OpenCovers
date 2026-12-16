@@ -52,8 +52,8 @@ export function LoadError({
       <p className="max-w-sm text-sm text-muted-foreground">
         {unreachable ? t("layout.loadError.unreachable") : t("layout.loadError.serverError")}
       </p>
-      <Button type="button" size="sm" variant="outline" disabled={retrying} onClick={onRetry}>
-        {retrying ? t("common.trying") : t("common.tryAgain")}
+      <Button type="button" size="sm" variant="outline" pending={retrying} pendingLabel={t("common.trying")} onClick={onRetry}>
+        {t("common.tryAgain")}
       </Button>
     </div>
   );

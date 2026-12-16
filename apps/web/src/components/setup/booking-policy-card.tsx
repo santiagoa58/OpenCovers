@@ -164,8 +164,8 @@ function PolicyFields({ venueId, role, config }: { venueId: string; role?: Role;
 
       {canEdit ? (
         <SaveBar hint={t("setup.policy.saveHint")}>
-          <Button onClick={submit} disabled={save.isPending}>
-            {save.isPending ? t("common.saving") : t("setup.policy.save")}
+          <Button onClick={submit} pending={save.isPending} pendingLabel={t("common.saving")}>
+            {t("setup.policy.save")}
           </Button>
         </SaveBar>
       ) : (

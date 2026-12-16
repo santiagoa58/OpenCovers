@@ -16,9 +16,6 @@ import { submitLabel } from "./dialog-submit-label";
 import { TableIdField, TableNameField, TableSeatsAndShape } from "./table-form-fields";
 import { useTableForm } from "./use-table-form";
 
-// Kept for importers outside this folder; new code imports it from ./table-id.
-export { tableIdFrom } from "./table-id";
-
 interface TableFormDialogProps {
   venueId: string;
   open: boolean;
@@ -63,8 +60,8 @@ export function TableFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {submitLabel(t, { isSubmitting, editing }, "setup.tables.add")}
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("common.saving")}>
+              {submitLabel(t, editing, "setup.tables.add")}
             </Button>
           </DialogFooter>
         </form>

@@ -2,7 +2,7 @@ import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { useT } from "@/i18n"
 import { NOTICE_MS } from "@/lib/toast"
-import { useTheme } from "@/lib/theme"
+import { useTheme } from "@/lib/theme-context";
 import "./sonner.css"
 
 /**

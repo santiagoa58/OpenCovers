@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { nodeKey, type FloorCanvasHandle } from "@/components/floor/floor-canvas";
+import { nodeKey, type FloorCanvasHandle } from "@/components/floor/canvas-model";
 import { useT } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { countChanges, useFloorDraftStore, type applyDraft } from "./floor-draft";

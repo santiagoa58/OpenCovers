@@ -47,8 +47,6 @@ export const seatingCheckSchema = z
   });
 export type SeatingCheck = z.infer<typeof seatingCheckSchema>;
 
-export type { SeatingAnswer, SeatingProblem } from "./seating-check-types";
-
 type SentParty = Extract<SeatingCheck["parties"][number], { id: string }>;
 type AddedParty = Exclude<SeatingCheck["parties"][number], { id: string }>;
 

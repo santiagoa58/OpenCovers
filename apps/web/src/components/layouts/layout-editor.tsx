@@ -18,7 +18,8 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FloorCanvas, nodeKey } from "@/components/floor/floor-canvas";
+import { FloorCanvas } from "@/components/floor/floor-canvas";
+import { nodeKey } from "@/components/floor/canvas-model";
 import { FieldMessage } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { LoadError } from "@/components/load-error";
@@ -227,7 +228,6 @@ function EditorTools({ editor }: { editor: EditorState }) {
 
 /** The label of the button that ends the editing. */
 function endLabel(editor: EditorState, t: Translate): string {
-  if (editor.saving.pending) return t("common.saving");
   return editor.edit.kind === "time" ? t("layouts.edit.continue") : t("setup.form.saveChanges");
 }
 
@@ -245,7 +245,7 @@ function EditorFooter({ editor }: { editor: EditorState }) {
       <Button variant="outline" className="ml-auto" disabled={pending} onClick={editor.askToLeave}>
         {t("common.cancel")}
       </Button>
-      <Button disabled={!editor.ready || moving || pending} onClick={() => void save()}>
+      <Button pending={pending} pendingLabel={t("common.saving")} disabled={!editor.ready || moving} onClick={() => void save()}>
         {endLabel(editor, t)}
       </Button>
     </div>

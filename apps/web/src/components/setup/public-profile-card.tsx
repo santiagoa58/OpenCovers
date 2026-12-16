@@ -36,8 +36,8 @@ function PublicProfileForm({ venueId, data }: { venueId: string; data: PublicPro
 
       {/* Last in the card, so it rests under the final field and never over one. */}
       <SaveBar>
-        <Button onClick={submit} disabled={saving}>
-          {saving ? t("common.saving") : t("publicprofile.saveButton")}
+        <Button onClick={submit} pending={saving} pendingLabel={t("common.saving")}>
+          {t("publicprofile.saveButton")}
         </Button>
       </SaveBar>
     </>
