@@ -1,6 +1,7 @@
-import { CalendarPlusIcon, ChevronRightIcon, UserRoundCheckIcon } from "lucide-react";
+import { CalendarPlusIcon, UserRoundCheckIcon } from "lucide-react";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
+import { ChoiceButton } from "@/components/ui/choice-button";
 import {
   Dialog,
   DialogContent,
@@ -11,9 +12,6 @@ import {
 import { useT } from "@/i18n";
 import type { FloorTable, Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
-
-const CHOICE =
-  "flex w-full items-center gap-3 rounded-lg border bg-card px-3 py-3 text-left text-sm font-medium transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50";
 
 /**
  * What to do with a free table during service: sit a walk-in at it, sit a booked party at it (which also gives that
@@ -61,14 +59,8 @@ export function FreeTableDialog({
         </DialogHeader>
 
         <div className="grid gap-2 sm:grid-cols-2">
-          <button type="button" className={CHOICE} disabled={pending} onClick={onWalkIn}>
-            <UserRoundCheckIcon className="size-5 shrink-0 text-tint" aria-hidden="true" />
-            {t("floor.freeTable.walkIn")}
-          </button>
-          <button type="button" className={CHOICE} disabled={pending} onClick={onReserve}>
-            <CalendarPlusIcon className="size-5 shrink-0 text-tint" aria-hidden="true" />
-            {t("floor.freeTable.reserve")}
-          </button>
+          <ChoiceButton icon={UserRoundCheckIcon} title={t("floor.freeTable.walkIn")} disabled={pending} onClick={onWalkIn} />
+          <ChoiceButton icon={CalendarPlusIcon} title={t("floor.freeTable.reserve")} disabled={pending} onClick={onReserve} />
         </div>
 
         <section className="space-y-2">
@@ -82,9 +74,8 @@ export function FreeTableDialog({
                 const held = r.tables ?? [];
                 return (
                   <li key={r.id}>
-                    <button
-                      type="button"
-                      className={CHOICE}
+                    <ChoiceButton
+                      chevron
                       disabled={pending}
                       aria-label={t("floor.freeTable.seatNamed", { name, table: table?.name ?? "" })}
                       onClick={() => onSeatHere(r)}
@@ -102,8 +93,7 @@ export function FreeTableDialog({
                         </span>
                       </span>
                       {seats < r.partySize && <Pill tone="warning">{t("floor.move.tooSmall", { count: seats })}</Pill>}
-                      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    </button>
+                    </ChoiceButton>
                   </li>
                 );
               })}

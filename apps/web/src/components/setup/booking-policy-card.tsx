@@ -220,18 +220,20 @@ function ClosedDates({
           {ranges.map((range) => {
             const label = range.from === range.to ? dayLabel(range.from) : t("setup.policy.blockedRange", { from: dayLabel(range.from), to: dayLabel(range.to) });
             return (
-              <li key={`${range.from}:${range.to}`} className="inline-flex items-center gap-1 rounded-full border bg-muted/60 py-1 pr-1 pl-3 text-sm">
+              <li key={`${range.from}:${range.to}`} className={cn("inline-flex items-center gap-1 rounded-full border bg-muted/60 pl-3 text-sm", disabled && "py-1 pr-3")}>
                 <CalendarOffIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
                 <span>{label}</span>
                 {!disabled && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     aria-label={t("setup.policy.blockedRemove", { dates: label })}
                     onClick={() => write(ranges.filter((other) => other !== range))}
-                    className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                    className="rounded-full text-muted-foreground hover:bg-background hover:text-destructive"
                   >
-                    <XIcon aria-hidden="true" className="size-3.5" />
-                  </button>
+                    <XIcon aria-hidden="true" />
+                  </Button>
                 )}
               </li>
             );
