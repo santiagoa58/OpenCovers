@@ -2,6 +2,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 import type { useReservationActions } from "@/hooks/use-reservation-actions";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { AnimatedRows } from "@/components/ui/motion-list";
 import { Ticker } from "@/components/ui/ticker";
 import { useT } from "@/i18n";
@@ -67,22 +68,17 @@ export function ServiceGroup({ service, ...list }: RowListProps & { service: str
 export function GoneGroup({ open, onToggle, ...list }: RowListProps & { open: boolean; onToggle: () => void }) {
   const t = useT();
   return (
-    <section className="space-y-2" data-testid="agenda-gone">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="flex min-h-10 w-full items-center gap-2 rounded-lg px-1 text-left text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <ChevronRightIcon className={cn("size-4 transition-transform duration-base", open && "rotate-90")} aria-hidden="true" />
-        {t("agenda.gone", { count: list.items.length })}
-      </button>
-      {open && (
-        <div className="animate-reveal">
+    <Collapsible asChild open={open} onOpenChange={onToggle}>
+      <section className="space-y-2" data-testid="agenda-gone">
+        <CollapsibleTrigger className="flex min-h-10 w-full items-center gap-2 rounded-lg px-1 text-left text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          <ChevronRightIcon className={cn("size-4 transition-transform duration-base", open && "rotate-90")} aria-hidden="true" />
+          {t("agenda.gone", { count: list.items.length })}
+        </CollapsibleTrigger>
+        <CollapsibleContent className="animate-reveal">
           <RowList {...list} />
-        </div>
-      )}
-    </section>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
   );
 }
 

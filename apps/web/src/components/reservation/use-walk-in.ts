@@ -104,6 +104,6 @@ export function useWalkIn({ venueId, open, onOpenChange, tableId, tableName, joi
     refusal,
     fix,
     submit: form.handleSubmit(submit),
-    noHours: useNoOpeningHours(open ? venueId : null),
+    noHours: useNoOpeningHours(venueId),
   };
 }

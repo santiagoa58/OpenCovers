@@ -26,6 +26,7 @@ import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
 import { toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
+import { must } from "./must";
 
 const SATURDAY = saturdayAhead();
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
@@ -109,7 +110,7 @@ async function book(v: Venue, overrides: Record<string, unknown> = {}): Promise<
   if (res.status !== 200) throw new Error(`create failed: ${await res.text()}`);
   const { selfServiceToken } = await res.json();
   const link = await findLink(db, selfServiceToken);
-  return { id: link!.reservationId, token: selfServiceToken, createKey };
+  return { id: must(link).reservationId, token: selfServiceToken, createKey };
 }
 
 const read = (token?: string, headers: Record<string, string> = {}) =>
@@ -668,7 +669,7 @@ describe("C51 link rotation by replay and staff reissue", () => {
     expect(second.selfServiceToken).not.toBe(first.selfServiceToken);
     await expectLinkInvalid(await read(first.selfServiceToken));
     expect((await read(second.selfServiceToken)).status).toBe(200);
-    const id = (await findLink(db, second.selfServiceToken))!.reservationId;
+    const id = must((await findLink(db, second.selfServiceToken))).reservationId;
     const [n] = await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, v.id));
     expect(n.n).toBe(1);
     await staff(v, `/reservations/${id}/cancel`, {});

@@ -16,6 +16,7 @@ import { migrateDb } from "../src/db/migrate";
 import { oauthAccessToken, oauthClient, oauthRefreshToken, user } from "../src/db/schema";
 import { auth, createAuth, metadataFetcher } from "../src/lib/auth";
 import { MCP_SCOPES } from "../src/lib/mcp-remote";
+import { must } from "./must";
 
 const ORIGIN = "http://localhost:3000";
 const ISSUER = `${ORIGIN}/api/auth`;
@@ -56,14 +57,14 @@ async function staffCookie(): Promise<string> {
     asResponse: true,
   });
   if (!res.ok) throw new Error(`sign-up refused: ${await res.text()}`);
-  return res.headers.get("set-cookie")!;
+  return must(res.headers.get("set-cookie"));
 }
 
 /** Gives the cookie's account the first-user mark, which makes it the instance owner. */
 async function makeOwner(cookie: string): Promise<void> {
   const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
   await db.update(user).set({ firstSignup: false });
-  await db.update(user).set({ firstSignup: true }).where(eq(user.id, session!.user.id));
+  await db.update(user).set({ firstSignup: true }).where(eq(user.id, must(session).user.id));
 }
 
 function createClient(cookie: string, extra: Record<string, unknown> = {}) {
@@ -125,7 +126,16 @@ async function approve(handler: Handler, cookie: string, consentLocation: string
   return new URL(body.url);
 }
 
-async function token(handler: Handler, form: Record<string, string>): Promise<{ status: number; body: any }> {
+/** What the token endpoint answers, as far as these tests read it. A field the server leaves out reads as undefined. */
+interface TokenBody {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+  error: string;
+}
+
+async function token(handler: Handler, form: Record<string, string>): Promise<{ status: number; body: TokenBody }> {
   const res = await handler(
     new Request(`${ORIGIN}/api/auth/oauth2/token`, {
       method: "POST",
@@ -139,7 +149,7 @@ async function token(handler: Handler, form: Record<string, string>): Promise<{ 
 async function codeFor(handler: Handler, cookie: string, clientId: string, scope: string, challenge: string) {
   const res = await authorize(handler, cookie, { clientId, scope, challenge, method: "S256" });
   expect(res.status).toBe(302);
-  const location = res.headers.get("location")!;
+  const location = must(res.headers.get("location"));
   const redirect = location.startsWith(REDIRECT) ? new URL(location) : await approve(handler, cookie, location);
   return redirect;
 }
@@ -149,7 +159,7 @@ async function grantTokens(handler: Handler, cookie: string, clientId: string, s
   const redirect = await codeFor(handler, cookie, clientId, scope, challenge);
   return token(handler, {
     grant_type: "authorization_code",
-    code: redirect.searchParams.get("code")!,
+    code: must(redirect.searchParams.get("code")),
     code_verifier: verifier,
     redirect_uri: REDIRECT,
     client_id: clientId,
@@ -255,7 +265,7 @@ describe("ADR-0014 must verify", () => {
     const first = await grantTokens(appHandler, cookie, clientId, "opencovers:read offline_access");
     expect(first.status).toBe(200);
     expect(first.body.refresh_token).toEqual(expect.any(String));
-    expect((await refreshRow(first.body.refresh_token)).expiresAt!.getTime()).toBeGreaterThan(
+    expect(must((await refreshRow(first.body.refresh_token)).expiresAt).getTime()).toBeGreaterThan(
       Date.now() + 29 * 24 * 3600_000,
     );
 
@@ -305,7 +315,7 @@ describe("ADR-0014 must verify", () => {
     });
     expect(rotated.status).toBe(200);
     const row = await refreshRow(rotated.body.refresh_token);
-    expect(row.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 3600_000);
+    expect(must(row.expiresAt).getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 3600_000);
   });
 
   it("(c) auth.api.getSession never accepts an OAuth access token", async () => {
@@ -345,7 +355,7 @@ describe("ADR-0014 must verify", () => {
     ]) {
       const res = await authorize(appHandler, cookie, input);
       expect(res.status).toBe(302);
-      const location = new URL(res.headers.get("location")!);
+      const location = new URL(must(res.headers.get("location")));
       expect(location.origin + location.pathname).toBe(REDIRECT);
       expect(location.searchParams.get("error")).toBe("invalid_request");
       expect(location.searchParams.get("code")).toBeNull();
@@ -360,7 +370,7 @@ describe("ADR-0014 must verify", () => {
       const { challenge } = pkce();
       const res = await authorize(appHandler, cookie, { clientId, scope, challenge, method: "S256" });
       expect(res.status).toBe(302);
-      const location = new URL(res.headers.get("location")!);
+      const location = new URL(must(res.headers.get("location")));
       expect(location.origin + location.pathname).toBe(REDIRECT);
       expect(location.searchParams.get("error")).toBe("invalid_scope");
     },
@@ -374,7 +384,7 @@ describe("plugin defaults that ADR-0014 overrides in part 2", () => {
     await grantTokens(appHandler, cookie, clientId, "opencovers:read");
     const { challenge } = pkce();
     const again = await authorize(appHandler, cookie, { clientId, scope: "opencovers:read", challenge, method: "S256" });
-    expect(new URL(again.headers.get("location")!).searchParams.get("code")).toEqual(expect.any(String));
+    expect(new URL(must(again.headers.get("location"))).searchParams.get("code")).toEqual(expect.any(String));
   });
 
   it("accepts an authorization request without resource and issues a token with no audience", async () => {
@@ -384,10 +394,10 @@ describe("plugin defaults that ADR-0014 overrides in part 2", () => {
     const url = new URL(authorizeUrl({ clientId, scope: "opencovers:read", challenge, method: "S256" }));
     url.searchParams.delete("resource");
     const res = await appHandler(new Request(url, { headers: { cookie } }));
-    const redirect = await approve(appHandler, cookie, res.headers.get("location")!);
+    const redirect = await approve(appHandler, cookie, must(res.headers.get("location")));
     const { body } = await token(appHandler, {
       grant_type: "authorization_code",
-      code: redirect.searchParams.get("code")!,
+      code: must(redirect.searchParams.get("code")),
       code_verifier: verifier,
       redirect_uri: REDIRECT,
       client_id: clientId,
@@ -406,7 +416,7 @@ describe("plugin defaults that ADR-0014 overrides in part 2", () => {
       method: "S256",
       resource: "https://other.example.com/mcp",
     });
-    expect(new URL(res.headers.get("location")!).searchParams.get("error")).toBe("invalid_target");
+    expect(new URL(must(res.headers.get("location"))).searchParams.get("error")).toBe("invalid_target");
   });
 });
 
@@ -424,7 +434,7 @@ describe("authorization code lifetime", () => {
     vi.spyOn(Date, "now").mockReturnValue(now + ms);
     const result = await token(appHandler, {
       grant_type: "authorization_code",
-      code: redirect.searchParams.get("code")!,
+      code: must(redirect.searchParams.get("code")),
       code_verifier: verifier,
       redirect_uri: REDIRECT,
       client_id: clientId,
@@ -520,7 +530,7 @@ describe("client metadata documents", () => {
     for (let i = 0; i < 30; i++) {
       const res = await handler(cimdAuthorize(`https://agent${i}.example/client.json`));
       expect(res.status).toBe(302);
-      const location = new URL(res.headers.get("location")!, ORIGIN);
+      const location = new URL(must(res.headers.get("location")), ORIGIN);
       expect(location.pathname).toBe("/");
       expect(location.searchParams.get("client_id")).toBe(`https://agent${i}.example/client.json`);
     }
@@ -557,7 +567,7 @@ describe("client metadata documents", () => {
     const cookie = await staffCookie();
     const res = await handler(cimdAuthorize("https://agent.example/client.json", cookie));
     expect(res.status).toBe(302);
-    expect(new URL(res.headers.get("location")!, ORIGIN).pathname).toBe("/oauth/consent");
+    expect(new URL(must(res.headers.get("location")), ORIGIN).pathname).toBe("/oauth/consent");
     expect(fetched).toEqual(["https://agent.example/client.json"]);
     expect(await cimdRows()).toBe(1);
   });

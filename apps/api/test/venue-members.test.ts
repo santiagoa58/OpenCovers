@@ -9,6 +9,7 @@ import { auth } from "../src/lib/auth";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
 import { credentialsOf } from "./credentials";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -378,7 +379,7 @@ describe("last admin", () => {
       const statuses = results.map((r) => r.status).sort();
       expect(await adminCount(venueId), `round ${i}: ${statuses}`).toBeGreaterThanOrEqual(1);
       expect(statuses.filter((s) => s === 200)).toHaveLength(1);
-      const loser = results.find((r) => r.status !== 200)!;
+      const loser = must(results.find((r) => r.status !== 200));
       expect([404, 409]).toContain(loser.status);
       expect(["venue_not_found", "last_admin"]).toContain((await loser.json()).code);
     }

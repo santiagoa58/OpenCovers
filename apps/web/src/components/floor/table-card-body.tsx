@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useQuery } from "@tanstack/react-query";
 import { ArmchairIcon, ArrowRightLeftIcon, CheckCheckIcon, XIcon } from "lucide-react";
 import { StatusBadge } from "@/components/agenda/status-badge";
@@ -6,6 +7,7 @@ import { ReconfirmationPill } from "@/components/preshift/reconfirmation-pill";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
@@ -99,6 +101,7 @@ function CardDetails({
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
+  const arrival = useArrival(loading || !r);
   if (failed) return <FieldMessage>{t("floor.card.loadFailed")}</FieldMessage>;
   if (loading || !r) {
     return (
@@ -110,7 +113,7 @@ function CardDetails({
     );
   }
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+    <dl className={cn("grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5", arrival)}>
       <Row label={t("floor.card.when")}>
         {longDate(r.date)} · {displayTime(r.time)}
       </Row>

@@ -26,7 +26,7 @@ export function widgetServingFromEnv(env: Env = process.env): WidgetServing {
   const address = env.WIDGET_ADDRESS?.trim();
   if (!address) return env.NODE_ENV === "production" ? { kind: "off" } : { kind: "any" };
   const url = hostOf(address);
-  if (!url || !url.hostname || url.pathname !== "/" || url.search || url.username) {
+  if (!url?.hostname || url.pathname !== "/" || url.search || url.username) {
     throw new Error(`WIDGET_ADDRESS must be a host such as book.example.com. Got "${address}".`);
   }
   // Cookies ignore the port, so a widget on the staff app's host name would share the staff session cookie.

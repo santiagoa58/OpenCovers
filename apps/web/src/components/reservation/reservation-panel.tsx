@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { InlineAlert } from "@/components/inline-alert";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { PanelContent } from "./panel-content";
@@ -35,6 +36,7 @@ export function ReservationPanel({
     enabled: reservationId !== null,
   });
   const reservation = shownId !== null && data?.id === shownId ? data : undefined;
+  const arrival = useArrival(reservation === undefined, shownId);
 
   return (
     <Sheet open={reservationId !== null} onOpenChange={(open) => !open && onClose()}>
@@ -47,6 +49,7 @@ export function ReservationPanel({
             onClose={onClose}
             onMoveOnFloor={onMoveOnFloor}
             readOnly={readOnly}
+            className={arrival}
           />
         ) : (
           <PanelPlaceholder isError={isError} isPending={isPending} />

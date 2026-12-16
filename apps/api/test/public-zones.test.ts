@@ -13,6 +13,7 @@ import { reservations, services, tableAllocations, tables, venues } from "../src
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime } from "../src/lib/time";
+import { must } from "./must";
 
 // ADR-0021 stage 5, C66. Every date is a fixed offset from today in a venue open on every weekday, with no lead
 // time, so nothing here depends on the weekday or the hour the suite runs at.
@@ -339,7 +340,7 @@ describe("C66 availability", () => {
     const res = await create(v, createBody(v, "21:00", 2));
     expect(res.status).toBe(200);
     const [row] = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
-    expect(body.slots.find((s: { time: string }) => s.time === "21:00").service).toBe(row!.service);
+    expect(body.slots.find((s: { time: string }) => s.time === "21:00").service).toBe(must(row).service);
   });
 
   it("agrees with a create in each zone over zones, party sizes and times", async () => {
@@ -358,21 +359,22 @@ describe("C66 availability", () => {
           if (open.includes(time)) {
             expect(res.status, `${zone} ${party} ${time}`).toBe(200);
             listed += 1;
-            const [row] = await db
+            const [maybeRow] = await db
               .select()
               .from(reservations)
               .where(and(eq(reservations.venueId, v.id), eq(reservations.bookedVia, "widget")))
               .orderBy(sql`${reservations.createdAt} desc`)
               .limit(1);
+            const row = must(maybeRow, "the row");
             const booked = await db
               .select({ zone: tables.zone })
               .from(tableAllocations)
               .innerJoin(tables, eq(tables.id, tableAllocations.tableId))
-              .where(eq(tableAllocations.reservationId, row!.id));
+              .where(eq(tableAllocations.reservationId, row.id));
             expect(booked.length).toBeGreaterThan(0);
             expect(booked.every((t) => t.zone === zone)).toBe(true);
-            expect(row!.zone).toBe(zone);
-            await cancel(v, row!.id);
+            expect(row.zone).toBe(zone);
+            await cancel(v, row.id);
           } else {
             expect(res.status, `${zone} ${party} ${time}`).toBe(409);
             expect((await res.json()).code).toBe("slot_taken");
@@ -494,7 +496,7 @@ describe("C66 isolation and leaks", () => {
       expect(text).not.toMatch(/tablesFree|tablesTotal|seatsFree|largestFreeTable|largestParty/);
     }
     // The zone names that do appear are the effective ones only.
-    const config = JSON.parse(answers[0]!);
+    const config = JSON.parse(answers[0]);
     expect(config.zones).toEqual(ZONES);
   });
 });

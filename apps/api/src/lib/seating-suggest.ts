@@ -139,7 +139,7 @@ class Day {
   }
 
   pick(party: SuggestParty, from: number[]): number[] | null {
-    return pickTables(from.map((t) => this.room[t]), party.size)?.map((id) => this.indexOf.get(id)!) ?? null;
+    return pickTables(from.map((t) => this.room[t]), party.size)?.flatMap((id) => this.indexOf.get(id) ?? []) ?? null;
   }
 
   total(assignment: Assignment): Cost {
@@ -149,7 +149,7 @@ class Day {
   private itemOf(party: SuggestParty): Item {
     const { room, members } = this;
     const clear = (t: number) => members[t].every((id) => !this.held.get(id)?.some((span) => overlaps(span, party)));
-    const offered = party.units ? party.units.map((id) => this.indexOf.get(id)!).sort((a, b) => a - b) : room.map((_, t) => t);
+    const offered = party.units ? party.units.flatMap((id) => this.indexOf.get(id) ?? []).sort((a, b) => a - b) : room.map((_, t) => t);
     const open = offered.filter((t) => (party.zone === "" || room[t].zone === party.zone) && clear(t));
     const named = offered.filter((t) => members[t].every((id) => party.tables.includes(id)));
     const whole = named.flatMap((t) => members[t]).length === party.tables.length;
@@ -304,7 +304,7 @@ class Search {
     if (handy) this.once(step, handy);
     const singles = open
       .filter((t) => room[t].seats >= item.party.size)
-      .sort((a, b) => holders.get(a)! - holders.get(b)! || room[a].seats - room[b].seats || a - b);
+      .sort((a, b) => (holders.get(a) ?? 0) - (holders.get(b) ?? 0) || room[a].seats - room[b].seats || a - b);
     for (const t of singles) this.once(step, [t]);
   }
 

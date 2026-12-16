@@ -10,6 +10,7 @@ import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { widgetOrigin, widgetServingFromEnv, servesWidgetOn } from "../src/lib/widget-page";
+import { must } from "./must";
 
 const POLICY =
   "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' https: data:; " +
@@ -175,7 +176,7 @@ describe("GET /w/{bookingKey} (C41)", () => {
       body: { name: "Staff", email: `wpage-${Date.now()}@example.com`, password: "password123" },
       asResponse: true,
     });
-    const cookie = signUp.headers.get("set-cookie")!.split(";")[0];
+    const cookie = must(signUp.headers.get("set-cookie")).split(";")[0];
     const plain = await page(v.key);
     for (const headers of [{ cookie }, { apikey: v.admin }]) {
       const res = await page(v.key, { headers });
@@ -225,7 +226,7 @@ describe("GET /w/embed.js (stage 10)", () => {
     const res = await app.request("/w/embed.js");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("/* embed */");
-    const etag = res.headers.get("etag")!;
+    const etag = must(res.headers.get("etag"));
     expect(etag).toMatch(/^"[A-Za-z0-9_-]{22}"$/);
     expect(Object.fromEntries(res.headers)).toEqual({
       "content-type": "text/javascript; charset=utf-8",
@@ -245,7 +246,7 @@ describe("GET /w/embed.js (stage 10)", () => {
 
   it("answers a new hash after the build changes, and 404 without a build", async () => {
     const before = (await app.request("/w/embed.js")).headers.get("etag");
-    const dist = process.env.WIDGET_DIST!;
+    const dist = must(process.env.WIDGET_DIST);
     writeFileSync(path.join(dist, "embed.js"), "/* embed, rebuilt */");
     utimesSync(path.join(dist, "embed.js"), new Date(), new Date(Date.now() + 5000));
     const after = await app.request("/w/embed.js");

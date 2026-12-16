@@ -134,16 +134,16 @@ describe("the guest's stored locale in emails (ADR-0024, C67)", () => {
     const res = await book("ntf-en-guest", "en");
     await notifyReservation(db, "ntf-en-guest", res.id, res.version, "confirmation");
     expect(sentTo(GUEST)).toHaveLength(1);
-    expect(sentTo(GUEST)[0]!.subject).toBe("Reservation confirmed: Thu, Nov 12, 21:00");
-    expect(sentTo(GUEST)[0]!.text).toContain("Your reservation is confirmed");
-    expect(sentTo(GUEST)[0]!.text).toContain("Day: Thursday, November 12");
+    expect(sentTo(GUEST)[0].subject).toBe("Reservation confirmed: Thu, Nov 12, 21:00");
+    expect(sentTo(GUEST)[0].text).toContain("Your reservation is confirmed");
+    expect(sentTo(GUEST)[0].text).toContain("Day: Thursday, November 12");
 
     const cancelled = await cancelReservation(db, "ntf-en-guest", res.id, "k2", null);
     if (!cancelled.ok) throw new Error("cancel failed");
     await notifyReservation(db, "ntf-en-guest", res.id, cancelled.version, "cancellation");
     expect(sentTo(GUEST)).toHaveLength(2);
-    expect(sentTo(GUEST)[1]!.subject).toBe("Reservation cancelled: Thu, Nov 12, 21:00");
-    expect(sentTo(GUEST)[1]!.text).toContain("Your reservation is cancelled");
+    expect(sentTo(GUEST)[1].subject).toBe("Reservation cancelled: Thu, Nov 12, 21:00");
+    expect(sentTo(GUEST)[1].text).toContain("Your reservation is cancelled");
   });
 
   it("writes a French guest's confirmation in French", async () => {
@@ -151,21 +151,21 @@ describe("the guest's stored locale in emails (ADR-0024, C67)", () => {
     const res = await book("ntf-fr-guest", "fr");
     await notifyReservation(db, "ntf-fr-guest", res.id, res.version, "confirmation");
     expect(sentTo(GUEST)).toHaveLength(1);
-    expect(sentTo(GUEST)[0]!.subject).toBe("Réservation confirmée : jeu. 12 nov., 21:00");
-    expect(sentTo(GUEST)[0]!.text).toContain("Votre réservation est confirmée");
-    expect(sentTo(GUEST)[0]!.text).toContain("Jour : jeudi 12 novembre");
+    expect(sentTo(GUEST)[0].subject).toBe("Réservation confirmée : jeu. 12 nov., 21:00");
+    expect(sentTo(GUEST)[0].text).toContain("Votre réservation est confirmée");
+    expect(sentTo(GUEST)[0].text).toContain("Jour : jeudi 12 novembre");
   });
 
   it("uses the restaurant's language for a reservation with no stored language, and es when it never set one", async () => {
     await seedLocaleVenue("ntf-en-venue", "en");
     const staffMade = await book("ntf-en-venue", null);
     await notifyReservation(db, "ntf-en-venue", staffMade.id, staffMade.version, "confirmation");
-    expect(sentTo(GUEST)[0]!.subject).toBe("Reservation confirmed: Thu, Nov 12, 21:00");
+    expect(sentTo(GUEST)[0].subject).toBe("Reservation confirmed: Thu, Nov 12, 21:00");
 
     await seedLocaleVenue("ntf-no-venue-locale", null);
     const plain = await book("ntf-no-venue-locale", null);
     await notifyReservation(db, "ntf-no-venue-locale", plain.id, plain.version, "confirmation");
-    expect(sentTo(GUEST)[0]!.subject).toBe("Reserva confirmada: jue 12 nov, 21:00");
+    expect(sentTo(GUEST)[0].subject).toBe("Reserva confirmada: jue 12 nov, 21:00");
   });
 
   it("writes the restaurant's notice in the restaurant's language, never the guest's", async () => {
@@ -173,15 +173,15 @@ describe("the guest's stored locale in emails (ADR-0024, C67)", () => {
     const french = await book("ntf-notice-es", "fr");
     await notifyReservation(db, "ntf-notice-es", french.id, french.version, "notice");
     expect(sentTo(STAFF)).toHaveLength(1);
-    expect(sentTo(STAFF)[0]!.subject).toBe("Nueva reserva: 2 personas, jue 12 nov a las 21:00");
-    expect(sentTo(STAFF)[0]!.text).toContain("Horario: dinner");
+    expect(sentTo(STAFF)[0].subject).toBe("Nueva reserva: 2 personas, jue 12 nov a las 21:00");
+    expect(sentTo(STAFF)[0].text).toContain("Horario: dinner");
 
     await seedLocaleVenue("ntf-notice-en", "en");
     const spanish = await book("ntf-notice-en", "es");
     await notifyReservation(db, "ntf-notice-en", spanish.id, spanish.version, "notice");
-    expect(sentTo(STAFF)[0]!.subject).toBe("New reservation: 2 guests, Thu, Nov 12 at 21:00");
+    expect(sentTo(STAFF)[0].subject).toBe("New reservation: 2 guests, Thu, Nov 12 at 21:00");
     // The same reservation's mail to the guest is still in the guest's language.
     await notifyReservation(db, "ntf-notice-en", spanish.id, spanish.version, "confirmation");
-    expect(sentTo(GUEST)[0]!.subject).toBe("Reserva confirmada: jue 12 nov, 21:00");
+    expect(sentTo(GUEST)[0].subject).toBe("Reserva confirmada: jue 12 nov, 21:00");
   });
 });

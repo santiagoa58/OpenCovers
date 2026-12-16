@@ -1,7 +1,9 @@
+import { cn } from "cn";
 import { LoadError } from "@/components/load-error";
 import { NoOpeningHours } from "@/components/no-opening-hours";
 import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { usePacing } from "@/hooks/use-pacing";
 import { useT } from "@/i18n";
 import { DayTimeline } from "./day-timeline";
@@ -14,8 +16,10 @@ type PacingViewProps = {
 };
 
 export function PacingView(props: PacingViewProps) {
+  // The chart fades in where its placeholder stood.
+  const arrival = useArrival(usePacing(props.venueId, props.date).isPending);
   return (
-    <section aria-labelledby="floor-pacing-title" className="space-y-3">
+    <section aria-labelledby="floor-pacing-title" className={cn("space-y-3", arrival)}>
       <PacingBody {...props} />
     </section>
   );

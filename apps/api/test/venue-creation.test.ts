@@ -9,6 +9,7 @@ import { auth } from "../src/lib/auth";
 import { formatTime, isValidTimeZone, localDateTime, toTimestamp } from "../src/lib/time";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -166,7 +167,7 @@ describe("POST /v1/venues input", () => {
       const res = await call(a, "POST", "/v1/venues", { name: "Z", timezone });
       expect(res.status).toBe(201);
       const [row] = await db.select().from(venues);
-      expect(row!.timezone).toBe(timezone);
+      expect(must(row).timezone).toBe(timezone);
     },
   );
 
@@ -175,7 +176,7 @@ describe("POST /v1/venues input", () => {
     const res = await call(a, "POST", "/v1/venues", { name: "Z", ...extra });
     expect(res.status).toBe(201);
     const [row] = await db.select().from(venues);
-    expect(row!.timezone).toBe("UTC");
+    expect(must(row).timezone).toBe("UTC");
   });
 });
 

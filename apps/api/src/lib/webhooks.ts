@@ -11,7 +11,6 @@ import {
   hostOf,
   resolveHost,
   type ResolvedAddress,
-  type ResolveHost,
   type TargetPolicy,
 } from "./webhook-target";
 

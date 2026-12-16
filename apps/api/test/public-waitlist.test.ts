@@ -2,6 +2,7 @@
 // email), C71 (caps), C72 (blocklist) and C73 (idempotency). The token, read, leave, staff routes, retention and
 // erasure are in public-waitlist-link.test.ts.
 import { and, eq, sql } from "drizzle-orm";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const mail = vi.hoisted(() => {
@@ -60,6 +61,7 @@ import {
   TOKEN,
   type Venue,
 } from "./waitlist-helpers";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -90,8 +92,8 @@ async function readSetting(v: Venue, apikey = v.admin) {
 }
 
 async function footprint(venueId: string) {
-  const count = async (table: any) =>
-    (await db.select({ n: sql<number>`count(*)::int` }).from(table).where(eq(table.venueId, venueId)))[0]!.n;
+  const count = async (table: PgTable & { venueId: AnyPgColumn }) =>
+    (await db.select({ n: sql<number>`count(*)::int` }).from(table).where(eq(table.venueId, venueId)))[0].n;
   return {
     waitlist: await count(waitlist),
     links: await count(waitlistLinks),
@@ -215,7 +217,8 @@ describe("C69 public waitlist join", () => {
     const answer = await res.json();
     expect(Object.keys(answer).sort()).toEqual(["entry", "waitlistToken"]);
     expect(answer.waitlistToken).toMatch(TOKEN);
-    const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.id, answer.waitlistToken.split(".")[0]));
+    const [maybeLink] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.id, answer.waitlistToken.split(".")[0]));
+    const link = must(maybeLink, "the link");
     expect(answer.entry).toEqual({
       venue: { name: v.name, locale: "es", theme: {}, phone: "+34 910 000 000", address: null },
       date: ahead(10),
@@ -223,12 +226,12 @@ describe("C69 public waitlist join", () => {
       partySize: 2,
       status: "waiting",
       guest: { contact: `${contact[0]}***@example.com` },
-      linkExpiresAt: link!.expiresAt.toISOString(),
+      linkExpiresAt: link.expiresAt.toISOString(),
     });
     const list = await staffList(v, ahead(10));
     expect(list.body.entries).toEqual([
       {
-        id: link!.entryId,
+        id: link.entryId,
         venueId: v.id,
         partySize: 2,
         zone: "",
@@ -247,7 +250,8 @@ describe("C69 public waitlist join", () => {
     // No window: nulls.
     const plain = await joined(v);
     const [row] = await db.select().from(waitlist).where(eq(waitlist.id, plain.entryId));
-    expect([row!.windowStart, row!.windowEnd]).toEqual([null, null]);
+    const { windowStart, windowEnd } = must(row, "the entry");
+    expect([windowStart, windowEnd]).toEqual([null, null]);
     expect(plain.answer.entry.window).toBeNull();
   });
 
@@ -402,7 +406,7 @@ describe("C69 public waitlist join", () => {
       body: { name: "Staff", email: `wl-staff-${Date.now()}@example.com`, password: "password123" },
       asResponse: true,
     });
-    const cookie = signUp.headers.get("set-cookie")!.split(";")[0]!;
+    const cookie = must(signUp.headers.get("set-cookie")).split(";")[0];
     const bad = joinBody(v, { guest: { name: "Ana", contact: "+34 600 123 456" } });
     expect(await snapshot(await join(v.key, bad, crypto.randomUUID(), { cookie }))).toEqual(await snapshot(await join(v.key, bad)));
     const res = await join(v.key, joinBody(v), crypto.randomUUID(), { cookie, apikey: v.admin });
@@ -468,9 +472,9 @@ describe("C70 consent, contact and the join email", () => {
     const { entryId } = await joined(v, { guest: { name: "Ana", contact } });
     const [{ after }] = (await db.execute(sql`select now() as after`)).rows as { after: Date }[];
     const [row] = await db.select().from(waitlist).where(eq(waitlist.id, entryId));
-    expect(row!.consentAt).not.toBeNull();
-    expect(row!.consentAt!.getTime()).toBeGreaterThanOrEqual(new Date(before).getTime());
-    expect(row!.consentAt!.getTime()).toBeLessThanOrEqual(new Date(after).getTime());
+    const consentAt = must(must(row).consentAt, "the consent time");
+    expect(consentAt.getTime()).toBeGreaterThanOrEqual(new Date(before).getTime());
+    expect(consentAt.getTime()).toBeLessThanOrEqual(new Date(after).getTime());
     // No guest record and no marketing consent: a later booking for the contact reads consent unknown (C14).
     expect(await db.select().from(guests).where(eq(guests.venueId, v.id))).toEqual([]);
     const booked = await staff(v, "POST", "/reservations", { date: ahead(10), time: "20:00", partySize: 2, guest: { name: "Ana", contact } });
@@ -486,13 +490,14 @@ describe("C70 consent, contact and the join email", () => {
     await settle();
     const mails = mailTo(contact);
     expect(mails).toHaveLength(1);
-    const [m] = mails;
-    const all = `${m!.subject}\n${m!.text}\n${m!.html}`;
+    const [maybeM] = mails;
+    const m = must(maybeM, "the join email");
+    const all = `${m.subject}\n${m.text}\n${m.html}`;
     expect(all).toContain(v.name);
-    expect(m!.text).toContain(formatEmailDay(date, "es"));
-    expect(m!.text).toContain("20:30–22:00");
-    expect(m!.text).toContain("3");
-    expect(m!.text).toContain(`/r/waitlist?lang=es#${token}`);
+    expect(m.text).toContain(formatEmailDay(date, "es"));
+    expect(m.text).toContain("20:30–22:00");
+    expect(m.text).toContain("3");
+    expect(m.text).toContain(`/r/waitlist?lang=es#${token}`);
     expect(all).not.toContain("Bartolomeo");
     // A refused join and a repeat send nothing.
     await join(v.key, joinBody(v, { date, guest: { name: "Ana", contact } }));
@@ -508,15 +513,15 @@ describe("C70 consent, contact and the join email", () => {
     const { token: frToken } = await joined(v, { guest: { name: "Ana", contact: none } });
     await settle();
     // The join's language writes the text and the link; without one, the venue's does.
-    expect(mailTo(en)[0]!.text).toContain(`/r/waitlist?lang=en#${enToken}`);
-    expect(mailTo(none)[0]!.text).toContain(`/r/waitlist?lang=fr#${frToken}`);
-    expect(mailTo(en)[0]!.text).toContain("You're on the waitlist");
-    expect(mailTo(en)[0]!.subject).toContain("You're on the waitlist at");
-    expect(mailTo(none)[0]!.text).toContain("Vous êtes sur la liste d'attente");
-    expect(mailTo(none)[0]!.subject).toContain("Sur liste d'attente chez");
-    for (const m of [mailTo(en)[0]!, mailTo(none)[0]!]) expect(m.text).not.toContain("lista de espera");
+    expect(mailTo(en)[0].text).toContain(`/r/waitlist?lang=en#${enToken}`);
+    expect(mailTo(none)[0].text).toContain(`/r/waitlist?lang=fr#${frToken}`);
+    expect(mailTo(en)[0].text).toContain("You're on the waitlist");
+    expect(mailTo(en)[0].subject).toContain("You're on the waitlist at");
+    expect(mailTo(none)[0].text).toContain("Vous êtes sur la liste d'attente");
+    expect(mailTo(none)[0].subject).toContain("Sur liste d'attente chez");
+    for (const m of [mailTo(en)[0], must(mailTo(none)[0])]) expect(m.text).not.toContain("lista de espera");
     // The entry stores no language.
-    expect(Object.keys((await db.select().from(waitlist).limit(1))[0]!)).not.toContain("locale");
+    expect(Object.keys((await db.select().from(waitlist).limit(1))[0])).not.toContain("locale");
   });
 
   it("answers the same and keeps the entry and link when the send fails, and never logs the token", async () => {
@@ -534,7 +539,7 @@ describe("C70 consent, contact and the join email", () => {
     expect((await db.select().from(waitlist).where(eq(waitlist.id, entryId)))).toHaveLength(1);
     expect((await readEntry(token)).status).toBe(200);
     expect(logs.some((l) => l.includes("waitlist_join"))).toBe(true);
-    for (const line of logs) expect(line).not.toContain(token.split(".")[1]!);
+    for (const line of logs) expect(line).not.toContain(token.split(".")[1]);
   });
 
   it("sends ten emails for ten joins by ten contacts on ten dates", async () => {
@@ -636,7 +641,7 @@ describe("C71 waitlist caps and waitlist_unavailable", () => {
       .select({ n: sql<number>`count(*)::int` })
       .from(waitlist)
       .where(and(eq(waitlist.venueId, w.id), eq(waitlist.date, ahead(8))));
-    expect(open[0]!.n).toBe(WAITLIST_CAPS.perDate);
+    expect(open[0].n).toBe(WAITLIST_CAPS.perDate);
   });
 
   it("neither counts toward nor is counted by the public create's caps", async () => {
@@ -665,7 +670,7 @@ describe("C71 waitlist caps and waitlist_unavailable", () => {
 
 describe("C72 guest blocklist on the public join", () => {
   async function blockContact(v: Venue, contact: string, key = blocklistKeys.current) {
-    await insertBlocklistEntry(db, v.id, blocklistHash(key, v.id, normalizeContact(contact, null)!), { reason: null, createdBy: "admin" });
+    await insertBlocklistEntry(db, v.id, blocklistHash(key, v.id, must(normalizeContact(contact, null))), { reason: null, createdBy: "admin" });
   }
 
   it("declines a blocked contact last, with the create's body, leaving no entry, link, key or email", async () => {
@@ -690,7 +695,7 @@ describe("C72 guest blocklist on the public join", () => {
     const v = await makeVenue();
     const contact = nextContact();
     expect(blocklistKeys.previous).not.toBeNull();
-    await blockContact(v, contact, blocklistKeys.previous!);
+    await blockContact(v, contact, must(blocklistKeys.previous));
     expect((await join(v.key, joinBody(v, { guest: { name: "Ana", contact } }))).status).toBe(409);
   });
 

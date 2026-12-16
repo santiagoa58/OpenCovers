@@ -45,6 +45,7 @@ import {
   TZ,
   type Venue,
 } from "./waitlist-helpers";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -95,7 +96,7 @@ describe("C74 waitlist token and entry read", () => {
       revokedAt: null,
       leaveKey: null,
     });
-    expect(rows[0]!.expiresAt.toISOString()).toBe(endOfDate(ahead(10), TZ).toISOString());
+    expect(rows[0].expiresAt.toISOString()).toBe(endOfDate(ahead(10), TZ).toISOString());
     // The database refuses a second link for the entry.
     await expect(
       db.insert(waitlistLinks).values({ id: crypto.randomUUID(), venueId: v.id, entryId, secretHash: "0".repeat(64), expiresAt: new Date() }),
@@ -153,7 +154,7 @@ describe("C74 waitlist token and entry read", () => {
     const { token } = await joined(v);
     const [linkId, secret] = token.split(".") as [string, string];
     const expired = await joined(v);
-    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(waitlistLinks.id, expired.token.split(".")[0]!));
+    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(waitlistLinks.id, expired.token.split(".")[0]));
     const left = await joined(v);
     expect((await leave(left.token)).status).toBe(200);
     const erased = await joined(v);
@@ -206,7 +207,7 @@ describe("C74 waitlist token and entry read", () => {
   it("works just before the expiry and fails just after, by the database clock", async () => {
     const v = await makeVenue();
     const { token } = await joined(v);
-    const id = token.split(".")[0]!;
+    const id = token.split(".")[0];
     await db.update(waitlistLinks).set({ expiresAt: sql`now() + interval '1 minute'` }).where(eq(waitlistLinks.id, id));
     expect((await readEntry(token)).status).toBe(200);
     await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 millisecond'` }).where(eq(waitlistLinks.id, id));
@@ -236,7 +237,7 @@ describe("C74 waitlist token and entry read", () => {
       vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void logs.push(args.map(String).join(" ")));
     }
     const { token, key } = await joined(v);
-    const secret = token.split(".")[1]!;
+    const secret = token.split(".")[1];
     await readEntry(token);
     await readEntry(`${crypto.randomUUID()}.${secret}`);
     await leave(token, key);
@@ -268,9 +269,10 @@ describe("C75 waitlist leave", () => {
     const view = await res.json();
     expect(view.status).toBe("cancelled");
     expect((await staffList(v, ahead(10))).body.entries).toEqual([]);
-    const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, entryId));
-    expect(link!.revokedAt).not.toBeNull();
-    expect(link!.leaveKey).toBe(`public:${key}`);
+    const [maybeLink] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, entryId));
+    const link = must(maybeLink, "the link");
+    expect(link.revokedAt).not.toBeNull();
+    expect(link.leaveKey).toBe(`public:${key}`);
     expect(await eventsOf(v.id)).toEqual([]);
     await new Promise((r) => setTimeout(r, 50));
     expect(mail.sent.length).toBe(mails);
@@ -306,7 +308,7 @@ describe("C75 waitlist leave", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("invalid_transition");
     const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, cancelled.entryId));
-    expect(link!.revokedAt).toBeNull();
+    expect(must(link).revokedAt).toBeNull();
     expect((await readEntry(cancelled.token)).status).toBe(200);
     const seated = await joined(v, { date: ahead(2) });
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, seated.entryId));
@@ -349,10 +351,11 @@ describe("C75 waitlist leave", () => {
       await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, c.entryId));
       const [left, seat] = await Promise.all([leave(c.token), staff(v, "POST", `/waitlist/${c.entryId}/seat`)]);
       expect([left.status, seat.status].sort()).toEqual([200, 409]);
-      const [row] = await db.select().from(waitlist).where(eq(waitlist.id, c.entryId));
-      const seated = await db.select().from(reservations).where(and(eq(reservations.venueId, v.id), eq(reservations.id, row!.reservationId ?? "-")));
-      expect(row!.status === "seated").toBe(seated.length === 1);
-      expect(["seated", "cancelled"]).toContain(row!.status);
+      const [maybeRow] = await db.select().from(waitlist).where(eq(waitlist.id, c.entryId));
+      const row = must(maybeRow, "the row");
+      const seated = await db.select().from(reservations).where(and(eq(reservations.venueId, v.id), eq(reservations.id, row.reservationId ?? "-")));
+      expect(row.status === "seated").toBe(seated.length === 1);
+      expect(["seated", "cancelled"]).toContain(row.status);
     }
   });
 
@@ -361,7 +364,7 @@ describe("C75 waitlist leave", () => {
     const { token, entryId } = await joined(v);
     await staff(v, "POST", `/waitlist/${entryId}/cancel`);
     const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, entryId));
-    expect(link!.revokedAt).toBeNull();
+    expect(must(link).revokedAt).toBeNull();
     expect((await readEntry(token)).status).toBe(200);
   });
 });
@@ -509,7 +512,7 @@ describe("C78 retention and erasure of public waitlist entries", () => {
     expect(created.status).toBe(200);
 
     const [guest] = await db.select({ id: guests.id }).from(guests).where(and(eq(guests.venueId, v.id), eq(guests.email, contact)));
-    const res = await erase(db, v.id, guest!.id);
+    const res = await erase(db, v.id, must(guest).id);
     expect(res.erasedWaitlistEntries).toBe(2);
     for (const t of [a.token, b.token]) await expectLinkInvalid(await readEntry(t));
     await expectLinkInvalid(await leave(b.token, keyA));

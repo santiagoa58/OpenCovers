@@ -136,3 +136,13 @@
   transition-duration: var(--transition-duration-sheet), var(--transition-duration-base), var(--transition-duration-sheet), var(--transition-duration-quick);
   transition-timing-function: var(--ease-enter);
 }
+
+/* With less motion the library turns every transition off, so a notice popped in and out. It still fades (index.css:
+   less motion, not none); it no longer travels. */
+@media (prefers-reduced-motion: reduce) {
+  .toaster.toaster [data-sonner-toast] {
+    transition-property: opacity !important;
+    transition-duration: var(--transition-duration-base) !important;
+    transition-timing-function: var(--ease-enter) !important;
+  }
+}

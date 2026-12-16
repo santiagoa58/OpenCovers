@@ -6,6 +6,7 @@ import { services } from "../src/db/schema";
 import { chooseLayout, dropChoice, layoutsView, saveLayouts } from "../src/lib/layouts";
 import { addDays, isoWeekday, toTimestamp } from "../src/lib/time";
 import { changes, DAY, GROUPS, layoutVenue, RAIN, TODAY, ZONE } from "./layout-helpers";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -141,7 +142,7 @@ describe("putting a layout on (C88)", () => {
     expect(asked).toMatchObject({ layoutId: null, reason: "choice", otherwise: { layoutId: "groups" } });
     expect((await v.send("GET", `/layouts?date=${DAY}`)).body.code).toBe("invalid_request");
     const at = async (date: string, time: string) =>
-      (await db.transaction((tx) => layoutsView(tx, v.id, toTimestamp(date, time, ZONE))))!.on;
+      must((await db.transaction((tx) => layoutsView(tx, v.id, toTimestamp(date, time, ZONE))))).on;
     expect(await at(addDays(TODAY, 2), "20:00")).toMatchObject({ layoutId: "groups", reason: "choice" });
     expect(await at(DAY, "20:00")).toMatchObject({ layoutId: null, reason: "choice" });
     expect(await at(DAY, "21:00")).toMatchObject({ layoutId: "groups" });

@@ -20,6 +20,7 @@ import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public
 import { publicApi, selfServiceApi, type SelfServiceToken } from "../../widget/src/api";
 import { createKeyedAction } from "../../widget/src/submit";
 import { saturdayAhead } from "./dates";
+import { must } from "./must";
 
 const POLICY =
   "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' https: data:; " +
@@ -72,7 +73,7 @@ describe("GET /r, the self-service page (ADR-0017 stage 6)", () => {
       body: { name: "Staff", email: `rpage-${Date.now()}@example.com`, password: "password123" },
       asResponse: true,
     });
-    const cookie = signUp.headers.get("set-cookie")!.split(";")[0];
+    const cookie = must(signUp.headers.get("set-cookie")).split(";")[0];
     for (const [query, init] of [
       ["?token=abc.def", {}],
       ["?lang=xx", {}],

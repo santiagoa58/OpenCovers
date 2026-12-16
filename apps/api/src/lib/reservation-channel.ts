@@ -35,6 +35,7 @@ export function applyChannel(
 ): { venue: ChannelVenue; serviceRows: ServiceRow[] } {
   if (channel.kind === "staff") return { venue, serviceRows };
   const { rules } = channel;
+  const { weekdays } = rules;
   return {
     venue: {
       ...venue,
@@ -47,7 +48,7 @@ export function applyChannel(
       .filter((s) => rules.services === null || rules.services.includes(s.name))
       .map((s) => ({
         ...s,
-        days: rules.weekdays === null ? s.days : s.days.filter((d) => rules.weekdays!.includes(d)),
+        days: weekdays === null ? s.days : s.days.filter((d) => weekdays.includes(d)),
         minPartySize: Math.max(s.minPartySize ?? 1, rules.minPartySize),
         maxPartySize: Math.min(s.maxPartySize ?? rules.maxPartySize, rules.maxPartySize),
       })),

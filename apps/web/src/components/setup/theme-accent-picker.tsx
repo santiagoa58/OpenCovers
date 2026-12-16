@@ -1,31 +1,30 @@
 import { useState } from "react";
 import { CheckIcon, PipetteIcon } from "lucide-react";
 import { cn } from "cn";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { useT } from "@/i18n";
 import { ACCENTS, accentOf, darkPaletteOf, fitAccent } from "@/lib/booking-look";
 import type { ThemeForm } from "@/lib/online-booking";
 import { ACCENT_NAMES } from "./theme-names";
 
-function AccentSwatches({ accent, onPick }: { accent: string | null; onPick: (hex: string) => void }) {
+function AccentSwatches({ accent }: { accent: string | null }) {
   const t = useT();
   return (
     <>
       {ACCENTS.map((option) => (
-        <button
+        <RadioGroupCard
           key={option.id}
-          type="button"
-          aria-pressed={accent === option.hex}
+          value={option.id}
           aria-label={t(ACCENT_NAMES[option.id])}
           title={t(ACCENT_NAMES[option.id])}
-          onClick={() => onPick(option.hex)}
           className={cn(
-            "grid size-11 place-items-center rounded-full border border-foreground/15 text-white press outline-none hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:size-10",
+            "grid size-11 place-items-center rounded-full border border-foreground/15 text-white hover:scale-105 sm:size-10",
             accent === option.hex && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
           )}
           style={{ background: option.hex }}
         >
           {accent === option.hex && <CheckIcon aria-hidden="true" className="size-5" />}
-        </button>
+        </RadioGroupCard>
       ))}
     </>
   );
@@ -84,14 +83,19 @@ export function ThemeAccentPicker({ theme, onPick }: { theme: ThemeForm; onPick:
   return (
     <div className="space-y-2">
       <p id="ob-accent-label" className="text-sm font-medium">{t("onlinebooking.look.color")}</p>
-      <fieldset aria-labelledby="ob-accent-label" className="flex flex-wrap gap-2.5">
-        <AccentSwatches
-          accent={accent}
-          onPick={(hex) => {
-            setPicked(null);
-            onPick(hex);
-          }}
-        />
+      {/* The swatch of any other color sits in the row with them; it is the browser's own picker, not one of the radios. */}
+      <RadioGroup
+        aria-labelledby="ob-accent-label"
+        value={preset?.id ?? ""}
+        onValueChange={(id) => {
+          const option = ACCENTS.find((each) => each.id === id);
+          if (!option) return;
+          setPicked(null);
+          onPick(option.hex);
+        }}
+        className="flex flex-wrap gap-2.5"
+      >
+        <AccentSwatches accent={accent} />
         <CustomSwatch
           accent={accent}
           custom={custom}
@@ -101,7 +105,7 @@ export function ThemeAccentPicker({ theme, onPick }: { theme: ThemeForm; onPick:
             onPick(hex);
           }}
         />
-      </fieldset>
+      </RadioGroup>
       <p data-testid="look-color-name" className="text-sm text-muted-foreground">
         {preset && t(ACCENT_NAMES[preset.id])}
         {custom && t("onlinebooking.accent.customValue", { hex: accent ?? "" })}

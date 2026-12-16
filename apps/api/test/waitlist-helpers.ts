@@ -7,6 +7,7 @@ import { services, tables, venues, waitlist, waitlistLinks } from "../src/db/sch
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve, type FormChallenge } from "../src/lib/public-challenge";
 import { addDays, localDateTime } from "../src/lib/time";
+import { must } from "./must";
 
 export const TZ = "Europe/Madrid";
 export const today = () => localDateTime(new Date(), TZ).date;
@@ -110,8 +111,8 @@ export async function joined(v: Venue, over: Record<string, unknown> = {}, key =
 }
 
 export async function entryOf(token: string): Promise<string> {
-  const [link] = await db.select({ entryId: waitlistLinks.entryId }).from(waitlistLinks).where(eq(waitlistLinks.id, token.split(".")[0]!));
-  return link!.entryId;
+  const [link] = await db.select({ entryId: waitlistLinks.entryId }).from(waitlistLinks).where(eq(waitlistLinks.id, token.split(".")[0]));
+  return must(link).entryId;
 }
 
 export const readEntry = (token: string | null, headers: Record<string, string> = {}) =>

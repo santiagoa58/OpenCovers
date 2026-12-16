@@ -82,7 +82,7 @@ function Title({ call, kind, destructive, headingId }: { call: ToolCall; kind: C
       <p
         className={cn(
           "flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold tracking-wide uppercase",
-          destructive ? "bg-destructive-solid text-white" : "bg-primary text-primary-foreground",
+          destructive ? "bg-destructive-solid text-destructive-solid-foreground" : "bg-primary text-primary-foreground",
         )}
       >
         <HourglassIcon aria-hidden="true" className="size-3.5" />

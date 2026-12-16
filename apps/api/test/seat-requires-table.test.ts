@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { events, reservations, services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { must } from "./must";
 
 const DATE = "2026-11-12";
 let requestCounter = 0;
@@ -80,7 +81,7 @@ async function eventCount(id: string, type: string) {
 
 async function freeTable(venueId: string, tableId: string) {
   const all = (await (await call(venueId, "/reservations")).json()).reservations as { id: string; tables: string[] }[];
-  const holder = all.find((r) => r.tables.includes(tableId))!;
+  const holder = must(all.find((r) => r.tables.includes(tableId)));
   expect((await post(venueId, holder.id, "cancel")).status).toBe(200);
 }
 

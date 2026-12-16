@@ -24,12 +24,15 @@ export function PanelContent({
   onClose,
   onMoveOnFloor,
   readOnly,
+  className,
 }: {
   venueId: string;
   reservation: Reservation;
   onClose: () => void;
   onMoveOnFloor?: (reservation: Reservation) => void;
   readOnly: boolean;
+  /** On the header and the body: how they arrive when they take the place of the placeholder. */
+  className?: string;
 }) {
   const chosen = useChosenTables(venueId, r, readOnly);
   const panel = usePanelActions(venueId, r, chosen, onClose);
@@ -39,8 +42,8 @@ export function PanelContent({
 
   return (
     <>
-      <PanelHeader reservation={r} names={chosen.names} />
-      <SheetBody>
+      <PanelHeader reservation={r} names={chosen.names} className={className} />
+      <SheetBody className={className}>
         {!readOnly && r.status !== "cancelled" && (
           <PanelStatusActions reservation={r} chosen={chosen} panel={panel} onCancel={() => setConfirmCancel(true)} />
         )}
@@ -65,11 +68,11 @@ export function PanelContent({
   );
 }
 
-function PanelHeader({ reservation: r, names }: { reservation: Reservation; names: (ids: string[]) => string }) {
+function PanelHeader({ reservation: r, names, className }: { reservation: Reservation; names: (ids: string[]) => string; className?: string }) {
   const t = useT();
   const displayTime = useTimeDisplay();
   return (
-    <SheetHeader>
+    <SheetHeader className={className}>
       <div className="flex flex-wrap items-center gap-2">
         <SheetTitle className="min-w-0 break-words">{r.guest.name || t("agenda.rowGuestless")}</SheetTitle>
         <StatusBadge status={r.status} />

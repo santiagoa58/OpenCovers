@@ -34,6 +34,16 @@ describe("AnimatedRows", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("folds a leaving row shut, so what is under it closes the gap with it", async () => {
+    const { rerender } = render(<List names={["Garcia", "Okafor", "Patel"]} />);
+    // Motion's features load after the first paint, as in the app.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const okafor = screen.getByRole("button", { name: "Okafor" }).closest("li") as HTMLElement;
+    rerender(<List names={["Garcia", "Patel"]} />);
+    await waitFor(() => expect(okafor.style.overflow).toBe("hidden"));
+    await waitFor(() => expect(okafor).not.toBeInTheDocument());
+  });
+
   it("keeps the focus where it was when another row leaves", async () => {
     const { rerender } = render(<List names={["Garcia", "Okafor", "Patel"]} />);
     const patel = screen.getByRole("button", { name: "Patel" });

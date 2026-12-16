@@ -56,6 +56,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
         empty={entries.length === 0}
         loadingContent={<WaitlistSkeleton />}
         emptyContent={<EmptyWaitlist onAdd={() => setAddOpen(true)} />}
+        className="space-y-5"
       >
         <WaitlistSummary entries={entries} now={now} />
         <ol className="relative divide-y overflow-hidden rounded-xl border bg-card">

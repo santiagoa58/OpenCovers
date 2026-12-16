@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Ticker } from "@/components/ui/ticker";
 import { useT } from "@/i18n";
 import type { WaitlistEntry } from "@/lib/api";
 import { waitText, waitTone, type WaitTone } from "./wait";
@@ -56,7 +57,9 @@ function Figure({ label, value, className }: { label: string; value: string | nu
   return (
     <div className="flex min-w-0 flex-col-reverse px-3 py-2.5 max-xs:flex-row max-xs:items-baseline max-xs:justify-between max-xs:gap-3 max-2xs:flex-col-reverse max-2xs:items-start max-2xs:gap-0 sm:px-4">
       <dt className="truncate text-xs text-muted-foreground max-xs:text-sm max-xs:whitespace-normal">{label}</dt>
-      <dd className={cn("font-display text-2xl whitespace-nowrap tabular-nums", className)}>{value}</dd>
+      <dd className={cn("font-display text-xl text-balance tabular-nums sm:text-2xl", className)}>
+        <Ticker value={value} />
+      </dd>
     </div>
   );
 }

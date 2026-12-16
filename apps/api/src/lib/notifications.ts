@@ -1,7 +1,7 @@
 import { and, count, eq, gt, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { reservations, sentEmails, venues } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { resolveEmailLocale } from "./email-messages";
 import { emailVenue } from "./email-venue";
 import { icsUid } from "./ics";
@@ -76,7 +76,7 @@ export async function notifyReservation(
     const venue = (
       await db.select().from(venues).where(eq(venues.id, venueId)).limit(1)
     )[0];
-    if (!venue || !venue.notificationsEnabled) return;
+    if (!venue?.notificationsEnabled) return;
 
     const reservation = (
       await db

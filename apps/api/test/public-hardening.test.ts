@@ -37,6 +37,7 @@ import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
 import { addDays, localDateTime } from "../src/lib/time";
 import { widgetCsp } from "../src/lib/widget-page";
+import { must } from "./must";
 
 const config = challengeConfigFromEnv();
 const today = () => localDateTime(new Date(), "Europe/Madrid").date;
@@ -116,7 +117,7 @@ async function book(v: Venue, overrides: Record<string, unknown> = {}) {
   if (res.status !== 200) throw new Error(`create failed: ${await res.text()}`);
   const { selfServiceToken } = await res.json();
   const link = await findLink(db, selfServiceToken);
-  return { id: link!.reservationId, token: selfServiceToken as string, createKey, body };
+  return { id: must(link).reservationId, token: selfServiceToken as string, createKey, body };
 }
 
 function modify(token: string, payload: unknown) {
@@ -272,18 +273,19 @@ describe("public horizon and retention", () => {
       .update(reservations)
       .set({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000), date: "2020-01-01" })
       .where(eq(reservations.id, realId));
-    const [{ guestId }] = await db.select({ guestId: reservations.guestId }).from(reservations).where(eq(reservations.id, realId));
-    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId!));
+    const [{ guestId: bookedGuest }] = await db.select({ guestId: reservations.guestId }).from(reservations).where(eq(reservations.id, realId));
+    const guestId = must(bookedGuest, "the guest of the booking");
+    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId));
 
     const stranger = await book(v, { date: ahead(300), guest: { name: "Stranger", contact } });
-    const [guest] = await db.select().from(guests).where(eq(guests.id, guestId!));
+    const [guest] = await db.select().from(guests).where(eq(guests.id, guestId));
     expect(guest.lastVisitAt.getTime()).toBeLessThanOrEqual(Date.now());
     expect((await cancel(stranger.token)).status).toBe(200);
 
-    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId!));
+    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId));
     await db.update(venues).set({ retentionDays: 30 }).where(eq(venues.id, v.id));
     await runRetention(db);
-    const [after] = await db.select().from(guests).where(eq(guests.id, guestId!));
+    const [after] = await db.select().from(guests).where(eq(guests.id, guestId));
     expect(after.email).toBeNull();
     const [cancelled] = await db.select().from(reservations).where(eq(reservations.id, stranger.id));
     expect(cancelled.erased).toBe(true);

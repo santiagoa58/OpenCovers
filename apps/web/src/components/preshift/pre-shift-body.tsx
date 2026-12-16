@@ -1,7 +1,11 @@
+import { useState } from "react";
 import { ClipboardListIcon } from "lucide-react";
+import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
+import { AnimatedRows } from "@/components/ui/motion-list";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { Stat } from "@/components/stat";
 import { useT } from "@/i18n";
 import type { FloorTable } from "@/lib/api";
@@ -10,15 +14,19 @@ import { parseReservationCommentary } from "@/lib/reservation-commentary";
 import { PreShiftRowView } from "./pre-shift-row";
 import { usePreShiftRows } from "./use-pre-shift-rows";
 
+/** The totals and the list as they will stand, so the figures arrive in the places held for them. */
 function PreShiftSkeleton() {
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3 sm:grid-cols-4">
         {[0, 1, 2, 3].map((n) => (
-          <Skeleton key={n} className="h-24" />
+          <div key={n}>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-0.5 h-8 w-10" />
+          </div>
         ))}
       </div>
-      <Skeleton className="h-64 w-full" />
+      <Skeleton className="h-64 w-full rounded-xl" />
     </div>
   );
 }
@@ -39,11 +47,18 @@ export function PreShiftBody({
 }) {
   const t = useT();
   const { agenda, rows, missingPending, missingError, missingFetching, retryMissing } = usePreShiftRows(venueId, date, time, floorTables);
+  const waiting = agenda.isPending || missingPending;
+  const arrival = useArrival(waiting);
+  // Another time or day is another list: it fades in whole, while a party that comes or goes at the same time
+  // arrives or leaves on its own, as in the other lists. The list the view opens with just shows.
+  const [firstList] = useState(`${date}:${time}`);
+  const list = `${date}:${time}`;
 
-  if (agenda.isPending || missingPending) return <PreShiftSkeleton />;
+  if (waiting) return <PreShiftSkeleton />;
   if (agenda.isError && !agenda.data) {
     return (
       <LoadError
+        className={arrival}
         what={t("preshift.loadWhat")}
         error={agenda.error}
         retrying={agenda.isRefetching}
@@ -52,11 +67,12 @@ export function PreShiftBody({
     );
   }
   if (missingError && rows.length === 0) {
-    return <LoadError what={t("preshift.loadWhat")} error={missingError.error} retrying={missingFetching} onRetry={retryMissing} />;
+    return <LoadError className={arrival} what={t("preshift.loadWhat")} error={missingError.error} retrying={missingFetching} onRetry={retryMissing} />;
   }
   if (rows.length === 0) {
     return (
       <EmptyState
+        className={arrival}
         icon={ClipboardListIcon}
         title={t("preshift.empty.title")}
         description={t("preshift.empty.description")}
@@ -65,23 +81,28 @@ export function PreShiftBody({
   }
   const reservedIds = new Set(floorTables.filter((table) => table.occupied).map((table) => table.reservationId));
   return (
-    <>
+    <div className={cn("space-y-4", arrival)}>
       {missingError && (
         <LoadError what={t("preshift.loadWhat")} error={missingError.error} compact retrying={missingFetching} onRetry={retryMissing} />
       )}
       <PreShiftTotals rows={rows} />
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card print:rounded-none print:border-x-0">
-        {rows.map((row) => (
-          <PreShiftRowView
-            key={row.reservation.id}
-            row={row}
-            selectedDate={date}
-            reservedAtTime={reservedIds.has(row.reservation.id)}
-            onOpen={onOpen ? () => onOpen(row.reservation.id) : undefined}
-          />
-        ))}
+      <ul
+        key={list}
+        className={cn("divide-y overflow-hidden rounded-xl border bg-card print:rounded-none print:border-x-0", list !== firstList && "animate-fade")}
+      >
+        <AnimatedRows>
+          {rows.map((row) => (
+            <PreShiftRowView
+              key={row.reservation.id}
+              row={row}
+              selectedDate={date}
+              reservedAtTime={reservedIds.has(row.reservation.id)}
+              onOpen={onOpen ? () => onOpen(row.reservation.id) : undefined}
+            />
+          ))}
+        </AnimatedRows>
       </ul>
-    </>
+    </div>
   );
 }
 

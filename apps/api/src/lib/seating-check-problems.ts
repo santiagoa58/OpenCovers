@@ -114,12 +114,18 @@ export class DayCheck {
     return this.open.filter((slot) => this.refusals(entry, slot.time, slot.start, true).length === 0);
   }
 
+  private keyOf(ref: string): PartyRef {
+    const key = this.keys.get(ref);
+    if (key === undefined) throw new Error(`A fix names the party ${ref}, which is not in the plan`);
+    return key;
+  }
+
   private fixesOf(entry: Entry): SeatingProblem["fixes"] {
     const fixes =
       this.found.get(entry) ??
       fixesFor(this.day.room, entry, this.slotsFor(entry)).map((fix) => ({
         kind: fix.kind,
-        edits: fix.edits.map(({ ref, ...edit }) => ({ ...this.keys.get(ref)!, ...edit })),
+        edits: fix.edits.map(({ ref, ...edit }) => ({ ...this.keyOf(ref), ...edit })),
       }));
     this.found.set(entry, fixes);
     return fixes;

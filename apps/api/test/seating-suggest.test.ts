@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEAT_FIRST, suggestTables, type SeatFirst, type SuggestParty, type SuggestTable, type Taken } from "../src/lib/seating-suggest";
+import { must } from "./must";
 
 const HOUR = 3_600_000;
 const table = (name: string, seats: number, zone = ""): SuggestTable => ({ id: name.toLowerCase(), name, seats, zone });
@@ -31,7 +32,7 @@ function score(parties: SuggestParty[], tables: SuggestTable[], placed: Record<s
   const sizes = [...new Set(free.map((p) => p.size))].sort((a, b) => b - a);
   const first = firstScores(seatFirst, { guests, parties: out.length, bySize: sizes.map((size) => out.filter((p) => p.size === size).length) });
   const seated = free.filter((p) => placed[p.ref].length > 0);
-  const seats = (ids: string[]) => ids.reduce((sum, id) => sum + tables.find((t) => t.id === id)!.seats, 0);
+  const seats = (ids: string[]) => ids.reduce((sum, id) => sum + must(tables.find((t) => t.id === id)).seats, 0);
   return [
     ...first,
     seated.filter((p) => [...placed[p.ref]].sort().join() !== [...p.tables].sort().join()).length,
@@ -51,13 +52,13 @@ function bruteForce(parties: SuggestParty[], tables: SuggestTable[], taken: Take
   const busy = (p: SuggestParty, id: string) =>
     taken.some((t) => t.tableId === id && t.start < p.end && p.start < t.end) ||
     parties.some((o) => o.fixed && clash(o, p) && o.tables.includes(id));
-  const seats = (ids: string[]) => ids.reduce((sum, id) => sum + tables.find((t) => t.id === id)!.seats, 0);
+  const seats = (ids: string[]) => ids.reduce((sum, id) => sum + must(tables.find((t) => t.id === id)).seats, 0);
   const valid = (p: SuggestParty) =>
     p.tables.length > 0 && seats(p.tables) >= p.size && !p.tables.some((id) => busy(p, id)) &&
     !free.some((o) => o !== p && clash(o, p) && o.tables.some((id) => p.tables.includes(id)));
   const options = free.map((p) => subsets.filter((set) =>
     set.length === 0 ? !valid(p) : seats(set) >= p.size && !set.some((id) => busy(p, id)) &&
-      (p.zone === "" || set.join() === p.tables.join() || set.every((id) => tables.find((t) => t.id === id)!.zone === p.zone))));
+      (p.zone === "" || set.join() === p.tables.join() || set.every((id) => must(tables.find((t) => t.id === id)).zone === p.zone))));
   let best: number[] | null = null;
   const placed: Record<string, string[]> = {};
   (function walk(i: number) {
@@ -72,7 +73,7 @@ function bruteForce(parties: SuggestParty[], tables: SuggestTable[], taken: Take
       walk(i + 1);
     }
   })(0);
-  return best!;
+  return must(best);
 }
 
 describe("suggestTables", () => {
@@ -152,9 +153,9 @@ describe("suggestTables", () => {
     for (const a of parties) {
       for (const b of parties) {
         if (a === b || !clash(a, b)) continue;
-        expect(found.tables.get(a.ref)!.filter((id) => found.tables.get(b.ref)!.includes(id))).toEqual([]);
+        expect(must(found.tables.get(a.ref)).filter((id) => must(found.tables.get(b.ref)).includes(id))).toEqual([]);
       }
-      if (a.tables.length) expect(found.tables.get(a.ref)!.length).toBeGreaterThan(0);
+      if (a.tables.length) expect(must(found.tables.get(a.ref)).length).toBeGreaterThan(0);
     }
     expect(took).toBeLessThan(1000);
   });

@@ -32,7 +32,7 @@ export function pickTables(free: PickTable[], partySize: number): string[] | nul
 
   // One table is the common case and needs no arithmetic.
   const single = sizes.find((seats) => seats >= partySize);
-  if (single !== undefined) return [bySize.get(single)!.sort(compareTables)[0].id];
+  if (single !== undefined) return [withSeats(bySize, single).sort(compareTables)[0].id];
 
   const needed = fewestTables(bySize, sizes, partySize);
   if (needed === null) return null;
@@ -42,12 +42,17 @@ export function pickTables(free: PickTable[], partySize: number): string[] | nul
   return takeTables(bySize, sizes, sums, needed, total);
 }
 
+/** The tables of one size. The sizes come from the map's own keys, so the empty answer never shows. */
+function withSeats(bySize: Map<number, PickTable[]>, seats: number): PickTable[] {
+  return bySize.get(seats) ?? [];
+}
+
 /** How many tables the party needs at least, largest first. Null when all of them cannot seat it. */
 function fewestTables(bySize: Map<number, PickTable[]>, sizes: number[], partySize: number): number | null {
   let needed = 0;
   let reached = 0;
   for (const seats of [...sizes].reverse()) {
-    for (let i = 0; i < bySize.get(seats)!.length && reached < partySize; i++) {
+    for (let i = 0; i < withSeats(bySize, seats).length && reached < partySize; i++) {
       reached += seats;
       needed++;
     }
@@ -60,7 +65,7 @@ function reachableSums(bySize: Map<number, PickTable[]>, sizes: number[], needed
   const sums: bigint[][] = Array.from({ length: sizes.length + 1 }, () => Array<bigint>(needed + 1).fill(0n));
   sums[sizes.length][0] = 1n;
   for (let i = sizes.length - 1; i >= 0; i--) {
-    const available = bySize.get(sizes[i])!.length;
+    const available = withSeats(bySize, sizes[i]).length;
     for (let n = 0; n <= needed; n++) {
       for (let taken = 0; taken <= Math.min(available, n); taken++) {
         sums[i][n] |= sums[i + 1][n - taken] << BigInt(taken * sizes[i]);
@@ -76,7 +81,7 @@ function takeTables(bySize: Map<number, PickTable[]>, sizes: number[], sums: big
   let left = needed;
   let rest = total;
   for (let i = 0; i < sizes.length && left > 0; i++) {
-    const tables = bySize.get(sizes[i])!.sort(compareTables);
+    const tables = withSeats(bySize, sizes[i]).sort(compareTables);
     let take = Math.min(tables.length, left);
     while (take * sizes[i] > rest || ((sums[i + 1][left - take] >> BigInt(rest - take * sizes[i])) & 1n) === 0n) take--;
     picked.push(...tables.slice(0, take).map((table) => table.id));

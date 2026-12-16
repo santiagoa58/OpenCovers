@@ -8,6 +8,7 @@ import { migrateDb } from "../src/db/migrate";
 import { services, venueOnlineBooking, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { DEFAULT_BACKGROUND, DEFAULT_DARK_BACKGROUND, DEFAULT_DARK_TEXT, DEFAULT_TEXT } from "../src/lib/online-booking";
+import { must } from "./must";
 
 const KEY = /^pk_[A-Za-z0-9_-]{22}$/;
 
@@ -86,9 +87,10 @@ describe("online booking settings", () => {
 
   it("response keys equal the OpenAPI schema, and the save adds only warnings", async () => {
     const block = schemaBlock("OnlineBooking");
-    const required = block
-      .slice(block.indexOf("required:"), block.indexOf("properties:"))
-      .match(/^ {8}- ([A-Za-z]+)$/gm)!
+    const required = must(
+      block.slice(block.indexOf("required:"), block.indexOf("properties:")).match(/^ {8}- ([A-Za-z]+)$/gm),
+      "the required list",
+    )
       .map((l) => l.trim().slice(2))
       .sort();
     const body = await read();

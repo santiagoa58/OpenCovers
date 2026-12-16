@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useId, useRef } from "react";
 import { PaperclipIcon, XIcon } from "lucide-react";
 import { FieldMessage, StickyFooter } from "@/components/form-parts";
@@ -6,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { Textarea } from "@/components/ui/textarea";
 import { useT, type Translate } from "@/i18n";
 import { attachmentAccept } from "@/lib/assistant-files";
@@ -69,12 +71,12 @@ function readLabel(list: ReadList, t: Translate): string {
 }
 
 /** The form that gives the assistant a list to read, as files or pasted words. */
-function ListForm({ list, byHand, onClose }: { list: ReadList; byHand: React.ReactNode; onClose: () => void }) {
+function ListForm({ list, byHand, onClose, className }: { list: ReadList; byHand: React.ReactNode; onClose: () => void; className?: string }) {
   const t = useT();
   const id = useId();
   const { draft, failure, reading, ready, read } = list;
   return (
-    <form noValidate onSubmit={(event) => void read(event)} className="space-y-4">
+    <form noValidate onSubmit={(event) => void read(event)} className={cn("space-y-4", className)}>
       <ListFiles list={list} />
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-text`}>{t("seating.list.paste")}</Label>
@@ -109,15 +111,16 @@ function ListForm({ list, byHand, onClose }: { list: ReadList; byHand: React.Rea
 function ListBody({ list, byHand, onClose }: { list: ReadList; byHand: React.ReactNode; onClose: () => void }) {
   const t = useT();
   const { catalog } = list;
+  const arrival = useArrival(catalog.isPending);
   if (catalog.isPending) return <Skeleton className="h-40 w-full" />;
   if (catalog.isError) {
     return (
-      <InlineAlert tone="info" title={t("seating.list.needsAssistant")} action={byHand}>
+      <InlineAlert tone="info" title={t("seating.list.needsAssistant")} action={byHand} className={arrival}>
         {errorMessage(catalog.error, t("assistant.statusFailed"))}
       </InlineAlert>
     );
   }
-  return <ListForm list={list} byHand={byHand} onClose={onClose} />;
+  return <ListForm list={list} byHand={byHand} onClose={onClose} className={arrival} />;
 }
 
 /** A list of parties as a photo, a file or pasted text. The assistant's model reads it; a person checks what it read. */

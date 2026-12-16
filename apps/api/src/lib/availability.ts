@@ -35,7 +35,7 @@ export async function gridAvailability(
   let next = 0;
   for (const { service, requests } of starts) {
     result[service.name] = requests.flatMap((request) => {
-      const reasons = judged[next++]!;
+      const reasons = judged[next++];
       if (reasons.some((r) => r.code === "outside_hours")) return [];
       return [{ date: request.date, time: request.time, available: reasons.length === 0, codes: reasons.map((r) => r.code) }];
     });

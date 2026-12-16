@@ -25,19 +25,3 @@ export const tabId = (id: string) => `settings-tab-${id}`;
  * a store of its own (`floor-draft.ts`), so it survives the tab being closed.
  */
 export const KEEP_MOUNTED = new Set<SettingsTab>(["venue", "extras"]);
-
-/** The tab a key moves to from the tab at `index`, wrapping round at both ends, or null when the key moves nowhere. */
-export function tabAfterKey(key: string, index: number, last: number): number | null {
-  switch (key) {
-    case "ArrowRight":
-      return index === last ? 0 : index + 1;
-    case "ArrowLeft":
-      return index === 0 ? last : index - 1;
-    case "Home":
-      return 0;
-    case "End":
-      return last;
-    default:
-      return null;
-  }
-}

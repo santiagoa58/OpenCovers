@@ -16,7 +16,7 @@ function declaresBody(headers: Headers): boolean {
 }
 
 function isJson(contentType: string): boolean {
-  return contentType.split(";")[0]!.trim().toLowerCase() === "application/json";
+  return contentType.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
 /**

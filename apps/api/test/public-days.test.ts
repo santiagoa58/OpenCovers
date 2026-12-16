@@ -150,7 +150,7 @@ describe("C63 public day status", () => {
     await fill(v, addDays(start, 2));
     const { body } = await days(v, `from=${start}&days=4&partySize=2`);
     expect(body.days.map((d) => d.status)).toEqual(["closed", "closed", "full", "available"]);
-    expect(body.days[3]!.firstTime).toBe("20:00");
+    expect(body.days[3].firstTime).toBe("20:00");
     expect(body.days.slice(0, 3).every((d) => d.firstTime === null)).toBe(true);
     const past = await days(v, `from=${addDays(today(), -1)}&days=1&partySize=2`);
     expect(past.body.days).toEqual([{ date: addDays(today(), -1), status: "outside_window", firstTime: null }]);
@@ -201,7 +201,7 @@ describe("C63 public day status", () => {
     }
     expect((await times(v, today(), 2)).times).toEqual([]);
     const { body } = await days(v, "days=1&partySize=2");
-    expect(body.days[0]!.status).toBe("full");
+    expect(body.days[0].status).toBe("full");
   });
 
   it("defaults to 12 dates from today, and days 1 and 14 give 1 and 14", async () => {

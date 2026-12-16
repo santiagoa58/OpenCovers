@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { api, type Invitation, type InvitationStatus, type Member } from "@/lib/api";
 import { useDateTimeDisplay } from "@/lib/time-format";
 import { errorMessage } from "@/lib/error-message";
@@ -211,9 +212,11 @@ function CardBody({
   empty: ReactNode;
   children: ReactNode;
 }) {
+  // What follows the placeholder fades in where it stood.
+  const arrival = useArrival(pending);
   if (pending) return <Skeleton className="h-24 w-full" />;
-  if (error) return <LoadError compact title={errorTitle} error={error} retrying={retrying} onRetry={onRetry} />;
-  return empty ?? children;
+  if (error) return <LoadError compact title={errorTitle} error={error} retrying={retrying} onRetry={onRetry} className={arrival} />;
+  return <div className={arrival}>{empty ?? children}</div>;
 }
 
 function MembersCard({ venueId }: { venueId: string }) {

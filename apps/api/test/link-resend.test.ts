@@ -26,6 +26,7 @@ import { emailVenue } from "../src/lib/email-venue";
 import { buildLinkEmail } from "../src/lib/mailer";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime } from "../src/lib/time";
+import { must } from "./must";
 
 const config = challengeConfigFromEnv();
 const ahead = (days: number) => addDays(localDateTime(new Date(), "Europe/Madrid").date, days);
@@ -232,7 +233,7 @@ describe("a resend rotates the link and mails the stored address", () => {
     expect(tokensIn(message.text)).toHaveLength(LINK_RESEND.perEmail);
     const dates = [...message.text.matchAll(/^Día: (.+)$/gm)].map((m) => m[1]);
     expect(dates).toEqual([1, 2, 3, 4, 5].map((d) => formatEmailDay(ahead(d), "es")));
-    const latest = booked.find((b) => b.day === LINK_RESEND.perEmail + 1)!;
+    const latest = must(booked.find((b) => b.day === LINK_RESEND.perEmail + 1));
     expect((await read(latest.token)).status).toBe(200);
   });
 
@@ -329,7 +330,7 @@ describe("caps keep the route from being a mail relay", () => {
     const sent = mailTo(contact);
     expect(sent).toHaveLength(LINK_RESEND.perReservation);
     expect((await ledger(b.id)).map((r) => r.version).sort()).toEqual([1, 2, 3]);
-    const [last] = tokensIn(sent.at(-1)!.text);
+    const [last] = tokensIn(must(sent.at(-1)).text);
     expect((await read(last)).status).toBe(200);
   });
 

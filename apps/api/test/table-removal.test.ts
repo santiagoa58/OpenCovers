@@ -24,6 +24,7 @@ import {
 import { applySeatingPlan } from "../src/lib/seating-plan";
 import { addDays, localDateTime } from "../src/lib/time";
 import { PARK, dropParkTrigger, holdPark, installParkTrigger, parked, waitUntil } from "./event-park";
+import { must } from "./must";
 
 // C81, ADR-0030: a table that a reservation still holds cannot be removed.
 const TZ = "Europe/Madrid";
@@ -169,7 +170,7 @@ describe("removing a table that reservations hold (C81)", () => {
 
   it("puts a removed table back as it was, and its past reservations name it again", async () => {
     const v = await seedVenue();
-    const before = (await listTables(db, v)).find((t) => t.id === "t1")!;
+    const before = must((await listTables(db, v)).find((t) => t.id === "t1"));
     const past = await book(v, YESTERDAY);
     expect(await deleteTable(db, v, "t1")).toEqual({ ok: true });
     // What the staff app's Undo sends: the same id, then its place on the plan.

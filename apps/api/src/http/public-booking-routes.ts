@@ -275,7 +275,7 @@ publicBookingRoutes.post("/v1/public/:bookingKey/waitlist", async (c) => {
   }
   const result = await joinWaitlist(db, target, input, storedKey(key));
   if (!result.ok) return sendError(c, result.code);
-  if (result.token) void sendJoinEmail(db, target, input, result.token, linkOrigin);
+  if (result.token) void sendJoinEmail(target, input, result.token, linkOrigin);
   const entry = await waitlistGuestView(db, target, result.entryId);
   if (!entry) return sendError(c, "invalid_request");
   return c.json({ entry, waitlistToken: result.token });

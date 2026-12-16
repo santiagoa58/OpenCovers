@@ -512,7 +512,7 @@ describe("public routes (C52)", () => {
   it("limits every GET under /v1/public by address with public_read", async () => {
     const { app } = build({ ...TRUST, RATE_LIMIT_PUBLIC_READ: "2/1m" });
     const paths = [`/v1/public/${KEY_A}`, `/v1/public/${KEY_A}/availability?date=2030-06-01&partySize=2`, `/v1/public//${KEY_B}/`];
-    const out = await statuses(3, (i) => call(app, "GET", paths[i]!, { ip: "203.0.113.70" }));
+    const out = await statuses(3, (i) => call(app, "GET", paths[i], { ip: "203.0.113.70" }));
     expect(out).toEqual([200, 200, 429]);
     expect((await call(app, "GET", `/v1/public/${KEY_A}`, { ip: "203.0.113.71" })).status).toBe(200);
   });
@@ -520,7 +520,7 @@ describe("public routes (C52)", () => {
   it("limits public creates and resends by address with public_booking", async () => {
     const { app } = build({ ...TRUST, RATE_LIMIT_PUBLIC_BOOKING: "2/1h" });
     const paths = [CREATE_A, `/v1/public/${KEY_B}/self-service/resend`, `${CREATE_A}/`];
-    const out = await statuses(3, (i) => call(app, "POST", paths[i]!, { ip: "203.0.113.72" }));
+    const out = await statuses(3, (i) => call(app, "POST", paths[i], { ip: "203.0.113.72" }));
     expect(out).toEqual([200, 200, 429]);
   });
 
@@ -579,9 +579,9 @@ describe("public routes (C52)", () => {
   it("shares the create's public_booking budget with the waitlist join, and its public_venue budget (C52)", async () => {
     const { app } = build({ ...TRUST, RATE_LIMIT_PUBLIC_BOOKING: "2/1h" });
     const JOIN_A = `/v1/public/${KEY_A}/waitlist`;
-    expect(await statuses(3, (i) => call(app, "POST", [CREATE_A, JOIN_A, JOIN_A][i]!, { ip: "203.0.113.120" }))).toEqual([200, 200, 429]);
+    expect(await statuses(3, (i) => call(app, "POST", [CREATE_A, JOIN_A, JOIN_A][i], { ip: "203.0.113.120" }))).toEqual([200, 200, 429]);
     const venue = build({ ...TRUST, RATE_LIMIT_PUBLIC_VENUE: "2/1h" }).app;
-    const out = await statuses(3, (i) => call(venue, "POST", [JOIN_A, CREATE_A, `${JOIN_A}/`][i]!, { ip: `203.0.113.${121 + i}` }));
+    const out = await statuses(3, (i) => call(venue, "POST", [JOIN_A, CREATE_A, `${JOIN_A}/`][i], { ip: `203.0.113.${121 + i}` }));
     expect(out).toEqual([200, 200, 429]);
     expect(rulesFor("POST", JOIN_A, false)).toEqual(["public_booking", "public_venue"]);
   });

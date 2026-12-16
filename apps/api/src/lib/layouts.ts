@@ -320,7 +320,7 @@ export function lacksTable(room: LayoutRoom, own: string[], party: { startsAt: D
   if (known.length === 0) return false;
   const seated = room.seatsDuring(known, party.startsAt, party.endsAt);
   if (seated === null) return true;
-  const apart = known.reduce((sum, id) => sum + room.book.tables.find((table) => table.id === id)!.seats, 0);
+  const apart = known.reduce((sum, id) => sum + (room.book.tables.find((table) => table.id === id)?.seats ?? 0), 0);
   return seated < party.partySize && apart >= party.partySize;
 }
 
@@ -402,7 +402,8 @@ async function change(
         .update(floorLayoutBooks)
         .set({ version: stored.version + 1, changedBy: by, undo: request.undoes ? null : undo })
         .where(eq(floorLayoutBooks.venueId, venueId));
-      const left = (await layoutsView(tx, venueId, now))!;
+      const left = await layoutsView(tx, venueId, now);
+      if (left === null) throw new Refused({ ok: false, code: "venue_not_found" });
       // A dry run says what would be there, under the version the caller still has.
       if (request.dryRun) throw new DryRun({ ...left, version: stored.version });
       return left;

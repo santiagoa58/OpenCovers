@@ -23,6 +23,7 @@ import {
 } from "../src/lib/public-challenge";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
+import { must } from "./must";
 
 const SATURDAY = saturdayAhead();
 const SUNDAY = addDays(SATURDAY, 1);
@@ -625,7 +626,7 @@ describe("C54 guest blocklist on the public create", () => {
   it("declines a blocked contact where it would book, leaving nothing, and the same key books after removal", async () => {
     const v = await makeVenue();
     const contact = "blocked@example.com";
-    const hash = blocklistHash(blocklistKeys.current, v.id, normalizeContact(contact, null)!);
+    const hash = blocklistHash(blocklistKeys.current, v.id, must(normalizeContact(contact, null)));
     const entry = await insertBlocklistEntry(db, v.id, hash, { reason: null, createdBy: "admin" });
     const key = crypto.randomUUID();
     const payload = body(v.key, { guest: { name: "Bo", contact } });
@@ -638,7 +639,7 @@ describe("C54 guest blocklist on the public create", () => {
     expect((await closed.json()).code).toBe("outside_hours");
     const plain = await (await availability(v.key, SATURDAY, 2)).json();
     expect(plain.times).toContain("20:00");
-    await db.execute(sql`delete from guest_blocklist where id = ${entry!.id}`);
+    await db.execute(sql`delete from guest_blocklist where id = ${must(entry).id}`);
     expect((await create(v.key, payload, key)).status).toBe(200);
     const elsewhere = await makeVenue();
     expect((await create(elsewhere.key, body(elsewhere.key, { guest: { name: "Bo", contact } }))).status).toBe(200);
@@ -664,7 +665,7 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
 
   async function staffId(v: Venue, token: string) {
     const rows = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
-    return rows.find((r) => r.guestContact === token)!.id;
+    return must(rows.find((r) => r.guestContact === token)).id;
   }
 
   it("stores each of the seven codes and shows it as guestLocale through get, list, search and agenda", async () => {
@@ -675,12 +676,12 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
       expect(res.status).toBe(200);
       const id = await staffId(v, contact);
       expect(await stored(id)).toBe(code);
-      expect(((await (await staffGet(v, `/reservations/${id}`)).json()) as any).guestLocale).toBe(code);
+      expect((await (await staffGet(v, `/reservations/${id}`)).json()).guestLocale).toBe(code);
     }
-    const search = (await (await staffGet(v, `/reservations/search?dateStart=${SATURDAY}&dateEnd=${SUNDAY}`)).json()) as any;
-    const agenda = (await (await staffGet(v, `/agenda?date=${SATURDAY}`)).json()) as any;
+    const search = await (await staffGet(v, `/reservations/search?dateStart=${SATURDAY}&dateEnd=${SUNDAY}`)).json();
+    const agenda = await (await staffGet(v, `/agenda?date=${SATURDAY}`)).json();
     for (const feed of [search, agenda]) {
-      expect(feed.reservations.map((r: any) => r.guestLocale).sort()).toEqual(["ca", "de", "en", "es", "fr", "it", "pt"]);
+      expect(feed.reservations.map((r: { guestLocale: string | null }) => r.guestLocale).sort()).toEqual(["ca", "de", "en", "es", "fr", "it", "pt"]);
     }
   });
 
@@ -697,18 +698,18 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
     expect((await staffPost(v, "/reservations", { ...booking, guestLocale: "en", locale: "en" })).status).toBe(400);
     const made = await staffPost(v, "/reservations", booking);
     expect(made.status).toBe(200);
-    const staffRes = (await made.json()) as any;
+    const staffRes = await made.json();
     expect(staffRes.guestLocale).toBeNull();
     expect(await stored(staffRes.id)).toBeNull();
     // The list is the caller's own bookings (by principal), so it shows the staff one, with null.
-    const list = (await (await staffGet(v, "/reservations")).json()) as any;
-    expect(list.reservations.map((r: any) => r.guestLocale)).toEqual([null]);
+    const list = await (await staffGet(v, "/reservations")).json();
+    expect(list.reservations.map((r: { guestLocale: string | null }) => r.guestLocale)).toEqual([null]);
 
     const walkPayload = { partySize: 2, date: SATURDAY, time: "21:00" };
     expect((await staffPost(v, "/reservations/walk-in", { ...walkPayload, guestLocale: "fr" })).status).toBe(400);
     const walk = await staffPost(v, "/reservations/walk-in", walkPayload);
     expect(walk.status).toBe(200);
-    expect(await stored(((await walk.json()) as any).id)).toBeNull();
+    expect(await stored((await walk.json()).id)).toBeNull();
 
     expect((await staffPost(v, `/reservations/${publicId}/modify`, { partySize: 3, guestLocale: "de" })).status).toBe(400);
     const modified = await staffPost(v, `/reservations/${publicId}/modify`, { partySize: 3 });
@@ -769,7 +770,7 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
     const id = await staffId(v, contact);
     const res = await staffPost(v, "/erasure", { principal: "widget" });
     expect(res.status).toBe(200);
-    const counts = (await res.json()) as any;
+    const counts = await res.json();
     expect(counts.erasedReservations).toBe(1);
     const [row] = await db.select().from(reservations).where(eq(reservations.id, id));
     expect(row).toMatchObject({ erased: true, guestLocale: null });

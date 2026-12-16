@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { FormSection } from "@/components/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -112,23 +113,18 @@ function TimeSection({ row, venueId, date, onPatch }: Omit<FieldsProps, "state">
   const id = useId();
   const [timeOpen, setTimeOpen] = useState(row.changed.includes("time"));
   return (
-    <section className="border-t pt-4">
-      <button
-        type="button"
-        aria-expanded={timeOpen}
-        onClick={() => setTimeOpen((open) => !open)}
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        {t("seating.party.changeTime")}
-        <ChevronDownIcon aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform duration-base", timeOpen && "rotate-180")} />
-      </button>
-      {timeOpen && (
-        <div className="mt-2 space-y-1.5">
+    <Collapsible asChild open={timeOpen} onOpenChange={setTimeOpen}>
+      <section className="border-t pt-4">
+        <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          {t("seating.party.changeTime")}
+          <ChevronDownIcon aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform duration-base", timeOpen && "rotate-180")} />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="mt-2 space-y-1.5">
           <Label htmlFor={`${id}-time`}>{t("seating.party.time")}</Label>
           <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={row.time} onChange={(time) => onPatch({ time })} />
-        </div>
-      )}
-    </section>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
   );
 }
 

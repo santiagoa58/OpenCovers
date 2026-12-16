@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm, type Control } from "react-hook-form";
 import { toast } from "@/lib/toast";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { api, type Role } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
 import { inviteLink } from "@/lib/invite-link";
@@ -91,6 +92,49 @@ function InviteCreated({ token, onDone }: { token: string; onDone: () => void })
   );
 }
 
+const ROLES = ["read", "write", "admin"] as const;
+
+/** The role the invitation gives, each with a line saying what it may do. */
+function RolePicker({ control }: { control: Control<InviteValues> }) {
+  const t = useT();
+  const id = useId();
+  return (
+    <div className="space-y-2">
+      <p id={id} className="mb-2 text-sm font-medium">{t("team.invite.roleLabel")}</p>
+      <Controller
+        control={control}
+        name="role"
+        render={({ field }) => (
+          <RadioGroup
+            aria-labelledby={id}
+            name={field.name}
+            value={field.value}
+            onValueChange={(next) => {
+              const role = ROLES.find((each) => each === next);
+              if (role) field.onChange(role);
+            }}
+            className="gap-2"
+          >
+            {ROLES.map((role) => (
+              <label
+                key={role}
+                htmlFor={`${id}-${role}`}
+                className="flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3 transition-colors has-data-[state=checked]:border-tint has-data-[state=checked]:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+              >
+                <RadioGroupItem id={`${id}-${role}`} value={role} className="mt-0.5 focus-visible:ring-0" />
+                <span className="min-w-0 text-sm">
+                  <span className="block font-medium">{t(`common.role.${role}`)}</span>
+                  <span className="block text-muted-foreground">{t(`team.invite.role.${role}`)}</span>
+                </span>
+              </label>
+            ))}
+          </RadioGroup>
+        )}
+      />
+    </div>
+  );
+}
+
 function InviteForm({
   venueId,
   onCreated,
@@ -104,6 +148,7 @@ function InviteForm({
   const queryClient = useQueryClient();
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -126,21 +171,7 @@ function InviteForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-      <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-medium">{t("team.invite.roleLabel")}</legend>
-        {(["read", "write", "admin"] as const).map((role) => (
-          <label
-            key={role}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3 transition-colors has-checked:border-tint has-checked:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
-          >
-            <input type="radio" value={role} {...register("role")} className="mt-0.5 size-4 accent-primary" />
-            <span className="min-w-0 text-sm">
-              <span className="block font-medium">{t(`common.role.${role}`)}</span>
-              <span className="block text-muted-foreground">{t(`team.invite.role.${role}`)}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <RolePicker control={control} />
 
       <div className="space-y-2">
         <Label htmlFor="invite-email">{t("team.invite.emailLabel")}</Label>

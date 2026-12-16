@@ -50,6 +50,10 @@
   /* Red as a fill with white writing on it (a Cancel button). The red of an error message is for reading on the
      page, and in a dark palette that one is too pale to write on, so the fill is the theme's solid red. */
   --destructive-solid: var(--state-over);
+  --destructive-solid-foreground: #fff;
+  /* The veil behind a dialog or sheet. */
+  --scrim: rgb(0 0 0 / 0.5);
+  --scrim-sheet: rgb(0 0 0 / 0.35);
   /* The pale wash behind a signal: a little of the signal in the card, so it always belongs to the theme. */
   --success-soft: color-mix(in srgb, var(--card), var(--success) 13%);
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 13%);
@@ -90,6 +94,8 @@
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 22%);
   --info-soft: color-mix(in srgb, var(--card), var(--info) 22%);
   --danger-soft: color-mix(in srgb, var(--card), var(--destructive) 22%);
+  --scrim: rgb(0 0 0 / 0.7);
+  --scrim-sheet: rgb(0 0 0 / 0.6);
   --sidebar-border: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
 }
 
@@ -236,6 +242,9 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-solid: var(--destructive-solid);
+  --color-destructive-solid-foreground: var(--destructive-solid-foreground);
+  --color-scrim: var(--scrim);
+  --color-scrim-sheet: var(--scrim-sheet);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -327,6 +336,58 @@
 }
 
 /*
+ * A row that scrolls sideways shows that it goes on: the side with more to see fades out over `--scroll-fade`, and
+ * the fade goes over the last `--scroll-fade` of scrolling towards that end, so nothing looks cut off by accident and nothing is faded for no reason. It
+ * follows the scroll position (a scroll-driven animation, not a clock), so it has no length and no less-motion form.
+ * Where the browser cannot tie it to scrolling, or the row does not scroll, there is no fade. `scroll-fade-end` fades
+ * only the far end, for a row whose start is covered by a column that stays put (the tables of the seating plan).
+ */
+@property --scroll-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-start {
+  from {
+    --scroll-fade-start: 0px;
+  }
+  to {
+    --scroll-fade-start: var(--scroll-fade);
+  }
+}
+@keyframes scroll-fade-end {
+  from {
+    --scroll-fade-end: var(--scroll-fade);
+  }
+  to {
+    --scroll-fade-end: 0px;
+  }
+}
+@utility scroll-fade-x {
+  --scroll-fade: 1.5rem;
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--scroll-fade-start), #000 calc(100% - var(--scroll-fade-end)), transparent);
+    animation: scroll-fade-start linear both, scroll-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0 var(--scroll-fade), calc(100% - var(--scroll-fade)) 100%;
+  }
+}
+@utility scroll-fade-end {
+  --scroll-fade: 1.5rem;
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--scroll-fade-end)), transparent);
+    animation: scroll-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: calc(100% - var(--scroll-fade)) 100%;
+  }
+}
+
+/*
  * Less motion, not none (web.dev/articles/prefers-reduced-motion): nothing travels, grows or shrinks, and nothing loops;
  * things still fade in and out and colours still change, so a change is still seen. Motion (the JS library) does the
  * same through `MotionConfig reducedMotion="user"` (components/ui/motion-provider.tsx).
@@ -361,6 +422,13 @@
 /* Print reports live in their own root, outside the dashboard and modal.
    Isolate only this print job; the browser's other printing uses normal rules. */
 @media print {
+  /* Paper shows things as they stand: nothing is caught half-way through arriving. */
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
   body.reservation-print-active {
     overflow: visible !important;
     background: #fff !important;

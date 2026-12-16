@@ -21,7 +21,7 @@ type Tone = NonNullable<FilterChip<string>["tone"]> | "plain";
 
 // The chip that is on is filled by the pill that slides between chips (`ActivePill`); the chip keeps only its words.
 const ON: Record<Tone, string> = {
-  danger: "border-transparent text-white",
+  danger: "border-transparent text-destructive-solid-foreground",
   warning: "border-transparent text-primary-foreground",
   plain: "border-transparent text-primary-foreground",
 };
@@ -62,7 +62,7 @@ export function FilterChips<T extends string>({
   const group = useId();
   return (
     // `layoutScroll`: the row scrolls sideways, and the pill must know where it was scrolled to when it sets off.
-    <m.fieldset layoutScroll aria-label={label} data-slot="filter-chips" className={cn("isolate flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none]", className)} {...rest}>
+    <m.fieldset layoutScroll aria-label={label} data-slot="filter-chips" className={cn("scroll-fade-x isolate flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none]", className)} {...rest}>
       {options.map((option) => (
         <Chip key={option.value} option={option} on={option.value === value} group={group} onChange={onChange} />
       ))}

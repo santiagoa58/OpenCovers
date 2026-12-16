@@ -1,7 +1,7 @@
 import { and, eq, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { apiKeys, grants } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { sha256Hex } from "./sha256";
 
 export type Db = NodePgDatabase<typeof schema>;

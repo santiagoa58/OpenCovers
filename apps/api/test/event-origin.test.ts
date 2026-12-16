@@ -16,6 +16,7 @@ import { addMembership } from "../src/lib/memberships";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { findLink } from "../src/lib/self-service";
 import { saturdayAhead } from "./dates";
+import { must } from "./must";
 
 const SATURDAY = saturdayAhead();
 const config = challengeConfigFromEnv();
@@ -200,7 +201,7 @@ describe("the public channel", () => {
     const res = await publicCreate();
     expect(res.status).toBe(200);
     const { selfServiceToken } = await res.json();
-    const id = (await findLink(db, selfServiceToken))!.reservationId;
+    const id = must((await findLink(db, selfServiceToken))).reservationId;
     const guestHeaders = { "X-Self-Service-Token": selfServiceToken, "Idempotency-Key": crypto.randomUUID() };
     const read = await app.request("/v1/public/self-service", { headers: guestHeaders });
     const { version } = await read.json();
@@ -229,7 +230,7 @@ describe("the public channel", () => {
     // Even if callers forge auth/channel headers on a valid booking, its origin remains the public widget.
     const res = await publicCreate(headers);
     expect(res.status).toBe(200);
-    const id = (await findLink(db, (await res.json()).selfServiceToken))!.reservationId;
+    const id = must((await findLink(db, (await res.json()).selfServiceToken))).reservationId;
     expect(await trail(id)).toEqual([{ type: "created", channel: "widget", actor: null }]);
   });
 });

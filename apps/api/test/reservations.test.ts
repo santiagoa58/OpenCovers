@@ -16,6 +16,7 @@ import {
   setStatus,
   walkIn,
 } from "../src/lib/reservations";
+import { must } from "./must";
 
 async function seedVenue(venueId: string) {
   await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" }).onConflictDoNothing();
@@ -336,11 +337,11 @@ describe("reservations", () => {
     await createReservation(db, "pacing", { ...input, partySize: 2 }, "k1");
 
     const pacing = await getPacing(db, "pacing", "2026-11-12");
-    const dinner = pacing.find((p) => p.service === "dinner");
+    const dinner = must(pacing.find((p) => p.service === "dinner"), "the dinner pacing");
     expect(dinner).toBeDefined();
-    expect(dinner!.slots.find((s) => s.time === "19:00")?.covers).toBe(0);
-    expect(dinner!.slots.find((s) => s.time === "21:00")?.covers).toBe(2);
-    expect(dinner!.slots.find((s) => s.time === "21:00")?.capacity).toBe(12);
+    expect(dinner.slots.find((s) => s.time === "19:00")?.covers).toBe(0);
+    expect(dinner.slots.find((s) => s.time === "21:00")?.covers).toBe(2);
+    expect(dinner.slots.find((s) => s.time === "21:00")?.capacity).toBe(12);
   });
 
   it("handles a service that crosses midnight", async () => {
@@ -349,10 +350,10 @@ describe("reservations", () => {
     await db.insert(tables).values([{ id: "1", venueId: "midnight", name: "T1", seats: 2 }]).onConflictDoNothing();
 
     const pacing = await getPacing(db, "midnight", "2026-11-12");
-    const dinner = pacing.find((p) => p.service === "dinner");
+    const dinner = must(pacing.find((p) => p.service === "dinner"), "the dinner pacing");
     expect(dinner).toBeDefined();
-    expect(dinner!.slots.length).toBeGreaterThan(0);
-    expect(dinner!.slots[0].time).toBe("18:00");
+    expect(dinner.slots.length).toBeGreaterThan(0);
+    expect(dinner.slots[0].time).toBe("18:00");
 
     const availability = await getAvailability(db, "midnight", "2026-11-12", 2);
     expect(availability.dinner).toBeDefined();

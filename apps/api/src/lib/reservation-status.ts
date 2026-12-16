@@ -103,7 +103,7 @@ async function applyStatus(tx: DbTx, { venueId, id, status, key, origin }: Statu
   }
   const current = await lockReservation(tx, venueId, id);
   const allowed = ALLOWED_TRANSITIONS[status];
-  if (!allowed || !allowed.includes(current.status)) {
+  if (!allowed?.includes(current.status)) {
     throw new ReservationError("invalid_transition");
   }
   if (status === "seated" && current.status === "booked") await assertSeatable(tx, venueId, id);

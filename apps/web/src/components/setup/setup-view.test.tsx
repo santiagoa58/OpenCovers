@@ -219,19 +219,19 @@ describe("SetupView", () => {
     it("says it changes only this device, and offers every theme of the top-bar menu with its name and hint", async () => {
       appearance();
       expect(await screen.findByText("This device only")).toBeInTheDocument();
-      const themes = within(screen.getByRole("group", { name: "Color theme" }));
-      expect(themes.getAllByRole("button")).toHaveLength(APP_THEMES.length);
-      expect(themes.getByRole("button", { name: "Ink Neutral charcoal" })).toHaveAttribute("aria-pressed", "true");
-      expect(themes.getByRole("button", { name: "Playlist Black and bright green" })).toHaveAttribute("aria-pressed", "false");
+      const themes = within(screen.getByRole("radiogroup", { name: "Color theme" }));
+      expect(themes.getAllByRole("radio")).toHaveLength(APP_THEMES.length);
+      expect(themes.getByRole("radio", { name: "Ink Neutral charcoal" })).toBeChecked();
+      expect(themes.getByRole("radio", { name: "Playlist Black and bright green" })).not.toBeChecked();
     });
 
     it("applies a theme and light or dark at once, and keeps them on the device", async () => {
       const user = userEvent.setup();
       appearance();
-      await user.click(await screen.findByRole("button", { name: /Playlist/ }));
+      await user.click(await screen.findByRole("radio", { name: /Playlist/ }));
       expect(document.documentElement.dataset.theme).toBe("playlist");
       expect(localStorage.getItem("theme-colors")).toBe("playlist");
-      expect(screen.getByRole("button", { name: /Playlist/ })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("radio", { name: /Playlist/ })).toBeChecked();
 
       const mode = within(screen.getByRole("radiogroup", { name: "Light or dark" }));
       expect(mode.getByRole("radio", { name: "Automatic" })).toBeChecked();
@@ -260,7 +260,7 @@ describe("SetupView", () => {
 
     it("is open to every role, without the pointer to what only an admin can change", async () => {
       appearance("write");
-      expect(await screen.findByRole("group", { name: "Color theme" })).toBeInTheDocument();
+      expect(await screen.findByRole("radiogroup", { name: "Color theme" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Set the booking page color" })).not.toBeInTheDocument();
     });
   });

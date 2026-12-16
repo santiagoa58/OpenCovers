@@ -188,7 +188,7 @@ export function PlanTimeline({
       <section
         ref={dragging.scroller}
         aria-label={t("seating.timeline")}
-        className="relative isolate max-w-full overflow-auto overscroll-x-contain rounded-xl border bg-card @5xl:max-h-[calc(100dvh-13rem)]"
+        className="scroll-fade-end relative isolate max-w-full overflow-auto overscroll-x-contain rounded-xl border bg-card @5xl:max-h-[calc(100dvh-13rem)]"
       >
         <div className="relative" style={{ width: `calc(${width}px + 6.5rem)` }}>
           <TimelineHours hours={hours} />

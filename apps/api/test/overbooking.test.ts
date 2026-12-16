@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { must } from "./must";
 
 const DATE = "2026-11-12";
 let requestCounter = 0;
@@ -283,7 +284,7 @@ describe("overbooked bookings and the tables", () => {
     expect(await held(over.id)).toEqual([]);
 
     const all = (await (await call(venueId, "/reservations")).json()).reservations as { id: string; tables: string[] }[];
-    const holder = all.find((r) => r.tables.includes("1"))!;
+    const holder = must(all.find((r) => r.tables.includes("1")));
     expect((await call(venueId, `/reservations/${holder.id}/cancel`, { method: "POST", body: {} })).status).toBe(200);
 
     const assigned = await modify(venueId, over.id, { tables: ["1"] });

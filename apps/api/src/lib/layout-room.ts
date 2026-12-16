@@ -152,7 +152,7 @@ export function tidyChanges(changes: LayoutChanges, tables: RoomTable[]): Layout
       const left = join.tables.filter(there);
       if (left.length === join.tables.length) return [join];
       if (left.length < 2) return [];
-      return [{ tables: left, seats: Math.min(join.seats, left.reduce((sum, id) => sum + byId.get(id)!.seats, 0)) }];
+      return [{ tables: left, seats: Math.min(join.seats, left.reduce((sum, id) => sum + (byId.get(id)?.seats ?? 0), 0)) }];
     }),
     moved: changes.moved.filter((place) => there(place.id)),
   };
@@ -165,7 +165,7 @@ export function unitsOf(tables: RoomTable[], changes: LayoutChanges): Unit[] {
   const joined = joins
     .filter((join) => join.tables.every((id) => open.has(id)))
     .map((join): Unit => {
-      const members = join.tables.map((id) => open.get(id)!);
+      const members = join.tables.flatMap((id) => open.get(id) ?? []);
       const zones = new Set(members.map((table) => table.zone));
       return {
         id: [...join.tables].sort().join("+"),
@@ -264,7 +264,10 @@ export class LayoutRoom {
     const [first, ...others] = [...new Set(this.during(startsAt, endsAt).map(({ on }) => on.changes))].map((changes) => this.unitsWith(changes));
     return others.reduce((kept, units) => {
       const seats = new Map(units.map((unit) => [unit.id, unit.seats]));
-      return kept.flatMap((unit) => (seats.has(unit.id) ? [{ ...unit, seats: Math.min(unit.seats, seats.get(unit.id)!) }] : []));
+      return kept.flatMap((unit) => {
+        const fewest = seats.get(unit.id);
+        return fewest === undefined ? [] : [{ ...unit, seats: Math.min(unit.seats, fewest) }];
+      });
     }, first);
   }
 

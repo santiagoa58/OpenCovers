@@ -38,3 +38,9 @@ export const SPRING = {
 
 export const ENTER: Transition = { duration: DURATION.base, ease: EASE.enter };
 export const EXIT: Transition = { duration: DURATION.quick, ease: EASE.exit };
+
+/**
+ * Something on screen moving over in step with a CSS transition of `duration-gentle ease-move` beside it: the screen
+ * beside the sidebar as the sidebar narrows or widens. The same length and curve, so the two edges stay together.
+ */
+export const ALONGSIDE: Transition = { duration: DURATION.gentle, ease: EASE.move };

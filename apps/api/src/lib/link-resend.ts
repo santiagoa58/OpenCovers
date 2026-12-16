@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import { reservations, sentEmails, venues } from "../db/schema";
+import { reservations, sentEmails, type venues } from "../db/schema";
 import { resolveEmailLocale } from "./email-messages";
 import { normalizeContact } from "./contact";
 import { emailVenue } from "./email-venue";

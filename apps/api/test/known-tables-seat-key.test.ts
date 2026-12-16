@@ -6,6 +6,7 @@ import { migrateDb } from "../src/db/migrate";
 import { events, reservations, services, tableAllocations, tables, venues, waitlist } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { addWaitlist, seatWaitlist } from "../src/lib/waitlist";
+import { must } from "./must";
 
 const A = "kt-a";
 const B = "kt-b";
@@ -143,7 +144,7 @@ describe("waitlist seat with a key that already made a create", () => {
     const seatedRows = await db
       .select()
       .from(reservations)
-      .where(and(eq(reservations.venueId, B), eq(reservations.id, (await db.select().from(waitlist).where(eq(waitlist.id, added.id)))[0].reservationId!)));
+      .where(and(eq(reservations.venueId, B), eq(reservations.id, must((await db.select().from(waitlist).where(eq(waitlist.id, added.id)))[0].reservationId))));
     expect(seatedRows).toHaveLength(1);
     expect(await seatWaitlist(db, B, added.id, "own-seat-key", null)).toMatchObject({ ok: true });
   });

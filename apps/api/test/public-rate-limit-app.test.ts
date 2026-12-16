@@ -56,7 +56,7 @@ beforeAll(async () => {
 });
 
 function create(venue: string, ip: string) {
-  const challenge = issueChallenge(challenges, keys[venue]!, Date.now() - 10_000);
+  const challenge = issueChallenge(challenges, keys[venue], Date.now() - 10_000);
   return app.request(`/v1/public/${keys[venue]}/reservations`, {
     method: "POST",
     headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), "x-forwarded-for": ip },
@@ -72,7 +72,7 @@ function create(venue: string, ip: string) {
 }
 
 const booked = async (venue: string) =>
-  (await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venue)))[0]!.n;
+  (await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venue)))[0].n;
 
 describe("C52 public limits in the app", () => {
   it("refuses with 429, Retry-After and no-store, and a refused create books nothing", async () => {
@@ -184,7 +184,7 @@ describe("C52 self_service limit in the app", () => {
     expect((await create("rl-b", "203.0.113.150")).status).toBe(200);
     const waiting = async () => (await db.execute(sql`select count(*)::int as n from waitlist`)).rows;
     const before = await waiting();
-    const challenge = issueChallenge(challenges, keys["rl-b"]!, Date.now() - 10_000);
+    const challenge = issueChallenge(challenges, keys["rl-b"], Date.now() - 10_000);
     const res = await app.request(`/v1/public/${keys["rl-b"]}/waitlist`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), "x-forwarded-for": "203.0.113.150" },

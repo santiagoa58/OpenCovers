@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { originColumns, type Origin } from "./origin";
 
 type Db = NodePgDatabase<typeof schema>;

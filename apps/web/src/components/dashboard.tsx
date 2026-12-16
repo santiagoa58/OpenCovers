@@ -9,7 +9,7 @@ import { DashboardContent } from "./dashboard-content";
 import { NavigationProvider } from "./layout/navigation";
 import { BottomNav } from "./layout/bottom-nav";
 import { QuickAdd } from "./layout/quick-add";
-import { MobileNav, Sidebar } from "./layout/app-sidebar";
+import { BesideSidebar, MobileNav, Sidebar } from "./layout/app-sidebar";
 import { viewLabel, type ViewId } from "./layout/nav-items";
 import { Topbar } from "./layout/topbar";
 import { UndoPlanDialog } from "./seating-plan/undo-plan-dialog";
@@ -43,7 +43,8 @@ export function Dashboard() {
 
   return (
     <NavigationProvider value={navigation}>
-      <div className="flex min-h-dvh">
+      {/* Clipped sideways: while the sidebar narrows, the screen slides in from where it stood and is not scrolled to. */}
+      <div className="flex min-h-dvh overflow-x-clip">
         <SkipLink onSkip={() => mainRef.current?.focus()} />
         <Sidebar active={active} onSelect={(view) => navigation.goTo(view)} role={role} />
         <MobileNav
@@ -53,7 +54,7 @@ export function Dashboard() {
           onSelect={(view) => navigation.goTo(view)}
           role={role}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <BesideSidebar className="flex min-w-0 flex-1 flex-col">
           <ServerBanner />
           <Topbar email={session?.user.email} />
           <main
@@ -65,7 +66,7 @@ export function Dashboard() {
           >
             <DashboardContent open={open} active={active} planDate={planDate} />
           </main>
-        </div>
+        </BesideSidebar>
         <BottomNav
           active={active}
           onSelect={(view) => navigation.goTo(view)}

@@ -56,8 +56,9 @@ type AddedParty = Exclude<SeatingCheck["parties"][number], { id: string }>;
 function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: string[], date: string, venue: VenueRow): Entry {
   const partySize = sent?.partySize ?? row.partySize;
   const seats = sent?.tables ?? before;
-  const timeChanged = sent?.time !== undefined && sent.time !== formatTime(row.startsAt, venue.timezone);
-  const start = timeChanged ? toTimestamp(date, sent!.time!, venue.timezone).getTime() : row.startsAt.getTime();
+  const sentTime = sent?.time;
+  const timeChanged = sentTime !== undefined && sentTime !== formatTime(row.startsAt, venue.timezone);
+  const start = timeChanged ? toTimestamp(date, sentTime, venue.timezone).getTime() : row.startsAt.getTime();
   const end = start + (sent?.durationMinutes !== undefined ? sent.durationMinutes * MINUTE : row.endsAt.getTime() - row.startsAt.getTime());
   const moved = [...seats].sort().join("\0") !== [...before].sort().join("\0");
   return {

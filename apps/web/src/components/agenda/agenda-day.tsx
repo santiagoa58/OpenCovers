@@ -67,6 +67,7 @@ export function AgendaDay({
       empty={day.reservations.length === 0}
       loadingContent={<AgendaSkeleton />}
       emptyContent={<EmptyDay venueId={venueId} />}
+      className="space-y-6"
     >
       <div className="space-y-3">
         <AgendaToolbar

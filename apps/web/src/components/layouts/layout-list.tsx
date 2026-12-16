@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ArrowDownIcon, ArrowUpIcon, CalendarClockIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InlineAlert } from "@/components/inline-alert";
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ChoiceButton } from "@/components/ui/choice-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useLayouts } from "@/hooks/use-layouts";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
@@ -151,6 +153,7 @@ export function LayoutList({ venueId, readOnly }: { venueId: string; readOnly: b
   const layouts = useLayouts(venueId);
   const list = useLayoutList(venueId);
   const view = layouts.data;
+  const arrival = useArrival(layouts.isPending);
   const add = (
     <Button variant="outline" onClick={() => list.setEdit({ kind: "layout", layout: null })}>
       <PlusIcon aria-hidden="true" />
@@ -161,7 +164,10 @@ export function LayoutList({ venueId, readOnly }: { venueId: string; readOnly: b
   return (
     <SettingsCard id="settings-layouts" title={t("layouts.list.title")} description={t("layouts.list.description")} action={view && !readOnly ? add : undefined}>
       {view ? (
-        <LayoutListBody venueId={venueId} view={view} readOnly={readOnly} list={list} />
+        // One box with the card's own spacing, which fades in where the placeholder stood.
+        <div className={cn("space-y-6", arrival)}>
+          <LayoutListBody venueId={venueId} view={view} readOnly={readOnly} list={list} />
+        </div>
       ) : (
         <LayoutListPending layouts={layouts} />
       )}

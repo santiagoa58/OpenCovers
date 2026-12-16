@@ -4,6 +4,7 @@ import { FieldMessage, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -301,13 +302,12 @@ function ReadRow(props: RowFieldsProps) {
 
   return (
     <li className="flex gap-3 p-3.5">
-      <label className="-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
+      <label htmlFor={`${props.id}-include`} className="-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center">
+        <Checkbox
+          id={`${props.id}-include`}
           checked={row.include}
           aria-label={t("seating.list.include", { name: label })}
-          onChange={(event) => onSet({ include: event.target.checked })}
+          onCheckedChange={(on) => onSet({ include: on === true })}
         />
       </label>
       <div className="min-w-0 flex-1 space-y-2.5">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pickTables, type PickTable } from "../src/lib/table-pick";
+import { must } from "./must";
 
 /** Every combination, the plain way: the answer the picker has to agree with. */
 function bruteForce(free: PickTable[], size: number): { tables: number; seats: number } | null {
@@ -31,7 +32,7 @@ describe("pickTables", () => {
       const free = Array.from({ length: next(9) }, (_, i) => ({ id: `t${i}`, name: `T${i}`, seats: 1 + next(8) }));
       const size = 1 + next(30);
       const picked = pickTables(free, size);
-      const seats = picked?.map((id) => free.find((t) => t.id === id)!.seats) ?? null;
+      const seats = picked?.map((id) => must(free.find((t) => t.id === id)).seats) ?? null;
       expect(seats && { tables: seats.length, seats: seats.reduce((a, b) => a + b, 0) }, JSON.stringify({ free, size })).toEqual(bruteForce(free, size));
       expect(new Set(picked ?? []).size).toBe(picked?.length ?? 0);
     }

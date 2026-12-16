@@ -114,7 +114,7 @@ export function useNewReservation({ venueId, date: initialDate, time: initialTim
     formRef,
     fix,
     submit: draft.form.handleSubmit(submit),
-    noHours: useNoOpeningHours(open ? venueId : null),
+    noHours: useNoOpeningHours(venueId),
     partyError: partySizeError(partySize),
     guests: facts.validParty ? t("common.guests", { count: partySize }) : "",
     changeParty: (next: number) => {

@@ -12,6 +12,7 @@ import { createVenue } from "../src/lib/venue";
 import { createWebhook, listWebhooks } from "../src/lib/webhooks";
 import { sha256Hex } from "../src/lib/reservations";
 import { credentialsOf } from "./credentials";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -48,7 +49,7 @@ async function signUp(): Promise<Account> {
   });
   const body = await res.json();
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
-  return { id: body.user.id, email, name: "Staff", cookie: res.headers.get("set-cookie")! };
+  return { id: body.user.id, email, name: "Staff", cookie: must(res.headers.get("set-cookie")) };
 }
 
 async function signInAgain(account: Account): Promise<void> {

@@ -24,7 +24,7 @@ function SheetContent({
       <SheetPrimitive.Overlay
         ref={drag.overlayRef}
         data-slot="sheet-overlay"
-        className={cn("fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] dark:bg-black/60 fade-in-0 fade-out-0 data-[state=open]:animate-in data-[state=open]:duration-gentle data-[state=open]:ease-enter data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit", SWIPE_OVERLAY_CLASS)}
+        className={cn("fixed inset-0 z-50 bg-scrim-sheet backdrop-blur-[2px] fade-in-0 fade-out-0 data-[state=open]:animate-in data-[state=open]:duration-gentle data-[state=open]:ease-enter data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit", SWIPE_OVERLAY_CLASS)}
       />
       <SheetPrimitive.Content
         ref={drag.contentRef}

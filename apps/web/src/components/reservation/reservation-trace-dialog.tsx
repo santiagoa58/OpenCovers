@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useReservationTrace } from "@/hooks/use-reservation-trace";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/error-message";
@@ -69,6 +71,7 @@ function TraceBody({
   onRetry: () => void;
 }) {
   const t = useT();
+  const arrival = useArrival(isPending);
   if (isPending) {
     return (
       <div className="space-y-3" role="status" aria-label={t("reservation.trace.loading")}>
@@ -92,7 +95,7 @@ function TraceBody({
     );
   }
   return (
-    <div className="min-w-0 space-y-4">
+    <div className={cn("min-w-0 space-y-4", arrival)}>
       {entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("reservation.trace.empty")}</p>
       ) : (

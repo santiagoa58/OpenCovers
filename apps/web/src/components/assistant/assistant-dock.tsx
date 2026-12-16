@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useVenues } from "@/hooks/use-venues";
 import type { Venue } from "@/lib/api";
 import { venueNow } from "@/lib/date";
@@ -58,11 +59,10 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     [venueId, venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, retry, working, undecided],
   );
 
-  if (!open) return null;
-
+  // The panel is given `open` rather than left out when closed, so it can slide away instead of vanishing.
   return (
     <AssistantSessionContext.Provider value={session}>
-      <AssistantPanel onClose={() => setOpen(false)} onNewChat={messages.length > 0 ? onNewChat : undefined}>
+      <AssistantPanel open={open} onClose={() => setOpen(false)} onNewChat={messages.length > 0 ? onNewChat : undefined}>
         <AssistantBody status={assistantStatus}>
           <AssistantThread
             messages={messages}
@@ -101,9 +101,18 @@ function ModelControls({
   disabled: boolean;
   onChange: ModelChoice["setSelectedModel"];
 }) {
-  if (catalog.isPending) return <Skeleton className="m-3 h-9" />;
+  // The placeholder stands in the picker's own box, so the conversation under it does not move when it comes.
+  const arrival = useArrival(catalog.isPending);
+  if (catalog.isPending) {
+    return (
+      <div className="border-b px-3 py-2">
+        <Skeleton className="h-10 sm:h-8" />
+      </div>
+    );
+  }
   return (
     <AssistantModelPicker
+      className={arrival}
       models={models}
       model={model}
       disabled={disabled}

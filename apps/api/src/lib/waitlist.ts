@@ -1,7 +1,7 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { idempotencyKeys, reservations, venues, waitlist } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { claimKey } from "./idempotency";
 import type { Origin } from "./origin";
 import { walkIn } from "./reservation-create";
@@ -217,7 +217,7 @@ async function lockSeatedWalkIn(tx: DbTx, venueId: string, row: EntryRow) {
       .where(and(eq(reservations.venueId, venueId), eq(reservations.id, reservationId)))
       .for("update")
   )[0];
-  if (!booking || booking.status !== "seated") throw new WaitlistFailure("invalid_transition");
+  if (booking?.status !== "seated") throw new WaitlistFailure("invalid_transition");
   return { reservationId, booking };
 }
 

@@ -64,7 +64,7 @@ export class DayRoom {
 
   /** What holds a table during `span`, leaving out the parties in `except`. */
   holders(tableId: string, span: Span, except: readonly string[]) {
-    return this.holds.get(tableId)!.filter((hold) => overlaps(hold, span) && !(hold.ref !== null && except.includes(hold.ref)));
+    return (this.holds.get(tableId) ?? []).filter((hold) => overlaps(hold, span) && !(hold.ref !== null && except.includes(hold.ref)));
   }
 
   /** What the layouts on during `span` offer, in the area the party asked for. */

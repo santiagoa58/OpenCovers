@@ -9,6 +9,7 @@ import { buildEmail, buildLinkEmail, buildWaitlistJoinEmail, GUEST_MANAGE_LINK_E
 import { contrast } from "../src/lib/contrast";
 import { icsUid } from "../src/lib/ics";
 import { parseIcs } from "./ics-parse";
+import { must } from "./must";
 
 const MAX_HTML_BYTES = 90 * 1024; // Gmail clips a message at about 102 KB.
 const EVIL = `Casa <img src=x onerror=alert(1)> "&' <script>alert(1)</script>`;
@@ -97,7 +98,7 @@ function cases(): Case[] {
 }
 
 const all = cases();
-const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, "&"));
+const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 
 /** A small tag reader for the layout's own markup (no parser dependency): every start tag with its attributes. */
 /** Every link of the html is in the text, except the VML twin and the phone. */
@@ -122,15 +123,15 @@ function startTags(html: string): { name: string; attrs: Record<string, string>;
   const bare = html.replace(/<!--[\s\S]*?-->/g, blank).replace(/<style>[\s\S]*?<\/style>/, blank);
   for (const m of bare.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/gi)) {
     const attrs: Record<string, string> = {};
-    for (const at of m[2]!.matchAll(/([a-z][a-z0-9:-]*)(?:="([^"]*)")?/gi)) attrs[at[1]!.toLowerCase()] = at[2] ?? "";
-    out.push({ name: m[1]!.toLowerCase(), attrs, end: m.index! + m[0].length });
+    for (const at of m[2].matchAll(/([a-z][a-z0-9:-]*)(?:="([^"]*)")?/gi)) attrs[at[1].toLowerCase()] = at[2] ?? "";
+    out.push({ name: m[1].toLowerCase(), attrs, end: must(m.index) + m[0].length });
   }
   return out;
 }
 const cssProps = (style: string): Record<string, string> =>
   Object.fromEntries(style.split(";").filter(Boolean).map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]));
 const hasClass = (t: { attrs: Record<string, string> }, cls: string) => (t.attrs.class ?? "").split(" ").includes(cls);
-const styleBlock = (html: string) => /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;
+const styleBlock = (html: string) => must(/<style>([\s\S]*?)<\/style>/.exec(html))[1];
 
 describe("email quality bar", () => {
   it("covers every kind in every shipped locale", () => {
@@ -188,7 +189,7 @@ describe("email quality bar", () => {
     });
 
     it("hides the preheader and pads it so the inbox preview ends at its text", () => {
-      const first = startTags(mail.html).find((t) => t.name === "div")!;
+      const first = must(startTags(mail.html).find((t) => t.name === "div"));
       expect(cssProps(first.attrs.style ?? "")).toMatchObject({
         display: "none",
         "max-height": "0",
@@ -222,9 +223,9 @@ describe("email quality bar", () => {
       expect(rule("btn-a")).toMatch(/min-height:(4[4-9]|[5-9]\d)px!important/);
       // The classes sit on the elements, and the inline base stays the 600px layout for clients that drop the block.
       const tags = startTags(mail.html);
-      const card = tags.find((t) => hasClass(t, "card"))!;
+      const card = must(tags.find((t) => hasClass(t, "card")));
       expect(card.attrs.width).toBe("600");
-      expect(cssProps(card.attrs.style!)["max-width"]).toBe("600px");
+      expect(cssProps(must(card.attrs.style))["max-width"]).toBe("600px");
       for (const cls of ["wrap", "h1", "bar"]) expect(tags.some((t) => hasClass(t, cls)), cls).toBe(true);
     });
 
@@ -285,9 +286,10 @@ describe("email quality bar", () => {
     if (c.calendar) {
       it("attaches a well-formed calendar file", () => {
         expect(mail.attachments).toHaveLength(1);
-        const [file] = mail.attachments;
-        expect(file!.filename).toMatch(/^[a-z-]+\.ics$/);
-        const ics = parseIcs(Buffer.from(file!.content, "base64").toString("utf8"));
+        const [maybeFile] = mail.attachments;
+        const file = must(maybeFile, "the calendar file");
+        expect(file.filename).toMatch(/^[a-z-]+\.ics$/);
+        const ics = parseIcs(Buffer.from(file.content, "base64").toString("utf8"));
         expect(ics.calendar.find((p) => p.name === "METHOD")?.value).toBe(c.calendar);
         expect(ics.get("DTSTART")).toBe("20261201T193000Z");
         expect(ics.get("DTEND")).toBe("20261201T213000Z");
@@ -434,7 +436,7 @@ describe("colors", () => {
 
 describe("catalog copy", () => {
   it.each(Object.keys(EMAIL_CATALOGS))("%s has no long dash, no double space and no stray whitespace", (locale) => {
-    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale])) {
       expect(text, id).not.toContain("—");
       expect(text, id).not.toMatch(/ {2}/);
       expect(text, id).toBe(text.trim());
@@ -442,7 +444,7 @@ describe("catalog copy", () => {
   });
 
   it.each(Object.keys(EMAIL_CATALOGS))("%s has no exclamation mark, no semicolon and no invisible space", (locale) => {
-    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale])) {
       expect(text, id).not.toMatch(/[!¡;]/);
       // A no-break space would reach the plain-text part, which mail clients show as typed.
       expect(text, id).not.toMatch(/[\u00a0\u2007\u200b-\u200d\u202f\ufeff]/u);
@@ -450,14 +452,14 @@ describe("catalog copy", () => {
   });
 
   it.each(Object.keys(EMAIL_CATALOGS))("%s ends with a full stop exactly where es does: sentences do, labels and subjects do not", (locale) => {
-    const es = EMAIL_CATALOGS.es!;
-    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+    const es = must(EMAIL_CATALOGS.es);
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale])) {
       expect(text.endsWith("."), `${id}: ${text}`).toBe(es[id as keyof typeof es].endsWith("."));
     }
   });
 
   it("writes Spanish with its accents", () => {
-    const es = Object.values(EMAIL_CATALOGS.es!).join("\n");
+    const es = Object.values(must(EMAIL_CATALOGS.es)).join("\n");
     for (const wrong of [/\bDia\b/, /\bAnadir\b/, /\bCancelacion\b/, /pedido tu,/, /\bConfirmacion\b/, /\bTelefono\b/, /\bDonde\b/]) {
       expect(es).not.toMatch(wrong);
     }

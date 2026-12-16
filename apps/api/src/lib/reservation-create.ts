@@ -203,7 +203,8 @@ async function replayCreate(tx: DbTx, plan: CreatePlan, existing: { kind: string
   }
   // Only a hash of the token is stored, so a public repeat cannot return the first token. It rotates.
   const link = plan.channel.kind === "public" ? await rotateLink(tx, venueId, existing.reservationId) : undefined;
-  return { id: existing.reservationId, version: existing.version, selfServiceToken: link && link.token };
+  const selfServiceToken = link === undefined ? undefined : (link?.token ?? null);
+  return { id: existing.reservationId, version: existing.version, selfServiceToken };
 }
 
 /** The tables the engine picks for a party that named none: an empty list when it overbooks. */

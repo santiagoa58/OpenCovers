@@ -117,7 +117,7 @@ describe("each language's own email", () => {
   });
 
   it.each(pinned)("%s writes the subject, the day, the short day and the party in its own words", (locale) => {
-    const want = SAMPLE[locale]!;
+    const want = SAMPLE[locale];
     const mail = buildEmail("confirmation", c, locale);
     expect(mail.subject).toBe(want.subject);
     expect(mail.text).toContain(want.heading);
@@ -132,22 +132,22 @@ describe("each language's own email", () => {
   it.each(shipped)("%s names the calendar file, the entry and its reminder in its own words", (locale) => {
     const confirmed = buildEmail("confirmation", c, locale);
     const cancelled = buildEmail("cancellation", { ...c, booking: booking(3) }, locale);
-    expect(confirmed.attachments[0]!.filename).toBe(EMAIL_CATALOGS[locale]!["ics.file"]);
-    expect(cancelled.attachments[0]!.filename).toBe(EMAIL_CATALOGS[locale]!["ics.fileCancelled"]);
-    for (const mail of [confirmed, cancelled]) expect(mail.attachments[0]!.filename).toMatch(/^[a-z]+(-[a-z]+)*\.ics$/);
-    const ics = parseIcs(Buffer.from(confirmed.attachments[0]!.content, "base64").toString("utf8"));
+    expect(confirmed.attachments[0].filename).toBe(EMAIL_CATALOGS[locale]["ics.file"]);
+    expect(cancelled.attachments[0].filename).toBe(EMAIL_CATALOGS[locale]["ics.fileCancelled"]);
+    for (const mail of [confirmed, cancelled]) expect(mail.attachments[0].filename).toMatch(/^[a-z]+(-[a-z]+)*\.ics$/);
+    const ics = parseIcs(Buffer.from(confirmed.attachments[0].content, "base64").toString("utf8"));
     const summary = message(locale, "ics.summary", { venue: "Casa Paco" });
     expect(ics.get("SUMMARY")).toBe(summary);
     expect(ics.get("DESCRIPTION")).toBe(message(locale, "ics.description", { party: partyLabel(locale, 4) }));
     expect(ics.alarm.find((p) => p.name === "DESCRIPTION")?.value).toBe(message(locale, "ics.alarm", { time: "20:30" }));
-    const gone = parseIcs(Buffer.from(cancelled.attachments[0]!.content, "base64").toString("utf8"));
+    const gone = parseIcs(Buffer.from(cancelled.attachments[0].content, "base64").toString("utf8"));
     expect(gone.get("SUMMARY")).toBe(message(locale, "ics.cancelled", { summary }));
     // The "add to calendar" link carries the same title.
     expect(confirmed.html.replace(/&amp;/g, "&")).toContain(`text=${new URLSearchParams({ t: summary }).toString().slice(2)}`);
   });
 
   it.each(shipped)("%s leaves the opening hours' name out of a mail to the guest and keeps it in the restaurant's notice", (locale) => {
-    const label = EMAIL_CATALOGS[locale]!["row.service"];
+    const label = EMAIL_CATALOGS[locale]["row.service"];
     for (const mail of [buildEmail("confirmation", c, locale), buildEmail("confirmation", { ...c, booking: booking(2) }, locale), buildEmail("cancellation", { ...c, booking: booking(3) }, locale)]) {
       const ics = mail.attachments.map((a) => Buffer.from(a.content, "base64").toString("utf8")).join("");
       for (const part of [mail.subject, mail.text, mail.html, ics]) expect(part).not.toContain("Cena");
@@ -166,7 +166,7 @@ describe("each language's own email", () => {
       buildWaitlistJoinEmail({ date: "2026-12-01", window: null, partySize: 2, url: "https://x.test/r/waitlist#t" }, locale, venue),
     ];
     for (const mail of mails) {
-      const first = [...preheader(mail.html)][0]!;
+      const first = [...preheader(mail.html)][0];
       expect(first, preheader(mail.html)).toBe(first.toLocaleUpperCase(locale));
       expect(first).toMatch(/\p{Lu}/u);
     }

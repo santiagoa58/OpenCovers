@@ -1,11 +1,14 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { cn } from "cn";
-import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
+import { useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
+import { BrandLogo } from "@/components/brand/brand-mark";
 import { ActivePill } from "@/components/ui/active-pill";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LanguageSelect } from "./language-select";
 import { ThemeToggle } from "./theme-toggle";
+import { ALONGSIDE } from "@/lib/motion";
 import { useUiStore } from "@/stores/ui-store";
 import type { Role } from "@/lib/api";
 import { useT } from "@/i18n";
@@ -25,7 +28,7 @@ function NavList({
   const t = useT();
   const group = useId();
   return (
-    <nav aria-label={t("layout.nav.main")} className="isolate flex-1 space-y-1 overflow-y-auto p-3">
+    <nav aria-label={t("layout.nav.main")} className="isolate flex-1 space-y-1 overflow-x-hidden overflow-y-auto p-3">
       {NAV.filter((item) => !item.adminOnly || role === "admin").map((item) => {
         const isActive = active === item.id;
         return (
@@ -35,9 +38,9 @@ function NavList({
             onClick={() => onSelect(item.id)}
             aria-current={isActive ? "page" : undefined}
             title={collapsed ? t(item.labelKey) : undefined}
+            // The icon stands in the same place whether the sidebar is wide or narrow; only the words come and go.
             className={cn(
-              "pill-item flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground outline-none pill-ink press-soft hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 max-lg:py-3.5 max-lg:text-base",
-              collapsed && "justify-center px-0",
+              "pill-item flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground outline-none pill-ink press-soft hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 max-lg:py-3.5 max-lg:text-base",
               isActive && "text-accent-foreground hover:bg-transparent",
             )}
           >
@@ -48,7 +51,7 @@ function NavList({
               </ActivePill>
             )}
             <item.icon className="size-[1.125rem] shrink-0" />
-            <span className={cn(collapsed && "sr-only")}>{t(item.labelKey)}</span>
+            <Label hidden={collapsed}>{t(item.labelKey)}</Label>
           </button>
         );
       })}
@@ -56,7 +59,26 @@ function NavList({
   );
 }
 
-/** Desktop sidebar (from `lg` up). It can collapse to icons; the choice is remembered. */
+// The two widths of the sidebar: wide, and as narrow as an icon with its padding on both sides.
+const WIDE = "15rem";
+const NARROW = "4.125rem";
+
+/**
+ * The words of a row of the sidebar. In a narrow sidebar they fade out where they stand (the screen reader still
+ * reads them); the sidebar's edge clips them as it closes over them.
+ */
+function Label({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  return <span className={cn("whitespace-nowrap transition-opacity", hidden && "opacity-0")}>{children}</span>;
+}
+
+/**
+ * Desktop sidebar (from `lg` up). It can collapse to icons; the choice is remembered.
+ *
+ * The column it takes in the page changes width at once, and the screen beside it slides over by the same amount
+ * (`BesideSidebar`), so the screen is laid out once, not on every frame. The panel drawn in the column widens or
+ * narrows with it, on the same clock and curve, so the two edges stay together; its icons stay where they are and
+ * only the words fade. With less motion it changes at once and the words still fade.
+ */
 export function Sidebar({
   active,
   onSelect,
@@ -69,47 +91,51 @@ export function Sidebar({
   const t = useT();
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggle = useUiStore((s) => s.toggleSidebar);
+  const width = collapsed ? NARROW : WIDE;
+  const reduce = useReducedMotion() === true;
 
   return (
-    <aside
-      className={cn(
-        "theme-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col border-r print:hidden lg:flex",
-        collapsed ? "w-[4.5rem]" : "w-60",
-      )}
-    >
-      <div
-        className={cn(
-          "flex h-16 items-center border-b",
-          collapsed ? "justify-center" : "px-5",
-        )}
+    <aside style={{ width }} className="sticky top-0 z-20 hidden h-dvh shrink-0 print:hidden lg:block">
+      <m.div
+        initial={false}
+        animate={{ width }}
+        transition={reduce ? { duration: 0 } : ALONGSIDE}
+        className="theme-sidebar absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r"
       >
-        {collapsed ? <BrandMark className="size-8 text-brand" /> : <BrandLogo />}
-      </div>
+        {/* The mark stands over the icons in both widths; the name fades with the words. */}
+        <div className="flex h-16 shrink-0 items-center border-b px-4.25">
+          <BrandLogo wordmarkClassName={cn("whitespace-nowrap transition-opacity", collapsed && "opacity-0")} />
+        </div>
 
-      <NavList active={active} onSelect={onSelect} role={role} collapsed={collapsed} />
+        <NavList active={active} onSelect={onSelect} role={role} collapsed={collapsed} />
 
-      <div className="border-t p-3">
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={collapsed ? t("layout.nav.expand") : t("layout.nav.collapse")}
-          aria-expanded={!collapsed}
-          className={cn(
-            "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
-            collapsed && "justify-center px-0",
-          )}
-        >
-          {collapsed ? (
-            <PanelLeftOpenIcon className="size-[1.125rem]" />
-          ) : (
-            <>
-              <PanelLeftCloseIcon className="size-[1.125rem]" />
-              {t("layout.nav.collapseShort")}
-            </>
-          )}
-        </button>
-      </div>
+        <div className="border-t p-3">
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={collapsed ? t("layout.nav.expand") : t("layout.nav.collapse")}
+            aria-expanded={!collapsed}
+            className="flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {collapsed ? <PanelLeftOpenIcon className="size-[1.125rem] shrink-0" /> : <PanelLeftCloseIcon className="size-[1.125rem] shrink-0" />}
+            <Label hidden={collapsed}>{t("layout.nav.collapseShort")}</Label>
+          </button>
+        </div>
+      </m.div>
     </aside>
+  );
+}
+
+/**
+ * The screen beside the sidebar: it slides over as the sidebar narrows or widens, in step with it. Only this part
+ * follows the sidebar's state, so the screen inside is not drawn again for it.
+ */
+export function BesideSidebar({ className, children }: { className?: string; children: ReactNode }) {
+  const collapsed = useUiStore((s) => s.sidebarCollapsed);
+  return (
+    <m.div layout="position" layoutDependency={collapsed} transition={ALONGSIDE} className={className}>
+      {children}
+    </m.div>
   );
 }
 

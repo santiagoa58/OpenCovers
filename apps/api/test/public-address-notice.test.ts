@@ -130,7 +130,7 @@ describe("C64 privacy notice URL setting", () => {
     expect(await stored(v)).toBeNull();
     expect((await config(v.key)).privacyNoticeUrl).toBeNull();
     const bare = await db.insert(venues).values({ id: "pan-bare", name: "Bare" }).returning();
-    await addKey(db, "pan-bare-admin", "a", [bare[0]!.id], "admin");
+    await addKey(db, "pan-bare-admin", "a", [bare[0].id], "admin");
     expect((await (await get("pan-bare", "pan-bare-admin")).json()).privacyNoticeUrl).toBeNull();
   });
 
@@ -143,7 +143,7 @@ describe("C64 privacy notice URL setting", () => {
     const answer = await config(v.key);
     expect(answer.privacyNoticeUrl).toBe(URL_A);
     expect(answer.minPartySize).toBe(1);
-    const max = "https://example.com/" + "a".repeat(2048 - "https://example.com/".length);
+    const max = `https://example.com/${"a".repeat(2048 - "https://example.com/".length)}`;
     expect(max).toHaveLength(2048);
     expect((await put(v.id, v.admin, { privacyNoticeUrl: max })).status).toBe(200);
     expect(await stored(v)).toBe(max);

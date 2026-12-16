@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { layoutError } from "@/hooks/use-layouts";
 import { useT } from "@/i18n";
 import type { Layouts } from "@/lib/api";
@@ -15,10 +17,12 @@ export function LayoutPreview({ venueId, view, body, ask }: { venueId: string; v
   // Asked once for each change: the key keeps it out of what is refreshed when the layouts change, which they do when
   // this one is made.
   const preview = useQuery({ queryKey: ["layout-preview", { venueId, body }], queryFn: ask, retry: false, gcTime: 0 });
+  const arrival = useArrival(preview.isPending);
   if (preview.isPending) {
+    // As tall as the line of the answer it waits for, which then fades in in its place.
     return (
       <div role="status" aria-label={t("layouts.use.checking")}>
-        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-5 w-2/3" />
       </div>
     );
   }
@@ -42,11 +46,11 @@ export function LayoutPreview({ venueId, view, body, ask }: { venueId: string; v
     .map((choice) => t("layouts.schedule.entry", { name: layoutName(view, choice.layoutId, Boolean(choice.changes)), when: plannedText(choice) }));
   return (
     <>
-      {replaced.length > 0 && <InlineAlert tone="info">{t("layouts.use.replaces", { names: replaced.join(", ") })}</InlineAlert>}
+      {replaced.length > 0 && <InlineAlert tone="info" className={arrival}>{t("layouts.use.replaces", { names: replaced.join(", ") })}</InlineAlert>}
       {days.length ? (
-        <NeedTableList days={days} hint={t("layouts.use.needHint")} />
+        <NeedTableList days={days} hint={t("layouts.use.needHint")} className={arrival} />
       ) : (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className={cn("text-sm text-muted-foreground", arrival)}>
           {t(preview.data.needTable.length ? "layouts.use.nobodyElse" : "layouts.use.nobody")}
         </p>
       )}

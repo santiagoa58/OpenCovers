@@ -10,7 +10,7 @@ import {
   venues,
   waitlist,
 } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import type { CountryCode } from "libphonenumber-js";
 import type { DateRange } from "./booking-policy";
 import { consentColumns } from "./consent";
