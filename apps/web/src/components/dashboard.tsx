@@ -23,6 +23,9 @@ import { TeamView } from "./team/team-view";
 import { EmptyVenues } from "./venue/empty-venues";
 import { WaitlistView } from "./waitlist/waitlist-view";
 
+/** A screen that is opened starts at its top, not at the depth the one before it was scrolled to. */
+const startAtTop = () => document.scrollingElement?.scrollTo?.(0, 0);
+
 export function Dashboard() {
   const t = useT();
   const { data: session } = authClient.useSession();
@@ -59,14 +62,29 @@ export function Dashboard() {
     setSection(to ?? null);
     const target = to ? sectionForTarget(to) : undefined;
     const changedScreen = view !== active;
+    if (changedScreen) startAtTop();
     setUrlParams({
       view,
       section: view === "setup" ? (target ?? (changedScreen ? null : sectionParam)) : null,
+      // Where the free times were opened from matters only while they are open.
+      from: null,
       // Keep date, floor snapshot and party filters available on a return visit.
       // Tab changes are navigable; rapid time selection remains replace-only.
     });
   }, [active, sectionParam]);
-  const navigation = useMemo(() => ({ goTo, role }), [goTo, role]);
+  // The free times are in no menu: they open from where a booking is taken and remember that screen for the way back.
+  const openFreeTimes = useCallback((at?: { date?: string; partySize?: number }) => {
+    setSection(null);
+    if (active !== "availability") startAtTop();
+    setUrlParams({
+      view: "availability",
+      section: null,
+      date: at?.date,
+      party: at?.partySize ? String(at.partySize) : undefined,
+      from: active === "availability" ? undefined : active,
+    });
+  }, [active]);
+  const navigation = useMemo(() => ({ goTo, openFreeTimes, role }), [goTo, openFreeTimes, role]);
 
   const sectionDone = useCallback(() => setSection(null), []);
   useScrollToSection(section, sectionDone);

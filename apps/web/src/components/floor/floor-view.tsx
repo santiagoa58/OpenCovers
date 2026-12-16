@@ -2,6 +2,8 @@ import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeftIcon,
+  CalendarSearchIcon,
+  ClockPlusIcon,
   EllipsisIcon,
   ListIcon,
   LayoutGridIcon,
@@ -14,7 +16,8 @@ import {
 } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
-import { useNavigation } from "@/components/layout/navigation";
+import { canAddOpeningHours, useNavigation } from "@/components/layout/navigation";
+import { AddOpeningHoursDialog } from "@/components/no-opening-hours";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TimeField } from "@/components/time-field";
@@ -64,6 +67,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [bookingOpen, setBookingOpen] = useState(false);
   const [walkIn, setWalkIn] = useState<{ open: boolean; table: FloorTable | null }>({ open: false, table: null });
   const [printOpen, setPrintOpen] = useState(false);
+  const [addingHours, setAddingHours] = useState(false);
   const [planDate, setPlanDate] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [freeTable, setFreeTable] = useState<FloorTable | null>(null);
@@ -184,6 +188,19 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                     <PrinterIcon />
                     {t("preshift.print")}
                   </DropdownMenuItem>
+                  {/* Below lg the + in the bottom bar offers these two; a wide screen has no bar, so they are here. */}
+                  {nav?.openFreeTimes && (
+                    <DropdownMenuItem className="max-lg:hidden" onSelect={() => nav.openFreeTimes?.({ date })}>
+                      <CalendarSearchIcon />
+                      {t("layout.add.freeTimes")}
+                    </DropdownMenuItem>
+                  )}
+                  {canAddOpeningHours(nav?.role) && (
+                    <DropdownMenuItem className="max-lg:hidden" onSelect={() => setAddingHours(true)}>
+                      <ClockPlusIcon />
+                      {t("layout.hours.add")}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
@@ -396,6 +413,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           onClose={() => setPrintOpen(false)}
         />
       )}
+
+      <AddOpeningHoursDialog venueId={venueId} open={addingHours} onOpenChange={setAddingHours} />
 
       {planDate && <SeatingPlanDialog venueId={venueId} date={planDate} onClose={() => setPlanDate(null)} />}
 

@@ -577,6 +577,49 @@ describe("FloorView", () => {
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Live ·");
   });
 
+  describe("the less frequent actions of a wide screen, which has no + bar", () => {
+    function inDashboard(role: "admin" | "write") {
+      window.history.replaceState(null, "", "/?view=floor&date=2026-11-21&time=16%3A45");
+      mockApi({
+        [FLOOR]: { body: { tables: [table()] } },
+        [ITEMS]: { body: { items: [] } },
+        "GET /v1/venues/v1/tables": { body: { tables: [] } },
+        "GET /v1/venues/v1/pacing": { body: { pacing: [{ service: "Dinner", slots: [{ time: "16:45", covers: 2, capacity: 10 }] }] } },
+        "GET /v1/venues/v1/agenda": { body: { reservations: [] } },
+      });
+      const openFreeTimes = vi.fn();
+      renderWithApp(
+        <NavigationProvider value={{ goTo: vi.fn(), openFreeTimes, role }}>
+          <FloorView venueId="v1" />
+        </NavigationProvider>,
+      );
+      return { openFreeTimes, user: userEvent.setup() };
+    }
+
+    it("finds a free time on the day being looked at", async () => {
+      const { openFreeTimes, user } = inDashboard("write");
+      await screen.findByTestId("floor-slot-16:45");
+      await user.click(screen.getByRole("button", { name: "More actions" }));
+      // Only an admin may add opening hours, so nobody else is shown the way to a form that would be refused.
+      expect(screen.queryByRole("menuitem", { name: "Add opening hours" })).not.toBeInTheDocument();
+
+      await user.click(await screen.findByRole("menuitem", { name: "Find a free time" }));
+
+      expect(openFreeTimes).toHaveBeenCalledExactlyOnceWith({ date: "2026-11-21" });
+    });
+
+    it("lets an admin add opening hours without leaving the floor", async () => {
+      const { user } = inDashboard("admin");
+      await screen.findByTestId("floor-slot-16:45");
+      await user.click(screen.getByRole("button", { name: "More actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Add opening hours" }));
+
+      const form = await screen.findByRole("dialog");
+      expect(within(form).getByText("Opens")).toBeInTheDocument();
+      expect(within(form).getByText("Closes")).toBeInTheDocument();
+    });
+  });
+
   it("opens printing from the Floor header and can print the entire day rather than the current snapshot", async () => {
     window.history.replaceState(null, "", "/?view=floor&date=2026-11-21&time=16%3A45");
     mockApi({
