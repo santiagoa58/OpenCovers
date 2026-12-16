@@ -185,7 +185,6 @@ export default defineMessages({
 
     // Floor editor
     "setup.floor.title": "Floor layout",
-    "setup.floor.description": "Drag tables and room elements to arrange your dining room.",
     "setup.floor.addElement": "Add element",
     "setup.floor.addFailed": "Could not add element.",
 
@@ -466,7 +465,6 @@ export default defineMessages({
     "setup.table.saveFailed": "No se pudo guardar la mesa.",
 
     "setup.floor.title": "Plano de sala",
-    "setup.floor.description": "Arrastra las mesas y los elementos para organizar tu sala.",
     "setup.floor.addElement": "Añadir elemento",
     "setup.floor.addFailed": "No se pudo añadir el elemento.",
 
