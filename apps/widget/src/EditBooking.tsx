@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { PublicReservation } from "./api";
 import type { Translate } from "./messages";
 import { NoteField } from "./NoteField";
@@ -62,7 +62,7 @@ export function EditBooking(props: {
   view: PublicReservation;
   form: BookingForm;
   notice: Notice | null;
-  callVenue: string;
+  callVenue: ReactNode;
   busy: boolean;
   onSave(event: FormEvent): void;
   onBack(): void;

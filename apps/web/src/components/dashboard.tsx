@@ -56,7 +56,7 @@ export function Dashboard() {
         />
         <BesideSidebar className="flex min-w-0 flex-1 flex-col">
           <ServerBanner />
-          <Topbar email={session?.user.email} />
+          <Topbar name={session?.user.name} email={session?.user.email} />
           <main
             ref={mainRef}
             id="main-content"

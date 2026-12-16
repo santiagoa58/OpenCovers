@@ -7,6 +7,7 @@ import { floorItems, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
+import { at } from "./clock";
 
 const DATE = "2027-03-10";
 let requestCounter = 0;
@@ -185,7 +186,8 @@ describe("C22 role boundaries", () => {
     expect(modified.status).toBe(200);
     expect(await modified.json()).toMatchObject({ partySize: 3, guest: { consent: "granted" }, rating: 5 });
 
-    const seated = await call(venueId, "POST", `/reservations/${reservation.id}/status`, key, { status: "seated" });
+    // A party is seated on its own day.
+    const seated = await at(`${DATE}T12:00:00Z`, () => call(venueId, "POST", `/reservations/${reservation.id}/status`, key, { status: "seated" }));
     expect(seated.status).toBe(200);
     expect(((await seated.json()) as { status: string }).status).toBe("seated");
 

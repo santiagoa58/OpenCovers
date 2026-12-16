@@ -49,8 +49,8 @@ export function usePlanScreen(venueId: string, date: string) {
     words: planWords(rows, state.tables, t, displayTime),
     ...planGroups(rows, services.data?.services ?? [], date, view.service),
     unknown: locked && !applying.sending,
-    /** Parties that need a table plus what cannot be as it is. */
-    left: waiting + conflicts,
+    /** Parties with something to settle before the plan can be saved: each counts once, however many problems it has. */
+    left: waiting + conflicts > 0 ? Math.max(1, toSettle.length) : 0,
   };
 }
 

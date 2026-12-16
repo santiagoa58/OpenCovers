@@ -62,4 +62,23 @@ describe("TimeField", () => {
     expect(screen.getByRole("combobox", { name: "Time AM or PM" })).toHaveValue("PM");
     expect(screen.getByTestId("value")).toHaveTextContent("17:30");
   });
+
+  it("lists the hours around the day's opening hours, and the whole day on demand", () => {
+    const hours = [{ openStart: "12:00", openEnd: "15:00" }, { openStart: "19:00", openEnd: "23:00" }];
+    function Hours() {
+      const [value, setValue] = useState("20:00");
+      return <TimeField label="Time" value={value} onChange={setValue} step={15} hours={hours} />;
+    }
+    renderWithApp(<Hours />);
+    const field = screen.getByRole("combobox", { name: "Time" });
+    const values = () => [...field.querySelectorAll("option")].map((option) => option.value);
+    expect(values()[0]).toBe("11:00");
+    expect(values().at(-2)).toBe("00:00");
+    expect(values()).not.toContain("03:00");
+    fireEvent.change(field, { target: { value: "whole-day" } });
+    expect(field).toHaveValue("20:00");
+    expect(values()).toHaveLength(96);
+    fireEvent.change(field, { target: { value: "03:00" } });
+    expect(field).toHaveValue("03:00");
+  });
 });

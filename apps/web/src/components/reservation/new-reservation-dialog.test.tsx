@@ -292,7 +292,7 @@ describe("NewReservationDialog", () => {
     );
   });
 
-  it("offers the day's times as one list, marks a full one and proposes the nearest free time", async () => {
+  it("opens on the next free time, offers the day's times as one list, marks a full one and proposes the nearest free time", async () => {
     const { user } = setup({
       [DAY]: { body: { availability: {
         lunch: [{ time: "13:00", available: true, type: "standard" }],
@@ -306,6 +306,9 @@ describe("NewReservationDialog", () => {
     const time = await screen.findByRole("combobox", { name: "Time" });
     await screen.findByRole("option", { name: "20:30 · full" });
     expect(screen.getByRole("group", { name: "Lunch" })).toBeInTheDocument();
+    // It opened on a full time, so it starts on the next free one; a full time the host picks stays, with the way out.
+    await waitFor(() => expect(time).toHaveValue("20:45"));
+    await user.selectOptions(time, "20:30");
     expect(time).toHaveValue("20:30");
     expect(screen.getByText("20:30 is full for 2 guests.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use 20:45" }));

@@ -6,7 +6,7 @@ import { ReservationError } from "./reservation-errors";
 import { ACTIVE_STATUSES } from "./reservation-statuses";
 import type { Db, DbTx, Reason, VenueRow } from "./reservation-types";
 import { lockPlanner, tablesExist } from "./table-locks";
-import { pickTables } from "./table-pick";
+import { joinTables, pickTables } from "./table-pick";
 
 export type TableFit = { ok: true; tableIds: string[] } | { ok: false; reason: Reason };
 
@@ -29,7 +29,9 @@ export function fitTables(allTables: Unit[], normally: number, busyIds: Readonly
     };
   }
   const free = allTables.filter((t) => !t.members.some((id) => busyIds.has(id)));
-  const picked = pickTables(free, partySize);
+  // One table when one seats the party. A single booking with none that does gets tables of one area that stand
+  // together: the engine has no one to ask, and a guest booking online cannot choose (ADR-0033). A plan never does.
+  const picked = pickTables(free, partySize) ?? joinTables(free, partySize, allTables.flatMap((t) => t.boxes ?? []));
   if (picked !== null) return { ok: true, tableIds: free.filter((t) => picked.includes(t.id)).flatMap((t) => t.members) };
   return {
     ok: false,

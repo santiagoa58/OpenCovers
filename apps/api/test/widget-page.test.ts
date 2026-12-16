@@ -152,10 +152,14 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect((await page(fresh)).status).toBe(200);
   });
 
-  it("sets <html lang> from a supported lang query, and from the venue's locale otherwise", async () => {
+  it("sets <html lang> from ?lang, then the browser's Accept-Language, then the venue's locale", async () => {
     const es = await makeVenue();
     const en = await makeVenue({ locale: "en" });
-    const lang = async (key: string, query = "") => /<html lang="([^"]*)">/.exec(await (await page(`${key}${query}`)).text())?.[1];
+    const lang = async (key: string, query = "", acceptLanguage?: string) => {
+      const res = await app.request(`/w/${key}${query}`, acceptLanguage ? { headers: { "accept-language": acceptLanguage } } : {});
+      return /<html lang="([^"]*)">/.exec(await res.text())?.[1];
+    };
+    // No header: the venue's setting, as before.
     expect(await lang(es.key)).toBe("es");
     expect(await lang(es.key, "?lang=en")).toBe("en");
     expect(await lang(es.key, "?lang=fr")).toBe("fr");
@@ -164,6 +168,33 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect(await lang(es.key, '?lang="><script>')).toBe("es");
     expect(await lang(en.key)).toBe("en");
     expect(await lang(en.key, "?lang=es")).toBe("es");
+    // The guest's browser beats the venue's setting.
+    expect(await lang(es.key, "", "en-GB,en;q=0.9")).toBe("en");
+    expect(await lang(en.key, "", "es-ES,es;q=0.9")).toBe("es");
+    // A first choice the widget does not ship is skipped; q order decides, not header order.
+    expect(await lang(es.key, "", "ja-JP,ja;q=0.9,en;q=0.8")).toBe("en");
+    expect(await lang(es.key, "", "fr;q=0.4,de;q=0.8")).toBe("de");
+    expect(await lang(en.key, "", "ja,zh;q=0.8")).toBe("en");
+    expect(await lang(es.key, "", "en;q=0")).toBe("es");
+    expect(await lang(es.key, "", "*")).toBe("es");
+    // ?lang overrides the browser, a bad ?lang falls through to it.
+    expect(await lang(es.key, "?lang=fr", "en")).toBe("fr");
+    expect(await lang(es.key, "?lang=xx", "en")).toBe("en");
+    // The answer depends on the header, so no cache may share it.
+    const res = await page(es.key);
+    expect(res.headers.get("vary")).toBe("Accept-Language");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("serves /r and /r/waitlist in the browser's language when the link has no ?lang", async () => {
+    const lang = async (url: string, acceptLanguage?: string) => {
+      const res = await app.request(url, acceptLanguage ? { headers: { "accept-language": acceptLanguage } } : {});
+      return /<html lang="([^"]*)">/.exec(await res.text())?.[1];
+    };
+    expect(await lang("/r")).toBe("es");
+    expect(await lang("/r", "en-US,en;q=0.9")).toBe("en");
+    expect(await lang("/r?lang=fr", "en")).toBe("fr");
+    expect(await lang("/r/waitlist", "ja,en;q=0.5")).toBe("en");
   });
 
   it("escapes the venue name it puts in the title", async () => {

@@ -1,10 +1,13 @@
-import { timeOptions } from "@/components/reservation/time-options";
+import { hoursOn } from "@/components/time-field-options";
 import { TimeField } from "@/components/time-field";
-import { useAvailability } from "@/hooks/use-availability";
+import { useServices } from "@/hooks/use-services";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import type { Availability } from "@/lib/api";
 
-/** The arrival times the restaurant opens for on this day. Whether the room is full then is the plan's to say, not the list's. */
+/**
+ * Any arrival time of the day. The list keeps to the hours around the opening hours, as when a reservation is edited, and
+ * its last choice opens the whole day: staff may seat a party outside the hours guests book online (ADR-0033). Whether the
+ * room is full then is the plan's to say, not the list's.
+ */
 export function ArrivalField({
   id,
   label,
@@ -22,20 +25,16 @@ export function ArrivalField({
   onChange: (time: string) => void;
   className?: string;
 }) {
-  const { data } = useAvailability(venueId, date, 1);
+  const { data: services } = useServices(venueId);
   const { data: config } = useVenueConfig(venueId);
-  const open: Availability = Object.fromEntries(
-    Object.entries(data?.availability ?? {}).map(([service, slots]) => [service, slots.map((slot) => ({ ...slot, available: true }))]),
-  );
-  const options = timeOptions(open, "");
   return (
     <TimeField
       id={id}
       label={label}
       value={value}
       onChange={onChange}
-      options={options.length ? options : undefined}
       step={config?.slotIntervalMinutes || 15}
+      hours={hoursOn(services?.services, date)}
       className={className}
     />
   );

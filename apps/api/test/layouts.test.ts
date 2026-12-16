@@ -7,6 +7,7 @@ import { chooseLayout, dropChoice, type LayoutsView, layoutsView, saveLayouts } 
 import { addDays, isoWeekday, toTimestamp } from "../src/lib/time";
 import { changes, DAY, GROUPS, layoutVenue, RAIN, TODAY, ZONE } from "./layout-helpers";
 import { must } from "./must";
+import { seatedAhead } from "./clock";
 
 beforeAll(async () => {
   await migrateDb();
@@ -232,7 +233,7 @@ describe("who would need another table (C88)", () => {
     await v.book({ tables: ["t1"] });
     const later = await v.book({ date: addDays(DAY, 1), tables: ["p2"], time: "21:00" });
     const seated = await v.book({ tables: ["p2"], time: "21:00" });
-    await v.send("POST", `/reservations/${seated.id}/status`, { status: "seated" });
+    await seatedAhead(seated.id);
 
     const dry = await v.choose({ dryRun: true, layoutId: "rain", when: { now: true, until: null } });
     expect(dry.body.needTable).toEqual([

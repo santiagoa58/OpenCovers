@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useT, type Translate } from "@/i18n";
 import { api } from "@/lib/api";
@@ -12,6 +12,7 @@ import {
   type PublicProfileForm,
 } from "@/lib/public-profile";
 import { toast } from "@/lib/toast";
+import { useSavedValue } from "./use-saved-value";
 
 /** What the venue still lacks before its profile can be published, in words. */
 function missingItems(form: PublicProfileForm, t: Translate): string[] {
@@ -53,16 +54,20 @@ export function usePublicProfileForm(venueId: string, data: PublicProfile) {
   const [errors, setErrors] = useState<FormErrors>({});
   const [incomplete, setIncomplete] = useState<string[] | null>(null);
 
-  useEffect(() => {
+  // The switch saves by itself, so publishing or hiding the profile leaves what is being typed alone.
+  useSavedValue({ ...data, publicProfileEnabled: null }, () => {
     setForm(toForm(data));
     setErrors({});
     setIncomplete(null);
-  }, [data]);
+  });
 
   const save = useSaveProfile(venueId, form, setIncomplete);
+  // Publishing is saved at once, alone, and checked against what is saved: the switch never shows a state that is not.
+  const toggle = useSaveProfile(venueId, toForm(data), setIncomplete);
 
   function submit() {
-    const result = parseForm(form, data);
+    // The switch is not part of what this button saves.
+    const result = parseForm({ ...form, publicProfileEnabled: data.publicProfileEnabled }, data);
     if (!result.ok) {
       setErrors(result.errors);
       return;
@@ -76,5 +81,13 @@ export function usePublicProfileForm(venueId: string, data: PublicProfile) {
     save.mutate(result.update);
   }
 
-  return { form, setForm, errors, incomplete, saving: save.isPending, submit };
+  function setPublished(publicProfileEnabled: boolean) {
+    setIncomplete(null);
+    toggle.mutate({ publicProfileEnabled });
+  }
+
+  // While the switch is being saved it shows where it is going; otherwise what is saved.
+  const published = (toggle.isPending ? toggle.variables?.publicProfileEnabled : undefined) ?? data.publicProfileEnabled;
+
+  return { form, setForm, errors, incomplete, saving: save.isPending, submit, published, switching: toggle.isPending, setPublished };
 }

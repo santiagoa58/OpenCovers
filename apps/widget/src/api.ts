@@ -77,6 +77,8 @@ export interface PublicReservation {
   commentary: string;
   consent: string;
   changeableUntil: string;
+  /** How long before the booking changes close online, the venue's own setting. */
+  cutoffMinutes: number;
   linkExpiresAt: string;
 }
 

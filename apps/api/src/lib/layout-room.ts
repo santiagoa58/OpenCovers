@@ -1,3 +1,4 @@
+import { type Box, boxOf, type Placed } from "./table-places";
 import { addDays, isoWeekday, localDateTime, serviceWindow, toTime, toTimestamp } from "./time";
 
 /**
@@ -22,6 +23,8 @@ export interface RoomTable {
   zone: string;
   /** An extra table: in the room only while a layout puts it out. */
   layoutOnly: boolean;
+  /** Where it stands on the normal floor plan. Left out when nothing is known of it. */
+  place?: Placed;
 }
 
 export interface Layout {
@@ -77,6 +80,8 @@ export interface Unit {
   name: string;
   seats: number;
   zone: string;
+  /** Where its tables stand under the layout, when that is known. */
+  boxes?: Box[];
 }
 
 export interface LayoutOn {
@@ -159,8 +164,15 @@ export function tidyChanges(changes: LayoutChanges, tables: RoomTable[]): Layout
 }
 
 /** The tables and joins of a room under these changes. */
+/** Where a table stands under the changes: moved there by the layout, or where the floor plan has it. */
+function boxUnder(table: RoomTable, moved: LayoutChanges["moved"]): Box[] {
+  if (!table.place) return [];
+  const to = moved.find((place) => place.id === table.id);
+  return [boxOf(to ? { ...table.place, x: to.x, y: to.y, rotation: to.rotation } : table.place)];
+}
+
 export function unitsOf(tables: RoomTable[], changes: LayoutChanges): Unit[] {
-  const { closed, extra, joins } = tidyChanges(changes, tables);
+  const { closed, extra, joins, moved } = tidyChanges(changes, tables);
   const open = new Map(tables.filter((table) => !closed.includes(table.id) && (!table.layoutOnly || extra.includes(table.id))).map((table) => [table.id, table]));
   const joined = joins
     .filter((join) => join.tables.every((id) => open.has(id)))
@@ -174,13 +186,14 @@ export function unitsOf(tables: RoomTable[], changes: LayoutChanges): Unit[] {
         seats: join.seats,
         // A join across zones is in neither of them.
         zone: zones.size === 1 ? members[0].zone : "",
+        boxes: members.flatMap((table) => boxUnder(table, moved)),
       };
     });
   const within = new Set(joined.flatMap((unit) => unit.members));
   return [
     ...[...open.values()]
       .filter((table) => !within.has(table.id))
-      .map(({ id, name, seats, zone }): Unit => ({ id, members: [id], name, seats, zone })),
+      .map((table): Unit => ({ id: table.id, members: [table.id], name: table.name, seats: table.seats, zone: table.zone, boxes: boxUnder(table, moved) })),
     ...joined,
   ];
 }

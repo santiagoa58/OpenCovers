@@ -86,6 +86,8 @@ export function widgetHeaders(allowedOrigins: readonly string[]): Record<string,
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": widgetCsp(allowedOrigins),
     "Cache-Control": "no-store",
+    // The language of the page can follow `Accept-Language`, so a cache must never reuse it for another visitor.
+    Vary: "Accept-Language",
     "X-Robots-Tag": "noindex",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
@@ -98,6 +100,20 @@ export function widgetHeaders(allowedOrigins: readonly string[]): Record<string,
  */
 export function selfServiceHeaders(): Record<string, string> {
   return { ...widgetHeaders([]), "X-Frame-Options": "DENY" };
+}
+
+/**
+ * The first language of an `Accept-Language` header, in `q` order (ties keep the header's order), that `supported`
+ * lists. `de-AT` matches `de`; `q=0` means "not acceptable" and is skipped. Null when none matches.
+ */
+export function preferredLanguage(header: string | null | undefined, supported: readonly string[]): string | null {
+  const ranges = (header ?? "").split(",").map((part, index) => {
+    const [tag, ...params] = part.split(";").map((piece) => piece.trim());
+    const q = params.map((param) => /^q=([0-9.]+)$/i.exec(param)?.[1]).find((value) => value !== undefined);
+    return { base: tag.toLowerCase().split("-")[0], q: q === undefined ? 1 : Number(q), index };
+  });
+  ranges.sort((a, b) => b.q - a.q || a.index - b.index);
+  return ranges.find((range) => range.q > 0 && supported.includes(range.base))?.base ?? null;
 }
 
 export const SELF_SERVICE_TITLES: Record<string, string> = {

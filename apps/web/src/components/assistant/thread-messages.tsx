@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { readUrlParam } from "@/lib/url-state";
 import { useAssistantStore } from "@/stores/assistant-store";
+import { attachmentKind } from "@/lib/assistant-files";
 import { lookupWords } from "./activity-words";
+import { AttachmentIcon } from "./assistant-composer";
 import { ChangeCard } from "./change-card";
 import { isWrite, toToolCall, type ToolCall } from "./changes";
 import { isPlanTool } from "./plan-tools";
@@ -22,22 +24,49 @@ export function Said({ text: value, files = [], waiting = false, fresh = false }
   const t = useT();
   return (
     <div className={cn("flex flex-col items-end gap-1", fresh && "animate-enter")}>
-      <p
-        className={cn(
-          "max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground",
-          waiting && "opacity-70",
-        )}
-      >
-        <span className="sr-only">{`${t("assistant.you")}: `}</span>
-        {value}
-        {files.length > 0 && (
-          <span className="mt-1 block break-all text-xs opacity-90">
-            {files.map((file) => t("assistant.attachment.sent", { name: file.filename ?? t("assistant.attachment.unnamed") })).join("\n")}
-          </span>
-        )}
-      </p>
+      {files.length > 0 && (
+        <ul className={cn("flex max-w-[85%] flex-wrap justify-end gap-1.5", waiting && "opacity-70")}>
+          {files.map((file) => (
+            <SentFile key={file.url} file={file} />
+          ))}
+        </ul>
+      )}
+      {(value || files.length === 0) && (
+        <p
+          className={cn(
+            "max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground",
+            waiting && "opacity-70",
+          )}
+        >
+          <span className="sr-only">{`${t("assistant.you")}: `}</span>
+          {value}
+        </p>
+      )}
       {waiting && <p className="text-xs text-muted-foreground">{t("assistant.outbox")}</p>}
     </div>
+  );
+}
+
+/** A file the person sent: a photo as a small picture of itself, any other file as its mark and name. */
+function SentFile({ file }: { file: FileUIPart }) {
+  const t = useT();
+  const name = file.filename ?? t("assistant.attachment.unnamed");
+  const said = t("assistant.attachment.sent", { name });
+  if (attachmentKind(file.mediaType) === "image" && file.url) {
+    return (
+      <li>
+        <img src={file.url} alt={said} className="block max-h-40 max-w-full rounded-xl border object-contain" />
+      </li>
+    );
+  }
+  return (
+    <li className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2.5 py-1.5 text-xs">
+      <AttachmentIcon mediaType={file.mediaType} className="text-muted-foreground" />
+      <span className="sr-only">{said}</span>
+      <span aria-hidden="true" className="min-w-0 truncate" title={name}>
+        {name}
+      </span>
+    </li>
   );
 }
 

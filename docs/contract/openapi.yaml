@@ -124,6 +124,15 @@ paths:
                     is not a zone the server's time zone database knows, fails
                     with `invalid_request` and nothing is created. The zone is
                     stored as given.
+                locale:
+                  type: string
+                  enum: [es, en, ca, fr, de, it, pt]
+                  description: |
+                    The language the venue's booking page starts in, the one
+                    the creator's app speaks. Absent means `es`. It is the
+                    `locale` of the venue's online booking settings, which the
+                    creator can change later. A value outside the list fails
+                    with `invalid_request` and nothing is created.
       responses:
         "201":
           description: The venue was created
@@ -471,8 +480,11 @@ paths:
       summary: Move a reservation to a new status
       description: |
         The engine enforces the allowed transitions. An invalid transition
-        fails with `invalid_transition`. A move to `seated` also needs the
-        reservation to hold at least one table, and fails with
+        fails with `invalid_transition`. A `booked` reservation moves to
+        `seated` only from its own date on, in the venue's time
+        zone, and to `no_show` only once its start time has passed; earlier
+        it fails with `too_early` and nothing changes. A move to `seated` also
+        needs the reservation to hold at least one table, and fails with
         `table_required` when it holds none, as an overbooked booking does.
         Staff assign a table with a modify first. The failed call writes
         nothing, so the same key can be sent again after the assignment.
@@ -3830,6 +3842,15 @@ components:
           type: [object, "null"]
           properties:
             complete: { type: boolean, description: False when the search stopped at its bound, so the answer is the best found. }
+            shorterVisits:
+              type: [object, "null"]
+              description: >-
+                Offered, never applied (ADR-0033). One visit length for the parties the plan adds that leaves fewer of them
+                without a table; null when every party has a table or no shorter visit helps.
+              properties:
+                minutes: { type: integer, description: The visit, the longest that seats as many as the shortest tried. }
+                shortened: { type: integer, description: How many visits this makes shorter. }
+                unseated: { type: integer, description: Parties still without a table with it. }
     SeatingPlanApply:
       type: object
       additionalProperties: false
@@ -5856,6 +5877,7 @@ components:
         - commentary
         - consent
         - changeableUntil
+        - cutoffMinutes
         - linkExpiresAt
       properties:
         venue: { $ref: "#/components/schemas/PublicVenue" }
@@ -5887,6 +5909,10 @@ components:
           type: string
           format: date-time
           description: The start minus `selfServiceCutoffMinutes`. From then on a modify or cancel fails with `self_service_closed`.
+        cutoffMinutes:
+          type: integer
+          minimum: 0
+          description: The venue's `selfServiceCutoffMinutes`, so the page can say how long before the booking changes close online.
         linkExpiresAt:
           type: string
           format: date-time
@@ -6094,6 +6120,7 @@ components:
         - approval_required
         - already_cancelled
         - invalid_transition
+        - too_early
         - idempotency_in_flight
         - unknown_outcome
         - transient

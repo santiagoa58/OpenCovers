@@ -19,6 +19,7 @@ export const WRITE_TOOLS = [
   "saveOpeningHours",
   "removeOpeningHours",
   "saveTable",
+  "addTables",
   "removeTable",
   "updateBookingRules",
   "updateOnlineBooking",
@@ -156,6 +157,7 @@ export type ChangeKind =
   | "hoursSave"
   | "hoursRemove"
   | "tableSave"
+  | "tablesAdd"
   | "tableRemove"
   | "bookingRules"
   | "onlineBooking"
@@ -184,6 +186,7 @@ const SETUP: Partial<Record<string, ChangeKind>> = {
   saveOpeningHours: "hoursSave",
   removeOpeningHours: "hoursRemove",
   saveTable: "tableSave",
+  addTables: "tablesAdd",
   removeTable: "tableRemove",
   updateBookingRules: "bookingRules",
   updateOnlineBooking: "onlineBooking",
@@ -280,6 +283,7 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   hoursSave: "assistant.change.hoursSave",
   hoursRemove: "assistant.change.hoursRemove",
   tableSave: "assistant.change.tableSave",
+  tablesAdd: "assistant.change.tablesAdd",
   tableRemove: "assistant.change.tableRemove",
   bookingRules: "assistant.change.bookingRules",
   onlineBooking: "assistant.change.onlineBooking",
@@ -296,8 +300,15 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   unknown: "assistant.change.unknown",
 };
 
+/** The tables a call adds in one go, as they were sent. */
+export const tablesAsked = (call: ToolCall): Record<string, unknown>[] => (Array.isArray(call.input.tables) ? call.input.tables.map(record) : []);
+
+/** The tables a batch add made, as the server answered. Those that were there already are not among them. */
+export const addedTables = (call: ToolCall): Record<string, unknown>[] => (Array.isArray(call.output?.added) ? call.output.added.map(record) : []);
+
 export function changeTitle(call: ToolCall): string {
-  return t(KIND_TITLE[changeKind(call)], { count: reservationIdsOf(call).length });
+  const count = call.name === "addTables" ? tablesAsked(call).length : reservationIdsOf(call).length;
+  return t(KIND_TITLE[changeKind(call)], { count });
 }
 
 /** One reservation of a bulk change that was applied, and the status it had. */
@@ -430,6 +441,8 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
       return call.input.action !== "cancel" && changedCount(call) > 0 && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
     case "removeMember":
       return false;
+    case "addTables":
+      return addedTables(call).length > 0;
     default:
       return isSetup(call) && call.output?.before !== undefined;
   }
@@ -519,6 +532,10 @@ async function undoSetup(venueId: string, call: ToolCall): Promise<void> {
       if (call.name === "removeTable") await api.updateTableLayout(venueId, id, { x: posX, y: posY, rotation });
       return;
     }
+    case "addTables":
+      // Only the tables this change made go: the ones that were there already are not in its answer.
+      for (const added of addedTables(call)) await api.deleteTable(venueId, String(added.id));
+      return;
     case "updateBookingRules":
       await api.setConfig(venueId, before as Partial<VenueConfig>);
       return;

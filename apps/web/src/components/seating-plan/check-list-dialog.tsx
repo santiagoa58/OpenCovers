@@ -18,6 +18,7 @@ import type { NewParty } from "@/lib/seating-draft";
 import { ArrivalField } from "./arrival-field";
 import { StayField } from "./stay-field";
 import type { PlanState } from "./use-plan";
+import { useTimeDisplay } from "@/lib/time-format";
 import { stayText } from "./stay-text";
 import type { PlanWords } from "./words";
 
@@ -253,10 +254,16 @@ function TimeAndTable({ id, row, state, words, venueId, date, onSet }: Omit<RowF
 /** What is wrong with the party as read: a table nobody knows, a field still missing, a field the assistant was unsure of. */
 function RowNotes({ row, tried }: { row: ListRow; tried: boolean }) {
   const t = useT();
+  const displayTime = useTimeDisplay();
   const missing = missingIn(row);
   const needed = t(missing.length > 1 ? "seating.list.missingBoth" : `seating.list.missing.${missing[0] ?? "time"}`);
   return (
     <>
+      {row.twiceAt !== null && (
+        <p className="text-sm font-medium text-warning">
+          {row.twiceAt ? t("seating.list.twice", { time: displayTime(row.twiceAt) }) : t("seating.list.twiceNoTime")}
+        </p>
+      )}
       {row.unknownTables.length > 0 && (
         <p className="text-sm font-medium text-warning">{t("seating.list.unknownTable", { tables: row.unknownTables.join(", ") })}</p>
       )}

@@ -34,7 +34,14 @@ export interface SeatingAnswer {
   })[];
   problems: SeatingProblem[];
   summary: { parties: number; guests: number; busiest: { time: string; guests: number; seats: number } | null };
-  suggestion: { complete: boolean } | null;
+  suggestion: {
+    complete: boolean;
+    /**
+     * Offered, never applied: when the parties the plan adds do not all get a table with their visits as they are, the
+     * longest one visit for all of them that seats more, how many it shortens, and how many are then still without one.
+     */
+    shorterVisits: { minutes: number; shortened: number; unseated: number } | null;
+  } | null;
 }
 
 export interface Entry extends DayParty {

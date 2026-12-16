@@ -4,6 +4,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import type { AppliedPlan, PlanAnswer } from "./api-body";
 import { DAY, GROUPS, layoutVenue, RAIN } from "./layout-helpers";
+import { seatedAhead } from "./clock";
 
 beforeAll(async () => {
   await migrateDb();
@@ -32,7 +33,7 @@ describe("the seating plan under a floor layout (C89)", () => {
     const v = await layoutVenue();
     const out = await v.book({ tables: ["p1"], zone: "Terrace" });
     const seated = await v.book({ tables: ["p2"] });
-    await v.send("POST", `/reservations/${seated.id}/status`, { status: "seated" });
+    await seatedAhead(seated.id);
     await putOn(v, RAIN, { date: DAY, start: "18:00", end: "23:30" });
 
     const { problems } = await check(v);
@@ -45,19 +46,25 @@ describe("the seating plan under a floor layout (C89)", () => {
     expect((await check(v)).problems).toEqual([]);
   });
 
-  it("finds everyone a table after the terrace closes, moving nobody who is fine", async () => {
+  it("finds everyone a table after the terrace closes, moving nobody who is fine, and offers a join it does not make", async () => {
     const v = await layoutVenue();
     const inside = await v.book({ tables: ["t1"] });
     const out = await v.book({ tables: ["p1"], zone: "Terrace" });
     const late = await v.book({ tables: ["p2"], time: "22:00", partySize: 4 });
     await putOn(v, RAIN);
-    const { parties, suggestion } = await check(v, { mode: "suggest" });
+    const { parties, suggestion, problems } = await check(v, { mode: "suggest" });
     const at = (id: string) => parties.find((party) => party.id === id);
     expect(suggestion?.complete).toBe(true);
     expect(at(inside.id)).toMatchObject({ tables: ["t1"], moved: false });
     expect(at(out.id)).toMatchObject({ tables: ["t2"], moved: true });
-    expect(at(late.id)).toMatchObject({ tables: ["t1", "t2"], moved: true });
-    const changes = parties.filter((party) => party.moved).map(({ id, tables }) => ({ id, tables, expectedVersion: 1 }));
+    // No open table seats four. Pushing T1 and T2 together does: that is offered, never done by itself.
+    expect(at(late.id)).toMatchObject({ tables: [], moved: true });
+    const offered = problems.find((problem) => problem.parties[0].id === late.id)?.fixes.find((fix) => fix.kind === "join");
+    expect(offered?.edits).toEqual([{ id: late.id, tables: ["t1", "t2"] }]);
+    const changes = [
+      ...parties.filter((party) => party.moved && party.id !== late.id).map(({ id, tables }) => ({ id, tables, expectedVersion: 1 })),
+      { id: late.id, tables: ["t1", "t2"], expectedVersion: 1 },
+    ];
     expect((await apply(v, { changes })).status).toBe(200);
     expect((await v.layouts()).needTable).toEqual([]);
   });

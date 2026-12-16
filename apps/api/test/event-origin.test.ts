@@ -16,6 +16,7 @@ import { addMembership } from "../src/lib/memberships";
 import type { OnlineBooking } from "../src/lib/online-booking";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { findLink } from "../src/lib/self-service";
+import { localDateTime } from "../src/lib/time";
 import type { EventFeedBody, GuestViewBody, PublicCreatedBody, ReservationBody } from "./api-body";
 import { saturdayAhead } from "./dates";
 import { json } from "./json";
@@ -85,7 +86,8 @@ async function trail(reservationId: string) {
 
 // One reservation through its whole life, then the trail it left.
 async function lifecycle(who: Who) {
-  const created = await send(who, "POST", "/reservations", booking());
+  // Today's, so it can be seated: a party is seated on its own day.
+  const created = await send(who, "POST", "/reservations", { ...booking(), date: localDateTime(new Date(), "Europe/Madrid").date });
   expect(created.status).toBe(200);
   const { id } = await json<ReservationBody>(created);
   expect((await send(who, "POST", `/reservations/${id}/modify`, { partySize: 3 })).status).toBe(200);

@@ -1,4 +1,4 @@
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { reservations, tableAllocations } from "../db/schema";
 import { type Unavailable, withinDay } from "./layout-room";
 import { loadLayoutRoom } from "./layouts";
@@ -18,13 +18,17 @@ export interface TableAvailability {
   joined?: { tables: string[]; seats: number };
 }
 
-/** Availability for an entire party's seating interval, not just its arrival instant. */
+/**
+ * Availability for an entire party's seating interval, not just its arrival instant. `except` leaves one reservation's
+ * own tables out of what is held: a party being moved does not stand in its own way.
+ */
 export async function getTableAvailability(
   db: Db,
   venueId: string,
   date: string,
   time: string,
   partySize: number,
+  except?: string,
 ): Promise<TableAvailability[]> {
   const venue = await venueOf(db, venueId);
   if (!venue) return [];
@@ -43,6 +47,7 @@ export async function getTableAvailability(
         eq(tableAllocations.active, true),
         lt(tableAllocations.startsAt, endsAt),
         gt(tableAllocations.endsAt, startsAt),
+        except === undefined ? undefined : ne(tableAllocations.reservationId, except),
       )),
   ]);
   const occupied = new Map(overlapping.map((a) => [a.tableId, a]));

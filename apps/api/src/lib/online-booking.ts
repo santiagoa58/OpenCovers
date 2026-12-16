@@ -363,6 +363,11 @@ async function store(tx: DbTx, venueId: string, s: OnlineBooking) {
     .onConflictDoUpdate({ target: venueOnlineBooking.venueId, set: values });
 }
 
+/** A new venue's booking language (off, no key yet): stored once, before any other setting exists. */
+export async function seedBookingLocale(tx: DbTx, venueId: string, locale: string) {
+  await store(tx, venueId, { ...defaults(), locale });
+}
+
 type ServiceDays = { name: string; days: number[] }[];
 
 /** Whether every zone names the zone of one of the venue's own tables. */

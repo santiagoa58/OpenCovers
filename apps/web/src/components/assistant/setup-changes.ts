@@ -2,7 +2,9 @@ import type { MessageKey, Translate } from "@/i18n";
 import type { Member, Service, Table } from "@/lib/api";
 import { shiftIso } from "@/lib/date";
 import { formatDays } from "@/lib/weekdays";
-import { changeKind, record, shortDate, tableId, text, type ToolCall } from "./changes";
+import { currentLocale } from "@/i18n";
+import { changeKind, record, shortDate, tableId, tablesAsked, text, type ToolCall } from "./changes";
+import { areaLines, askedTables, type AskedTable } from "./table-lines";
 
 /**
  * What a change to the restaurant itself would do, in the words of the screens of Settings: one row for each setting
@@ -28,6 +30,8 @@ export interface SetupRow {
 export interface SetupChange {
   /** The opening hours, the table or the person it is about. Settings have none. */
   subject?: string;
+  /** When opening hours are open, said as the weeks go: "Every Thursday, 4:00 PM–7:00 PM". */
+  when?: string;
   /** The person a change to the team is about, as the team has them now. */
   member?: Member;
   rows: SetupRow[];
@@ -203,11 +207,29 @@ function hoursBlocked(call: ToolCall, current: Service | undefined): MessageKey 
   return incomplete ? "assistant.refused.bothTimes" : undefined;
 }
 
+const listOf = (names: string[]) => new Intl.ListFormat(currentLocale(), { type: "conjunction" }).format(names);
+/** The weekday as a word of a sentence: "Thursday" or "jueves". Day 1 of January 2024 was a Monday. */
+const weekdayWord = (day: number) => new Intl.DateTimeFormat(currentLocale(), { weekday: "long" }).format(new Date(2024, 0, day));
+
+/** The hours as they will be once the change is applied, said as repeating every week: "Every Thursday, 4:00 PM–7:00 PM". */
+function weeklyWords(call: ToolCall, current: Service | undefined, { t, time }: Words): string | undefined {
+  if (call.name === "removeOpeningHours") return undefined;
+  const sent = call.input;
+  const start = text(sent.openStart) ?? current?.openStart;
+  const end = text(sent.openEnd) ?? current?.openEnd;
+  if (!start || !end) return undefined;
+  const days = Array.isArray(sent.days) ? (sent.days as number[]) : (current?.days ?? []);
+  const hours = { from: time(start), to: time(end) };
+  if (days.length === 0 || days.length === 7) return t("assistant.hours.everyDay", hours);
+  return t("assistant.hours.weekly", { ...hours, days: listOf([...days].sort((a, b) => a - b).map(weekdayWord)) });
+}
+
 function hoursChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
   const name = text(call.input.name) ?? "";
   const current = now.services?.find((service) => sameName(service.name, name));
   return {
     subject: current?.name ?? name,
+    when: weeklyWords(call, current, words),
     rows: changedRows(HOURS, sentHours(call, current), current, words),
     blocked: hoursBlocked(call, current),
   };
@@ -228,6 +250,23 @@ function tableChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
   return { subject, rows: changedRows(TABLE, current ? { name, ...rest } : rest, current, words) };
 }
 
+/** Whether a table that is there already is the one that was asked for, with what was said of it. */
+const asAsked = (table: Table, asked: AskedTable) =>
+  table.seats === asked.seats && (asked.zone === undefined || table.zone === asked.zone) && (asked.shape === undefined || table.shape === asked.shape);
+
+/** Several new tables as one change: a line for each area. A name already used by another kind of table refuses it all. */
+function tablesChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
+  const asked = askedTables(tablesAsked(call));
+  const subject = words.t("assistant.tables.subject", { count: asked.length });
+  const twinOf = (one: AskedTable) => now.tables?.find((table) => sameName(table.name, one.name));
+  const taken = asked.some((one) => {
+    const twin = twinOf(one);
+    return twin !== undefined && (twin.layoutOnly || !asAsked(twin, one));
+  });
+  if (taken) return { subject, rows: [], blocked: "assistant.refused.tableNameTaken" };
+  return { subject, rows: areaLines(asked.filter((one) => !twinOf(one)), words.t) };
+}
+
 function memberChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
   const member = now.members?.find((one) => one.userId === call.input.userId);
   if (!member) return { rows: [], blocked: "errors.api.member_not_found" };
@@ -243,6 +282,8 @@ export function setupChange(call: ToolCall, now: SetupNow, words: Words): SetupC
     case "tableSave":
     case "tableRemove":
       return tableChange(call, now, words);
+    case "tablesAdd":
+      return tablesChange(call, now, words);
     case "bookingRules":
       return { rows: [...closedDates(input.blockedDates, now.settings, words), ...changedRows(RULES, input, now.settings, words)] };
     case "onlineBooking":

@@ -47,6 +47,7 @@ export const KIND_ICON: Record<ChangeKind, ComponentType<{ className?: string }>
   hoursSave: ClockIcon,
   hoursRemove: Trash2Icon,
   tableSave: UtensilsIcon,
+  tablesAdd: UtensilsIcon,
   tableRemove: Trash2Icon,
   bookingRules: SlidersHorizontalIcon,
   onlineBooking: GlobeIcon,

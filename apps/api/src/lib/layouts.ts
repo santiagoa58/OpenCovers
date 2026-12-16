@@ -114,7 +114,9 @@ export interface LayoutUndo {
   choices: StoredChoice[];
 }
 
-const roomTable = ({ id, name, seats, zone, layoutOnly }: TableRow): RoomTable => ({ id, name, seats, zone, layoutOnly });
+const roomTable = ({ id, name, seats, zone, layoutOnly, posX, posY, shape, rotation }: TableRow): RoomTable => ({
+  id, name, seats, zone, layoutOnly, place: { x: posX, y: posY, shape, seats, rotation },
+});
 
 /** Everything that decides which tables there are from `from` on. A write that reserves tables reads it after `lockPlanner`. */
 export async function loadLayoutBook(exec: Exec, venueId: string, timezone: string, from: Date): Promise<LayoutBook> {

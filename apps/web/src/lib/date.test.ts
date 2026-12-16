@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { elapsed, nowTime, setVenueTimezone, shiftIso, todayIso, toIsoDate } from "./date";
+import { useUiStore } from "@/stores/ui-store";
+import { elapsed, nowTime, setVenueTimezone, shiftIso, shortDay, todayIso, toIsoDate } from "./date";
 
 describe("the venue's clock", () => {
   afterEach(() => {
@@ -42,5 +43,20 @@ describe("elapsed", () => {
     expect(elapsed(ago(120), now)).toBe("2 h");
     expect(elapsed(ago(60 * 49), now)).toBe("2 d");
     expect(elapsed(ago(-5), now)).toBe("under 1 min");
+  });
+});
+
+describe("shortDay", () => {
+  afterEach(() => useUiStore.setState({ locale: "en" }));
+  const now = new Date("2026-12-16T12:00:00");
+
+  it("names the day short, in the language of the app, without the year of this year", () => {
+    expect(shortDay("2026-12-24T12:00:00", now)).toBe("Thu, Dec 24");
+    useUiStore.setState({ locale: "es" });
+    expect(shortDay("2026-12-24T12:00:00", now)).toBe("jue, 24 dic");
+  });
+
+  it("adds the year of another year", () => {
+    expect(shortDay("2027-01-02T12:00:00", now)).toBe("Sat, Jan 2, 2027");
   });
 });

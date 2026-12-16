@@ -1,6 +1,7 @@
 import { convertToModelMessages, generateText, safeValidateUIMessages, type UIMessage } from "ai";
 import type { Context, Hono } from "hono";
 import { assistantMessageError, withTextFilesInline } from "../lib/assistant/attachments";
+import { withFilesAsText } from "../lib/assistant/extract-text";
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
 import { guestListSchema, planTools } from "../lib/assistant/plan-tools";
 import { guestListInstructions } from "../lib/assistant/prompt";
@@ -50,14 +51,20 @@ export async function assistantGuestList(app: Hono<AppEnv>, c: Context<AppEnv>, 
 async function readGuestList({ c, timezone, choice, messages }: ListRun) {
   const tools = { reportGuestList: planTools.reportGuestList };
   try {
+    const model = assistantModel(choice.id);
+    const reasoning = choice.lowReasoning ? ("low" as const) : undefined;
+    // First the words on the photo or the file, then the list is read from them as from typed text (ADR-0034).
+    const text = await withFilesAsText(withTextFilesInline(messages), {
+      model, providerOptions: fileOptions(messages), reasoning, abortSignal: c.req.raw.signal,
+    });
     const { toolCalls } = await generateText({
-      model: assistantModel(choice.id),
+      model,
       instructions: guestListInstructions({ timezone }),
-      messages: await convertToModelMessages(withTextFilesInline(messages), { tools }),
+      messages: await convertToModelMessages(text, { tools }),
       tools,
       toolChoice: { type: "tool", toolName: "reportGuestList" },
       maxOutputTokens: MAX_ANSWER_TOKENS,
-      reasoning: choice.lowReasoning ? "low" : undefined,
+      reasoning,
       providerOptions: fileOptions(messages),
       maxRetries: 1,
       abortSignal: c.req.raw.signal,

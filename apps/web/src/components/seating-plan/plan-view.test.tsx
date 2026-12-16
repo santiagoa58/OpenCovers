@@ -118,7 +118,7 @@ describe("SeatingPlanView", () => {
     await user.click(lee.getByRole("button", { name: "2 other options" }));
     expect(lee.getByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeInTheDocument();
     expect(lee.getByRole("button", { name: "Change the time to 20:00, at T1" })).toBeInTheDocument();
-    expect(status()).toHaveTextContent("Fix 1 problem to save");
+    expect(status()).toHaveTextContent("1 party to sort out before saving");
     // How to save is never hidden, and what stands in the way is said beside it.
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
@@ -148,7 +148,7 @@ describe("SeatingPlanView", () => {
     const ruiz = await row("ruiz");
     expect(ruiz.getByText("Has a problem")).toBeInTheDocument();
     expect(ruiz.queryByText(/Shares/)).toBeNull();
-    expect(status()).toHaveTextContent("Fix 1 problem to save");
+    expect(status()).toHaveTextContent("1 party to sort out before saving");
   });
 
   it("seats the biggest groups first unless told otherwise, and uses a suggestion as one step", async () => {

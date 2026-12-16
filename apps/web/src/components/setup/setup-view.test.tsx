@@ -329,18 +329,21 @@ describe("SetupView", () => {
         "PUT /v1/venues/v1/config": (req) => ({ body: { ...CONFIG, ...(req.body as object), resendConfigured: true } }),
       });
       renderWithApp(<SetupView venueId="v1" role="admin" />);
-      await user.click(await screen.findByLabelText("Email confirmations"));
-      await user.type(screen.getByLabelText("From address"), "hola@example.com");
+      await user.type(await screen.findByLabelText("From address"), "hola@example.com");
+      await user.click(screen.getByLabelText("Email confirmations"));
+      // The switch saves at once and alone, and the row says so; what is typed stays.
+      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
+      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ notificationsEnabled: true });
+      await waitFor(() => expect(row(/Emails to guests/)).toHaveTextContent("Emails to guestsOn"));
+      expect(screen.getByLabelText("From address")).toHaveValue("hola@example.com");
       await user.type(screen.getByLabelText("API key from Resend"), "re_123");
       await user.click(screen.getByRole("button", { name: "Save email settings" }));
-      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
-      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({
-        notificationsEnabled: true,
+      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(2));
+      expect(api.calls("PUT", "/v1/venues/v1/config")[1].body).toEqual({
         fromEmail: "hola@example.com",
         resendApiKey: "re_123",
       });
-      expect(await screen.findByText("Email settings saved")).toBeInTheDocument();
-      await waitFor(() => expect(row(/Emails to guests/)).toHaveTextContent("Emails to guestsOn"));
+      expect((await screen.findAllByText("Email settings saved")).length).toBeGreaterThan(0);
       // The key is never shown back.
       expect(screen.getByLabelText("API key from Resend")).toHaveValue("");
     });
@@ -352,10 +355,13 @@ describe("SetupView", () => {
       });
       renderWithApp(<SetupView venueId="v1" role="admin" />);
       await user.click(await screen.findByLabelText("Let outside apps book"));
-      await user.click(screen.getByRole("button", { name: "Save changes" }));
       await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
-      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ enabled: false, noticeAddress: "" });
+      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ enabled: false });
       await waitFor(() => expect(row(/Booking sites and AI agents/)).toHaveTextContent("Booking sites and AI agentsOff"));
+      await user.type(screen.getByLabelText("Email for notices"), "sala@example.com");
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(2));
+      expect(api.calls("PUT", "/v1/venues/v1/config")[1].body).toEqual({ noticeAddress: "sala@example.com" });
     });
 
     it.each([

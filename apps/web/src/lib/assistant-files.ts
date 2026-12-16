@@ -25,6 +25,9 @@ const DOCUMENT_TYPES: Record<string, string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
+/** Images a device may give no type at all, named by their ending: an iPhone's own photo format on Windows, say. */
+const IMAGE_ENDINGS: Record<string, string> = { heic: "image/heic", heif: "image/heif" };
+
 const SHEET_TYPES = new Set([DOCUMENT_TYPES.csv, DOCUMENT_TYPES.tsv, DOCUMENT_TYPES.xls, DOCUMENT_TYPES.xlsx]);
 
 const isImage = (mediaType: string) => mediaType.startsWith("image/");
@@ -44,8 +47,9 @@ export function attachmentAccept(documents: boolean): string {
  */
 export function attachmentType(file: { name: string; type: string }, documents: boolean): string | null {
   if (isImage(file.type)) return file.type;
-  if (!documents) return null;
   const ending = file.name.includes(".") ? (file.name.split(".").pop() ?? "").toLowerCase() : "";
+  if (file.type === "" && Object.hasOwn(IMAGE_ENDINGS, ending)) return IMAGE_ENDINGS[ending];
+  if (!documents) return null;
   if (Object.hasOwn(DOCUMENT_TYPES, ending)) return DOCUMENT_TYPES[ending];
   // A file with no ending the list knows is taken on the device's word when it names one of the same types.
   return Object.values(DOCUMENT_TYPES).includes(file.type) ? file.type : null;

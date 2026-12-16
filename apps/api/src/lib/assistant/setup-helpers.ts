@@ -26,13 +26,61 @@ export function changeOf(before: Record<string, unknown> | null, now: Record<str
 /** What was to be removed is not there: it is what the person wanted, and there is nothing to put back. */
 export const alreadyRemoved = { ok: true as const, alreadyRemoved: true as const };
 
+type Taken = { posX?: unknown; posY?: unknown };
+type Place = { x: number; y: number };
+
+// The grid of the plan the app's own form fills too: a place every 120, and a table is 80 wide.
+const PITCH = 120;
+const ORIGIN = 60;
+const TABLE_SIZE = 80;
+const PER_ROW = 5;
+
+const cellAt = (column: number, row: number): Place => ({ x: ORIGIN + column * PITCH, y: ORIGIN + row * PITCH });
+const isFree = (taken: Taken[], at: Place) =>
+  !taken.some((table) => Math.abs(Number(table.posX) - at.x) < TABLE_SIZE && Math.abs(Number(table.posY) - at.y) < TABLE_SIZE);
+
 /** The first free place of the plan, row by row, so that new tables do not land on one another (as the app's own form does). */
-export function freePlace(taken: { posX?: unknown; posY?: unknown }[]): { x: number; y: number } {
+export function freePlace(taken: Taken[]): Place {
   for (let cell = 0; ; cell++) {
-    const x = 60 + (cell % 5) * 120;
-    const y = 60 + Math.floor(cell / 5) * 120;
-    if (!taken.some((table) => Math.abs(Number(table.posX) - x) < 80 && Math.abs(Number(table.posY) - y) < 80)) return { x, y };
+    const at = cellAt(cell % PER_ROW, Math.floor(cell / PER_ROW));
+    if (isFree(taken, at)) return at;
   }
+}
+
+/** `count` tables as one block of rows, with the columns as even as they can be, on the first free rows from `from` down. */
+function freeBlock(taken: Taken[], from: number, count: number) {
+  const rows = Math.ceil(count / PER_ROW);
+  const columns = Math.ceil(count / rows);
+  const spots = (top: number) => Array.from({ length: count }, (_, index) => cellAt(index % columns, top + Math.floor(index / columns)));
+  let top = from;
+  while (!spots(top).every((spot) => isFree(taken, spot))) top++;
+  return { spots: spots(top), after: top + rows };
+}
+
+/**
+ * A free place for each new table, in the order of `areas` (the area of each one). The tables of one area stand
+ * together in rows, side by side, and each area is a block of its own with an empty row between them, so that the
+ * seating plan can tell which tables are next to each other.
+ */
+export function placeInAreas(taken: Taken[], areas: string[]): Place[] {
+  const groups = new Map<string, number[]>();
+  areas.forEach((area, index) => {
+    const key = area.trim().toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), index]);
+  });
+  const standing = [...taken];
+  const placed: { index: number; place: Place }[] = [];
+  let from = 0;
+  for (const members of groups.values()) {
+    const block = freeBlock(standing, from, members.length);
+    members.forEach((index, order) => {
+      const place = block.spots[order] ?? freePlace(standing);
+      standing.push({ posX: place.x, posY: place.y });
+      placed.push({ index, place });
+    });
+    from = block.after + 1;
+  }
+  return placed.sort((a, b) => a.index - b.index).map((one) => one.place);
 }
 
 /** A code for a new table, made from its name and not used by another. */

@@ -249,7 +249,8 @@ export type WriteErrorCode =
   | "venue_not_enabled"
   | "self_service_link_invalid"
   | "self_service_closed"
-  | "reservation_changed";
+  | "reservation_changed"
+  | "too_early";
 
 /** `selfServiceToken` is set only by a public create: the new link, or null on a repeat for a booking no longer `booked`. */
 export type WriteResult =

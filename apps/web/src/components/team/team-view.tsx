@@ -27,7 +27,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useArrival } from "@/components/ui/use-arrival";
 import { api, type Invitation, type InvitationStatus, type Member } from "@/lib/api";
-import { useDateTimeDisplay } from "@/lib/time-format";
+import { personInitials } from "@/lib/format";
+import { shortDay } from "@/lib/date";
 import { errorMessage } from "@/lib/error-message";
 import { t, useT } from "@/i18n";
 import { AuditLog } from "./audit-log";
@@ -42,24 +43,12 @@ const STATUS_TONE: Record<InvitationStatus, PillTone> = {
   expired: "warning",
 };
 
-function invitationDate(i: Invitation, displayDateTime: (iso: string) => string): string {
-  if (i.status === "redeemed" && i.redeemedAt) return t("team.invitations.date.redeemed", { when: displayDateTime(i.redeemedAt) });
-  if (i.status === "revoked" && i.revokedAt) return t("team.invitations.date.revoked", { when: displayDateTime(i.revokedAt) });
+function invitationDate(i: Invitation): string {
+  if (i.status === "redeemed" && i.redeemedAt) return t("team.invitations.date.redeemed", { when: shortDay(i.redeemedAt) });
+  if (i.status === "revoked" && i.revokedAt) return t("team.invitations.date.revoked", { when: shortDay(i.revokedAt) });
   return t(i.status === "pending" ? "team.invitations.date.expires" : "team.invitations.date.expired", {
-    when: displayDateTime(i.expiresAt),
+    when: shortDay(i.expiresAt),
   });
-}
-
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase() || "?"
-  );
 }
 
 export function TeamView({ venueId }: { venueId: string }) {
@@ -129,7 +118,7 @@ function MemberRow({
       <div className="flex min-w-0 items-center gap-3 max-2xs:flex-col max-2xs:items-start max-2xs:gap-2">
         <Avatar size="lg">
           <AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">
-            {initials(member.name)}
+            {personInitials(member.name, member.email)}
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0">
@@ -168,7 +157,6 @@ function MemberRow({
 
 function InvitationRow({ invitation, onRevoke }: { invitation: Invitation; onRevoke: () => void }) {
   const t = useT();
-  const displayDateTime = useDateTimeDisplay();
   return (
     <li
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
@@ -176,7 +164,7 @@ function InvitationRow({ invitation, onRevoke }: { invitation: Invitation; onRev
       <div className="min-w-0">
         <div className="truncate font-medium">{invitation.email ?? t("team.invitations.openLink")}</div>
         <div className="text-sm text-muted-foreground">
-          {invitationDate(invitation, displayDateTime)}
+          {invitationDate(invitation)}
         </div>
       </div>
       <div className="flex items-center gap-2">

@@ -320,6 +320,7 @@ describe("C43 public create and attribution", () => {
         commentary: "window seat",
         consent: "unknown",
         changeableUntil: expect.any(String),
+        cutoffMinutes: 120,
         linkExpiresAt: expect.any(String),
       },
       selfServiceToken: expect.stringMatching(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/),

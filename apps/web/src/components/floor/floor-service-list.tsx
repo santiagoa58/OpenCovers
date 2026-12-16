@@ -11,6 +11,7 @@ import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
 import { dueBack, LATE_AFTER_MINUTES, minutes, serviceGroups } from "./service-times";
+import { seatableNow } from "@/lib/reservation-due";
 
 /** What every row of the list does, whoever it shows. */
 interface RowShared {
@@ -83,11 +84,13 @@ function ServiceGroups({
 }) {
   const t = useT();
   const seat = readOnly ? null : "seated";
+  // Seat waits for the party's own day.
+  const seatOf = (r: Reservation) => (seatableNow(r) ? seat : null);
   return (
     <>
       <Group title={t("floor.service.arriving")} count={groups.arriving.length}>
         {groups.arriving.map((r) => (
-          <Row key={r.id} reservation={r} late={live && now - minutes(r.time) >= LATE_AFTER_MINUTES} action={seat} {...shared} />
+          <Row key={r.id} reservation={r} late={live && now - minutes(r.time) >= LATE_AFTER_MINUTES} action={seatOf(r)} {...shared} />
         ))}
       </Group>
       <Group title={t("floor.service.seated")} count={groups.seated.length}>
@@ -103,7 +106,7 @@ function ServiceGroups({
       </Group>
       <Group title={t("floor.service.missed")} count={groups.missed.length}>
         {groups.missed.map((r) => (
-          <Row key={r.id} reservation={r} late action={seat} {...shared} />
+          <Row key={r.id} reservation={r} late action={seatOf(r)} {...shared} />
         ))}
       </Group>
     </>

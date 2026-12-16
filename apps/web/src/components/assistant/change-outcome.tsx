@@ -1,4 +1,4 @@
-import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, LoaderCircleIcon, Undo2Icon } from "lucide-react";
+import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, HourglassIcon, LoaderCircleIcon, Undo2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLayouts } from "@/hooks/use-layouts";
 import { useTables } from "@/hooks/use-tables";
@@ -46,11 +46,12 @@ function Queued({ title, who }: RecordProps) {
       />
     );
   }
+  // The mark turns only while the change is being sent; until then it waits for the person.
   return (
     <ChangeRecord
       tone="muted"
-      icon={LoaderCircleIcon}
-      spin
+      icon={working ? LoaderCircleIcon : HourglassIcon}
+      spin={working}
       status={working ? t("assistant.status.applying") : t("assistant.status.queued")}
       title={title}
       who={who}

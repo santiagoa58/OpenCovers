@@ -17,6 +17,7 @@ export function readSuggestion(answer: PlanAnswer, rows: PlanRow[]) {
       return row && party.tables.length === 0 ? [row] : [];
     }),
     complete: answer.suggestion?.complete ?? true,
+    shorterVisits: answer.suggestion?.shorterVisits ?? null,
     edits: moves.map(({ row, tables }): PlanFix["edits"][number] => (row.stored ? { id: row.ref, tables } : { clientId: row.ref, tables })),
   };
 }

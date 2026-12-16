@@ -7,7 +7,7 @@ import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({ data: { user: { email: "ana@example.com" } } }),
+    useSession: () => ({ data: { user: { name: "Ana Núñez", email: "ana@example.com" } } }),
     signOut: vi.fn(),
   },
 }));

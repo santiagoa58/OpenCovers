@@ -141,7 +141,7 @@ function answerOf(day: CheckedDay, check: DayCheck, suggested: Suggested): Seati
       guests: entries.reduce((sum, entry) => sum + entry.size, 0),
       busiest: busiest && { time: clock(busiest.at), guests: busiest.guests, seats: check.seatsAt(busiest.at) },
     },
-    suggestion: suggested && { complete: suggested.complete },
+    suggestion: suggested && { complete: suggested.complete, shorterVisits: suggested.shorterVisits },
   };
 }
 
@@ -154,6 +154,8 @@ export async function checkSeatingPlan(
   db: Db,
   venueId: string,
   plan: SeatingCheck,
+  /** Asked by a member in the staff app, whose times are not held to the opening hours (ADR-0033). */
+  staff = false,
 ): Promise<{ ok: true; answer: SeatingAnswer } | { ok: false; code: "venue_not_found" }> {
   const stored = await db.transaction((tx) => readDay(tx, venueId, plan.date), {
     isolationLevel: "repeatable read",
@@ -168,7 +170,7 @@ export async function checkSeatingPlan(
     (held.get(row.id) ?? []).map((tableId) => ({ tableId, start: row.startsAt.getTime(), end: row.endsAt.getTime() })),
   );
   const room = new DayRoom(layout, entries, taken);
-  const day: CheckedDay = { date: plan.date, venue, serviceRows, layout, entries, others, held, room, clock };
+  const day: CheckedDay = { date: plan.date, venue, serviceRows, layout, entries, others, held, room, clock, staff };
   const check = new DayCheck(day);
   for (const id of missing) check.note(0, { kind: "reservation_changed", parties: [{ id }], fixes: [] });
   for (const [i, entry] of entries.entries()) check.checkEntry(i, entry);
@@ -181,6 +183,53 @@ export async function checkSeatingPlan(
  * the layout closed tables of the area it asked for, may then be given one elsewhere (ADR-0032).
  */
 function suggest(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: SeatFirst) {
+  const found = suggestAs(room, entries, taken, seatFirst);
+  return { ...found, shorterVisits: shorterVisits(room, entries, taken, seatFirst, found.tables) };
+}
+
+/** The search each trial of a shorter visit may take: enough to count who is left, a tenth of the suggestion's own. */
+const TRIAL_STEPS = 6_000;
+const STEP = 15 * MINUTE;
+
+/** The parties the plan adds that a suggestion leaves without a table. */
+const leftOut = (entries: Entry[], tables: Map<string, string[]>) =>
+  entries.filter((entry) => "clientId" in entry.key && !entry.seated && !entry.pinned && !tables.get(entry.ref)?.length).length;
+
+/**
+ * One visit for every party the plan adds, shorter than theirs, that seats more of them: the longest such, in quarter
+ * hours, down to half of the longest visit they have, which is as much as a fix ever asks anyone to give up. Only
+ * worked out to be offered: the suggestion itself keeps every visit as it is.
+ */
+function shorterVisits(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: SeatFirst, tables: Map<string, string[]>) {
+  const before = leftOut(entries, tables);
+  if (before === 0) return null;
+  const added = entries.filter((entry) => "clientId" in entry.key);
+  const longest = Math.max(...added.map((entry) => entry.end - entry.start));
+  // From the longest visit shorter than the longest one down to half of it, in quarter hours.
+  const visits: number[] = [];
+  for (let visit = Math.floor((longest - 1) / STEP) * STEP; visit >= Math.max(STEP, longest / 2); visit -= STEP) visits.push(visit);
+  const unseatedWith = (visit: number) => {
+    const cut = entries.map((entry) => ("clientId" in entry.key ? { ...entry, end: Math.min(entry.end, entry.start + visit) } : entry));
+    return leftOut(cut, suggestAs(room, cut, taken, seatFirst, TRIAL_STEPS).tables);
+  };
+  // The shortest visit seats the most. When even it seats nobody more, there is nothing to offer; else the longest visit
+  // that seats as many, found by halving (a shorter visit never leaves more parties without a table).
+  const shortest = visits.at(-1);
+  if (shortest === undefined) return null;
+  const fewest = unseatedWith(shortest);
+  if (fewest >= before) return null;
+  let low = 0;
+  let high = visits.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (unseatedWith(visits[middle] ?? shortest) <= fewest) high = middle;
+    else low = middle + 1;
+  }
+  const minutes = visits[low] ?? shortest;
+  return { minutes: minutes / MINUTE, shortened: added.filter((entry) => entry.end - entry.start > minutes).length, unseated: fewest };
+}
+
+function suggestAs(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: SeatFirst, steps?: number) {
   const units = new Map<string, Unit>();
   const parties = entries.map((entry) => ({
     ...entry,
@@ -192,10 +241,10 @@ function suggest(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: Sea
       return id;
     }),
   }));
-  const first = suggestTables(parties, [...units.values()], taken, seatFirst);
+  const first = suggestTables(parties, [...units.values()], taken, seatFirst, steps);
   const left = new Set(parties.filter((party) => !first.tables.get(party.ref)?.length && room.zoneShrinks(party)).map((party) => party.ref));
   if (left.size === 0) return first;
-  return suggestTables(parties.map((party) => (left.has(party.ref) ? { ...party, zone: "" } : party)), [...units.values()], taken, seatFirst);
+  return suggestTables(parties.map((party) => (left.has(party.ref) ? { ...party, zone: "" } : party)), [...units.values()], taken, seatFirst, steps);
 }
 
 /** The stored day, with whatever a neighbouring day leaves on its tables. */

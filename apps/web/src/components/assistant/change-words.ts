@@ -14,6 +14,7 @@ import {
   resultReservation,
   shortDate,
   tableNames,
+  tablesAsked,
   text,
   undoneIds,
   type ToolCall,
@@ -71,6 +72,8 @@ export function summaryOf(call: ToolCall, cx: WordsContext): string {
     case "hoursSave":
     case "tableSave":
       return savedSentence(call, t);
+    case "tablesAdd":
+      return t("assistant.done.tablesAdded", { count: tablesAsked(call).length });
     default:
       return t(DONE[kind] ?? "assistant.done.applied", { count: changedCount(call) });
   }

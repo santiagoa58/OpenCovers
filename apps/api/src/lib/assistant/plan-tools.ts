@@ -33,7 +33,11 @@ export const guestListSchema = z.object({
         time: time.nullable().describe("Arrival, 24-hour HH:MM. Null when the line does not say it or it cannot be read"),
         tableNames: z.array(z.string().min(1).max(100)).max(20).optional().describe("The tables the line gives the party, as named there"),
         stayMinutes: stayMinutes.optional().describe("Only when the line says how long the party stays"),
-        note: z.string().max(500).optional().describe("What the line says for the staff, such as an allergy or an occasion"),
+        note: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("Everything else the line holds besides the name, the guests, the time, the tables and the visit, word for word: a room or unit number (all of them when it names several), a remark, an allergy, an occasion"),
         unsure: z
           .array(z.enum(["name", "guests", "time", "tableNames", "stayMinutes", "note"]))
           .optional()
@@ -42,6 +46,9 @@ export const guestListSchema = z.object({
     )
     .max(MAX_LIST_ROWS),
   date: date.optional().describe("The day the list itself states. Leave it out when it states none"),
+  stayMinutes: stayMinutes
+    .optional()
+    .describe("How long every party stays, only when the list or the person says it for all of them, such as \"each party stays an hour\""),
   skipped: z.array(z.string()).optional().describe("Lines that are not parties, as written"),
 });
 export type GuestList = z.infer<typeof guestListSchema>;

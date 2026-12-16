@@ -15,6 +15,7 @@ import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { saturdayAhead } from "./dates";
+import { at } from "./clock";
 
 // C82, ADR-0030: the venue's `enabled` switch decides whether an API key may add a reservation.
 const DATE = saturdayAhead();
@@ -178,7 +179,8 @@ describe("who the switch does not stop (C82)", () => {
     expect((await send(v, v.key, "GET", `/availability?date=${DATE}&partySize=2`)).status).toBe(200);
     expect((await send(v, v.key, "GET", `/reservations/${id}`)).status).toBe(200);
     expect((await send(v, v.key, "POST", `/reservations/${id}/modify`, { partySize: 3 })).status).toBe(200);
-    expect((await send(v, v.key, "POST", `/reservations/${id}/status`, { status: "seated" })).status).toBe(200);
+    // A party is seated on its own day.
+    expect((await at(`${DATE}T12:00:00Z`, () => send(v, v.key, "POST", `/reservations/${id}/status`, { status: "seated" }))).status).toBe(200);
     expect((await send(v, v.key, "POST", `/reservations/${id}/status`, { status: "booked" })).status).toBe(200);
     expect((await send(v, v.key, "POST", `/reservations/${id}/cancel`)).status).toBe(200);
   });

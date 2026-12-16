@@ -10,6 +10,7 @@ import {
 } from "ai";
 import type { Context, Hono } from "hono";
 import { assistantMessageError, lastTurnHasFile, withTextFilesInline } from "../lib/assistant/attachments";
+import { withFilesAsText } from "../lib/assistant/extract-text";
 import { layoutProposals } from "../lib/assistant/layout-proposals";
 import { assistantModel, assistantEnabled } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
@@ -75,7 +76,13 @@ export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venue
 
 async function streamChat(run: ChatRun) {
   const { c, venue, choice, tools, layouts, messages } = run;
-  const sent = withTextFilesInline(messages);
+  // A photo, a PDF or a spreadsheet is read into text first, and the assistant works on that (ADR-0034).
+  const sent = await withFilesAsText(withTextFilesInline(messages), {
+    model: assistantModel(choice.id),
+    providerOptions: fileOptions(messages),
+    reasoning: choice.lowReasoning ? "low" : undefined,
+    abortSignal: c.req.raw.signal,
+  });
   const spent = turnSteps(messages);
   // Once a model call has ended well, the model has taken the conversation, files included.
   let taken = false;

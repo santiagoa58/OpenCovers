@@ -25,7 +25,8 @@ import {
 } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { useT } from "@/i18n";
-import { browserTimeZone, TIMEZONES } from "@/lib/timezones";
+import { useUiStore } from "@/stores/ui-store";
+import { timeZoneChoices } from "@/lib/timezones";
 import { FieldMessage } from "@/components/form-parts";
 
 interface CreateVenueValues {
@@ -35,6 +36,7 @@ interface CreateVenueValues {
 
 export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
   const t = useT();
+  const locale = useUiStore((state) => state.locale);
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const {
@@ -45,19 +47,18 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<CreateVenueValues>({
-    defaultValues: { name: "", timezone: browserTimeZone() },
+    defaultValues: { name: "", timezone: timeZoneChoices().detected },
   });
 
-  const defaultTz = browserTimeZone();
-  const options = TIMEZONES.includes(defaultTz as (typeof TIMEZONES)[number])
-    ? [...TIMEZONES]
-    : [...TIMEZONES, defaultTz as (typeof TIMEZONES)[number]];
+  const { options, detected: defaultTz } = timeZoneChoices();
 
   async function onSubmit(values: CreateVenueValues) {
     try {
       await api.createVenue({
         name: values.name,
         timezone: values.timezone,
+        // The booking page starts in the language the owner uses in the app.
+        locale,
       });
       await queryClient.invalidateQueries({ queryKey: ["venues"] });
       reset({ name: "", timezone: defaultTz });

@@ -2,6 +2,7 @@ import { getSettingsTool, updateBookingRulesTool, updateOnlineBookingTool, updat
 import type { SetupEnv } from "./setup-env";
 import { removeOpeningHoursTool, saveOpeningHoursTool } from "./setup-hours-tools";
 import { removeTableTool, saveTableTool } from "./setup-table-tools";
+import { addTablesTool } from "./setup-tables-add";
 import { changeMemberRoleTool, listTeamTool, removeMemberTool } from "./setup-team-tools";
 
 /**
@@ -19,6 +20,7 @@ export function setupTools(env: SetupEnv) {
     saveOpeningHours: saveOpeningHoursTool(env),
     removeOpeningHours: removeOpeningHoursTool(env),
     saveTable: saveTableTool(env),
+    addTables: addTablesTool(env),
     removeTable: removeTableTool(env),
     updateBookingRules: updateBookingRulesTool(env),
     updateOnlineBooking: updateOnlineBookingTool(env),

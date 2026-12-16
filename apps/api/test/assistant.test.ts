@@ -18,7 +18,7 @@ import type { VenueApi } from "../src/lib/assistant/venue-api";
 import { nameMatches } from "../src/lib/assistant/views";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
-import { addDays } from "../src/lib/time";
+import { addDays, localDateTime } from "../src/lib/time";
 import type { ReservationBody, ReservationListBody, ServiceListBody, SignUpAnswerBody, TableListBody, VenueCreatedBody, WaitlistListBody } from "./api-body";
 import { chat, decide, scripted, send, sentToModel, toolParts, usage, userMessage, type Turn } from "./assistant-helpers";
 import { saturdayAhead } from "./dates";
@@ -26,6 +26,7 @@ import { json } from "./json";
 import { must } from "./must";
 
 const DATE = saturdayAhead();
+const TODAY = localDateTime(new Date(), "Europe/Madrid").date;
 const PHONE = "+34600111222";
 const EMAIL = "ana.contact@example.com";
 
@@ -65,12 +66,12 @@ async function makeVenue(owner: Account, name: string): Promise<string> {
 }
 
 let keys = 0;
-async function book(who: Account, venueId: string, guest: { name: string; contact?: string }, table = "t1") {
+async function book(who: Account, venueId: string, guest: { name: string; contact?: string }, table = "t1", date = DATE) {
   const res = await send(
     who,
     "POST",
     `/v1/venues/${venueId}/reservations`,
-    { date: DATE, time: "20:00", partySize: 2, tables: [table], guest },
+    { date, time: "20:00", partySize: 2, tables: [table], guest },
     { "Idempotency-Key": `assistant-test-${++keys}` },
   );
   expect(res.status).toBe(200);
@@ -324,17 +325,19 @@ describe("assistant catalog and attachments", () => {
     } finally {
       log.mockRestore();
     }
-    // A refusal is not tried again.
-    expect(posted).toHaveLength(1);
-    expect(posted[0]?.url).toMatch(/\/language-model$/);
-    expect(posted[0]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([
-      { type: "file", mediaType: xlsx, filename: "bookings.xlsx", data: { type: "data", data: BINARY.toString("base64") } },
-      { type: "text", text: "Enter these" },
-    ]);
-    expect(posted[0]?.body.providerOptions).toEqual({
-      openai: { passThroughUnsupportedFiles: true },
-      gateway: { zeroDataRetention: true, order: ["openai"] },
-    });
+    // The file is read into text first (ADR-0034). Refused there, it goes to the assistant as the file it is, and a
+    // refusal is not tried again.
+    const fileSent = { type: "file", mediaType: xlsx, filename: "bookings.xlsx", data: { type: "data", data: BINARY.toString("base64") } };
+    expect(posted).toHaveLength(2);
+    expect(posted.every((call) => /\/language-model$/.test(call.url))).toBe(true);
+    expect(posted[0]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([{ type: "text", text: "Transcribe this file." }, fileSent]);
+    expect(posted[1]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([fileSent, { type: "text", text: "Enter these" }]);
+    for (const call of posted) {
+      expect(call.body.providerOptions).toEqual({
+        openai: { passThroughUnsupportedFiles: true },
+        gateway: { zeroDataRetention: true, order: ["openai"] },
+      });
+    }
   });
 
   it("tells a refused file apart from a model that could not answer", async () => {
@@ -704,7 +707,8 @@ describe("write tools", () => {
   });
 
   it("move, seat and cancel a reservation through the staff routes, one approval each", async () => {
-    const id = await book(owner, venueId, { name: "Alice Patel", contact: PHONE });
+    // Today's, so it can be seated: a party is seated on its own day.
+    const id = await book(owner, venueId, { name: "Alice Patel", contact: PHONE }, "t1", TODAY);
     const steps = [
       { tool: "modifyReservation", input: { reservationId: id, tables: ["t5"] }, expected: { status: "booked", tables: [{ id: "t5", name: "T5" }] } },
       { tool: "setReservationStatus", input: { reservationId: id, status: "seated" }, expected: { status: "seated" } },
@@ -1117,6 +1121,8 @@ describe("the setup, by role", () => {
   });
 
   it("answers an approval sent twice as done, and does not make up what was there before", async () => {
+    // Today's, so it can be seated, and booked before the lead time below is set: a party is seated on its own day.
+    const seated = await book(owner, venueId, { name: "Ana" }, "t1", TODAY);
     const waiter = await signUp();
     await addMembership(db, waiter.id, venueId, "write");
     const calls: [string, object][] = [
@@ -1135,7 +1141,6 @@ describe("the setup, by role", () => {
       expect(second, tool).toMatchObject({ ok: true });
       expect(second, tool).not.toHaveProperty("before");
     }
-    const seated = await book(owner, venueId, { name: "Ana" });
     const [first, second] = await twice("changeManyReservations", { action: "seated", reservationIds: [seated] });
     expect(first?.changed).toMatchObject([{ status: "seated", previousStatus: "booked" }]);
     expect(second?.changed).toMatchObject([{ status: "seated" }]);

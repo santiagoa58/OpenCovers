@@ -115,6 +115,7 @@ export default defineMessages({
     "setup.tables.count": { one: "{count} table", other: "{count} tables" },
     "setup.tables.areaSummary": "{tables} · {seats}",
     "setup.tables.add": "Add table",
+    "setup.tables.addMany": { one: "Add {count} table", other: "Add {count} tables" },
     "setup.tables.loadWhat": "the tables",
     "setup.tables.empty": "No tables yet. Add one with Add table.",
     "setup.tables.noZone": "No area",
@@ -187,6 +188,14 @@ export default defineMessages({
     "setup.table.zonePlaceholder": "Main room, Terrace, Bar",
     "setup.table.updated": "Table updated",
     "setup.table.added": "Table added",
+    "setup.table.addedMany": { one: "{count} table added", other: "{count} tables added" },
+    "setup.table.someAdded": {
+      one: "{count} table was added first. The rest are ready to try again.",
+      other: "{count} tables were added first. The rest are ready to try again.",
+    },
+    "setup.table.count": "How many",
+    "setup.table.countRange": "Enter a number from 1 to {max}.",
+    "setup.table.willAdd": "Adds {names}",
     "setup.table.saveFailed": "Couldn't save the table.",
 
     // Floor editor
@@ -408,6 +417,7 @@ export default defineMessages({
     "setup.tables.count": { one: "{count} mesa", other: "{count} mesas" },
     "setup.tables.areaSummary": "{tables} · {seats}",
     "setup.tables.add": "Añadir mesa",
+    "setup.tables.addMany": { one: "Añadir {count} mesa", other: "Añadir {count} mesas" },
     "setup.tables.loadWhat": "la lista de mesas",
     "setup.tables.empty": "Aún no hay mesas. Añade una con Añadir mesa.",
     "setup.tables.noZone": "Sin zona",
@@ -476,6 +486,14 @@ export default defineMessages({
     "setup.table.zonePlaceholder": "Sala, Terraza, Barra",
     "setup.table.updated": "Mesa actualizada",
     "setup.table.added": "Mesa añadida",
+    "setup.table.addedMany": { one: "{count} mesa añadida", other: "{count} mesas añadidas" },
+    "setup.table.someAdded": {
+      one: "Antes se añadió {count} mesa. Las demás están listas para intentarlo de nuevo.",
+      other: "Antes se añadieron {count} mesas. Las demás están listas para intentarlo de nuevo.",
+    },
+    "setup.table.count": "Cuántas",
+    "setup.table.countRange": "Escribe un número del 1 al {max}.",
+    "setup.table.willAdd": "Añade {names}",
     "setup.table.saveFailed": "No se pudo guardar la mesa.",
 
     "setup.floor.title": "Plano de la sala",

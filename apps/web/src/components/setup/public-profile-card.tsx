@@ -12,7 +12,7 @@ import { usePublicProfileForm } from "./use-public-profile-form";
 
 function PublicProfileForm({ venueId, data }: { venueId: string; data: PublicProfile }) {
   const t = useT();
-  const { form, setForm, errors, incomplete, saving, submit } = usePublicProfileForm(venueId, data);
+  const { form, setForm, errors, incomplete, saving, submit, published, switching, setPublished } = usePublicProfileForm(venueId, data);
   return (
     <>
       <StatusPanel
@@ -20,8 +20,9 @@ function PublicProfileForm({ venueId, data }: { venueId: string; data: PublicPro
         label={t("publicprofile.enabled.label")}
         description={t("publicprofile.enabled.help")}
         live={data.publicProfileEnabled}
-        checked={form.publicProfileEnabled}
-        onCheckedChange={(v) => setForm({ ...form, publicProfileEnabled: v })}
+        checked={published}
+        onCheckedChange={setPublished}
+        disabled={switching}
         onLabel={t("publicprofile.published")}
       />
 

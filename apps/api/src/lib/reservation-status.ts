@@ -3,13 +3,15 @@ import { idempotencyKeys, reservations, tableAllocations, tombstones } from "../
 import { appendEvents } from "./events";
 import { claimKey } from "./idempotency";
 import type { Origin } from "./origin";
+import { venueOf } from "./reservation-channel";
 import { ReservationError, writeFailure } from "./reservation-errors";
 import { assertChangeable, assertReplay, lockForGuest, lockReservation } from "./reservation-guards";
 import { ACTIVE_STATUSES, ALLOWED_TRANSITIONS } from "./reservation-statuses";
-import type { CancelResult, Db, DbTx, SelfServiceWrite, StatusTransition, WriteResult } from "./reservation-types";
+import type { CancelResult, Db, DbTx, ReservationRow, SelfServiceWrite, StatusTransition, WriteResult } from "./reservation-types";
 import { revokeForCancel } from "./self-service";
 import { sha256Hex } from "./sha256";
 import { tablesExist } from "./table-locks";
+import { nowInTimezone } from "./time";
 
 interface CancelRequest {
   venueId: string;
@@ -87,6 +89,21 @@ async function reclaimTables(tx: DbTx, venueId: string, id: string) {
   await tx.update(tableAllocations).set({ active: true }).where(eq(tableAllocations.reservationId, id));
 }
 
+/**
+ * A booking is seated from its own day on, in the venue's time zone, so a party that comes early that day
+ * still sits. It is a no-show only once its time has come. Moves back (a correction) are not limited.
+ */
+async function assertDue(tx: DbTx, venueId: string, current: ReservationRow, status: StatusTransition) {
+  if (current.status !== "booked") return;
+  if (status === "no_show") {
+    if (Date.now() < current.startsAt.getTime()) throw new ReservationError("too_early");
+    return;
+  }
+  if (status !== "seated") return;
+  const venue = await venueOf(tx, venueId);
+  if (nowInTimezone(venue.timezone).date < current.date) throw new ReservationError("too_early");
+}
+
 interface StatusRequest {
   venueId: string;
   id: string;
@@ -107,6 +124,7 @@ async function applyStatus(tx: DbTx, { venueId, id, status, key, origin }: Statu
     throw new ReservationError("invalid_transition");
   }
   if (status === "seated" && current.status === "booked") await assertSeatable(tx, venueId, id);
+  await assertDue(tx, venueId, current, status);
   const nextVersion = current.version + 1;
   if (ACTIVE_STATUSES.includes(status) && !ACTIVE_STATUSES.includes(current.status)) await reclaimTables(tx, venueId, id);
   await tx.update(reservations).set({ status, version: nextVersion }).where(eq(reservations.id, id));

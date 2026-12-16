@@ -82,7 +82,6 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Take reservations online"));
     const max = screen.getByLabelText("Largest party");
     await user.clear(max);
     await user.type(max, "10");
@@ -93,7 +92,6 @@ describe("OnlineBookingCard", () => {
 
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect(api.calls("PUT", PATH)[0].body).toEqual({
-      enabled: true,
       maxPartySize: 10,
       weekdays: [1, 2, 3, 4, 5, 6],
       services: ["dinner"],
@@ -130,7 +128,7 @@ describe("OnlineBookingCard", () => {
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
-  it("reverts the switch and lists only what is missing on online_booking_incomplete", async () => {
+  it("puts the switch back and lists only what is missing on online_booking_incomplete", async () => {
     const user = userEvent.setup();
     setup(
       {},
@@ -144,8 +142,6 @@ describe("OnlineBookingCard", () => {
     await screen.findByLabelText("Largest party");
 
     await user.click(screen.getByLabelText("Take reservations online"));
-    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
     expect(screen.getByLabelText("Take reservations online")).not.toBeChecked();
@@ -165,7 +161,6 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
     await user.click(screen.getByLabelText("Take reservations online"));
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
     expect(await screen.findByText(/Give your restaurant a name/)).toBeInTheDocument();
     expect(screen.queryByText(/Add your opening hours/)).not.toBeInTheDocument();
   });
@@ -176,7 +171,6 @@ describe("OnlineBookingCard", () => {
     const { queryClient } = renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Take reservations online"));
     await user.clear(screen.getByLabelText("Largest party"));
     await user.type(screen.getByLabelText("Largest party"), "5");
     // A new object with the same saved values, as a refetch or a cache write can produce.
@@ -186,8 +180,29 @@ describe("OnlineBookingCard", () => {
     await queryClient.invalidateQueries({ queryKey: ["online-booking", "v1"] });
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
     expect(screen.getByLabelText("Largest party")).toHaveValue("5");
+  });
+
+  it("saves the switch at once, alone, shows it saved and keeps the edits not saved yet", async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    await user.clear(screen.getByLabelText("Largest party"));
+    await user.type(screen.getByLabelText("Largest party"), "5");
+    await user.click(screen.getByLabelText("Take reservations online"));
+
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
+    expect(api.calls("PUT", PATH)[0].body).toEqual({ enabled: true });
+    expect(await screen.findByText("Online booking saved")).toBeInTheDocument();
+    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
+    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.getByLabelText("Largest party")).toHaveValue("5");
+
+    await user.click(screen.getByRole("button", { name: "Save online booking" }));
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(2));
+    expect(api.calls("PUT", PATH)[1].body).toEqual({ maxPartySize: 5 });
   });
 
 

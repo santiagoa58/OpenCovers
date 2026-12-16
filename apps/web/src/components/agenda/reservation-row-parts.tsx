@@ -72,7 +72,7 @@ export function RowControls({
   handlers: RowHandlers;
 }) {
   const t = useT();
-  const quick = quickAction(reservation.status, readOnly);
+  const quick = quickAction(reservation, readOnly);
   return (
     <div className="relative z-[1] flex items-center justify-end gap-1 max-xs:col-start-2 max-xs:row-start-1 max-2xs:col-span-2 max-2xs:col-start-1 max-2xs:row-start-4 @4xl/agenda:order-last">
       {quick && (
@@ -108,7 +108,7 @@ function RowMenu({ reservation, guestLabel, handlers }: { reservation: Reservati
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {rowActions(reservation.status).map((action) => (
+        {rowActions(reservation).map((action) => (
           <DropdownMenuItem key={action.labelKey} onSelect={() => runAction(action)}>
             {t(action.labelKey)}
           </DropdownMenuItem>

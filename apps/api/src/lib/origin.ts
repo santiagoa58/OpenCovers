@@ -23,6 +23,12 @@ export function sessionOrigin(userId: string): Origin {
   return { channel: "staff", actor: userId };
 }
 
+/**
+ * A write a signed-in member of the restaurant makes in the staff app. Its times are the restaurant's own decision and
+ * are not held to the opening hours (ADR-0033). A key's write is: a key may be a booking site that sells the hours.
+ */
+export const madeByStaff = (origin: Origin | null | undefined) => origin?.channel === "staff";
+
 /** The columns of an event row. No origin (a retention sweep, a pre-existing row) leaves both null: unknown. */
 export function originColumns(origin: Origin | null | undefined): { channel: string | null; actor: string | null } {
   return { channel: origin?.channel ?? null, actor: origin?.actor ?? null };

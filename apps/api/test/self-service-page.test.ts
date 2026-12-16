@@ -58,6 +58,8 @@ describe("GET /r, the self-service page (ADR-0017 stage 6)", () => {
       "cache-control": "no-store",
       "x-robots-tag": "noindex",
       "referrer-policy": "no-referrer",
+      // The page's language follows the guest's browser, so a cache keeps one copy per language.
+      "vary": "Accept-Language",
       "x-content-type-options": "nosniff",
     });
     const html = await res.text();

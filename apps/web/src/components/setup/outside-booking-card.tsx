@@ -1,43 +1,25 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
-import { api, type VenueConfig } from "@/lib/api";
-import { errorMessage, isApiError } from "@/lib/error-message";
+import type { VenueConfig } from "@/lib/api";
 import { ConfigGate } from "./config-gate";
 import { SaveBar, SettingsCard, StatusPanel } from "./form-parts";
+import { useSaveConfig } from "./use-save-config";
 import { useSavedValue } from "./use-saved-value";
-
-const outsideOf = (config: VenueConfig) => ({ enabled: config.enabled, noticeAddress: config.noticeAddress });
 
 function OutsideBookingFields({ venueId, config }: { venueId: string; config: VenueConfig }) {
   const t = useT();
-  const queryClient = useQueryClient();
-  const [enabled, setEnabled] = useState(false);
   const [noticeAddress, setNoticeAddress] = useState("");
 
-  useSavedValue(outsideOf(config), (saved) => {
-    setEnabled(saved.enabled);
-    setNoticeAddress(saved.noticeAddress);
-  });
+  // The switch saves by itself, so turning it leaves the address being typed alone.
+  useSavedValue({ noticeAddress: config.noticeAddress }, (saved) => setNoticeAddress(saved.noticeAddress));
 
-  const save = useMutation({
-    mutationFn: () => api.setConfig(venueId, { enabled, noticeAddress }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(["config", venueId], saved);
-      toast.success(t("setup.outside.saved"));
-    },
-    onError: (err) => {
-      toast.error(
-        isApiError(err, "forbidden")
-          ? t("setup.venue.forbidden")
-          : errorMessage(err, t("setup.venue.saveFailed")),
-      );
-    },
-  });
+  const save = useSaveConfig(venueId, t("setup.outside.saved"));
+  // Turning outside bookings on or off is saved at once, alone: the switch never shows a state that is not saved.
+  const toggle = useSaveConfig(venueId, t("setup.outside.saved"));
+  const enabled = (toggle.isPending ? toggle.variables?.enabled : undefined) ?? config.enabled;
 
   return (
     <>
@@ -47,7 +29,8 @@ function OutsideBookingFields({ venueId, config }: { venueId: string; config: Ve
         description={t("setup.venue.acceptingDescription")}
         live={config.enabled}
         checked={enabled}
-        onCheckedChange={setEnabled}
+        onCheckedChange={(next) => toggle.mutate({ enabled: next })}
+        disabled={toggle.isPending}
         onLabel={t("setup.status.on")}
       />
 
@@ -65,7 +48,7 @@ function OutsideBookingFields({ venueId, config }: { venueId: string; config: Ve
       </div>
 
       <SaveBar>
-        <Button onClick={() => save.mutate()} pending={save.isPending} pendingLabel={t("common.saving")}>
+        <Button onClick={() => save.mutate({ noticeAddress })} pending={save.isPending} pendingLabel={t("common.saving")}>
           {t("setup.outside.save")}
         </Button>
       </SaveBar>

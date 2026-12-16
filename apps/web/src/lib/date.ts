@@ -56,6 +56,20 @@ export function longDate(iso: string): string {
   }).format(parseIso(iso));
 }
 
+/**
+ * The day of a moment, short and friendly: "Thu, Dec 24" or "jue, 24 dic", with the year when it is not this year's.
+ * For when something happened or ends, where the time of day does not matter.
+ */
+export function shortDay(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  return new Intl.DateTimeFormat(currentLocale(), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(date);
+}
+
 /** A date and time as one string, in the language of the app: "11/19/2026, 4:09:00 PM" or "19/11/2026, 16:09:00". */
 export function dateTime(iso: string, options?: Intl.DateTimeFormatOptions): string {
   return new Date(iso).toLocaleString(currentLocale(), options);

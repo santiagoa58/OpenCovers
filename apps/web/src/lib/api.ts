@@ -389,7 +389,11 @@ export interface PlanAnswer {
     guests: number;
     busiest: { time: string; guests: number; seats: number } | null;
   };
-  suggestion: { complete: boolean } | null;
+  suggestion: {
+    complete: boolean;
+    /** Offered, never applied: one shorter visit for the parties the plan adds that seats more of them. */
+    shorterVisits?: { minutes: number; shortened: number; unseated: number } | null;
+  } | null;
 }
 
 /** A whole plan to make real, or none of it (C84). */
@@ -488,7 +492,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> { // i18
 export const api = {
   listVenues: () => request<{ venues: Venue[] }>("/v1/venues"),
 
-  createVenue: (body: { name: string; timezone?: string }) =>
+  createVenue: (body: { name: string; timezone?: string; locale?: string }) =>
     request<{ venue: { id: string; name: string } }>("/v1/venues", {
       method: "POST",
       body: JSON.stringify(body),
@@ -519,9 +523,10 @@ export const api = {
       }`,
     ),
 
-  getTableAvailability: (venueId: string, date: string, time: string, partySize: number) =>
+  /** `except`: a reservation whose own tables are left out of what is held, for moving it. */
+  getTableAvailability: (venueId: string, date: string, time: string, partySize: number, except?: string) =>
     request<{ tables: TableAvailability[] }>(
-      `/v1/venues/${venueId}/tables/availability?date=${encodeURIComponent(date)}&time=${encodeURIComponent(time)}&partySize=${partySize}`,
+      `/v1/venues/${venueId}/tables/availability?date=${encodeURIComponent(date)}&time=${encodeURIComponent(time)}&partySize=${partySize}${except ? `&except=${encodeURIComponent(except)}` : ""}`,
     ),
 
   getPacing: (venueId: string, date: string) =>

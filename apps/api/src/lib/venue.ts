@@ -14,6 +14,7 @@ import type * as schema from "../db/schema";
 import type { CountryCode } from "libphonenumber-js";
 import type { DateRange } from "./booking-policy";
 import { consentColumns } from "./consent";
+import { seedBookingLocale } from "./online-booking";
 import { appendEvents, type NewEvent } from "./events";
 import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
@@ -59,7 +60,7 @@ export interface ErasureResult {
 export async function createVenue(
   db: Db,
   userId: string,
-  input: { id?: string; name: string; timezone?: string },
+  input: { id?: string; name: string; timezone?: string; locale?: string },
 ): Promise<{ id: string }> {
   const id = input.id ?? randomUUID();
   await db.transaction(async (tx) => {
@@ -74,6 +75,7 @@ export async function createVenue(
       venueId: id,
       role: "admin",
     });
+    if (input.locale) await seedBookingLocale(tx, id, input.locale);
   });
   return { id };
 }

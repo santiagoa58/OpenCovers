@@ -29,6 +29,7 @@ import type { GuestViewBody, PublicCreatedBody, ReservationBody, SelfServiceLink
 import { saturdayAhead } from "./dates";
 import { json } from "./json";
 import { must } from "./must";
+import { at } from "./clock";
 
 const SATURDAY = saturdayAhead();
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
@@ -338,6 +339,7 @@ describe("C48 self-service read and the guest view", () => {
       commentary: "window",
       consent: "unknown",
       changeableUntil: new Date(start - 60 * 60_000).toISOString(),
+      cutoffMinutes: 60,
       linkExpiresAt: new Date(start + 120 * 60_000 + 48 * 3_600_000).toISOString(),
     });
     const text = JSON.stringify(view);
@@ -515,13 +517,14 @@ describe("C49 guest modify", () => {
 
   it("closes a seated, attended, no-show or cancelled booking", async () => {
     const v = await makeVenue({ seats: [4, 4, 4, 4] });
-    const seated = await book(v);
-    await staff(v, `/reservations/${seated.id}/status`, { status: "seated" });
-    const attended = await book(v);
-    await staff(v, `/reservations/${attended.id}/status`, { status: "seated" });
-    await staff(v, `/reservations/${attended.id}/status`, { status: "attended" });
-    const noShow = await book(v);
-    await staff(v, `/reservations/${noShow.id}/status`, { status: "no_show" });
+    const [seated, attended, noShow] = [await book(v), await book(v), await book(v)];
+    // Staff seat a party on its day and mark a no-show after its time: late that night.
+    await at(`${SATURDAY}T22:30:00Z`, async () => {
+      await staff(v, `/reservations/${seated.id}/status`, { status: "seated" });
+      await staff(v, `/reservations/${attended.id}/status`, { status: "seated" });
+      await staff(v, `/reservations/${attended.id}/status`, { status: "attended" });
+      await staff(v, `/reservations/${noShow.id}/status`, { status: "no_show" });
+    });
     const cancelled = await book(v);
     await staff(v, `/reservations/${cancelled.id}/cancel`, {});
     for (const b of [seated, attended, noShow, cancelled]) {

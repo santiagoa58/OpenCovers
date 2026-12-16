@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useT } from "@/i18n";
 import type { GuestList } from "@/lib/guest-list";
-import { addParties, applyEdits, resetParty } from "@/lib/seating-draft";
+import { addParties, applyEdits, type NewParty, resetParty } from "@/lib/seating-draft";
 import { setUrlParams } from "@/lib/url-state";
 import { planKey, useSeatingStore } from "@/stores/seating-store";
 import { AddListDialog } from "./add-list-dialog";
+import { AddTablesDialog } from "./add-tables-button";
 import { AddPartyDialog } from "./add-party-dialog";
 import { CheckListDialog } from "./check-list-dialog";
 import { PartySheet } from "./party-sheet";
@@ -31,11 +32,9 @@ function PartySheetOf({ screen }: { screen: PlanScreen }) {
   );
 }
 
-/** Adding a party by hand, adding a list for the assistant to read, and checking what it read. */
-function AddDialogs({ screen }: { screen: PlanScreen }) {
-  const { state, view, edits, words, venueId, date, locked } = screen;
-  const { key } = state;
-  const read = useSeatingStore((store) => store.list);
+/** The list being checked, the one read meanwhile that comes next, and what adding one does. */
+function useLists(screen: PlanScreen) {
+  const { key } = screen.state;
   const showList = useSeatingStore((store) => store.showList);
   // Read by Add a list while one from the assistant was being checked: it comes next.
   const [nextList, setNextList] = useState<GuestList | null>(null);
@@ -45,6 +44,22 @@ function AddDialogs({ screen }: { screen: PlanScreen }) {
     setNextList(null);
     setListsChecked((count) => count + 1);
   };
+  // A host gives each party a table of its own: that much is done at once, and said in one line.
+  const addList = (parties: NewParty[]) => {
+    screen.edits.change((plan) => addParties(plan, parties));
+    screen.suggesting.suggestNext();
+    closeList();
+  };
+  return { setNextList, listsChecked, closeList, addList };
+}
+
+/** Adding a party by hand, adding a list for the assistant to read, and checking what it read. */
+function AddDialogs({ screen }: { screen: PlanScreen }) {
+  const { state, view, edits, words, venueId, date, locked } = screen;
+  const { key } = state;
+  const read = useSeatingStore((store) => store.list);
+  const showList = useSeatingStore((store) => store.showList);
+  const { setNextList, listsChecked, closeList, addList } = useLists(screen);
   return (
     <>
       {view.dialog === "add" && (
@@ -81,10 +96,7 @@ function AddDialogs({ screen }: { screen: PlanScreen }) {
           venueId={venueId}
           date={date}
           onClose={closeList}
-          onAdd={(parties) => {
-            edits.change((plan) => addParties(plan, parties));
-            closeList();
-          }}
+          onAdd={addList}
           onChangeDay={(day) => {
             showList({ key: planKey(venueId, day), list: read.list });
             setUrlParams({ plan: day });
@@ -95,15 +107,29 @@ function AddDialogs({ screen }: { screen: PlanScreen }) {
   );
 }
 
+/** A suggestion the app asked for by itself goes in the plan at once, as one step Undo takes back. */
+function useAutoSuggestion(screen: PlanScreen) {
+  const { state, edits, suggesting } = screen;
+  const { suggestion } = suggesting;
+  useEffect(() => {
+    if (!suggestion?.auto) return;
+    suggesting.dismiss();
+    if (suggestion.plan !== state.entry.plan) return suggesting.markOutdated();
+    if (suggestion.read.edits.length) edits.change((plan) => applyEdits(plan, state.rows, suggestion.read.edits));
+    suggesting.setDone(suggestion.read);
+  });
+}
+
 /** The suggested tables, the last look before the plan is sent, and the question before it is thrown away. */
 function DecisionDialogs({ screen }: { screen: PlanScreen }) {
   const t = useT();
   const { state, view, edits, suggesting, applying, words } = screen;
   const { key, entry, rows, changed } = state;
   const { suggestion } = suggesting;
+  useAutoSuggestion(screen);
   return (
     <>
-      {suggestion && (
+      {suggestion && !suggestion.auto && (
         <SuggestionDialog
           suggestion={suggestion.read}
           words={words}
@@ -151,6 +177,7 @@ export function PlanDialogs({ screen }: { screen: PlanScreen }) {
       <PartySheetOf screen={screen} />
       <AddDialogs screen={screen} />
       <DecisionDialogs screen={screen} />
+      <AddTablesDialog screen={screen} />
     </>
   );
 }

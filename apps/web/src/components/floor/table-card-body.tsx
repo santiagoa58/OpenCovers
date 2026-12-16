@@ -11,6 +11,7 @@ import { useArrival } from "@/components/ui/use-arrival";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
+import { seatableNow } from "@/lib/reservation-due";
 import { useTimeDisplay } from "@/lib/time-format";
 import { guestsText } from "./guests-text";
 
@@ -81,7 +82,7 @@ export function TableCardBody({
 
       <CardDetails reservation={r} loading={isPending} failed={isError} table={table} tableNames={tableNames} />
 
-      <CardButtons status={r?.status} actions={actions} />
+      <CardButtons status={r && !seatableNow(r) ? undefined : r?.status} actions={actions} />
     </div>
   );
 }

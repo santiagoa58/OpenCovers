@@ -29,7 +29,7 @@ function PlanPartyRow({ screen, party }: { screen: PlanScreen; party: PlanRow })
       onFix={(fix) => settle((plan) => applyEdits(plan, state.rows, fix.edits))}
       onKeep={() => settle((plan) => keepEdit(plan, party))}
       onReset={() => settle((plan) => resetParty(plan, party.ref))}
-      onAddTable={canEditSetup(nav?.role) ? () => nav?.goTo("setup", "room") : undefined}
+      onAddTable={canEditSetup(nav?.role) ? () => view.setDialog("tables") : undefined}
     />
   );
 }

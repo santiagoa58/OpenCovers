@@ -20,7 +20,8 @@ function OnlineBookingForm({ venueId, data }: { venueId: string; data: OnlineBoo
   const t = useT();
   const serviceNames = (useServices(venueId).data?.services ?? []).map((s) => s.name);
   const { zones, ready } = useTableZones(venueId);
-  const { form, setForm, errors, incomplete, lowContrast, lowContrastDark, saving, submit, setTheme } = useOnlineBookingForm(venueId, data, serviceNames);
+  const { form, setForm, errors, incomplete, lowContrast, lowContrastDark, saving, submit, setTheme, enabled, switching, setEnabled } =
+    useOnlineBookingForm(venueId, data, serviceNames);
   const [host, setHost] = useState(window.location.origin);
   const [followDark, setFollowDark] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
@@ -32,8 +33,9 @@ function OnlineBookingForm({ venueId, data }: { venueId: string; data: OnlineBoo
         label={t("onlinebooking.enabled.label")}
         description={t("onlinebooking.enabled.help")}
         live={data.enabled}
-        checked={form.enabled}
-        onCheckedChange={(enabled) => setForm({ ...form, enabled })}
+        checked={enabled}
+        onCheckedChange={setEnabled}
+        disabled={switching}
         onLabel={t("onlinebooking.live")}
         offLabel={t("onlinebooking.off")}
       />

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Reservation } from "@/lib/api";
+import { shiftIso, todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { ReservationPanel } from "./reservation-panel";
 
@@ -52,6 +53,22 @@ function setup(
 
 describe("ReservationPanel", () => {
   afterEach(resetApiMocks);
+
+  it("offers no Seat or No-show for a later day, and says when the party can be seated", async () => {
+    setup(reservation({ date: shiftIso(todayIso(), 1) }));
+    const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
+    expect(await within(panel).findByText("You can seat this party on the day of the reservation.")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Seat" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "No-show" })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Cancel reservation" })).toBeInTheDocument();
+  });
+
+  it("seats an early arrival on the day, but offers No-show only once the time has come", async () => {
+    setup(reservation({ date: todayIso(), time: "23:59" }));
+    const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
+    expect(await within(panel).findByRole("button", { name: "Seat" })).toBeEnabled();
+    expect(within(panel).queryByRole("button", { name: "No-show" })).not.toBeInTheDocument();
+  });
 
   it("seats a booked party in one tap, closes and offers to undo", async () => {
     const { api, onClose, user } = setup(reservation());

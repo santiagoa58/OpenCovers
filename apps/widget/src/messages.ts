@@ -96,6 +96,8 @@ const es = {
   "manage.closed": "Ya no se puede cambiar ni cancelar en línea.",
   "manage.callPhone": "Para cualquier cambio, llama al restaurante: {phone}.",
   "manage.call": "Para cualquier cambio, ponte en contacto con el restaurante.",
+  "manage.callAddress": "Para cualquier cambio, ponte en contacto con el restaurante. Dirección: {address}",
+  "manage.closedRule": "Los cambios en línea se cierran {before} antes de la hora de la reserva.",
   "manage.moveHint":
     "En línea no se puede cambiar el día ni la hora. Para otro día u hora, cancela esta reserva y haz una nueva, o ponte en contacto con el restaurante.",
   "manage.edit": "Cambiar personas o comentario",
@@ -231,6 +233,8 @@ const en: Record<MessageId, string> = {
   "manage.closed": "It can no longer be changed or cancelled online.",
   "manage.callPhone": "For any change, call the restaurant: {phone}.",
   "manage.call": "For any change, contact the restaurant.",
+  "manage.callAddress": "For any change, contact the restaurant. Address: {address}",
+  "manage.closedRule": "Changes online close {before} before the reservation time.",
   "manage.moveHint":
     "The day and time can't be changed online. For another day or time, cancel this reservation and make a new one, or contact the restaurant.",
   "manage.edit": "Change guests or note",
@@ -366,6 +370,8 @@ const ca: Record<MessageId, string> = {
   "manage.closed": "Ja no es pot canviar ni cancel·lar en línia.",
   "manage.callPhone": "Per a qualsevol canvi, truca al restaurant: {phone}.",
   "manage.call": "Per a qualsevol canvi, posa't en contacte amb el restaurant.",
+  "manage.callAddress": "Per a qualsevol canvi, posa't en contacte amb el restaurant. Adreça: {address}",
+  "manage.closedRule": "Els canvis en línia es tanquen {before} abans de l'hora de la reserva.",
   "manage.moveHint":
     "En línia no es pot canviar el dia ni l'hora. Per a un altre dia o hora, cancel·la aquesta reserva i fes-ne una de nova, o posa't en contacte amb el restaurant.",
   "manage.edit": "Canviar persones o comentari",
@@ -501,6 +507,8 @@ const fr: Record<MessageId, string> = {
   "manage.closed": "Elle ne peut plus être modifiée ni annulée en ligne.",
   "manage.callPhone": "Pour toute modification, appelez le restaurant : {phone}.",
   "manage.call": "Pour toute modification, contactez le restaurant.",
+  "manage.callAddress": "Pour toute modification, contactez le restaurant. Adresse : {address}",
+  "manage.closedRule": "Les modifications en ligne ne sont plus possibles {before} avant l'heure de la réservation.",
   "manage.moveHint":
     "Le jour et l'heure ne peuvent pas être modifiés en ligne. Pour un autre jour ou une autre heure, annulez cette réservation et faites-en une nouvelle, ou contactez le restaurant.",
   "manage.edit": "Modifier les personnes ou le commentaire",
@@ -641,6 +649,8 @@ const de: Record<MessageId, string> = {
   "manage.closed": "Sie kann online nicht mehr geändert oder storniert werden.",
   "manage.callPhone": "Für Änderungen ruf das Restaurant an: {phone}.",
   "manage.call": "Für Änderungen wende dich an das Restaurant.",
+  "manage.callAddress": "Für Änderungen wende dich an das Restaurant. Adresse: {address}",
+  "manage.closedRule": "Online-Änderungen sind bis {before} vor der Reservierungszeit möglich.",
   "manage.moveHint":
     "Tag und Uhrzeit können online nicht geändert werden. Für einen anderen Tag oder eine andere Zeit storniere diese Reservierung und reserviere neu, oder wende dich an das Restaurant.",
   "manage.edit": "Personenzahl oder Anmerkung ändern",
@@ -780,6 +790,8 @@ const it: Record<MessageId, string> = {
   "manage.closed": "Non si può più modificare né annullare online.",
   "manage.callPhone": "Per qualsiasi modifica, chiama il ristorante: {phone}.",
   "manage.call": "Per qualsiasi modifica, contatta il ristorante.",
+  "manage.callAddress": "Per qualsiasi modifica, contatta il ristorante. Indirizzo: {address}",
+  "manage.closedRule": "Le modifiche online si chiudono {before} prima dell'orario della prenotazione.",
   "manage.moveHint":
     "Il giorno e l'ora non si possono modificare online. Per un altro giorno o orario, annulla questa prenotazione e fanne una nuova, oppure contatta il ristorante.",
   "manage.edit": "Modifica persone o commento",
@@ -915,6 +927,8 @@ const pt: Record<MessageId, string> = {
   "manage.closed": "Já não pode ser alterada nem cancelada online.",
   "manage.callPhone": "Para qualquer alteração, ligue para o restaurante: {phone}.",
   "manage.call": "Para qualquer alteração, contacte o restaurante.",
+  "manage.callAddress": "Para qualquer alteração, contacte o restaurante. Morada: {address}",
+  "manage.closedRule": "As alterações online fecham {before} antes da hora da reserva.",
   "manage.moveHint":
     "O dia e a hora não podem ser alterados online. Para outro dia ou hora, cancele esta reserva e faça uma nova, ou contacte o restaurante.",
   "manage.edit": "Alterar pessoas ou comentário",

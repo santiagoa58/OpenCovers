@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Table } from "@/lib/api";
 import { submitLabel } from "./dialog-submit-label";
-import { TableIdField, TableNameField, TableSeatsAndShape } from "./table-form-fields";
+import { TableCountField, TableIdField, TableNameField, TableNamesHint, TableSeatsAndShape } from "./table-form-fields";
 import { useTableForm } from "./use-table-form";
 
 interface TableFormDialogProps {
@@ -31,7 +31,8 @@ export function TableFormDialog({
 }: TableFormDialogProps) {
   const t = useT();
   const { form, editing, existing, submit } = useTableForm({ venueId, open, initial, onOpenChange });
-  const { register, formState: { errors, isSubmitting } } = form;
+  const { register, watch, formState: { errors, isSubmitting } } = form;
+  const count = editing ? 1 : (watch("count") || 1);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -44,7 +45,15 @@ export function TableFormDialog({
         </DialogHeader>
 
         <form onSubmit={submit} className="space-y-4">
-          <TableNameField form={form} editing={editing} existing={existing} />
+          {editing ? (
+            <TableNameField form={form} editing existing={existing} />
+          ) : (
+            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-4">
+              <TableNameField form={form} editing={false} existing={existing} />
+              <TableCountField form={form} />
+            </div>
+          )}
+          <TableNamesHint form={form} />
           <TableSeatsAndShape form={form} />
 
           <div className="space-y-2">
@@ -52,7 +61,7 @@ export function TableFormDialog({
             <Input id="table-zone" placeholder={t("setup.table.zonePlaceholder")} {...register("zone")} />
           </div>
 
-          <TableIdField form={form} editing={editing} />
+          {count <= 1 && <TableIdField form={form} editing={editing} />}
 
           {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
@@ -61,7 +70,7 @@ export function TableFormDialog({
               {t("common.cancel")}
             </Button>
             <Button type="submit" pending={isSubmitting} pendingLabel={t("common.saving")}>
-              {submitLabel(t, editing, "setup.tables.add")}
+              {count > 1 ? t("setup.tables.addMany", { count }) : submitLabel(t, editing, "setup.tables.add")}
             </Button>
           </DialogFooter>
         </form>

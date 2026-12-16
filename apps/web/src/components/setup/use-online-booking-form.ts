@@ -47,6 +47,24 @@ function useSaveOnlineBooking(venueId: string, handlers: { onSaved: (warnings: W
   });
 }
 
+type SaveHandlers = Parameters<typeof useSaveOnlineBooking>[1];
+
+/**
+ * The switch that turns online booking on or off. It saves at once, alone, so it never shows a state that is not
+ * saved: while it is being saved it shows where it is going, otherwise what is saved.
+ */
+function useOnlineBookingSwitch(venueId: string, saved: boolean, handlers: SaveHandlers & { onTurn: () => void }) {
+  const toggle = useSaveOnlineBooking(venueId, handlers);
+  return {
+    enabled: (toggle.isPending ? toggle.variables?.enabled : undefined) ?? saved,
+    switching: toggle.isPending,
+    setEnabled: (enabled: boolean) => {
+      handlers.onTurn();
+      toggle.mutate({ enabled });
+    },
+  };
+}
+
 /** What is typed in the online booking card, the checks on it, what the server said about it, and the save. */
 export function useOnlineBookingForm(venueId: string, data: OnlineBooking, serviceNames: string[]) {
   const t = useT();
@@ -57,28 +75,29 @@ export function useOnlineBookingForm(venueId: string, data: OnlineBooking, servi
   const [lowContrastDark, setLowContrastDark] = useState<number | null>(null);
 
   // Reset the form only when the saved server value changes, so a refetch that returns the same
-  // settings does not wipe edits that are not saved yet.
-  useSavedValue(data, (saved) => {
-    setForm(toForm(saved));
+  // settings does not wipe edits that are not saved yet. The switch saves by itself, so turning it leaves them too.
+  useSavedValue({ ...data, enabled: null }, () => {
+    setForm(toForm(data));
     setErrors({});
     setIncomplete(false);
   });
 
-  const save = useSaveOnlineBooking(venueId, {
+  const handlers: SaveHandlers = {
     onSaved: (warnings) => {
       setIncomplete(false);
       setLowContrast(lowContrastRatio(warnings, false));
       setLowContrastDark(lowContrastRatio(warnings, true));
     },
-    onIncomplete: () => {
-      // The server kept online booking off: show that, and keep the other edits.
-      setForm((f) => ({ ...f, enabled: data.enabled }));
-      setIncomplete(true);
-    },
-  });
+    // The server kept online booking off, or refused a change that would leave guests nothing to book: say what is
+    // missing, and keep the other edits.
+    onIncomplete: () => setIncomplete(true),
+  };
+  const save = useSaveOnlineBooking(venueId, handlers);
+  const onlineSwitch = useOnlineBookingSwitch(venueId, data.enabled, { ...handlers, onTurn: () => setIncomplete(false) });
 
   function submit() {
-    const result = parseForm(form, data, serviceNames);
+    // The switch is not part of what this button saves.
+    const result = parseForm({ ...form, enabled: data.enabled }, data, serviceNames);
     if (!result.ok) {
       setErrors(result.errors);
       return;
@@ -98,5 +117,6 @@ export function useOnlineBookingForm(venueId: string, data: OnlineBooking, servi
     setForm({ ...form, theme: { ...form.theme, ...patch } });
   }
 
-  return { form, setForm, errors, incomplete, lowContrast, lowContrastDark, saving: save.isPending, submit, setTheme };
+  const saving = save.isPending;
+  return { form, setForm, errors, incomplete, lowContrast, lowContrastDark, saving, submit, setTheme, ...onlineSwitch };
 }

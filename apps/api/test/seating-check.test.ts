@@ -7,6 +7,7 @@ import { addDays } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
 import type { PartyName, PlanAnswer, PlanFix, ReservationBody } from "./api-body";
 import { seatingVenue } from "./seating-helpers";
+import { at } from "./clock";
 
 const DATE = saturdayAhead();
 const kinds = (answer: PlanAnswer) => answer.problems.map((p) => p.kind);
@@ -80,7 +81,8 @@ describe("problems and fixes", () => {
     expect(body.problems[0].fixes[0]).toEqual({ kind: "move", edits: [{ id: lee.id, tables: ["t2"] }, { clientId: "ruiz", tables: ["t5"] }] });
     const pinned = await v.check({ date: DATE, parties: [ruiz, { id: lee.id, expectedVersion: 1, pinned: true }] });
     expect(pinned.body.problems[0].fixes.map((f) => f.kind)).not.toContain("move");
-    await v.send(`/reservations/${lee.id}/status`, { status: "seated" });
+    // A party is seated on its own day.
+    await at(`${DATE}T12:00:00Z`, () => v.send(`/reservations/${lee.id}/status`, { status: "seated" }));
     const seated = await v.check({ date: DATE, parties: [ruiz] });
     expect(seated.body.problems[0].fixes.map((f) => f.kind)).not.toContain("move");
   });
@@ -176,19 +178,31 @@ describe("problems and fixes", () => {
 });
 
 describe("suggest", () => {
-  it("seats the biggest group first, or as the person chose, and changes no time, stay or size", async () => {
+  it("keeps every visit as it is, and offers the one shorter visit that seats the whole list", async () => {
     const v = await seatingVenue("chk", [{ id: "t1", seats: 4 }, { id: "t2", seats: 4 }]);
+    const parties = ["19:00", "19:00", "20:00", "20:00"].map((time, i) => ({ clientId: `p${i}`, time, partySize: 4 }));
+    const { body } = await v.check({ date: DATE, mode: "suggest", parties });
+    expect(body.parties.map((p) => p.durationMinutes)).toEqual([120, 120, 120, 120]);
+    expect(body.parties.filter((p) => p.tables.length === 0)).toHaveLength(2);
+    expect(body.suggestion?.shorterVisits).toEqual({ minutes: 60, shortened: 4, unseated: 0 });
+    const shorter = parties.map((party) => ({ ...party, durationMinutes: 60 }));
+    const after = (await v.check({ date: DATE, mode: "suggest", parties: shorter })).body;
+    expect(after.parties.every((p) => p.tables.length === 1)).toBe(true);
+    expect(after.suggestion?.shorterVisits).toBeNull();
+  });
+
+  it("seats the biggest group first at one table, never joins tables, and changes no time, stay or size", async () => {
+    const v = await seatingVenue("chk", [{ id: "t1", seats: 4 }, { id: "t2", seats: 6 }]);
     const parties = [
       { clientId: "six", time: "20:00", partySize: 6 },
+      { clientId: "eight", time: "20:00", partySize: 8 },
       { clientId: "four-a", time: "20:00", partySize: 4 },
       { clientId: "four-b", time: "20:00", partySize: 4 },
     ];
     const big = (await v.check({ date: DATE, mode: "suggest", parties })).body;
-    expect([tablesOf(big, "six"), tablesOf(big, "four-a"), tablesOf(big, "four-b")]).toEqual([["t1", "t2"], [], []]);
+    expect(["eight", "six", "four-a", "four-b"].map((ref) => tablesOf(big, ref))).toEqual([[], ["t2"], ["t1"], []]);
     expect(big.parties.every((p) => p.time === "20:00" && p.durationMinutes === 120)).toBe(true);
-    expect(big.suggestion).toEqual({ complete: true });
-    const guests = (await v.check({ date: DATE, mode: "suggest", seatFirst: "most_guests", parties })).body;
-    expect([tablesOf(guests, "six"), tablesOf(guests, "four-a"), tablesOf(guests, "four-b")]).toEqual([[], ["t1"], ["t2"]]);
+    expect(big.suggestion).toMatchObject({ complete: true });
   });
 });
 
@@ -259,7 +273,8 @@ function randomPlan(stored: ReservationBody[], room: Room, next: Next): PlanEntr
 async function expectFixesSettle(v: Venue, { round, plan, stored, body }: { round: number; plan: PlanEntry[]; stored: ReservationBody[]; body: PlanAnswer }): Promise<number> {
   let fixesTried = 0;
   for (const problem of body.problems) {
-    const order = problem.fixes.map((f) => ["table", "join", "move", "stay", "time"].indexOf(f.kind));
+    // Every way that keeps each visit whole comes before a shorter stay.
+    const order = problem.fixes.map((f) => ["table", "move", "join", "time", "stay"].indexOf(f.kind));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     for (const fix of problem.fixes) {
       fixesTried++;
@@ -317,7 +332,8 @@ describe("on days of every kind", () => {
       if (await settleAndApply(v, { round, plan, stored })) applied++;
     }
     expect(fixesTried).toBeGreaterThan(60);
-    expect(applied).toBeGreaterThan(12);
+    // Fewer days settle than when the suggestion joined tables by itself: a party no table seats now waits for a person.
+    expect(applied).toBeGreaterThan(8);
   });
 
   it("answers a full day of problems in under two seconds", async () => {

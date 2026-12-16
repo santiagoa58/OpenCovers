@@ -7,6 +7,7 @@ import { claimKey } from "./idempotency";
 import { heldSeats, loadLayoutRoom } from "./layouts";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
+import { madeByStaff } from "./origin";
 import { applyChannel, servicesOf, venueOf } from "./reservation-channel";
 import { ReservationError, replanOnConflict, writeFailure } from "./reservation-errors";
 import { assertChangeable, assertReplay, lockForGuest, lockReservation } from "./reservation-guards";
@@ -87,10 +88,12 @@ async function scheduleOf(tx: DbTx, venue: VenueRow, current: ReservationRow, in
   const startsAt = toTimestamp(date, time, venue.timezone);
   const endsAt = new Date(startsAt.getTime() + (current.endsAt.getTime() - current.startsAt.getTime()));
   const serviceRows = await servicesOf(tx, venue.id);
-  const { service, reasons } = timeReasons(venue, serviceRows, slot, startsAt, Date.now());
+  // A guest's own change keeps to the opening hours; a staff one does not (ADR-0033).
+  const staff = input.selfService === undefined && madeByStaff(input.origin);
+  const { service, reasons } = timeReasons(venue, serviceRows, slot, startsAt, Date.now(), staff);
   reasons.push(...serviceReasons(service, slot));
-  if (!service || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
-  return { changed: true, date, service: service.name, startsAt, endsAt };
+  if ((!service && !staff) || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
+  return { changed: true, date, service: service?.name ?? "", startsAt, endsAt };
 }
 
 /** Whether `tableIds`, when given, differ from the tables the reservation holds. */

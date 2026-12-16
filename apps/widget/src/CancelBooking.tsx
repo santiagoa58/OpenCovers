@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PublicReservation } from "./api";
 import { formatDate } from "./dates";
 import type { Locale, Translate } from "./messages";
@@ -13,7 +14,7 @@ export function CancelBooking(props: {
   locale: Locale;
   view: PublicReservation;
   notice: Notice | null;
-  callVenue: string;
+  callVenue: ReactNode;
   busy: boolean;
   onKeep(): void;
   onConfirm(): void;

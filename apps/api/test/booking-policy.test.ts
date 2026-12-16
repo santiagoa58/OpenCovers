@@ -8,6 +8,7 @@ import { addKey } from "../src/lib/api-keys";
 import type { VenueConfig } from "../src/lib/venue";
 import type { ReservationBody } from "./api-body";
 import { json } from "./json";
+import { at } from "./clock";
 
 const NOON_MADRID = new Date("2026-11-10T12:00:00Z");
 const TODAY = "2026-11-10";
@@ -397,7 +398,9 @@ describe("the per-guest daily cap", () => {
     const again = await bookFor(venueId, "2026-11-12", GUEST, "19:00");
     expect(again.status).toBe(200);
     const next = (await json<ReservationBody>(again)).id;
-    expect((await call(venueId, `/reservations/${next}/status`, { method: "POST", body: { status: "seated" } })).status).toBe(200);
+    // A party is seated on its own day.
+    const seat = () => call(venueId, `/reservations/${next}/status`, { method: "POST", body: { status: "seated" } });
+    expect((await at("2026-11-12T12:00:00Z", seat)).status).toBe(200);
     await expectRefused(await bookFor(venueId, "2026-11-12", GUEST, "22:00"), 409, "guest_booking_limit");
   });
 

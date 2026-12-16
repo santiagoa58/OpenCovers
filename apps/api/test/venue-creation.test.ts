@@ -377,3 +377,27 @@ describe("API keys", () => {
     expect((await postVenue({ ...owner, apikey: "read-key" })).status).toBe(201);
   });
 });
+
+describe("the booking language of a new venue", () => {
+  async function bookingLocale(who: Account, body: Record<string, unknown>) {
+    const res = await call(who, "POST", "/v1/venues", { name: "Casa", ...body });
+    if (res.status !== 201) return res.status;
+    const { venue } = await json<{ venue: { id: string } }>(res);
+    const settings = await call(who, "GET", `/v1/venues/${venue.id}/online-booking`);
+    return (await json<{ locale: string }>(settings)).locale;
+  }
+
+  it("starts from the language sent at creation, and in Spanish without one", async () => {
+    const owner = await signUp();
+    expect(await bookingLocale(owner, { locale: "en" })).toBe("en");
+    expect(await bookingLocale(owner, { locale: "fr" })).toBe("fr");
+    expect(await bookingLocale(owner, {})).toBe("es");
+  });
+
+  it("refuses a language the widget does not ship, and creates nothing", async () => {
+    const owner = await signUp();
+    expect(await bookingLocale(owner, { locale: "xx" })).toBe(400);
+    expect(await bookingLocale(owner, { locale: 5 })).toBe(400);
+    expect(await venueCount()).toBe(0);
+  });
+});

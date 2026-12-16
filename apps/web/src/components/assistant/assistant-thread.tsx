@@ -81,13 +81,12 @@ export function AssistantThread({
   onRetry: () => void;
 }) {
   const t = useT();
-  const { working, undecided, held, sentHere } = useAssistantSession();
+  const { working, held, sentHere } = useAssistantSession();
   const end = useFollowEnd(messages, status, error, working);
   // What was already said when the thread opened is there; what comes after arrives.
   const [opened] = useState(messages.length);
   const changes = changesOf(messages);
   const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id) && !sentHere.includes(call.id));
-  const queued = changes.some((call) => changePhase(call) === "queued");
 
   const send = (value: AssistantSubmission) => {
     end.follow();
@@ -136,7 +135,7 @@ export function AssistantThread({
         {spokenOf(working, messages, t)}
       </p>
       {waiting.length > 0 && <WaitingBar waiting={waiting} working={working} onReview={end.showFirstPending} />}
-      <AssistantComposer working={working} blocked={outbox !== null || (queued && undecided > 0)}
+      <AssistantComposer working={working} blocked={outbox !== null}
         draft={draft} maxBytes={maxBytes} documents={documents} onSend={send} onStop={onStop} />
     </>
   );

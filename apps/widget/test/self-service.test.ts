@@ -26,6 +26,7 @@ const view: PublicReservation = {
   commentary: "",
   consent: "unknown",
   changeableUntil: "2030-06-01T17:00:00.000Z",
+  cutoffMinutes: 240,
   linkExpiresAt: "2030-06-03T23:00:00.000Z",
 };
 

@@ -56,8 +56,10 @@ function bruteForce(parties: SuggestParty[], tables: SuggestTable[], taken: Take
   const valid = (p: SuggestParty) =>
     p.tables.length > 0 && seats(p.tables) >= p.size && !p.tables.some((id) => busy(p, id)) &&
     !free.some((o) => o !== p && clash(o, p) && o.tables.some((id) => p.tables.includes(id)));
+  // A party is given one table, or keeps the tables it was sent with: tables are never joined by the suggestion.
+  const allowed = (p: SuggestParty, set: string[]) => set.length === 1 || set.join() === [...p.tables].sort().join();
   const options = free.map((p) => subsets.filter((set) =>
-    set.length === 0 ? !valid(p) : seats(set) >= p.size && !set.some((id) => busy(p, id)) &&
+    set.length === 0 ? !valid(p) : allowed(p, set) && seats(set) >= p.size && !set.some((id) => busy(p, id)) &&
       (p.zone === "" || set.join() === p.tables.join() || set.every((id) => must(tables.find((t) => t.id === id)).zone === p.zone))));
   let best: number[] | null = null;
   const placed: Record<string, string[]> = {};
@@ -96,11 +98,17 @@ describe("suggestTables", () => {
   });
 
   it("seats the biggest group first by default, and lets the person choose otherwise", () => {
+    // One table for six: the group of six, or the two fours before and after it.
+    const tables = [table("T1", 6)];
+    const parties = [party("six", 6, 20), party("four-a", 4, 19), party("four-b", 4, 21)];
+    expect(answer(parties, tables, [])).toEqual({ six: ["t1"], "four-a": [], "four-b": [] });
+    expect(answer(parties, tables, [], "most_guests")).toEqual({ six: [], "four-a": ["t1"], "four-b": ["t1"] });
+    expect(answer(parties, tables, [], "most_parties")).toEqual({ six: [], "four-a": ["t1"], "four-b": ["t1"] });
+  });
+
+  it("never joins tables, however big the group", () => {
     const tables = [table("T1", 4), table("T2", 4)];
-    const parties = [party("six", 6, 20), party("four-a", 4, 20), party("four-b", 4, 20)];
-    expect(answer(parties, tables, [])).toEqual({ six: ["t1", "t2"], "four-a": [], "four-b": [] });
-    expect(answer(parties, tables, [], "most_guests")).toEqual({ six: [], "four-a": ["t1"], "four-b": ["t2"] });
-    expect(answer(parties, tables, [], "most_parties")).toEqual({ six: [], "four-a": ["t1"], "four-b": ["t2"] });
+    expect(answer([party("eight", 8, 20)], tables, [])).toEqual({ eight: [] });
   });
 
   it("makes room for a bigger group by moving a smaller one, which still has a table", () => {

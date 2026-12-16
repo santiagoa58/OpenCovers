@@ -8,6 +8,7 @@ import { type Explanation, getAvailability } from "../src/lib/reservations";
 import { addDays, toTimestamp } from "../src/lib/time";
 import type { AvailabilityBody, FloorBody, PacingBody, ReservationBody, TableAvailabilityBody } from "./api-body";
 import { changes, DAY, GROUPS, layoutVenue, RAIN, ZONE } from "./layout-helpers";
+import { seatedAhead } from "./clock";
 
 beforeAll(async () => {
   await migrateDb();
@@ -77,7 +78,8 @@ describe("tables outside the layout (C89)", () => {
     const other = await v.book({ date: addDays(DAY, 1), tables: ["p1"] });
     await v.choose({ layoutId: "rain", when: { date: addDays(DAY, 1) } });
     const status = (to: string) => v.send("POST", `/reservations/${other.id}/status`, { status: to });
-    expect((await status("seated")).status).toBe(200);
+    // Seated on its day, which is later than today.
+    await seatedAhead(other.id);
     // Seated, so it stays where it is and may grow there.
     expect((await v.send("POST", `/reservations/${other.id}/modify`, { partySize: 4 })).status).toBe(200);
     expect((await status("attended")).status).toBe(200);
@@ -96,7 +98,7 @@ describe("tables outside the layout (C89)", () => {
     expect((await create(8)).body.code).toBe("no_suitable_table");
   });
 
-  it("lets a guest grow online at a closed table that seats them, and gives them an open one when it does not", async () => {
+  it("lets a guest grow online at a closed table that seats them, and gives them open tables of one area when it does not", async () => {
     const v = await layoutVenue();
     const { id } = await v.book({ tables: ["p1"], partySize: 2, guest: { name: "Bea", contact: "bea@example.com" } });
     expect((await v.send("PUT", "/online-booking", { enabled: true }, await v.staff("admin", "Ada"))).status).toBe(200);
@@ -113,7 +115,9 @@ describe("tables outside the layout (C89)", () => {
       return (await v.send<ReservationBody>("GET", `/reservations/${id}`)).body.tables;
     };
     expect(await grow(4)).toEqual(["p1"]);
-    expect((await grow(6)).sort()).not.toContain("p1");
+    // P2 and T1 together seat six, but they are in different areas: tables are joined within one only (ADR-0033).
+    await v.send("POST", "/reservations", { date: DAY, time: "21:00", partySize: 2, tables: ["t1"] });
+    expect(await grow(3)).toEqual(["p1"]);
   });
 
   it("takes a join as one table", async () => {

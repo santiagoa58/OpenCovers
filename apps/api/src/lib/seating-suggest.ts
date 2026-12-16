@@ -256,7 +256,6 @@ class Search {
     const step: Step = { i, item, without: bound.map((value, k) => value - item.cheapest[k]), rest, moved, tried: [] };
     const open = item.open.filter((t) => this.free(i, t));
     this.trySingles(step, open);
-    this.tryJoins(step, open);
     if (!item.keepsTable) this.attempt(step, null);
   }
 
@@ -292,7 +291,10 @@ class Search {
     this.attempt(step, set);
   }
 
-  /** Its tables as sent, then a set of tables nobody holds, then each table that seats the party alone. */
+  /**
+   * Its tables as sent, then a table nobody holds, then each table that seats the party. Never tables joined: a party
+   * gets one table, and joining is the person's choice (a join a floor layout sets up is one table here).
+   */
   private trySingles(step: Step, open: number[]): void {
     const { i, item } = step;
     const { room } = this.day;
@@ -306,36 +308,6 @@ class Search {
       .filter((t) => room[t].seats >= item.party.size)
       .sort((a, b) => (holders.get(a) ?? 0) - (holders.get(b) ?? 0) || room[a].seats - room[b].seats || a - b);
     for (const t of singles) this.once(step, [t]);
-  }
-
-  // Joined tables, smallest joins first. Largest seats first inside a join, so every join found needs all of its
-  // tables: the last one added is its smallest, and without it the party did not fit.
-  private tryJoins(step: Step, open: number[]): void {
-    const { room, zero } = this.day;
-    const bySeats = open.filter((t) => room[t].seats < step.item.party.size).sort((a, b) => room[b].seats - room[a].seats || a - b);
-    for (let size = 2; size <= bySeats.length; size++) {
-      const floor = [...zero];
-      floor[floor.length - 2] = size - 1;
-      if (compareCost(add(step.without, floor), this.bestCost) >= 0 || this.outOfSteps()) break;
-      this.join(step, bySeats, { from: 0, chosen: [], seats: 0, size });
-    }
-  }
-
-  private join(step: Step, bySeats: number[], { from, chosen, seats, size }: { from: number; chosen: number[]; seats: number; size: number }): void {
-    const { room } = this.day;
-    const need = step.item.party.size;
-    for (let k = from; k < bySeats.length && !this.outOfSteps(); k++) {
-      const t = bySeats[k];
-      const total = seats + room[t].seats;
-      if (chosen.length + 1 === size) {
-        if (total < need) return;
-        this.once(step, [...chosen, t]);
-      } else if (total < need) {
-        this.spend();
-        if (total + room[t].seats * (size - chosen.length - 1) < need) return;
-        this.join(step, bySeats, { from: k + 1, chosen: [...chosen, t], seats: total, size });
-      }
-    }
   }
 }
 

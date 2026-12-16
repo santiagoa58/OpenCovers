@@ -7,7 +7,7 @@ import type { ErrorCode } from "./errors";
 import { appendEvents } from "./events";
 import { claimKey } from "./idempotency";
 import { heldSeats, loadLayoutRoom, unavailableDetails } from "./layouts";
-import type { Origin } from "./origin";
+import { madeByStaff, type Origin } from "./origin";
 import { claimGuest, insertReservation } from "./reservation-create";
 import { ReservationError } from "./reservation-errors";
 import { serviceReasons, TIME, timeReasons } from "./reservation-rules";
@@ -212,11 +212,12 @@ async function openVenue(tx: DbTx, request: PlanRequest): Promise<Placing> {
 }
 
 /** The service a party's time falls in, held to the rules an ordinary staff booking meets. */
-function serviceFor({ venue, serviceRows }: Placing, request: SlotRequest, startsAt: Date): string {
-  const { service, reasons } = timeReasons(venue, serviceRows, request, startsAt, Date.now());
+function serviceFor({ venue, serviceRows, by }: Placing, request: SlotRequest, startsAt: Date): string {
+  const staff = madeByStaff(by.origin);
+  const { service, reasons } = timeReasons(venue, serviceRows, request, startsAt, Date.now(), staff);
   reasons.push(...serviceReasons(service, request));
-  if (!service || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
-  return service.name;
+  if ((!service && !staff) || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
+  return service?.name ?? "";
 }
 
 async function planArrivals(p: Placing): Promise<Arrival[]> {

@@ -87,7 +87,7 @@ describe("choosing a layout", () => {
     await user.click(screen.getByRole("button", { name: /^Rain/ }));
     await user.click(screen.getByRole("radio", { name: "Some hours" }));
     await user.click(screen.getByRole("button", { name: "Use Rain" }));
-    expect(await screen.findByText(/^Rain is set for /)).toBeInTheDocument();
+    expect(await screen.findByText(/^Planned for .*: Rain\.$/)).toBeInTheDocument();
     expect(real(api)[0].body).toMatchObject({ when: { date: "2030-06-01", start: "18:00", end: "23:00" } });
   });
 

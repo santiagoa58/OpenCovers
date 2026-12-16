@@ -56,6 +56,8 @@ describe("TeamView", () => {
     const row = screen.getByText("new@example.com").closest("li") as HTMLElement;
     expect(within(row).getByText("Pending")).toBeInTheDocument();
     expect(within(row).getByText("View only")).toBeInTheDocument();
+    // A friendly day, never a clock with seconds.
+    expect(within(row).getByText("Expires Thu, Nov 19")).toBeInTheDocument();
   });
 
   it("lists members with their role", async () => {

@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { BLOCKLIST_REASONS } from "../lib/blocklist";
 import { MAX_EXPIRY_HOURS } from "../lib/invitations";
+import { LOCALES } from "../lib/online-booking";
 
 const role = z.enum(["read", "write", "admin"]);
 
 export const createVenueSchema = z.strictObject({
   name: z.string().trim().min(1),
   timezone: z.string().nullable().optional(),
+  locale: z.enum(LOCALES).optional(),
 });
 
 export const transferCreatorSchema = z.strictObject({

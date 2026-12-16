@@ -7,6 +7,7 @@ import { api, COMMENTARY_MAX, type Reservation } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
 import { formatReservationCommentary } from "@/lib/reservation-commentary";
 import { NO_RATING, refreshAfterEdit, toValues, type EditValues } from "./edit-reservation-values";
+import { useEditTables } from "./use-edit-tables";
 
 /** The form of an edit, filled from the reservation each time one opens, and what saving it does. */
 export function useEditReservation(venueId: string, reservation: Reservation | null, onDone: () => void) {
@@ -15,7 +16,8 @@ export function useEditReservation(venueId: string, reservation: Reservation | n
   const { announceEdited } = useReservationActions(venueId);
   const bookingDetails = formatReservationCommentary(reservation?.commentary, "");
   const form = useForm<EditValues>({ defaultValues: toValues(reservation) });
-  const { reset, setError } = form;
+  const { reset, setError, watch } = form;
+  const tables = useEditTables(venueId, reservation, { date: watch("date"), time: watch("time"), partySize: watch("partySize") });
 
   useEffect(() => {
     reset(toValues(reservation));
@@ -28,6 +30,8 @@ export function useEditReservation(venueId: string, reservation: Reservation | n
         date: values.date,
         time: values.time,
         partySize: values.partySize,
+        // The tables it holds will not do then: the free ones picked here go with the move.
+        ...(tables.needed && tables.selected.length > 0 ? { tables: tables.selected } : {}),
         guest: { name: values.name.trim(), consent: values.consent },
         rating: values.rating === NO_RATING ? null : Number(values.rating),
         commentary: formatReservationCommentary(reservation.commentary, values.commentary),
@@ -36,6 +40,8 @@ export function useEditReservation(venueId: string, reservation: Reservation | n
       announceEdited(reservation, t("reservation.edit.done"));
       onDone();
     } catch (err) {
+      // Another party may have taken a table meanwhile: what is free is asked again, and the table above follows.
+      void queryClient.invalidateQueries({ queryKey: ["table-availability", venueId] });
       // The dialog stays open, so the reason stays in it, next to Save, until the next try.
       setError("root", { message: errorMessage(err, t("reservation.edit.failed")) }); // i18n-ok
     }
@@ -43,6 +49,7 @@ export function useEditReservation(venueId: string, reservation: Reservation | n
 
   return {
     form,
+    tables,
     submit: form.handleSubmit(save),
     staffNoteMax: Math.max(0, COMMENTARY_MAX - (bookingDetails ? bookingDetails.length + "\nStaff note: ".length : 0)),
   };

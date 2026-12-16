@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TimeField } from "@/components/time-field";
+import type { HoursWindow } from "@/components/time-field-options";
 import { FieldMessage, FormSection } from "@/components/form-parts";
 import { ConsentSelect } from "@/components/reservation/consent-select";
 import { PartySizeField } from "@/components/reservation/party-size-field";
@@ -14,7 +15,9 @@ import { NO_RATING, type EditValues } from "./edit-reservation-values";
 type SectionProps = { control: Control<EditValues> };
 
 /** The date, the time and the size of the party. They stay as they were once the visit is over. */
-export function WhenSection({ control, errors, locked, slotMinutes }: SectionProps & { errors: FieldErrors<EditValues>; locked: boolean; slotMinutes: number }) {
+export function WhenSection({
+  control, errors, locked, slotMinutes, hours,
+}: SectionProps & { errors: FieldErrors<EditValues>; locked: boolean; slotMinutes: number; hours: HoursWindow[] }) {
   const t = useT();
   return (
     <FormSection title={t("reservation.section.when")}>
@@ -45,6 +48,7 @@ export function WhenSection({ control, errors, locked, slotMinutes }: SectionPro
                 onBlur={field.onBlur}
                 disabled={locked}
                 step={slotMinutes}
+                hours={hours}
                 className="w-[8.75rem] sm:w-40"
               />
             )}

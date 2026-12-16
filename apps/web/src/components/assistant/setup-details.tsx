@@ -27,6 +27,7 @@ export function SetupDetails({ call, change }: { call: ToolCall; change: SetupNo
           {member && member.userId === me && <Pill tone="muted">{t("team.members.you")}</Pill>}
         </p>
       )}
+      {change.when && <p className="mt-0.5 text-sm text-muted-foreground">{change.when}</p>}
       {/* Two people may have the same name. The address stays on this device: the assistant is never told it. */}
       {member && !leaves && <p className="text-xs break-all text-muted-foreground">{member.email}</p>}
       {change.rows.length > 0 && (

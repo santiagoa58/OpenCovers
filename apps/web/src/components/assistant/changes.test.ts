@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { t } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { todayIso } from "@/lib/date";
-import { modifyRows, shortDate, type ToolCall } from "./changes";
+import { useUiStore } from "@/stores/ui-store";
+import { addedTables, canUndo, changeTitle, modifyRows, shortDate, type ToolCall } from "./changes";
 import { setupChange } from "./setup-changes";
 
 const call = (name: string, input: object): ToolCall => ({
@@ -47,5 +48,55 @@ describe("what a change would do", () => {
     expect(blocked("removeOpeningHours", { name: "tea" })).toBe("assistant.refused.hoursNotFound");
     expect(blocked("saveOpeningHours", { name: "tea", openStart: "16:00" })).toBe("assistant.refused.bothTimes");
     expect(blocked("removeMember", { userId: "u9" })).toBe("errors.api.member_not_found");
+  });
+
+  it("says that opening hours repeat every week, in both languages", () => {
+    const words = { t, time: (value: string) => value };
+    const when = (input: object, services: object[] = []) => setupChange(call("saveOpeningHours", input), { services: services as never }, words).when;
+    expect(when({ name: "Tea", openStart: "16:00", openEnd: "19:00", days: [4] })).toBe("Every Thursday, 16:00–19:00");
+    expect(when({ name: "Tea", openStart: "16:00", openEnd: "19:00", days: [6, 7] })).toBe("Every Saturday and Sunday, 16:00–19:00");
+    expect(when({ name: "Tea", openStart: "16:00", openEnd: "19:00" })).toBe("Every day, 16:00–19:00");
+    // What is not sent stays as it is: only the closing time moves.
+    expect(when({ name: "Tea", openEnd: "20:00" }, [{ name: "Tea", openStart: "16:00", openEnd: "19:00", days: [4] }])).toBe("Every Thursday, 16:00–20:00");
+    expect(setupChange(call("removeOpeningHours", { name: "Tea" }), { services: [] }, words).when).toBeUndefined();
+    useUiStore.setState({ locale: "es" });
+    try {
+      expect(when({ name: "Té", openStart: "16:00", openEnd: "19:00", days: [4] })).toBe("Cada jueves, de 16:00 a 19:00");
+    } finally {
+      useUiStore.setState({ locale: "en" });
+    }
+  });
+});
+
+describe("adding several tables at once", () => {
+  const words = { t, time: (value: string) => value };
+  const names = (prefix: string, count: number, seats: number, zone: string) =>
+    Array.from({ length: count }, (_, index) => ({ name: `${prefix}${index + 1}`, seats, zone }));
+  const tables = [...names("A", 15, 4, "Main"), ...names("P", 12, 2, "Patio")];
+
+  it("is one change that lists each area on a line, and is titled with how many", () => {
+    const add = call("addTables", { tables });
+    expect(changeTitle(add)).toBe("Add 27 tables");
+    expect(setupChange(add, { tables: [] }, words)).toEqual({
+      subject: "27 tables",
+      rows: [
+        { label: "Main", after: "A1–A15, 4 seats each" },
+        { label: "Patio", after: "P1–P12, 2 seats each" },
+      ],
+    });
+  });
+
+  it("leaves out a table that is there as asked, and refuses the whole change when a name is used by another", () => {
+    const asked = call("addTables", { tables: [{ name: "T1", seats: 4 }, { name: "T2", seats: 2, zone: "Bar", shape: "square" }] });
+    const there = (seats: number) => ({ tables: [{ id: "t1", name: "T1", seats }] as never });
+    expect(setupChange(asked, there(4), words).rows).toEqual([{ label: "Bar", after: "T2, 2 seats, square" }]);
+    expect(setupChange(asked, there(6), words).blocked).toBe("assistant.refused.tableNameTaken");
+  });
+
+  it("can be undone only for the tables it made", () => {
+    const done = { ...call("addTables", { tables }), state: "output-available", output: { ok: true, added: [{ id: "a1" }, { id: "a2" }], alreadyThere: [{ id: "t1" }] } };
+    expect(addedTables(done).map((row) => row.id)).toEqual(["a1", "a2"]);
+    expect(canUndo(done, undefined)).toBe(true);
+    expect(canUndo({ ...done, output: { ok: true, added: [], alreadyThere: [{ id: "t1" }] } }, undefined)).toBe(false);
   });
 });

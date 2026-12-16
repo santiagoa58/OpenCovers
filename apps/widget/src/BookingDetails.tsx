@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import type { PublicReservation } from "./api";
-import { formatDate, formatInstant } from "./dates";
+import { formatDate, formatInstant, formatSpan } from "./dates";
 import type { Locale, MessageId, Translate } from "./messages";
 import { NoticeBox } from "./NoticeBox";
 import { partyLabel } from "./party-label";
@@ -48,7 +49,7 @@ export function BookingDetails(props: {
   locale: Locale;
   view: PublicReservation;
   notice: Notice | null;
-  callVenue: string;
+  callVenue: ReactNode;
   closed: boolean;
   focus: boolean;
   onGo(mode: Mode): void;
@@ -66,9 +67,13 @@ export function BookingDetails(props: {
         ))}
       </dl>
       {closed ? (
-        <p role="status">
-          {t("manage.closed")} {callVenue}
-        </p>
+        <div role="status" className="space-y-2">
+          <p>
+            {t("manage.closed")}
+            {view.status === "booked" && ` ${t("manage.closedRule", { before: formatSpan(view.cutoffMinutes, locale) })}`}
+          </p>
+          <p>{callVenue}</p>
+        </div>
       ) : (
         <>
           <p className="text-muted">

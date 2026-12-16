@@ -3,6 +3,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
+import { noShowDue, seatableNow } from "@/lib/reservation-due";
 import type { ChosenTables, PanelActions } from "./use-panel-tables";
 
 type ActionsProps = {
@@ -17,7 +18,7 @@ export function PanelStatusActions({ reservation: r, ...props }: ActionsProps & 
   return (
     <section aria-label={t("reservation.panel.actions")} className="space-y-2">
       {props.panel.failure?.at === "actions" && <InlineAlert reveal>{props.panel.failure.message}</InlineAlert>}
-      {r.status === "booked" && <BookedActions {...props} />}
+      {r.status === "booked" && <BookedActions reservation={r} {...props} />}
       {r.status === "seated" && <SeatedActions {...props} />}
       {r.status === "attended" && (
         <UndoButton label={t("reservation.action.reopen")} disabled={props.panel.pending} onClick={() => void props.panel.change("seated")} />
@@ -48,23 +49,34 @@ function CancelButton({ disabled, onClick }: { disabled: boolean; onClick: () =>
   );
 }
 
-function BookedActions({ chosen, panel, onCancel }: ActionsProps) {
+/** Seat waits for the party's day and No-show for its time; before that, the panel says when Seat comes. */
+function BookedActions({ reservation, chosen, panel, onCancel }: ActionsProps & { reservation: Reservation }) {
   const t = useT();
   const { selected, saved, dirty, ready, names } = chosen;
+  const seatable = seatableNow(reservation);
+  const noShow = noShowDue(reservation);
   return (
     <>
-      <Button size="lg" className="h-12 w-full text-base" disabled={panel.pending || !ready} onClick={() => void panel.seat()}>
-        <ArmchairIcon className="size-5" />
-        {selected.length > 0 && (dirty || saved.length === 0)
-          ? t("reservation.panel.seatAt", { tables: names(selected) })
-          : t("agenda.action.seat")}
-      </Button>
-      {selected.length === 0 && <p className="text-sm text-muted-foreground">{t("reservation.panel.chooseTableFirst")}</p>}
-      <div className="grid grid-cols-2 gap-2 max-xs:grid-cols-1">
-        <Button variant="outline" disabled={panel.pending} onClick={() => void panel.change("no_show")}>
-          <UserRoundXIcon />
-          {t("common.status.noShow")}
-        </Button>
+      {seatable ? (
+        <>
+          <Button size="lg" className="h-12 w-full text-base" disabled={panel.pending || !ready} onClick={() => void panel.seat()}>
+            <ArmchairIcon className="size-5" />
+            {selected.length > 0 && (dirty || saved.length === 0)
+              ? t("reservation.panel.seatAt", { tables: names(selected) })
+              : t("agenda.action.seat")}
+          </Button>
+          {selected.length === 0 && <p className="text-sm text-muted-foreground">{t("reservation.panel.chooseTableFirst")}</p>}
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("reservation.panel.seatOnDay")}</p>
+      )}
+      <div className={noShow ? "grid grid-cols-2 gap-2 max-xs:grid-cols-1" : "grid grid-cols-1"}>
+        {noShow && (
+          <Button variant="outline" disabled={panel.pending} onClick={() => void panel.change("no_show")}>
+            <UserRoundXIcon />
+            {t("common.status.noShow")}
+          </Button>
+        )}
         <CancelButton disabled={panel.pending} onClick={onCancel} />
       </div>
     </>
