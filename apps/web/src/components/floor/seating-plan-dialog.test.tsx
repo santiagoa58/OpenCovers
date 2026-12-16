@@ -30,18 +30,18 @@ describe("SeatingPlanDialog", () => {
     const guests = await screen.findByRole("spinbutton", { name: "Guests for Alice" });
     await user.clear(guests);
     await user.type(guests, "3");
-    expect(screen.getByText("Alice: 3 guests, only 2 assigned seats.")).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to" }), "50.1");
-    expect(screen.getByText("50.1: Alice overlaps with Bob. Move either party.")).toBeInTheDocument();
-    const apply = screen.getByRole("button", { name: "Apply changes" });
+    expect(screen.getByText("Alice: 3 guests, room for 2.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to a table" }), "50.1");
+    expect(screen.getByText("50.1: Alice and Bob are there at the same time. Move one.")).toBeInTheDocument();
+    const apply = screen.getByRole("button", { name: "Save changes" });
     expect(apply).toBeDisabled();
     expect(api.writes()).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Select Bob to move" }));
-    await user.click(within(screen.getByRole("region", { name: "Tables" })).getByRole("button", { name: /14 · 2 seats/ }));
+    await user.click(within(screen.getByRole("region", { name: "Tables" })).getByRole("button", { name: /14 · seats 2/ }));
     expect(apply).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(apply).toBeDisabled();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Move Bob to" }), "14");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Move Bob to a table" }), "14");
     await user.click(apply);
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     expect(api.writes()).toHaveLength(1);
@@ -55,8 +55,8 @@ describe("SeatingPlanDialog", () => {
     const guests = await screen.findByRole("spinbutton", { name: "Guests for Alice" });
     await user.clear(guests);
     await user.type(guests, "4");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to" }), "30");
-    await user.click(screen.getByRole("button", { name: "Apply changes" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Move Alice to a table" }), "30");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     const toast = await screen.findByText("Seating plan saved");
     // The test's `onClose` does not unmount the dialog, which keeps the page inert: click without the pointer check.
@@ -71,9 +71,9 @@ describe("SeatingPlanDialog", () => {
   });
   it("retains the draft when the server rejects the final arrangement", async () => {
     const { user, api, close } = setup(409);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to" }), "30");
-    await user.click(screen.getByRole("button", { name: "Apply changes" }));
-    await screen.findByRole("button", { name: "Reload live plan" });
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to a table" }), "30");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("button", { name: "Reload plan" });
     expect(screen.getByRole("button", { name: "Remove 30 from Alice" })).toBeInTheDocument();
     expect(close).not.toHaveBeenCalled();
     expect(api.writes()).toHaveLength(1);
@@ -81,8 +81,8 @@ describe("SeatingPlanDialog", () => {
   it("discards a draft without saving", async () => {
     const { user, api, close } = setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to" }), "30");
-    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to a table" }), "30");
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(close).toHaveBeenCalledOnce();
     expect(api.writes()).toHaveLength(0);
   });

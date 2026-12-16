@@ -115,7 +115,7 @@ describe("table shapes", () => {
 
   it("shows no placeholder line on an occupied table without a guest name", () => {
     renderWithApp(<FloorCanvas tables={[{ ...table("square", 2), occupied: true, partySize: 2 }]} mode="view" />);
-    expect(screen.getByTestId("floor-name-tag")).toHaveTextContent("reserved");
+    expect(screen.getByTestId("floor-name-tag")).toHaveTextContent("booked");
     expect(screen.queryByText("—")).not.toBeInTheDocument();
   });
 
@@ -156,8 +156,8 @@ describe("a plan wider than the screen", () => {
     frameOf(1200);
     renderWithApp(<FloorCanvas tables={wide} mode="view" />);
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("scale(1.2)");
-    expect(screen.queryByRole("button", { name: "Real size" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Full size" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fit to screen" })).not.toBeInTheDocument();
   });
 
   it("never grows past a readable limit, and fills the rest of the frame with floor", () => {
@@ -171,8 +171,8 @@ describe("a plan wider than the screen", () => {
     frameOf(1200);
     renderWithApp(<FloorCanvas tables={wide} mode="edit" />);
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("");
-    expect(screen.queryByRole("button", { name: "Real size" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Full size" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fit to screen" })).not.toBeInTheDocument();
   });
 
   it("is shrunk to fit a tablet, and can be put back at its real size", async () => {
@@ -180,8 +180,8 @@ describe("a plan wider than the screen", () => {
     const user = userEvent.setup();
     renderWithApp(<FloorCanvas tables={wide} mode="view" />);
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("scale(0.8)");
-    expect(screen.getByText("Whole plan, at 80%")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Real size" }));
+    expect(screen.getByText("Whole plan at 80%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Full size" }));
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("");
     expect(screen.getByTestId("floor-canvas").style.minWidth).toBe("1000px");
     expect(screen.getByText("Scroll sideways for the rest")).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe("a plan wider than the screen", () => {
     const user = userEvent.setup();
     renderWithApp(<FloorCanvas tables={wide} mode="view" />);
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("");
-    await user.click(screen.getByRole("button", { name: "Show all" }));
+    await user.click(screen.getByRole("button", { name: "Fit to screen" }));
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("scale(0.35)");
   });
 
@@ -201,7 +201,7 @@ describe("a plan wider than the screen", () => {
     Element.prototype.setPointerCapture = vi.fn();
     const onTableUpdate = vi.fn();
     renderWithApp(<FloorCanvas tables={wide} mode="edit" onTableUpdate={onTableUpdate} />);
-    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fit to screen" }));
     expect(screen.getByTestId("floor-canvas").style.transform).toBe("scale(0.5)");
     const node = screen.getByText("A").closest(".cursor-move") as HTMLElement;
     fireEvent.pointerDown(node, { clientX: 10, clientY: 10 });
@@ -320,7 +320,7 @@ describe("the plan of the editor", () => {
     renderWithApp(<FloorCanvas tables={tables} items={[item]} mode="edit" onTableUpdate={onTableUpdate} onItemUpdate={onItemUpdate} />);
     const a = screen.getByRole("group", { name: "A, 2 seats" });
     expect(a).toHaveAttribute("tabindex", "0");
-    expect(a).toHaveAccessibleDescription("The arrow keys move it one step, or five with Shift.");
+    expect(a).toHaveAccessibleDescription("Use the arrow keys to move it. Hold Shift for bigger steps.");
     fireEvent.keyDown(a, { key: "ArrowRight" });
     expect(onTableUpdate).toHaveBeenLastCalledWith("a", { x: 88, y: 80 }, true);
     fireEvent.keyDown(a, { key: "ArrowUp", shiftKey: true });

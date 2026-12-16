@@ -54,7 +54,7 @@ describe("FloorEditor", () => {
     const api = setup();
     renderWithApp(<FloorEditor venueId="v1" />);
     await screen.findByText("T1");
-    expect(screen.getByText(/Only the picture changes: names and seats are edited above\./)).toBeInTheDocument();
+    expect(screen.getByText(/Names and seats are edited above\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add element" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Rotate/ })).not.toBeInTheDocument();
     expect(node("T1").className).not.toContain("touch-none");
@@ -68,7 +68,7 @@ describe("FloorEditor", () => {
     const api = setup();
     renderWithApp(<FloorEditor venueId="v1" />);
     const user = await arrange();
-    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you press Save layout.");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you tap Save layout.");
     expect(screen.getByRole("button", { name: "Add element" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Save layout" })).toBeDisabled();
 
@@ -97,7 +97,7 @@ describe("FloorEditor", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 change not saved");
     drag(node("T1"), -40, 0);
     expect(node("T1").style.left).toBe("80px");
-    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you press Save layout.");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing is saved until you tap Save layout.");
   });
 
   it("adds a piece from the menu to the draft, picked out and clear of the tables", async () => {
@@ -152,7 +152,7 @@ describe("FloorEditor", () => {
     expect(node("T1").style.left).toBe("120px");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Arrange the floor" })).toBeInTheDocument());
     expect(node("T1").style.left).toBe("80px");
     expect(node("T2").style.left).toBe("240px");
@@ -216,8 +216,8 @@ describe("FloorEditor", () => {
     await user.click(screen.getByRole("button", { name: "Rotate Bar" }));
     await user.click(screen.getByRole("button", { name: "Save layout" }));
 
-    const retry = await screen.findByRole("button", { name: "Retry" });
-    expect(screen.getByRole("status")).toHaveTextContent("1 change was saved. 2 changes are still not saved. Could not save the layout.");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("status")).toHaveTextContent("1 change was saved. 2 changes are still not saved. Couldn't save the layout.");
     expect(sent(api)).toEqual([
       ["PATCH", "tables/t1", { x: 120, y: 104 }],
       ["PATCH", "tables/t2", { x: 280, y: 104 }],
@@ -252,7 +252,7 @@ describe("FloorEditor", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Plant" }));
     await screen.findByRole("group", { name: "Plant" });
     await user.click(screen.getByRole("button", { name: "Save layout" }));
-    const retry = await screen.findByRole("button", { name: "Retry" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getByRole("status")).toHaveTextContent("Nothing was saved. 1 change is still not saved.");
     // The plant exists by now, so it stays on the plan where it was put, as a piece that has still to be placed.
     expect(screen.getByRole("group", { name: "Plant" })).toBeInTheDocument();
@@ -301,7 +301,7 @@ describe("FloorEditor", () => {
     drag(node("T1"));
     expect(leaving()).toBe(true);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
     expect(leaving()).toBe(false);
   });
 
