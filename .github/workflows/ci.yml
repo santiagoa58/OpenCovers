@@ -121,6 +121,16 @@ jobs:
       PUBLIC_URL: ${{ vars.OPENCOVERS_PUBLIC_URL }}
 
     steps:
+      # Before anything is built: a release whose assistant cannot answer is a failed release, not a quiet one.
+      - name: Require the assistant's AI Gateway key
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+        run: |
+          if [[ -z "$AI_GATEWAY_API_KEY" ]]; then
+            echo "::error title=Missing repository secret AI_GATEWAY_API_KEY::Add a Vercel AI Gateway key as the repository secret AI_GATEWAY_API_KEY (Settings, Secrets and variables, Actions, Repository secrets). An environment secret or another name is not read."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       # A short-lived OIDC token for this repo's main branch; no Google keys in GitHub.
@@ -164,6 +174,9 @@ jobs:
         run: bash deploy/cloudrun/migrate.sh
 
       - name: Deploy prebuilt images to Cloud Run
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          REQUIRE_ASSISTANT: "1"
         run: bash deploy/cloudrun/deploy.sh
 
       - name: Verify deployed health

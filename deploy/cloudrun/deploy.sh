@@ -127,6 +127,25 @@ case "$SIGNUP" in
   *) echo 'SIGNUP must be closed or first-user.' >&2; exit 1 ;;
 esac
 
+# The staff app's assistant needs a Vercel AI Gateway key. CI takes it from the repository secret of the same
+# name and must not deploy without it (REQUIRE_ASSISTANT=1): an app that shows an assistant nobody can use is a
+# broken release. The key travels as a Cloud Run environment variable because the deployer may not write to
+# Secret Manager; whoever can view the service in Google Cloud can read it.
+API_ENV="^@^PORT=3000@SIGNUP=${SIGNUP}@TRUST_PROXY=true@RATE_LIMIT=on@BETTER_AUTH_URL=${APP_ORIGIN}@TRUSTED_ORIGINS=${TRUSTED_ORIGINS}"
+if [[ -n "${AI_GATEWAY_API_KEY:-}" ]]; then
+  # "@" separates the variables above, and a real key has none.
+  [[ "$AI_GATEWAY_API_KEY" =~ ^[A-Za-z0-9._-]+$ ]] || {
+    echo 'AI_GATEWAY_API_KEY has characters a Vercel AI Gateway key never has. Paste the key again, with no spaces or quotes.' >&2
+    exit 1
+  }
+  API_ENV="${API_ENV}@AI_GATEWAY_API_KEY=${AI_GATEWAY_API_KEY}"
+elif [[ "${REQUIRE_ASSISTANT:-0}" == "1" ]]; then
+  echo 'Missing AI_GATEWAY_API_KEY: the assistant would be off. Add it as a repository secret (Settings, Secrets and variables, Actions).' >&2
+  exit 1
+else
+  echo 'No AI_GATEWAY_API_KEY: deploying with the assistant off.' >&2
+fi
+
 # IMPORTANT: global flags must precede --container; later flags are
 # container-scoped. Wait for the API startup probe before starting Caddy,
 # avoiding transient /api and /health proxy failures on cold starts.
@@ -142,7 +161,7 @@ gcloud run deploy "$SERVICE" \
   --command=pnpm --args=start \
   --startup-probe='tcpSocket.port=3000,periodSeconds=2,timeoutSeconds=2,failureThreshold=60' \
   --set-secrets="DATABASE_URL=${DB_SECRET}:latest,BETTER_AUTH_SECRET=${AUTH_SECRET}:latest,BLOCKLIST_KEY=${BLOCKLIST_SECRET}:latest" \
-  --set-env-vars="^@^PORT=3000@SIGNUP=${SIGNUP}@TRUST_PROXY=true@RATE_LIMIT=on@BETTER_AUTH_URL=${APP_ORIGIN}@TRUSTED_ORIGINS=${TRUSTED_ORIGINS}"
+  --set-env-vars="$API_ENV"
 
 APP_URL="$(gcloud run services describe "$SERVICE" \
   --project "$PROJECT_ID" --region "$REGION" \

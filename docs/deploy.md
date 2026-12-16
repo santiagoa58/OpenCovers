@@ -214,10 +214,14 @@ The credential is one of two:
 
 | Credential | Where it works | What you store |
 | --- | --- | --- |
-| `AI_GATEWAY_API_KEY` | Any host: Docker Compose, Cloud Run, a VPS | A key from the gateway dashboard, as a secret (on Cloud Run, a Secret Manager secret mounted as the variable) |
+| `AI_GATEWAY_API_KEY` | Any host: Docker Compose, Cloud Run, a VPS | A key from the gateway dashboard, as a secret |
 | Vercel OIDC token | Only an API that Vercel runs, and local development | Nothing. Vercel gives the running app a token with every request and rotates it. For local development, `vercel link` and `vercel env pull` write a short-lived `VERCEL_OIDC_TOKEN` |
 
 The key wins when both are present. Vercel issues the OIDC token to its own deployments only, so there is no keyless setup for the Compose stack or Cloud Run.
+
+This repository's own Cloud Run deployment (`.github/workflows/ci.yml`) takes the key from the repository secret `AI_GATEWAY_API_KEY` and refuses to deploy without it: the job fails at its first step and names the missing secret. `deploy/cloudrun/deploy.sh` passes the key to the API container as an environment variable, because the deployer account may not write to Secret Manager. Anyone who can view the Cloud Run service in Google Cloud can read it, so keep that project's access small. Run by hand without the key, the script deploys with the assistant off and says so.
+
+Staff are never shown this setting. When the API has no credential, the staff app says the assistant isn't available, and the API's start-up log says why (`assistant: off. Set AI_GATEWAY_API_KEY…`).
 
 - With a credential set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. Reservation tools omit guest email and phone. Uploaded images and PDFs are sent as supplied. Decide whether that fits what your venues tell their guests before you turn it on.
 - The model picker offers a fixed list of OpenAI models (`ASSISTANT_MODELS` in `apps/api/src/lib/assistant/catalog.ts`): GPT-6.1 Terra, GPT-6 Luna and GPT-6.2 Sol. The list is plain code and is not checked against the Vercel AI Gateway: when the gateway retires one of these models, replace it in that file. The first of the list is the default, which is GPT-6.1 Terra. `ASSISTANT_MODEL` can prefer another model of the list. The picker shows no prices and nothing caps the cost, so set a spending limit on the gateway key.

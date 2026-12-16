@@ -142,12 +142,14 @@ afterEach(() => {
 });
 
 describe("the assistant panel", () => {
-  it("says it is not set up, with no box to write in, when the server has no key", async () => {
+  it("says it is not available, in words staff can use and with no box to write in, when the server has no key", async () => {
     mockServer({ enabled: false });
     renderWithApp(<AssistantDock />);
 
-    expect(await screen.findByText("The assistant isn't turned on")).toBeInTheDocument();
-    expect(screen.getByText(/AI_GATEWAY_API_KEY/)).toBeInTheDocument();
+    expect(await screen.findByText("The assistant isn't available")).toBeInTheDocument();
+    // Staff can do nothing about a missing key, so the screen never names one: that belongs in the API's log.
+    expect(screen.getByText("It isn't turned on for this restaurant yet. You can still do everything in the app.")).toBeInTheDocument();
+    expect(screen.queryByText(/AI_GATEWAY|Gateway|key/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 

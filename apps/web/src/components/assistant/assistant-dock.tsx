@@ -388,7 +388,7 @@ function Body({ status, children }: { status: UseQueryResult<{ enabled: boolean 
         </span>
         <p className="font-medium">{t("assistant.notSetUp.title")}</p>
         <p className="max-w-xs text-sm text-muted-foreground">
-          {t("assistant.notSetUp.description", { variable: "AI_GATEWAY_API_KEY" /* i18n-ok */ })}
+          {t("assistant.notSetUp.description")}
         </p>
       </div>
     );
