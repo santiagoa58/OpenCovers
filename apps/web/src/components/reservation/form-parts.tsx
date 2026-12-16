@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
+import { UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { useT } from "@/i18n";
 
@@ -72,47 +72,5 @@ export function FieldMessage({ tone = "error", children, id }: { tone?: "error" 
     <p id={id} role="alert" className={cn("text-sm font-medium", tone === "error" ? "text-destructive" : "text-warning")}>
       {children}
     </p>
-  );
-}
-
-/**
- * A message about the whole form, shown inside it right above its buttons: what stopped it (a booking the engine
- * refused, a step still missing), in plain words, and the way out as a button. Red for something that did not
- * happen, amber for something to know before going on. It stays until the person changes something.
- */
-export function FormAlert({
-  tone = "error",
-  title,
-  children,
-  action,
-  className,
-}: {
-  tone?: "error" | "warning";
-  title: string;
-  /** The reason, in a sentence or two. */
-  children?: ReactNode;
-  /** The way out: one or two buttons. */
-  action?: ReactNode;
-  className?: string;
-}) {
-  const Icon = tone === "error" ? CircleAlertIcon : TriangleAlertIcon;
-  return (
-    <div
-      role="alert"
-      data-slot="form-alert"
-      data-tone={tone}
-      className={cn(
-        "flex scroll-mb-24 gap-3 rounded-xl border px-3.5 py-3 text-sm",
-        tone === "error" ? "border-destructive/40 bg-danger-soft" : "border-warning/40 bg-warning-soft",
-        className,
-      )}
-    >
-      <Icon aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0", tone === "error" ? "text-destructive" : "text-warning")} />
-      <div className="min-w-0 flex-1">
-        <p className={cn("font-semibold break-words", tone === "error" ? "text-destructive" : "text-warning")}>{title}</p>
-        {children && <div className="mt-0.5 break-words">{children}</div>}
-        {action && <div className="mt-2.5 flex flex-wrap gap-2">{action}</div>}
-      </div>
-    </div>
   );
 }

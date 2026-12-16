@@ -38,7 +38,7 @@ describe("reservation dialogs in Spanish", () => {
     await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
     // Under the field and again in the alert above the buttons, both in Spanish.
     expect(await screen.findAllByText("Indica el tamaño del grupo.")).toHaveLength(2);
-    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    const alert = document.querySelector<HTMLElement>("[data-slot=inline-alert]");
     expect(alert).toHaveTextContent("¿Cuántos comensales?");
     expect(alert).toHaveTextContent("Cambiar el tamaño del grupo");
     expect(screen.queryByText("New reservation")).not.toBeInTheDocument();
@@ -62,8 +62,8 @@ describe("reservation dialogs in Spanish", () => {
     await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 plazas, Libre" }));
     await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
 
-    await waitFor(() => expect(document.querySelector("[data-slot=form-alert]")).not.toBeNull());
-    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    await waitFor(() => expect(document.querySelector("[data-slot=inline-alert]")).not.toBeNull());
+    const alert = document.querySelector<HTMLElement>("[data-slot=inline-alert]");
     expect(alert).toHaveTextContent("Esa mesa está ocupada");
     expect(alert).toHaveTextContent("Elegir otra mesa");
     expect(alert).toHaveTextContent("Elegir por mí");
@@ -76,8 +76,8 @@ describe("reservation dialogs in Spanish", () => {
     renderWithApp(<WalkInDialog venueId="v1" open onOpenChange={vi.fn()} tableId="t7" tableName="Mesa 7" />);
     await user.click(screen.getByRole("button", { name: /Sentar/ }));
 
-    await waitFor(() => expect(document.querySelector("[data-slot=form-alert]")).not.toBeNull());
-    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    await waitFor(() => expect(document.querySelector("[data-slot=inline-alert]")).not.toBeNull());
+    const alert = document.querySelector<HTMLElement>("[data-slot=inline-alert]");
     expect(alert).toHaveTextContent("Mesa 7 está ocupada");
     expect(alert).toHaveTextContent("Sentar en cualquier mesa libre");
   });

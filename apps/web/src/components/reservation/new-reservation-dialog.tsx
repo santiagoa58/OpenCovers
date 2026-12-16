@@ -8,12 +8,13 @@ import { cn } from "cn";
 import { useNavigation } from "@/components/layout/navigation";
 import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { TimeField } from "@/components/time-field";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FieldMessage, FormAlert, FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { FieldMessage, FormSection, StickyFooter } from "@/components/reservation/form-parts";
 import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservation/refusal";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";
@@ -61,7 +62,8 @@ export function holdTime(minutes: number, t: Translate): string {
  * picks the table unless the host wants a particular one, so the shortest path is a time, a size and "Book table".
  *
  * A booking that is not made says so inside the form, right above its buttons: what stopped it and the way out
- * (`FormAlert`). It stays until the host changes something, so it cannot be missed the way a passing toast can.
+ * (`InlineAlert`). It stays until the host changes something, so it cannot be missed the way a passing toast can.
+ * The buttons can be out of sight in a long form, so the alert is brought into view each time one arrives.
  */
 export function NewReservationDialog({
   venueId,
@@ -81,7 +83,6 @@ export function NewReservationDialog({
   const noHours = useNoOpeningHours(open ? venueId : null);
   const tablesHeading = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const alertRef = useRef<HTMLDivElement>(null);
   const { data } = useTables(venueId);
   const { data: config } = useVenueConfig(venueId);
   const tables = data?.tables ?? [];
@@ -155,11 +156,6 @@ export function NewReservationDialog({
     setRefusal(null);
     setWhen((prev) => ({ ...prev, time: next }));
   }
-
-  // The alert sits above the buttons, which a long form can leave out of sight: bring it into view when it appears.
-  useEffect(() => {
-    if (refusal) alertRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [refusal]);
 
   const guestsOf = (count: number) => t("common.guests", { count });
   const nameOf = (ids: string[]) => ids.map((id) => tables.find((table) => table.id === id)?.name ?? id).join(" + ");
@@ -481,21 +477,20 @@ export function NewReservationDialog({
           </FormSection>
 
           {refusal && (
-            <div ref={alertRef} className="scroll-mb-20">
-              <FormAlert
-                title={refusal.title}
-                action={
-                  refusal.fixes.length > 0 &&
-                  refusal.fixes.map((way, index) => (
-                    <Button key={way} type="button" size="sm" variant={index === 0 ? "default" : "outline"} className="min-h-11 sm:min-h-0" onClick={() => fix(way)}>
-                      {FIX_LABEL[way]}
-                    </Button>
-                  ))
-                }
-              >
-                {refusal.reason}
-              </FormAlert>
-            </div>
+            <InlineAlert
+              reveal={refusal}
+              title={refusal.title}
+              action={
+                refusal.fixes.length > 0 &&
+                refusal.fixes.map((way, index) => (
+                  <Button key={way} type="button" size="sm" variant={index === 0 ? "default" : "outline"} className="min-h-11 sm:min-h-0" onClick={() => fix(way)}>
+                    {FIX_LABEL[way]}
+                  </Button>
+                ))
+              }
+            >
+              {refusal.reason}
+            </InlineAlert>
           )}
 
           <StickyFooter>

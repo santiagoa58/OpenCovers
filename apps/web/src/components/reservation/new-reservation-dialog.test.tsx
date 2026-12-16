@@ -55,7 +55,7 @@ async function pickTables(user: ReturnType<typeof userEvent.setup>) {
 const table = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
 
 /** The alert about the whole form, above its buttons; a message under one field is an alert too, so it is found by what it is. */
-const formAlert = () => document.querySelector<HTMLElement>("[data-slot=form-alert]");
+const formAlert = () => document.querySelector<HTMLElement>("[data-slot=inline-alert]");
 async function refused() {
   await waitFor(() => expect(formAlert()).not.toBeNull());
   return formAlert() as HTMLElement;
