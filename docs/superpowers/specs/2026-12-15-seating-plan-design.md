@@ -1,6 +1,6 @@
 # Seating plan: fit a whole day, with suggestions
 
-Status: proposed design, not built. Written 2026-12-15. To be built after pull request #15 lands.
+Status: approved 2026-12-16, not built yet. Written 2026-12-15. Pull request #15, which it builds on, is merged.
 
 ## Intent and why
 
@@ -25,7 +25,8 @@ The owner's own words for the priorities:
 
 ## Goals
 
-1. Add parties to a day's plan, one at a time or many at once from a pasted list.
+1. Add parties to a day's plan, one at a time by hand, or many at once from a list the assistant reads:
+   a file, a photo or pasted text.
 2. The arrival time is fixed by default. The table is what moves. A new time is the last fix offered.
 3. Pin a party to a table ("keep at T5"). A pinned party never moves when tables are suggested.
 4. Give one party a longer or shorter stay than the venue's usual length, and see what that does to the day.
@@ -50,6 +51,10 @@ The owner's own words for the priorities:
 - No learning of how long a named guest stays. The stay length is typed by a person.
 - No change to the guest booking widget or to the MCP server in this work.
 - No stay control on the ordinary reservation panel in this work (a natural follow-up).
+- No reader of lists written by us. The app has no parser for spreadsheets, CSV files, PDFs or pasted
+  text. A list of any kind is read by the assistant's model and handed back through one tool.
+  (Decided by the owner: "We're not going to add any custom logic for this file stuff, other than the
+  tools needed by the AI.")
 
 ## Anti-goals (it fails if this happens, even if it technically works)
 
@@ -79,8 +84,11 @@ From what exists today:
   changes for existing reservations atomically, with `expectedVersion` per reservation. It cannot change a
   time or a stay, and cannot create a party. **It is not in `openapi.yaml` today**; this work documents it.
 - The engine already picks tables: fewest tables first, then fewest spare seats
-  (`pickCombination` in `apps/api/src/lib/reservations.ts`). Any free tables in the same zone may be joined;
-  there is no adjacency rule.
+  (`pickCombination` in `apps/api/src/lib/reservations.ts`). A party that asked for a zone gets tables of
+  that zone only; a party with no zone may be given any free tables, even from different zones. There is no
+  adjacency rule.
+- A venue may allow a number of guests to be booked without a table (`overbookingCeiling`, conformance case
+  C24, 0 by default). Such a booking has no tables and is legitimate.
 - A reservation already carries its own length (`durationMinutes` at creation). The modify route cannot
   change it. The venue's usual lengths are `turnTimes` (by party size).
 - The staff app has "Edit seating plan" in the floor's "…" menu
@@ -145,10 +153,13 @@ Spanish wording is written with the catalog, not translated word by word.
 
 ```
 Seating plan · Sat, Dec 19                       [Close]
-Dinner ▾      12 parties · 46 guests · 2 problems
+21 parties · 78 guests · 2 problems
+[All day] [Lunch 9] [Dinner 12]
 ────────────────────────────────────────────────
 ⚠ 2 problems                         [Show first]
 ────────────────────────────────────────────────
+LUNCH · 13:00 to 16:00                   9 parties ▸
+DINNER · 19:30 to 23:30                 12 parties ▾
 19:30
   Okafor · 6        T6        Stay 2 h      📌
   Ruiz · 4          No table yet            ⚠
@@ -159,11 +170,17 @@ Dinner ▾      12 parties · 46 guests · 2 problems
   Lee · 2           T5 → T2   Stay 1 h 30   changed
   …
 ────────────────────────────────────────────────
-[+ Add party] [Paste a list] [Suggest tables]   [Review and apply]
+[+ Add party] [Add a list ▾] [Suggest tables]   [Review and apply]
 ```
 
-- **One service at a time.** The plan is worked per service (lunch, dinner), with a switch at the top.
-  Bookings of the neighbouring service still count as occupied tables.
+- **One plan is one calendar day**, for example Saturday the 19th. Friday is a different plan.
+- **The whole day is on one screen**, under one heading per service. A service is a meal period the venue
+  set up in Settings, such as Lunch 13:00 to 16:00 and Dinner 19:30 to 23:30. A heading can be folded.
+- **The chips at the top only narrow what is shown** (All day, Lunch, Dinner). They appear only when the day
+  has more than one service. They never change what is checked: the check, the problems and "Suggest tables"
+  always look at the whole day, so a lunch that runs long into dinner is caught.
+- **What decides a clash is each party's own time at the table**: from its arrival to the end of its stay.
+  Ruiz at 20:30 with a stay of 2 h holds the table from 20:30 to 22:30.
 - **Each row is one party**: name, guests, table, stay, and marks for pinned, changed and problem.
   Parties are grouped by arrival time.
 - **Tap a party** for a bottom sheet with, in this order: Table (the app's existing table picker, showing
@@ -186,7 +203,7 @@ A problem is written as a sentence about a party, never as a code. The kinds:
 
 | Problem | Example sentence |
 | --- | --- |
-| No table yet | "Ruiz (4) has no table." |
+| No table yet | "Ruiz (4) has no table." (Not a problem while the venue's overbooking allowance covers the party; see below.) |
 | Two parties, one table | "Ruiz and Lee are both at T5 from 20:00 to 20:30." |
 | Table too small | "T2 seats 2; Ruiz is 4." |
 | Not enough seats at that time | "At 20:30 the plan has 46 guests and 40 seats." |
@@ -205,6 +222,16 @@ Each problem carries its fixes, always in this order; a kind that does not apply
 When seats are short for the whole room, the problem says so and offers what can help: another time, or
 "Add a table" (a link to Settings → Room). The plan cannot invent seats.
 
+**Parties without a table, and the overbooking allowance.** The plan follows the rule an ordinary booking
+follows. With the allowance at 0 (the default), a party without a table is a problem and blocks Apply. With
+an allowance, parties without a table are accepted up to it, at any one time, exactly as the engine accepts
+them today. They show a grey note, "No table · within your overbooking allowance (6 of 10 guests)", not a
+problem, and do not block Apply. A stored booking that already had no table and that the plan did not touch
+never blocks Apply.
+
+**A join across rooms** is offered only when the party has no zone, as the engine does today, and its label
+names the rooms: "Join T3 (Main) + B1 (Bar)".
+
 Tapping a fix changes the plan only, as one undoable step. With many problems, they are listed by arrival
 time, the count is shown once at the top, and "Show first" jumps to the earliest.
 
@@ -218,11 +245,76 @@ a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a t
 
 - **Add party**: name, guests, arrival time, and optionally a table, a stay and a note. The same controls as
   the new-reservation form.
-- **Paste a list**: one party per line, read forgivingly, for example `Ruiz 4 20:30`, `20:30 Ruiz x4 T5`,
-  `García, 6, 21:00, 2h, window`. The app shows what it read as an editable table (name, guests, time,
-  table, stay, note) with unclear rows marked, before anything joins the plan. No assistant is needed.
+- **Add a list** takes a file, a photo or pasted text and gives all three to the assistant to read: see
+  "A list read by the assistant". Nothing joins the plan until the person confirms the review table.
+- Without the assistant (off, out of credits, not answering) parties are added one at a time with **Add
+  party**. Everything else in the plan works the same.
 - A new party may be added with no table and with a table that is already taken. Both are allowed in the
   plan and shown as problems.
+- **A table chosen by a person is kept.** When someone picks a table by hand for a party, or names one for a
+  new party (in the form, or on a list the assistant read, `Ruiz x4 T5`), "Keep at this table" turns on by itself and can
+  be turned off. A table that came from "Suggest tables" or from a fix is not pinned.
+
+### A list read by the assistant
+
+The staff member picks a file, takes a photo with the phone's camera, or pastes text: a photographed sheet
+of paper, a screenshot of a message, a PDF from an event organiser, a spreadsheet, a few lines copied from
+an email. The picker does not filter by file type. The app does not open or convert the file: it goes to
+the assistant's model as it is, and pasted text goes as text.
+
+What the model can take decides what works, not the app:
+
+| What is sent | Today |
+| --- | --- |
+| Photo or image | Taken by all three models of the picker. |
+| PDF | Taken by all three models of the picker. |
+| Pasted text | Always works: it is ordinary text. |
+| Spreadsheet (Excel, CSV) and other documents | **Not verified.** The gateway's documentation names images and PDFs only. The model's own provider accepts spreadsheets, but the gateway may route a request to a provider that does not. The build must try each type with a real gateway key and, for a type that is refused, say so plainly ("This model cannot read an Excel file. Try a PDF, a photo, or paste the rows.") instead of failing silently. |
+
+Two things in the server change for this, and nothing else: the attachment check, which today refuses
+everything except images and PDFs, lets other file types through to the model; and the file picker stops
+filtering. The 8 MB limit stays.
+
+**How the assistant reads it.** The app sends the file with a fixed instruction, using the model chosen in
+the assistant's picker and the existing attachment limit (8 MB). The model does not answer in prose and does
+not decide what happens next. It can only hand back what it read through one tool the app gives it,
+`reportGuestList`, whose shape the server checks:
+
+- `rows`: for each party, `name`, `guests` (a whole number), `time` (24-hour `HH:MM`), and when the list says
+  so `tableName`, `stayMinutes` and `note`; plus `asWritten`, the line as it appears on the page, and
+  `unsure`, the fields the model could not read with confidence.
+- `date`, when the page states one.
+- `skipped`: lines that are not parties (headings, totals), as written.
+
+The tool has no field for a phone number or an email address, so contact details on the page never enter
+the plan this way. They are still inside the file that is sent: nothing can strip a phone number out of
+a photo or a PDF before the model sees it, and the AI SDK has no built-in filter for personal details. What
+the SDK and the gateway do offer is a routing rule, `zeroDataRetention`, that sends a request only to
+providers that have agreed not to keep it. The requests that carry a list set it. All three models of the
+picker have such a provider today; the build confirms it with a real key, and a request that finds none
+fails with a clear message rather than falling back to a provider that keeps data. The app, not the model, matches each `tableName` to a real table; a name that matches
+none is marked as unclear. The app, not the model, checks every time and number again. A reply that is not
+this tool call counts as a failed read.
+
+**The review table.** One row per party with editable cells (name, guests, time, table, stay, note), the
+line as written shown beside it for comparison, unsure cells marked, a tick box per row, and the skipped
+lines listed underneath. A date on the page that differs from the plan's date is called out before
+anything else. The button says how many: "Add 12 parties to the plan". After that the parties are ordinary
+plan entries: checked by the engine, shown with problems and fixes, and real only after Apply.
+
+**When it cannot be read.** With the assistant off, out of credits or not answering, Add a list says
+"Reading a list needs the assistant" with the reason, and offers Add party instead. A list the model cannot
+read, or a file type it refuses, gives "Could not read this list" with Try again and the same way out.
+Nothing is added by half.
+
+**What the person is told.** Under the upload button: "The file is sent to the AI provider to be read." This
+is the assistant's existing rule for attachments (ADR-0027); here it is said where the choice is made.
+
+Reading a list is the one step of the seating plan that is not the same every time. The tool fixes the
+shape of what comes back (a name, a whole number, a time), and the app checks every value against the
+venue's tables and hours. Neither can tell that a handwritten 7 was read as a 1. That is why it ends in a
+table a person confirms, with the line as written beside each row, and why everything after it is the
+engine's.
 
 ### Review and apply
 
@@ -233,8 +325,13 @@ a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a t
   contact. A table-only move emails nobody.
 - Apply is disabled while a problem remains, and says which.
 
-After Apply, a notice offers Undo, as today. Undo restores tables, stays and times, and cancels the parties
-the plan created.
+After Apply, a notice offers Undo. Undo is one all-or-nothing plan, the opposite of the one applied: it
+restores tables, stays and times, and cancels the parties the plan created.
+
+Guests' emails go out when the plan is applied. So an Undo that would email anyone again (a time going back,
+a new booking being cancelled) first shows the same kind of summary, "Undo will email 2 guests: …", and
+needs one more tap. An Undo that only moves tables back happens at once and emails nobody. A party the plan
+created and Undo cancels stays visible among the day's cancelled reservations: it was a real booking, briefly.
 
 If the engine refuses (a colleague booked the table a second ago), nothing is applied, the plan is kept, and
 the refused party is shown as a problem with fresh fixes.
@@ -246,7 +343,7 @@ idempotency key.
 
 **Request**
 
-- `date`, and optionally `service` to limit the work to one service.
+- `date`. The check always covers the whole date.
 - `mode`: `check` (report problems and fixes for the plan as given) or `suggest` (also propose tables).
 - `parties`: the edits. An existing party is `{ id, expectedVersion }` plus only what the plan changes:
   `tables`, `partySize`, `time`, `durationMinutes`, `pinned`. A new party is
@@ -265,20 +362,26 @@ Every booked or seated reservation of that date that is not listed counts as it 
 
 **Rules of the suggestion (`mode: suggest`)**
 
-Never moved: a seated party, a pinned party, and any party of another date or of a service outside the
-request. Free to move: every other booked party of the date, including ones the plan did not touch.
+Never moved: a seated party, a pinned party, and any party of another date. Free to move: every other booked party of the date, including ones the plan did not touch.
 
-The answer is the best placement under these aims, compared strictly in this order:
+One hard rule comes first: **a party that has a valid table in the plan as sent keeps a table.** It may be
+given a different one, but the suggestion never takes a seated-somewhere party's place away to fit others.
+Making room by un-seating someone is a person's decision, made by hand in the worksheet.
 
-1. The most parties have a table.
-2. The fewest existing parties change table.
+Within that rule, the answer is the best placement under these aims, compared strictly in this order:
+
+1. The most guests have a table; then the most parties.
+2. The fewest parties change table, measured against the plan as sent (so a table the staff member or an
+   accepted fix chose is kept when it can be). `moved` in the response means "differs from the plan as
+   sent". The worksheet's "changed" mark still compares with the stored reservation.
 3. The fewest tables are joined.
 4. The fewest seats are left empty at occupied tables.
 5. Ties are broken by arrival time, then table name, then party id, so the result never depends on chance,
    on the order of the request, or on the clock.
 
-A party is only placed where its zone allows, where the seats cover it, and where the table is free for its
-whole stay. The suggestion never changes a time, a stay or a party size; those appear only as fixes.
+A party is only placed where its zone allows (a party with no zone may sit anywhere, as today), where the
+seats cover it, and where the table is free for its whole stay. The suggestion always tries to give every
+party a table; the overbooking allowance only decides whether a party left without one blocks Apply. The suggestion never changes a time, a stay or a party size; those appear only as fixes.
 
 The search is bounded so the answer comes back quickly (target: under one second for 60 tables and 300
 parties). With a bounded search the answer is the best found, not a proven optimum; the response says
@@ -291,14 +394,21 @@ aims above and the determinism rule.
 
 - A change may also carry `time` and `durationMinutes`.
 - A new `create` list: `{ clientId, time, partySize, durationMinutes?, tables, guest?: { name, contact },
-  commentary? }`. Tables are required at apply time: a party without a table cannot be applied.
+  commentary? }`.
+- A new `cancel` list, `{ id, expectedVersion }`, used by Undo to take back parties a plan created, inside
+  the same transaction.
+- `tables` may be empty, for a change and for a new party. An empty list passes only under the overbooking
+  ceiling check the engine already applies to an ordinary booking (C24); otherwise the whole plan is refused
+  with `no_suitable_table`. This also lets Undo put back a booking that had no table before.
 - The body carries the plan's `date`. Every party's date is that date.
 
 One transaction, one idempotency key for the whole plan. All moving allocations are cleared first and then
 written, so swaps work, as today. A time is checked against the same opening-hours rules a staff booking
 meets. The exclusion constraint has the last word; a conflict returns `slot_taken` and nothing is applied.
 Each changed reservation gets its next version and a `modified` event; each new one a `created` event.
-The response names the reservations created, so Undo can cancel them.
+Each cancelled reservation gets a `cancelled` event. The response names the reservations created, with
+their versions, so Undo can cancel them. After the transaction, emails follow the rule below; a cancelled
+party with a contact gets the usual cancellation email.
 
 ## Who gets an email (decided by the owner)
 
@@ -328,7 +438,7 @@ The plan lives in the browser, and the assistant's tools run on the server, so t
 **client tools**: the server declares them without running them, and the staff app answers them from the
 open worksheet.
 
-- `openSeatingPlan(date, service?)`, `readSeatingPlan()`: counts, parties (names, guests, times, tables,
+- `openSeatingPlan(date)`, `readSeatingPlan()`: counts, parties (names, guests, times, tables,
   stays, pins; no contact details, as with every assistant tool), problems and their fixes.
 - `editSeatingPlan(edits)`: add parties, set a table, pin, set a stay, set a time, remove a new party.
 - `suggestSeatingPlan()`: runs the engine's suggestion and returns its summary.
@@ -338,28 +448,50 @@ worksheet that Undo takes back. Applying the plan is never a tool: the person pr
 The assistant's instructions say: change tables before times, never state a placement that did not come from
 the engine, and when the plan has problems, say how many and offer the first fix.
 
-A pasted or photographed guest list in the chat becomes `editSeatingPlan` with one party per row, replacing
-today's "one reservation card per row" for lists longer than a few rows.
+- `reportGuestList(rows, date?, skipped)`: what the model read from a file, a photo or pasted text, in the
+  shape described under "A list read by the assistant". The app answers it by opening the review table.
+
+A guest list dropped into the chat ("add these to Saturday") goes the same way: the model calls
+`reportGuestList`, the worksheet opens on that day with the review table, and the person confirms. This
+replaces today's "one reservation card per row" for lists longer than a few rows.
+
+The model is the one chosen in the assistant's picker. The picker offers a fixed list with GPT-6.1 Terra as
+the default (ADR-0027, amended 2026-12-16). The list is plain code and is not read from the gateway.
 
 ## Left to the builder
 
 - The search method of the suggestion, within the aims, the bound and the determinism rule.
-- Request size limits (proposed: 500 parties per check, 200 new parties per apply).
+- Request size limits (proposed: 500 parties per check, 200 new parties per apply, 200 rows per uploaded
+  list).
 - The exact Spanish wording, the timeline's drawing, the animation of moves.
 - Whether the existing in-app conflict helpers are kept for instant marks while a check is in flight; the
   engine's answer is the one shown once it arrives.
 - The order of delivery. Proposed, one pull request each: (1) contract, ADR-0030 and conformance cases for
   check, extended apply and the email rule; (2) the check route and the suggestion; (3) extended apply and
-  the email rule; (4) the worksheet with the device draft, problems and fixes; (5) the timeline and the
-  entry points; (6) the assistant's client tools.
+  the email rule; (4) the worksheet with the device draft, problems and fixes, with Add party; (5) the
+  timeline and the entry points; (6) the assistant's client tools; (7) Add a list (file, photo or pasted
+  text, read by the assistant), with each file type tried against a real gateway key.
 
 ## Calls made here that the owner has not seen
 
 1. "Suggest tables" may move any booked party of the day that is not pinned or seated, not only the ones
    added in the plan, because guests are not told their table. Fewest moves is the second aim.
-2. The plan is worked one service at a time.
+   It never leaves a party that had a valid table without one.
+2. The worksheet shows the whole day under service headings; the service chips only narrow the view.
 3. A stay-only change sends no email.
 4. Drafts are deleted after 7 days without an edit, when their date passes, and at sign-out.
 5. The assistant edits the draft without a per-step approval; only Apply needs the person.
 6. The ordinary modify route stops emailing on a table-only change, to match the plan.
 7. The timeline is part of the first version on tablet and desktop, and a second tab on phones.
+8. When not everyone fits, the suggestion seats the most guests, then the most parties.
+9. A table picked by hand, or named for a new party, pins that party by itself.
+10. With an overbooking allowance set, parties without a table are allowed up to it and do not block Apply.
+11. Undo after Apply asks once more when it would email a guest again; emails are not held back to wait
+    for a possible Undo.
+12. A party with no zone may be given joined tables from different rooms, as an ordinary booking can today.
+13. From a list, the model may only hand back rows through `reportGuestList`; the app matches table names
+    and re-checks times and numbers itself.
+14. Requests that carry a list are sent only to providers with zero data retention.
+15. Contact details on a list are not taken into the plan (they are still in the file the model reads).
+16. The review table stays even though the model answers through a tool: the tool guarantees the shape of
+    the answer, not that a photo was read correctly.
