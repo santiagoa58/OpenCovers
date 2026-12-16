@@ -2052,8 +2052,9 @@ paths:
         `x-vercel-ai-ui-message-stream: v1`. Its chunks are that protocol's
         and are not specified further here, except the text of its `error`
         chunk when the model call fails: `assistant_file_refused` when the
-        provider turned the request down and the message being answered
-        carries a file, and `assistant_error` otherwise.
+        provider turned the request down, the message being answered carries
+        a file and no model call of the answer had ended, and
+        `assistant_error` otherwise.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:

@@ -665,6 +665,16 @@ describe("a file for the assistant", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("is not blamed for a failure of a message that carried none", async () => {
+    mockServer({ answers: [[{ type: "start", messageId: "m1" }, { type: "error", errorText: "assistant_file_refused" }]] });
+    renderWithApp(<AssistantDock />);
+    await ask("Who comes tonight?");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The assistant couldn't answer.");
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByText("Who comes tonight?")).toBeInTheDocument();
+  });
+
   it("the server would not take is answered in the same way", async () => {
     const { chats } = mockServer({ refusal: "assistant_attachment_invalid" });
     const { container } = renderWithApp(<AssistantDock />);

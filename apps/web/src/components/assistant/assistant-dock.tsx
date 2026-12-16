@@ -167,7 +167,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   // A file the server would not take, or the model could not read, would fail every later message too. So it leaves
   // the conversation with the message that brought it, unless that message also said something. Its name stays in
   // the notice. Only the turn that failed is touched: a file an earlier answer rests on stays.
-  const fileProblem = error ? [ATTACHMENT_REFUSED, FILE_UNREADABLE].includes(chatErrorCode(error) ?? "") : false;
+  const errorCode = error ? chatErrorCode(error) : null;
+  const fileProblem = errorCode === ATTACHMENT_REFUSED || errorCode === FILE_UNREADABLE;
   const [dropped, setDropped] = useState<{ error: Error; names: string[] }>();
   useEffect(() => {
     if (!error || !fileProblem || dropped?.error === error) return;
@@ -182,7 +183,9 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     );
   }, [error, fileProblem, dropped, messages, setMessages]);
   // Until the effect has run, the names are still in the conversation.
-  const unreadFiles = fileProblem ? (dropped && dropped.error === error ? dropped.names : fileNames(unansweredTurn(messages)?.message)) : null;
+  const unreadNames = dropped && dropped.error === error ? dropped.names : fileNames(unansweredTurn(messages)?.message);
+  // With no file in the turn that failed, the failure is told like any other and can be tried again.
+  const unreadFiles = fileProblem && (unreadNames.length > 0 || errorCode === ATTACHMENT_REFUSED) ? unreadNames : null;
 
   const [before, setBefore] = useState<Record<string, Reservation>>({});
   const remember = useCallback((callId: string, reservation: Reservation) => {

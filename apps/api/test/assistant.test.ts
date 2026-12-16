@@ -434,6 +434,21 @@ describe("assistant catalog and attachments", () => {
       expect(streamError(await chat(owner, venueId, [...answered, userMessage("and now?")]))).toBe("assistant_error");
       // An answer that failed before it said anything leaves an empty message behind: the turn is still the file's.
       expect(streamError(await chat(owner, venueId, [...withFile, { id: "a0", role: "assistant", parts: [] }]))).toBe("assistant_file_refused");
+      // Nor is a file the model has read: a later call of the same answer that fails is not the file's doing.
+      const reads = scripted([{ tool: "listTables", input: {} }]);
+      let calls = 0;
+      setAssistantModel(
+        new MockLanguageModelV4({
+          doStream: async (options) => {
+            calls += 1;
+            if (calls > 1) throw refusal;
+            return reads.doStream(options);
+          },
+        }),
+      );
+      const halfway = await chat(owner, venueId, withFile);
+      expect(calls).toBe(2);
+      expect(streamError(halfway)).toBe("assistant_error");
       // What the provider's SDK does not take is a refusal too.
       setAssistantModel(failing(Object.assign(new Error("not supported"), { name: "AI_UnsupportedFunctionalityError" })));
       expect(streamError(await chat(owner, venueId, withFile))).toBe("assistant_file_refused");

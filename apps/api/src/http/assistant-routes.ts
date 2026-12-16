@@ -85,6 +85,8 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     const invalid = assistantMessageError(messages, choice.documents);
     if (invalid) return sendError(c, invalid);
     const sent = withTextFilesInline(messages);
+    // Once a model call has ended well, the model has taken the conversation, files included.
+    let taken = false;
 
     const result = streamText({
       model: assistantModel(choice.id),
@@ -100,6 +102,9 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       providerOptions: needsDocumentInput(sent) ? DOCUMENT_INPUT : undefined,
       maxRetries: 1,
       abortSignal: c.req.raw.signal,
+      onStepEnd: ({ finishReason }) => {
+        if (finishReason !== "error") taken = true;
+      },
       onError: ({ error }) => logFailure(error),
     });
 
@@ -112,7 +117,7 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
         sendReasoning: false,
         // The model reads a failed tool call's own text on the next turn, so the client keeps that text as it is.
         redactToolErrors: false,
-        onError: (error) => (lastTurnHasFile(sent) && refusedInput(error) ? FILE_REFUSED : MODEL_FAILED),
+        onError: (error) => (!taken && lastTurnHasFile(sent) && refusedInput(error) ? FILE_REFUSED : MODEL_FAILED),
       }),
     });
   });
