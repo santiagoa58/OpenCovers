@@ -102,8 +102,8 @@ describe("Dashboard accessibility", () => {
       </ThemeProvider>,
     );
     expect(await screen.findByText("Could not load your venues")).toBeInTheDocument();
-    expect(screen.queryByText("No venues yet")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Create your first venue/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("No restaurants yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add your restaurant/ })).not.toBeInTheDocument();
   });
   it("restores each dashboard tab directly from the URL after loading", async () => {
     const screens = [

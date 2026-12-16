@@ -11,14 +11,14 @@ describe("Venues in Spanish", () => {
   it("shows the empty screen and the creation dialog in Spanish", async () => {
     const user = userEvent.setup();
     renderWithApp(<EmptyVenues />);
-    expect(screen.getByRole("heading", { name: "Aún no tienes locales" })).toBeInTheDocument();
-    expect(screen.queryByText("No venues yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Aún no tienes restaurantes" })).toBeInTheDocument();
+    expect(screen.queryByText("No restaurants yet")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Crear tu primer local" }));
-    expect(await screen.findByText("Crear un local")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Añadir tu restaurante" }));
+    expect(await screen.findByRole("heading", { name: "Añadir restaurante" })).toBeInTheDocument();
     expect(screen.getByText("Zona horaria")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Crear local" }));
-    expect(await screen.findByText("El nombre es obligatorio.")).toBeInTheDocument();
-    expect(screen.queryByText("Name is required.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Añadir restaurante" }));
+    expect(await screen.findByText("Escribe un nombre.")).toBeInTheDocument();
+    expect(screen.queryByText("Enter a name.")).not.toBeInTheDocument();
   });
 });

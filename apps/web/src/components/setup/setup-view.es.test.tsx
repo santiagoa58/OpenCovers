@@ -62,7 +62,7 @@ describe("SetupView in Spanish", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Días cerradosen Restaurante"]);
     await user.clear(field);
     await user.type(field, "zzz");
-    expect(screen.getAllByText("No hay nada que coincida con «zzz». Esto es lo que más se busca:")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("No hay nada que coincida con «zzz». Prueba con uno de estos:")[0]).toBeInTheDocument();
   });
 
   it("shows Appearance and the rows of Extras in Spanish", async () => {

@@ -28,9 +28,9 @@ describe("ApiKeysCard", () => {
       "DELETE /v1/venues/v1/keys": { body: { keys: [KEYS[1]] } },
     });
     renderWithApp(<ApiKeysCard venueId="v1" />);
-    await user.click(await screen.findByRole("button", { name: "Revoke key for reporting" }));
+    await user.click(await screen.findByRole("button", { name: "Delete key for reporting" }));
     expect(api.calls("DELETE", "/v1/venues/v1/keys")).toHaveLength(0);
-    await user.click(await screen.findByRole("button", { name: "Revoke key" }));
+    await user.click(await screen.findByRole("button", { name: "Delete key" }));
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/keys")).toHaveLength(1));
     expect(api.calls("DELETE", "/v1/venues/v1/keys")[0].body).toEqual({ hash: "h2" });
   });
@@ -39,8 +39,8 @@ describe("ApiKeysCard", () => {
     const user = userEvent.setup();
     const api = mockApi({ "GET /v1/venues/v1/keys": { body: { keys: KEYS } } });
     renderWithApp(<ApiKeysCard venueId="v1" />);
-    await user.click(await screen.findByRole("button", { name: "Revoke key for reporting" }));
-    expect(await screen.findByRole("heading", { name: "Revoke the key for reporting?" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Delete key for reporting" }));
+    expect(await screen.findByRole("heading", { name: "Delete the key for reporting?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep key" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(api.calls("DELETE", "/v1/venues/v1/keys")).toHaveLength(0);
@@ -49,6 +49,6 @@ describe("ApiKeysCard", () => {
   it("says when there are no keys", async () => {
     mockApi({ "GET /v1/venues/v1/keys": { body: { keys: [] } } });
     renderWithApp(<ApiKeysCard venueId="v1" />);
-    expect(await screen.findByText("No keys yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No keys yet. Add one with Add key.")).toBeInTheDocument();
   });
 });

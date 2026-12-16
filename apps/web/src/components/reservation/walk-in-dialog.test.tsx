@@ -47,7 +47,7 @@ describe("WalkInDialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/reservations/r1/cancel")).toHaveLength(1));
-    expect(await screen.findByText("Booking undone. It is cancelled.")).toBeInTheDocument();
+    expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
   });
 
   it("asks for consent only once there is a contact, and names the select by its label", async () => {

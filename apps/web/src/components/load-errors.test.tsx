@@ -99,10 +99,10 @@ describe("Settings when its cards cannot be loaded", () => {
         expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
       }
     };
-    await inSection("Tables & hours", ["the services"]);
+    await inSection("Tables & hours", ["the opening hours"]);
     // The tables are read by the list and by the floor editor, and both say so.
     expect(screen.getAllByText("Could not load the tables")).toHaveLength(2);
-    await inSection("Restaurant", ["the venue settings", "the booking policy"]);
+    await inSection("Restaurant", ["these settings", "the closed dates and limits"]);
     // In Extras each row says so once it is opened; a closed row shows no state it could not read.
     await user.click(screen.getByRole("tab", { name: "Extras" }));
     expect(screen.queryByText("Off")).not.toBeInTheDocument();
@@ -114,25 +114,25 @@ describe("Settings when its cards cannot be loaded", () => {
       await user.click(screen.getByRole("button", { name: new RegExp(row) }));
       expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
     }
-    for (const name of ["Save booking rules", "Save booking policy", "Save public profile", "Save online booking"]) {
+    for (const name of ["Save booking rules", "Save changes", "Save public profile", "Save online booking"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
-    expect(screen.queryByText("No tables yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No tables yet. Add one with Add table.")).not.toBeInTheDocument();
     expect(screen.queryByText(/No opening hours yet/)).not.toBeInTheDocument();
-    expect(screen.queryByText("No keys yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No keys yet. Add one with Add key.")).not.toBeInTheDocument();
   });
 
   it("shows a card again once its own data can be read", async () => {
     const user = userEvent.setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(screen.getByRole("tab", { name: "Tables & hours" }));
-    await screen.findByText("Could not load the services");
+    await screen.findByText("Could not load the opening hours");
 
     server.down = false;
     server.bodies = { "/services": { services: [] } };
     const retry = screen.getAllByRole("button", { name: "Try again" });
     // Every card has its own button; the one on the services card is the one that matters here.
-    const card = screen.getByText("Could not load the services").closest("[role=alert]") as HTMLElement;
+    const card = screen.getByText("Could not load the opening hours").closest("[role=alert]") as HTMLElement;
     await user.click(retry.find((b) => card.contains(b)) as HTMLElement);
 
     expect(await screen.findByText(/No opening hours yet/)).toBeInTheDocument();

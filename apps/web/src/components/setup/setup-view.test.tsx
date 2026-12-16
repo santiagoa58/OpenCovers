@@ -88,7 +88,7 @@ describe("SetupView", () => {
     await user.click(await screen.findByRole("tab", { name: "Restaurant" }));
     expect(window.location.search).toBe("?section=venue");
     expect(screen.getByRole("tabpanel", { name: "Restaurant" })).toBeVisible();
-    expect(screen.getByText("Booking policy")).toBeInTheDocument();
+    expect(screen.getByText("Closed dates and booking limits")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add table" })).not.toBeInTheDocument();
   });
 
@@ -131,13 +131,13 @@ describe("SetupView", () => {
     open("venue");
     setup({ "GET /v1/venues/v1/config": { body: CONFIG } });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    const field = await screen.findByLabelText(/time between booking times/i);
+    const field = await screen.findByLabelText(/offer a time every/i);
     await user.clear(field);
     await user.type(field, "30");
     await user.click(screen.getByRole("tab", { name: "Tables & hours" }));
     expect(document.getElementById("settings-venue")).not.toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Restaurant" }));
-    expect(screen.getByLabelText(/time between booking times/i)).toHaveValue(30);
+    expect(screen.getByLabelText(/offer a time every/i)).toHaveValue(30);
   });
 
   it("does not fetch the data of a section that was never opened", async () => {
@@ -166,7 +166,7 @@ describe("SetupView", () => {
       expect(panel.getByText("La Taberna")).toBeInTheDocument();
       // What this restaurant does not use is not here: it lives in Extras.
       expect(panel.queryByText("Email confirmations")).not.toBeInTheDocument();
-      expect(panel.queryByText("Allow outside bookings")).not.toBeInTheDocument();
+      expect(panel.queryByText("Let outside apps book")).not.toBeInTheDocument();
       expect(panel.queryByText("Time format")).not.toBeInTheDocument();
     });
   });
@@ -223,7 +223,7 @@ describe("SetupView", () => {
     it("points an admin to the color of the guest booking page, which is another thing, and opens it", async () => {
       const user = userEvent.setup();
       appearance();
-      await user.click(await screen.findByRole("button", { name: "Set the color of the guest booking page" }));
+      await user.click(await screen.findByRole("button", { name: "Set the booking page color" }));
       expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Online booking page/ })).toHaveAttribute("aria-expanded", "true");
     });
@@ -231,7 +231,7 @@ describe("SetupView", () => {
     it("is open to every role, without the pointer to what only an admin can change", async () => {
       appearance("write");
       expect(await screen.findByRole("group", { name: "Color theme" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Set the color of the guest booking page" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Set the booking page color" })).not.toBeInTheDocument();
     });
   });
 
@@ -254,15 +254,15 @@ describe("SetupView", () => {
       const list = within(await screen.findByRole("list", { name: "Optional extras" }));
       await waitFor(() => expect(row(/API keys/)).toHaveTextContent("2 keys"));
       expect(list.getAllByRole("listitem").map((li) => within(li).getAllByRole("button")[0].textContent)).toEqual([
-        expect.stringMatching(/^Online booking pageLiveGuests book a table by themselves/),
-        expect.stringMatching(/^Emails to guestsOffSend booking confirmations/),
+        expect.stringMatching(/^Online booking pageLiveGuests book a table themselves/),
+        expect.stringMatching(/^Emails to guestsOffEmail guests when a reservation is made/),
         expect.stringMatching(/^Public profileOff/),
         expect.stringMatching(/^Booking sites and AI agentsOn/),
         expect.stringMatching(/^API keys2 keys/),
       ]);
       for (const button of list.getAllByRole("button")) expect(button).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByLabelText("Accept online bookings")).not.toBeInTheDocument();
-      expect(screen.queryByLabelText("Resend API key")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("API key from Resend")).not.toBeInTheDocument();
     });
 
     it("opens a row in place, and keeps what was typed in it when the row is closed and opened again", async () => {
@@ -301,7 +301,7 @@ describe("SetupView", () => {
       renderWithApp(<SetupView venueId="v1" role="admin" />);
       await user.click(await screen.findByLabelText("Email confirmations"));
       await user.type(screen.getByLabelText("From address"), "hola@example.com");
-      await user.type(screen.getByLabelText("Resend API key"), "re_123");
+      await user.type(screen.getByLabelText("API key from Resend"), "re_123");
       await user.click(screen.getByRole("button", { name: "Save email settings" }));
       await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
       expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({
@@ -312,7 +312,7 @@ describe("SetupView", () => {
       expect(await screen.findByText("Email settings saved")).toBeInTheDocument();
       await waitFor(() => expect(row(/Emails to guests/)).toHaveTextContent("Emails to guestsOn"));
       // The key is never shown back.
-      expect(screen.getByLabelText("Resend API key")).toHaveValue("");
+      expect(screen.getByLabelText("API key from Resend")).toHaveValue("");
     });
 
     it("saves outside bookings with their own fields only", async () => {
@@ -321,8 +321,8 @@ describe("SetupView", () => {
         "PUT /v1/venues/v1/config": (req) => ({ body: { ...CONFIG, ...(req.body as object) } }),
       });
       renderWithApp(<SetupView venueId="v1" role="admin" />);
-      await user.click(await screen.findByLabelText("Allow outside bookings"));
-      await user.click(screen.getByRole("button", { name: "Save outside bookings" }));
+      await user.click(await screen.findByLabelText("Let outside apps book"));
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
       await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
       expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ enabled: false, noticeAddress: "" });
       await waitFor(() => expect(row(/Booking sites and AI agents/)).toHaveTextContent("Booking sites and AI agentsOff"));
@@ -371,23 +371,23 @@ describe("SetupView", () => {
       expect(screen.getAllByRole("status").some((el) => el.textContent?.includes("1 setting found"))).toBe(true);
       await user.clear(field);
       await user.type(field, "color");
-      expect(options()).toEqual(["Color theme of the appin Appearance", "Color of the guest booking pagein Extras"]);
+      expect(options()).toEqual(["Color themein Appearance", "Booking page colorin Extras"]);
     });
 
     it.each([
       ["lunch", "Opening hours"],
       ["holiday", "Closed dates"],
       ["dark", "Light or dark"],
-      ["colour", "Color theme of the app"],
+      ["colour", "Color theme"],
       ["12-hour", "Time format"],
       ["idioma", "Language"],
       ["horario", "Opening hours"],
       ["api key", "API keys"],
       ["embed", "Booking link and embed code"],
-      ["party size", "Party size for online bookings"],
+      ["party size", "Party size for online booking"],
       ["e-mail", "Emails to guests"],
-      ["floor", "Floor layout"],
-      ["spotify", "Color theme of the app"],
+      ["floor", "Floor plan"],
+      ["spotify", "Color theme"],
     ])("finds %s", async (typed, title) => {
       const user = userEvent.setup();
       setup();
@@ -430,7 +430,7 @@ describe("SetupView", () => {
       await user.click(screen.getByRole("option", { name: /Emails to guests/ }));
       expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Emails to guests/ })).toHaveAttribute("aria-expanded", "true");
-      expect(await screen.findByLabelText("Resend API key")).toBeVisible();
+      expect(await screen.findByLabelText("API key from Resend")).toBeVisible();
       await waitFor(() => expect(document.getElementById("settings-email")).toHaveFocus());
     });
 
@@ -439,8 +439,8 @@ describe("SetupView", () => {
       setup();
       renderWithApp(<SetupView venueId="v1" role="admin" />);
       await user.type(await find(), "zzz");
-      expect(screen.getAllByText("Nothing matches “zzz”. People often look for these:")[0]).toBeInTheDocument();
-      expect(options()).toEqual(["Opening hoursin Tables & hours", "Closed datesin Restaurant", "Color theme of the appin Appearance"]);
+      expect(screen.getAllByText("Nothing matches “zzz”. Try one of these:")[0]).toBeInTheDocument();
+      expect(options()).toEqual(["Opening hoursin Tables & hours", "Closed datesin Restaurant", "Color themein Appearance"]);
     });
 
     it("clears with Escape, and with the button", async () => {
@@ -541,7 +541,7 @@ describe("SetupView", () => {
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(1));
     await user.click(screen.getByRole("button", { name: "Remove dinner" }));
     expect(api.calls("DELETE", "/v1/venues/v1/services/dinner")).toHaveLength(0);
-    await user.click(await screen.findByRole("button", { name: "Remove service" }));
+    await user.click(await screen.findByRole("button", { name: "Remove hours" }));
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/services/dinner")).toHaveLength(1));
   });
 
@@ -559,9 +559,9 @@ describe("SetupView", () => {
     await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
     expect(screen.getByText(/You can undo this right after/)).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
-    expect(await screen.findByText("Deleted table Mesa 1")).toBeInTheDocument();
+    expect(await screen.findByText("Mesa 1 removed")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Table Mesa 1 is back")).toBeInTheDocument();
+    expect(await screen.findByText("Mesa 1 added back")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/tables")[0].body).toEqual({ id: "t1", name: "Mesa 1", seats: 4, zone: "Terraza", shape: "round" });
     expect(api.calls("PATCH", "/v1/venues/v1/tables/t1")[0].body).toEqual({ x: 0, y: 0, rotation: 0 });
   });
@@ -577,10 +577,10 @@ describe("SetupView", () => {
     });
     renderWithApp(<SetupView venueId="v1" role="write" />);
     await user.click(await screen.findByRole("button", { name: "Remove dinner" }));
-    await user.click(await screen.findByRole("button", { name: "Remove service" }));
-    expect(await screen.findByText("Deleted the dinner service")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Remove hours" }));
+    expect(await screen.findByText("dinner hours removed")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("The dinner service is back")).toBeInTheDocument();
+    expect(await screen.findByText("dinner hours added back")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/services")[0].body).toEqual(SERVICES.services[0]);
   });
 
@@ -602,8 +602,8 @@ describe("SetupView", () => {
     const api = setup();
     renderWithApp(<SetupView venueId="v1" role="write" />);
     await user.click(await screen.findByRole("button", { name: "Remove dinner" }));
-    expect(await screen.findByRole("heading", { name: "Remove dinner?" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Keep service" }));
+    expect(await screen.findByRole("heading", { name: "Remove the dinner hours?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep hours" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(api.calls("DELETE", "/v1/venues/v1/services/dinner")).toHaveLength(0);
   });
