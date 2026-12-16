@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Reservation } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { PreShiftView } from "./pre-shift-view";
@@ -74,6 +75,29 @@ describe("PreShiftView", () => {
     );
     await screen.findByText("Jane Doe");
     expect(screen.queryByText("Waiting Wes")).not.toBeInTheDocument();
+  });
+
+  it("is a list to read, without buttons, where nothing can be opened", async () => {
+    setup([reservation()]);
+    await screen.findByText("Jane Doe");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tap one to open it.")).not.toBeInTheDocument();
+  });
+
+  it("opens the reservation of the row that is pressed, and says the rows can be opened", async () => {
+    mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [reservation(), reservation({ id: "r2", guest: { consent: "unknown" } })] } },
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      "GET /v1/venues/v1/pacing": { body: { pacing: [] } },
+    });
+    const onOpen = vi.fn();
+    renderWithApp(<PreShiftView venueId="v1" date="2026-11-20" time="20:30" floorTables={[]} onOpen={onOpen} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open the 20:30 reservation, Jane Doe" }));
+    expect(onOpen).toHaveBeenLastCalledWith("r1");
+    // A party without a name is still a row that opens, named for a screen reader.
+    await userEvent.click(screen.getByRole("button", { name: "Open the 20:30 reservation, Guest name not provided" }));
+    expect(onOpen).toHaveBeenLastCalledWith("r2");
+    expect(screen.getByText(/Tap one to open it\./)).toBeInTheDocument();
   });
 
   it("says when nobody is expected", async () => {

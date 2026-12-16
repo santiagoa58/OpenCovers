@@ -172,6 +172,39 @@ describe("FloorView", () => {
     await waitFor(() => expect(details().queryByText("First Guest")).not.toBeInTheDocument());
   });
 
+  it("opens a party listed for the picked time, by pointer or keyboard, with its actions", async () => {
+    const first = { id: "r1", date: "2026-11-21", status: "booked", time: "16:30", partySize: 2, service: "Dinner", guest: { name: "First Guest" }, tables: ["t1"] };
+    mockApi({
+      [FLOOR]: { body: { tables: [table({ occupied: true, state: "reserved", reservationId: "r1", guestName: "First Guest", partySize: 2, time: "16:30" })] } },
+      [ITEMS]: { body: { items: [] } },
+      "GET /v1/venues/v1/tables": { body: { tables: [table()] } },
+      "GET /v1/venues/v1/pacing": { body: { pacing: [{ service: "Dinner", slots: [{ time: "16:30", capacity: 10, covers: 2 }] }] } },
+      "GET /v1/venues/v1/agenda": { body: { reservations: [first] } },
+      "GET /v1/venues/v1/reservations/r1": { body: first },
+    });
+    renderWithApp(<FloorView venueId="v1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByTestId("floor-slot-16:30"));
+    const row = await details().findByRole("button", { name: "Open the 16:30 reservation, First Guest" });
+    // The button covers its whole row, which shows where a tap lands with a chevron.
+    expect(row.closest("li")).toHaveClass("relative");
+    expect(row).toHaveClass("after:absolute", "after:inset-0");
+
+    await user.click(row);
+    const panel = await screen.findByRole("dialog", { name: "First Guest" });
+    expect(await within(panel).findByRole("button", { name: "Seat" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Cancel reservation" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Edit reservation" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "First Guest" })).not.toBeInTheDocument());
+    const again = details().getByRole("button", { name: "Open the 16:30 reservation, First Guest" });
+    again.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: "First Guest" })).toBeInTheDocument();
+  });
+
   it("includes bookings occupying tables from an earlier arrival", async () => {
     mockApi({
       [FLOOR]: { body: { tables: [table({ occupied: true, reservationId: "r1", guestName: "Guest", partySize: 2 })] } },

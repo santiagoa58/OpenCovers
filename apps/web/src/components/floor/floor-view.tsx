@@ -378,11 +378,11 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       </div>
 
       {/* Live, the guest list beside the room already says who is here and who is due. Planning another time, this
-          is the full list for that moment. */}
+          is the full list for that moment, and each party in it opens its reservation as a table of the plan does. */}
       {data && (
         // Live, it is still what the browser prints.
         <div className={live ? "hidden print:block" : undefined} data-testid="floor-details">
-          <PreShiftView venueId={venueId} date={date} time={time} floorTables={tables} />
+          <PreShiftView venueId={venueId} date={date} time={time} floorTables={tables} onOpen={live ? undefined : setOpenId} />
         </div>
       )}
 
