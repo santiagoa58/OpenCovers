@@ -49,7 +49,7 @@ describe("PublicProfileCard", () => {
     expect(screen.getByLabelText("Country")).toHaveValue("ES");
     expect(screen.getByLabelText("Cuisine")).toHaveValue("Spanish");
     expect(screen.getByLabelText("Price range")).toHaveValue("$$");
-    expect(screen.getByLabelText("Publish the public profile")).not.toBeChecked();
+    expect(screen.getByLabelText("Publish the profile")).not.toBeChecked();
   });
 
   it("sends only the changed fields, and null to clear", async () => {
@@ -78,7 +78,7 @@ describe("PublicProfileCard", () => {
     renderWithApp(<PublicProfileCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Publish the public profile"));
+    await user.click(screen.getByLabelText("Publish the profile"));
     await user.type(screen.getByLabelText("Latitude"), "40.4168");
     await user.type(screen.getByLabelText("Longitude"), "-3.7038");
     await user.click(screen.getByRole("button", { name: "Save public profile" }));
@@ -98,11 +98,11 @@ describe("PublicProfileCard", () => {
     await loaded();
 
     await user.clear(screen.getByLabelText("Street"));
-    await user.click(screen.getByLabelText("Publish the public profile"));
+    await user.click(screen.getByLabelText("Publish the profile"));
     await user.click(screen.getByRole("button", { name: "Save public profile" }));
 
     expect(
-      await screen.findByText("The profile cannot be published yet. Missing: street."),
+      await screen.findByText("The profile can't be published yet. Missing: street."),
     ).toBeInTheDocument();
   });
 
@@ -120,10 +120,10 @@ describe("PublicProfileCard", () => {
     await user.type(screen.getByLabelText("Latitude"), "40");
     await user.click(screen.getByRole("button", { name: "Save public profile" }));
 
-    expect(await screen.findByText(/2-letter upper-case country code/)).toBeInTheDocument();
-    expect(screen.getByText(/Use an https address/, { selector: "#pp-websiteUrl-error" })).toBeInTheDocument();
-    expect(screen.getByText(/Use an https address/, { selector: "#pp-bookingUrl-error" })).toBeInTheDocument();
-    expect(screen.getByText("Give both latitude and longitude, or neither.")).toBeInTheDocument();
+    expect(await screen.findByText(/2-letter country code in capitals/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter a link that starts with https:\/\//, { selector: "#pp-websiteUrl-error" })).toBeInTheDocument();
+    expect(screen.getByText(/Enter a link that starts with https:\/\//, { selector: "#pp-bookingUrl-error" })).toBeInTheDocument();
+    expect(screen.getByText("Enter both latitude and longitude, or leave both empty.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -134,9 +134,9 @@ describe("PublicProfileCard", () => {
     await loaded();
 
     const url = `${window.location.origin}/v1/venues/v1/public.jsonld`;
-    expect(screen.getByLabelText("Public JSON-LD address")).toHaveValue(url);
-    expect(screen.getByText("The venue name becomes public when the profile is published.")).toBeInTheDocument();
-    expect(screen.getByText(/come from your services and the days they run/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Profile address for search engines")).toHaveValue(url);
+    expect(screen.getByText("Publishing makes your restaurant's name public.")).toBeInTheDocument();
+    expect(screen.getByText(/opening hours are published too/)).toBeInTheDocument();
 
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
     await user.click(screen.getByRole("button", { name: "Copy address" }));
@@ -155,9 +155,9 @@ describe("PublicProfileCard", () => {
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     const row = await screen.findByRole("button", { name: /Public profile/ });
     expect(row).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByLabelText("Publish the public profile")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Publish the profile")).not.toBeInTheDocument();
     await user.click(row);
-    expect(await screen.findByLabelText("Publish the public profile")).toBeVisible();
+    expect(await screen.findByLabelText("Publish the profile")).toBeVisible();
     window.history.replaceState(null, "", "/");
   });
 });

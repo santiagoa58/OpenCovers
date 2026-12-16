@@ -261,7 +261,7 @@ describe("SetupView", () => {
         expect.stringMatching(/^API keys2 keys/),
       ]);
       for (const button of list.getAllByRole("button")) expect(button).toHaveAttribute("aria-expanded", "false");
-      expect(screen.queryByLabelText("Accept online bookings")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Take reservations online")).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Resend API key")).not.toBeInTheDocument();
     });
 
@@ -349,7 +349,7 @@ describe("SetupView", () => {
       );
       expect(await screen.findByRole("group", { name: "Color of the guest booking page" })).toBeInTheDocument();
       expect(screen.queryByText(/Look of the booking page/)).not.toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "The app's own colors are in Appearance" }));
+      await user.click(screen.getByRole("button", { name: "Your team's colors are in Appearance" }));
       expect(await screen.findByRole("tab", { name: "Appearance", selected: true })).toBeInTheDocument();
     });
   });

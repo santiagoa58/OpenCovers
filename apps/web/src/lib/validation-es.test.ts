@@ -48,9 +48,9 @@ describe("validation messages in Spanish", () => {
     const result = parseBooking(form, STORED, []);
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.errors.minPartySize).toBe("Un número entero de 1 a 100.");
+      expect(result.errors.minPartySize).toBe("Escribe un número entero del 1 al 100.");
       expect(result.errors.weekdays).toBe("Elige al menos un día.");
-      expect(result.errors.allowedOrigins).toMatch(/^Cada dirección es https:\/\/host/);
+      expect(result.errors.allowedOrigins).toMatch(/^Escribe cada dirección como https:\/\/example\.com/);
     }
   });
 
@@ -60,7 +60,7 @@ describe("validation messages in Spanish", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors.cuisine).toBe("Cocina: máximo 100 caracteres.");
-      expect(result.errors.longitude).toBe("Indica la latitud y la longitud, o ninguna.");
+      expect(result.errors.longitude).toBe("Escribe la latitud y la longitud, o deja las dos vacías.");
     }
     expect(missingForPublishing(profileForm(PROFILE))).toEqual(["la calle", "la ciudad o localidad", "el país"]);
   });
