@@ -81,6 +81,36 @@ describe("SetupView", () => {
     expect(screen.queryByText("API keys")).not.toBeInTheDocument();
   });
 
+  it.each(["write", "read"] as const)("shows tables, hours and the plan to read, with nothing to change them, to the %s role", async (role) => {
+    setup();
+    renderWithApp(<SetupView venueId="v1" role={role} />);
+    const panel = await screen.findByRole("tabpanel", { name: "Tables & hours" });
+    // The lists are all there.
+    expect(await within(panel).findByText("dinner")).toBeInTheDocument();
+    expect(row("Mesa 1")).toHaveTextContent("4");
+    // One line says why nothing can be changed, and no control leads to a form the engine would refuse.
+    expect(within(panel).getAllByText("Only an admin can change tables and opening hours.")).toHaveLength(1);
+    for (const name of ["Add table", "Add opening hours", "Arrange the floor", /^Edit /, /^Remove /]) {
+      expect(within(panel).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("tells a non-admin that an admin adds the opening hours when there are none", async () => {
+    setup({ "GET /v1/venues/v1/services": { body: { services: [] } } });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    expect(await screen.findByText("Nothing can be booked until an admin adds the opening hours.")).toBeInTheDocument();
+  });
+
+  it("keeps every control for an admin, without the line about admins", async () => {
+    setup();
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
+    expect(await screen.findByRole("button", { name: "Edit Mesa 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove dinner" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add opening hours" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Arrange the floor" })).toBeInTheDocument();
+    expect(screen.queryByText("Only an admin can change tables and opening hours.")).not.toBeInTheDocument();
+  });
+
   it("shows a section on click and records it in the address", async () => {
     const user = userEvent.setup();
     setup();
@@ -203,9 +233,9 @@ describe("SetupView", () => {
       expect(localStorage.getItem("theme-colors")).toBe("playlist");
       expect(screen.getByRole("button", { name: /Playlist/ })).toHaveAttribute("aria-pressed", "true");
 
-      const mode = within(screen.getByRole("group", { name: "Light or dark" }));
-      expect(mode.getByRole("button", { name: "Automatic" })).toHaveAttribute("aria-pressed", "true");
-      await user.click(mode.getByRole("button", { name: "Dark" }));
+      const mode = within(screen.getByRole("radiogroup", { name: "Light or dark" }));
+      expect(mode.getByRole("radio", { name: "Automatic" })).toBeChecked();
+      await user.click(mode.getByRole("radio", { name: "Dark" }));
       expect(document.documentElement).toHaveClass("dark");
       expect(localStorage.getItem("theme")).toBe("dark");
     });
@@ -213,9 +243,9 @@ describe("SetupView", () => {
     it("changes the language and the time format from the same place", async () => {
       const user = userEvent.setup();
       appearance();
-      await user.click(within(await screen.findByRole("group", { name: "Time format" })).getByRole("button", { name: /12-hour/ }));
+      await user.click(within(await screen.findByRole("radiogroup", { name: "Time format" })).getByRole("radio", { name: /12-hour/ }));
       expect(useUiStore.getState().timeFormat).toBe("12h");
-      await user.click(within(screen.getByRole("group", { name: "Language" })).getByRole("button", { name: "Español" }));
+      await user.click(within(screen.getByRole("radiogroup", { name: "Language" })).getByRole("radio", { name: "Español" }));
       expect(useUiStore.getState().locale).toBe("es");
       expect(await screen.findByRole("tab", { name: "Apariencia", selected: true })).toBeInTheDocument();
     });
@@ -517,7 +547,7 @@ describe("SetupView", () => {
   it("lists tables and services as rows with their details", async () => {
     open("room");
     setup();
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await screen.findByRole("button", { name: "Edit Mesa 1" });
     const table = row("Mesa 1");
     expect(table.closest("section")).toHaveAccessibleName("Terraza");
@@ -534,7 +564,7 @@ describe("SetupView", () => {
     const user = userEvent.setup();
     open("room");
     const api = setup();
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
     expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(0);
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
@@ -555,7 +585,7 @@ describe("SetupView", () => {
       "POST /v1/venues/v1/tables": { body: TABLES },
       "PATCH /v1/venues/v1/tables/t1": { body: TABLES },
     });
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
     expect(screen.getByText(/You can undo this right after/)).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
@@ -575,7 +605,7 @@ describe("SetupView", () => {
       "DELETE /v1/venues/v1/services/dinner": { body: { services: [] } },
       "POST /v1/venues/v1/services": { body: SERVICES },
     });
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(await screen.findByRole("button", { name: "Remove dinner" }));
     await user.click(await screen.findByRole("button", { name: "Remove hours" }));
     expect(await screen.findByText("dinner hours removed")).toBeInTheDocument();
@@ -588,7 +618,7 @@ describe("SetupView", () => {
     const user = userEvent.setup();
     open("room");
     const api = setup();
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
     expect(await screen.findByRole("heading", { name: "Remove Mesa 1?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep table" }));
@@ -600,7 +630,7 @@ describe("SetupView", () => {
     const user = userEvent.setup();
     open("room");
     const api = setup();
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(await screen.findByRole("button", { name: "Remove dinner" }));
     expect(await screen.findByRole("heading", { name: "Remove the dinner hours?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep hours" }));
@@ -612,7 +642,7 @@ describe("SetupView", () => {
     const user = userEvent.setup();
     open("room");
     setup();
-    renderWithApp(<SetupView venueId="v1" role="write" />);
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(await screen.findByRole("button", { name: "Edit Mesa 1" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });

@@ -6,7 +6,8 @@ import { THEME_MODES, ThemeName, ThemeSwatch } from "@/components/layout/theme-o
 import { LOCALES, LOCALE_NAMES, useLocale, useT } from "@/i18n";
 import { APP_THEMES } from "@/lib/app-themes";
 import { useTheme } from "@/lib/theme";
-import { ANCHOR, Group, Segmented } from "./form-parts";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ANCHOR, Group } from "./form-parts";
 import { TimeFormatSettings } from "./time-format-settings";
 
 /**
@@ -70,22 +71,22 @@ export function AppearanceSettings({ onOpenBookingPageColor }: { /** Given to an
         </Group>
 
         <Group id="settings-mode" title={t("layout.theme.mode")} description={t("setup.appearance.modeHelp")}>
-          <Segmented
+          <SegmentedControl
             label={t("layout.theme.mode")}
             value={theme}
             onChange={setTheme}
             options={THEME_MODES.map((mode) => ({ value: mode.id, icon: mode.icon, label: t(mode.label) }))}
-            className="max-sm:flex"
+            fill="phone"
           />
         </Group>
 
         <Group id="settings-language" title={t("common.language")} description={t("setup.appearance.languageHelp")}>
-          <Segmented
+          <SegmentedControl
             label={t("common.language")}
             value={locale}
             onChange={setLocale}
             options={LOCALES.map((l) => ({ value: l, label: LOCALE_NAMES[l], lang: l }))}
-            className="max-sm:flex"
+            fill="phone"
           />
         </Group>
 

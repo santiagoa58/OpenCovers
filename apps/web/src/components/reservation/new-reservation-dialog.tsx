@@ -8,12 +8,14 @@ import { cn } from "cn";
 import { useNavigation } from "@/components/layout/navigation";
 import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { TimeField } from "@/components/time-field";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FieldMessage, FormAlert, FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
 import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservation/refusal";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";
@@ -48,7 +50,7 @@ interface NewReservationDialogProps {
 }
 
 /** "2 hours", "1 hour 30 minutes" or "45 minutes": how long the table is held, as people say it. */
-export function holdTime(minutes: number, t: Translate): string {
+function holdTime(minutes: number, t: Translate): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   if (hours === 0) return t("reservation.hold.minutes", { count: rest });
@@ -61,7 +63,8 @@ export function holdTime(minutes: number, t: Translate): string {
  * picks the table unless the host wants a particular one, so the shortest path is a time, a size and "Book table".
  *
  * A booking that is not made says so inside the form, right above its buttons: what stopped it and the way out
- * (`FormAlert`). It stays until the host changes something, so it cannot be missed the way a passing toast can.
+ * (`InlineAlert`). It stays until the host changes something, so it cannot be missed the way a passing toast can.
+ * The buttons can be out of sight in a long form, so the alert is brought into view each time one arrives.
  */
 export function NewReservationDialog({
   venueId,
@@ -81,7 +84,6 @@ export function NewReservationDialog({
   const noHours = useNoOpeningHours(open ? venueId : null);
   const tablesHeading = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const alertRef = useRef<HTMLDivElement>(null);
   const { data } = useTables(venueId);
   const { data: config } = useVenueConfig(venueId);
   const tables = data?.tables ?? [];
@@ -155,11 +157,6 @@ export function NewReservationDialog({
     setRefusal(null);
     setWhen((prev) => ({ ...prev, time: next }));
   }
-
-  // The alert sits above the buttons, which a long form can leave out of sight: bring it into view when it appears.
-  useEffect(() => {
-    if (refusal) alertRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [refusal]);
 
   const guestsOf = (count: number) => t("common.guests", { count });
   const nameOf = (ids: string[]) => ids.map((id) => tables.find((table) => table.id === id)?.name ?? id).join(" + ");
@@ -373,25 +370,19 @@ export function NewReservationDialog({
             titleId={tablesHeading}
             aside={
               tables.length > 0 && (
-                <fieldset aria-label={t("reservation.auto.modeLabel")} className="flex rounded-lg border bg-muted/60 p-0.5">
-                  {[false, true].map((manual) => (
-                    <button
-                      key={String(manual)}
-                      type="button"
-                      aria-pressed={choosing === manual}
-                      onClick={() => {
-                        setRefusal(null);
-                        setChoosing(manual);
-                      }}
-                      className={cn(
-                        "min-h-9 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-7",
-                        choosing === manual ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {manual ? t("reservation.auto.manual") : t("reservation.auto.auto")}
-                    </button>
-                  ))}
-                </fieldset>
+                <SegmentedControl
+                  size="sm"
+                  label={t("reservation.auto.modeLabel")}
+                  value={choosing ? "manual" : "auto"}
+                  onChange={(mode) => {
+                    setRefusal(null);
+                    setChoosing(mode === "manual");
+                  }}
+                  options={[
+                    { value: "auto", label: t("reservation.auto.auto") },
+                    { value: "manual", label: t("reservation.auto.manual") },
+                  ]}
+                />
               )
             }
           >
@@ -481,21 +472,20 @@ export function NewReservationDialog({
           </FormSection>
 
           {refusal && (
-            <div ref={alertRef} className="scroll-mb-20">
-              <FormAlert
-                title={refusal.title}
-                action={
-                  refusal.fixes.length > 0 &&
-                  refusal.fixes.map((way, index) => (
-                    <Button key={way} type="button" size="sm" variant={index === 0 ? "default" : "outline"} className="min-h-11 sm:min-h-0" onClick={() => fix(way)}>
-                      {FIX_LABEL[way]}
-                    </Button>
-                  ))
-                }
-              >
-                {refusal.reason}
-              </FormAlert>
-            </div>
+            <InlineAlert
+              reveal={refusal}
+              title={refusal.title}
+              action={
+                refusal.fixes.length > 0 &&
+                refusal.fixes.map((way, index) => (
+                  <Button key={way} type="button" size="sm" variant={index === 0 ? "default" : "outline"} className="min-h-11 sm:min-h-0" onClick={() => fix(way)}>
+                    {FIX_LABEL[way]}
+                  </Button>
+                ))
+              }
+            >
+              {refusal.reason}
+            </InlineAlert>
           )}
 
           <StickyFooter>

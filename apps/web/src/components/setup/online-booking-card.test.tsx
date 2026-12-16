@@ -394,7 +394,7 @@ describe("OnlineBookingCard", () => {
     expect(part("time-chosen")).toHaveStyle({ background: "#1f5c45" });
     expect(part("time")).toHaveStyle({ background: look.colors.surface });
 
-    await user.click(screen.getByRole("button", { name: "Dark" }));
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(screen.getByRole("img", { name: "Preview of the booking page in dark mode" })).toHaveStyle({
       background: look.darkColors!.background,
     });
@@ -454,7 +454,7 @@ describe("OnlineBookingCard", () => {
     expect(light).toHaveStyle({ background: "#000000" });
     expect(dark).toHaveStyle({ background: look.darkColors!.primary });
 
-    await user.click(screen.getByRole("button", { name: "Dark" }));
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(part("book")).toHaveStyle({ background: look.darkColors!.primary, color: look.darkColors!.onPrimary });
     // Readable in both: the pair the note describes keeps the contrast the page promises.
     expect(contrast(look.darkColors!.primary, look.darkColors!.background)).toBeGreaterThanOrEqual(4.5);

@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
 import type { OnlineBookingForm, FormErrors } from "@/lib/online-booking";
+import { FieldMessage } from "@/components/form-parts";
 
 export function OnlineBookingGuestFields({
   form,
@@ -31,7 +32,7 @@ export function OnlineBookingGuestFields({
   }
   function error(key: keyof FormErrors) {
     if (!errors[key]) return null;
-    return <p id={`ob-${key}-error`} role="alert" className="text-sm text-destructive">{errors[key]}</p>;
+    return <FieldMessage id={`ob-${key}-error`}>{errors[key]}</FieldMessage>;
   }
   const setForm = onChange;
   return (

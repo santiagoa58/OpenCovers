@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { InlineAlert } from "@/components/inline-alert";
-import { FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { FormSection, StickyFooter } from "@/components/form-parts";
 import { TablePicker, seatsOf } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";

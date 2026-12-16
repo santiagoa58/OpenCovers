@@ -17,8 +17,6 @@ export default defineMessages({
     "undo.tableRestored": "{name} added back",
     "undo.serviceDeleted": "{name} hours removed",
     "undo.serviceRestored": "{name} hours added back",
-    "undo.itemDeleted": "Removed from the floor plan",
-    "undo.itemRestored": "Back on the floor plan",
   },
   es: {
     "undo.cancelledNamed": "Reserva de {name} cancelada",
@@ -35,7 +33,5 @@ export default defineMessages({
     "undo.tableRestored": "{name} añadida de nuevo",
     "undo.serviceDeleted": "Horario de {name} quitado",
     "undo.serviceRestored": "Horario de {name} añadido de nuevo",
-    "undo.itemDeleted": "Quitado del plano",
-    "undo.itemRestored": "De nuevo en el plano",
   },
 });

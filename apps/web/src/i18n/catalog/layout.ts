@@ -4,9 +4,7 @@ export default defineMessages({
   en: {
     "layout.nav.agenda": "Agenda",
     "layout.nav.floor": "Floor",
-    "layout.nav.availability": "Availability",
     "layout.nav.waitlist": "Waitlist",
-    "layout.nav.pacing": "Pacing",
     "layout.nav.setup": "Settings",
     "layout.nav.team": "Team",
     "layout.nav.main": "Main",
@@ -64,9 +62,7 @@ export default defineMessages({
   es: {
     "layout.nav.agenda": "Agenda",
     "layout.nav.floor": "Sala",
-    "layout.nav.availability": "Disponibilidad",
     "layout.nav.waitlist": "Lista de espera",
-    "layout.nav.pacing": "Ritmo",
     "layout.nav.setup": "Ajustes",
     "layout.nav.team": "Equipo",
     "layout.nav.main": "Principal",

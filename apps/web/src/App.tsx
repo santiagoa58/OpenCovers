@@ -1,15 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ServerUnreachable } from "@/components/auth/server-unreachable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { InviteGate } from "@/components/auth/invite-screen";
 import { Dashboard } from "@/components/dashboard";
+import { useFloorDraftStore } from "@/components/setup/floor-draft";
 import { authClient } from "@/lib/auth-client";
 import { takeInviteToken } from "@/lib/invite-link";
 
 export default function App({ inviteToken = null }: { inviteToken?: string | null }) {
   const { data: session, isPending, error, refetch } = authClient.useSession();
   const [token, setToken] = useState(inviteToken);
+
+  // A floor layout being arranged is kept in memory, outside the screens. When the person signs out, or someone else
+  // signs in, it is forgotten: the next person must not find, or be asked about, a draft that is not theirs. A
+  // session that could not be read is not a sign-out, so the draft waits.
+  const userId = session?.user?.id ?? null;
+  const lastUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (isPending || (!userId && error)) return;
+    if (lastUser.current && lastUser.current !== userId) useFloorDraftStore.getState().forget();
+    lastUser.current = userId;
+  }, [userId, isPending, error]);
 
   useEffect(() => {
     const onHashChange = () => {

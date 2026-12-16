@@ -1,5 +1,4 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
 import { useT } from "@/i18n";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
@@ -119,66 +118,6 @@ export function StatusPanel({
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
-    </div>
-  );
-}
-
-/**
- * One of a few choices that are all in view, side by side: light or dark, a language, a time format. A button per
- * choice, the chosen one pressed. With large text the choices stack instead of being cut.
- */
-export function Segmented<T extends string>({
-  label,
-  labelledBy,
-  value,
-  onChange,
-  options,
-  size = "default",
-  className,
-}: {
-  /** The name of the group, for a screen reader. Give this or the id of a visible label. */
-  label?: string;
-  labelledBy?: string;
-  value: T;
-  onChange: (value: T) => void;
-  /** A `hint` is a second, quieter line under the label (an example of the choice). */
-  options: { value: T; label: string; hint?: string; icon?: LucideIcon; lang?: string }[];
-  /** The small one sits in a heading row; the default is a full tap target on a phone. */
-  size?: "default" | "sm";
-  className?: string;
-}) {
-  // Two lines do not sit well in a pill, so choices with a hint get the softer corners of a tile.
-  const tall = options.some((option) => option.hint);
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row; a fieldset does not lay out that way in every browser
-    <div
-      role="group"
-      aria-label={label}
-      aria-labelledby={labelledBy}
-      className={cn("inline-flex max-w-full border bg-muted/60 p-0.5 max-2xs:flex-col max-2xs:rounded-2xl", tall ? "rounded-2xl" : "rounded-full", className)}
-    >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          lang={option.lang}
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "inline-flex min-w-0 flex-auto items-center justify-center gap-1.5 px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            tall ? "rounded-[0.875rem]" : "rounded-full",
-            size === "sm" ? "min-h-9 sm:min-h-8" : "min-h-11 px-4 sm:min-h-9",
-            value === option.value ? "bg-card text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {option.icon && <option.icon aria-hidden="true" className="size-4 shrink-0" />}
-          <span className="py-1">
-            {option.label}
-            {option.hint && " "}
-            {option.hint && <span className="block text-xs font-normal text-muted-foreground tabular-nums">{option.hint}</span>}
-          </span>
-        </button>
-      ))}
     </div>
   );
 }

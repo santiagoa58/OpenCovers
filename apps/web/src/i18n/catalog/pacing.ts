@@ -3,7 +3,6 @@ import { defineMessages } from "../define";
 export default defineMessages({
   en: {
     "pacing.title": "Busy times",
-    "pacing.subtitle": "Guests booked at each time, against your seats.",
     "pacing.floorHint": "Guests booked at each time. Pick a time to see the room then.",
     "pacing.loadWhat": "the busy times",
     "pacing.peak": "busiest at {time}, {covers} of {capacity} seats",
@@ -22,7 +21,6 @@ export default defineMessages({
   },
   es: {
     "pacing.title": "Ocupación por hora",
-    "pacing.subtitle": "Personas con reserva a cada hora, frente a tus asientos.",
     "pacing.floorHint": "Personas con reserva a cada hora. Elige una hora para ver la sala en ese momento.",
     "pacing.loadWhat": "la ocupación por hora",
     "pacing.peak": "máximo a las {time}, {covers} de {capacity} asientos",

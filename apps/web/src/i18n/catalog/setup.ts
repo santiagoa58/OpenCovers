@@ -107,6 +107,7 @@ export default defineMessages({
     "setup.removeFailed": "Couldn't remove it.",
 
     // Tables
+    "setup.room.adminOnly": "Only an admin can change tables and opening hours.",
     "setup.tables.title": "Tables",
     "setup.tables.description": "Every table, by area, with how many guests it seats.",
     "setup.tables.count": { one: "{count} table", other: "{count} tables" },
@@ -184,7 +185,6 @@ export default defineMessages({
 
     // Floor editor
     "setup.floor.title": "Floor plan",
-    "setup.floor.description": "Drag tables and room elements to arrange your dining room.",
     "setup.floor.addElement": "Add element",
     "setup.floor.addFailed": "Couldn't add the element.",
 
@@ -392,6 +392,7 @@ export default defineMessages({
     "setup.row.remove": "Quitar {name}",
     "setup.removeFailed": "No se pudo quitar.",
 
+    "setup.room.adminOnly": "Solo un admin puede cambiar las mesas y los horarios.",
     "setup.tables.title": "Mesas",
     "setup.tables.description": "Todas las mesas, por zona, con las personas que caben en cada una.",
     "setup.tables.count": { one: "{count} mesa", other: "{count} mesas" },
@@ -464,7 +465,6 @@ export default defineMessages({
     "setup.table.saveFailed": "No se pudo guardar la mesa.",
 
     "setup.floor.title": "Plano de la sala",
-    "setup.floor.description": "Arrastra las mesas y los elementos para organizar tu sala.",
     "setup.floor.addElement": "Añadir elemento",
     "setup.floor.addFailed": "No se pudo añadir el elemento.",
 

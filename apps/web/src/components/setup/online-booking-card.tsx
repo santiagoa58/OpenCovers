@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
+import { InlineAlert } from "@/components/inline-alert";
 import { Pill } from "@/components/pill";
 import { SaveBar, SettingsCard } from "./form-parts";
 import { Button } from "@/components/ui/button";
@@ -183,17 +184,13 @@ export function OnlineBookingCard({ venueId, embedded }: { venueId: string; /** 
             </div>
 
             {incomplete && (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/50 p-3 text-sm text-destructive"
-              >
-                <p>{t("onlinebooking.incomplete")}</p>
+              <InlineAlert title={t("onlinebooking.incomplete")}>
                 <ul className="list-disc pl-5">
                   {missing.map((m) => (
                     <li key={m}>{m}</li>
                   ))}
                 </ul>
-              </div>
+              </InlineAlert>
             )}
 
             <OnlineBookingAvailabilityFields form={form} errors={errors} serviceNames={serviceNames} onChange={setForm} />

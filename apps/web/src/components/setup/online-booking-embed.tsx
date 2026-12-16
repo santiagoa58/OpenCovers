@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
 import { embedSnippet, scriptSnippet, widgetOrigin } from "@/lib/online-booking";
 import { ANCHOR } from "./form-parts";
+import { FieldMessage } from "@/components/form-parts";
 
 /** A translated sentence with `{name}` spots filled by elements (the `<code>` words that stay as they are). */
 function withCode(text: string, parts: Record<string, string>) {
@@ -132,9 +133,9 @@ export function OnlineBookingEmbed({
                     {withCode(t("onlinebooking.host.help"), { path: `/w/${bookingKey}` })}
                   </p>
                   {!hostOk && (
-                    <p className="text-sm text-destructive" role="alert">
+                    <FieldMessage>
                       {t("onlinebooking.host.invalid")}
-                    </p>
+                    </FieldMessage>
                   )}
 
                   <div className="flex items-start justify-between gap-4 rounded-lg border p-3">

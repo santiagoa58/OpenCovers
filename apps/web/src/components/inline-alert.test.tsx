@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InlineAlert } from "./inline-alert";
 
 describe("InlineAlert", () => {
@@ -19,30 +19,61 @@ describe("InlineAlert", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("carries a heading and what to do about it", () => {
+  it("carries a heading and the ways out, one button or several", () => {
     render(
-      <InlineAlert title="Could not load the history" action={<button type="button">Try again</button>}>
-        Check your connection.
+      <InlineAlert
+        title="That table is taken"
+        action={
+          <>
+            <button type="button">Pick another table</button>
+            <button type="button">Choose for me</button>
+          </>
+        }
+      >
+        Another party holds it during this visit.
       </InlineAlert>,
     );
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Could not load the history");
-    expect(alert).toHaveTextContent("Check your connection.");
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(alert).toHaveAttribute("data-slot", "inline-alert");
+    expect(alert).toHaveTextContent("That table is taken");
+    expect(alert).toHaveTextContent("Another party holds it during this visit.");
+    expect(screen.getByRole("button", { name: "Pick another table" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose for me" })).toBeInTheDocument();
   });
 
-  it("comes into view when it answers a press on Save, and only then", () => {
+  it("is not read out over the person when it is part of the page from the start", () => {
+    render(<InlineAlert quiet>Two parties hold the same table.</InlineAlert>);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Two parties hold the same table.")).toBeInTheDocument();
+  });
+
+  describe("coming into view", () => {
     const scrollIntoView = vi.fn();
     const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scrollIntoView;
-    try {
+    beforeEach(() => {
+      scrollIntoView.mockClear();
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
+    afterEach(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+
+    it("happens when it answers a press on Save, and only then", () => {
       const { unmount } = render(<InlineAlert>Always there</InlineAlert>);
       expect(scrollIntoView).not.toHaveBeenCalled();
       unmount();
       render(<InlineAlert reveal>Could not save</InlineAlert>);
-      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-    } finally {
-      Element.prototype.scrollIntoView = original;
-    }
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+    });
+
+    it("happens again for each new failure, and not for a redraw of the same one", () => {
+      const first = { title: "That table is taken" };
+      const { rerender } = render(<InlineAlert reveal={first}>Taken</InlineAlert>);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      rerender(<InlineAlert reveal={first}>Taken</InlineAlert>);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      rerender(<InlineAlert reveal={{ title: "That table is taken" }}>Taken</InlineAlert>);
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    });
   });
 });

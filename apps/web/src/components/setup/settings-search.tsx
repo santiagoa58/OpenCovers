@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { ArrowRightIcon, SearchIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLocale, useT } from "@/i18n";
 import type { SettingsTab } from "@/lib/settings-section";
@@ -95,18 +96,21 @@ export function SettingsSearch({
           className="h-11 bg-card pr-11 pl-9 sm:h-10"
         />
         {query !== "" && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label={t("setup.find.clear")}
             onClick={() => {
               setQuery("");
               setActive(0);
               input.current?.focus();
             }}
-            className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            // As tall as the field it sits in, so the whole right end of the field clears it.
+            className="absolute top-1/2 right-0 -translate-y-1/2 text-muted-foreground hover:bg-transparent hover:text-foreground active:-translate-y-1/2 dark:hover:bg-transparent sm:right-0.5"
           >
-            <XIcon aria-hidden="true" className="size-4" />
-          </button>
+            <XIcon aria-hidden="true" />
+          </Button>
         )}
       </div>
 

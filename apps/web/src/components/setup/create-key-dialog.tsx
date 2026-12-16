@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/api";
+import { FieldMessage } from "@/components/form-parts";
 
 interface KeyFormValues {
   principal: string;
@@ -112,7 +113,7 @@ export function CreateKeyDialog({
                 {...register("principal", { required: t("setup.keys.principalRequired") })}
               />
               {errors.principal && (
-                <p className="text-sm text-destructive">{errors.principal.message}</p>
+                <FieldMessage>{errors.principal.message}</FieldMessage>
               )}
             </div>
 

@@ -48,9 +48,9 @@ const UNSAVED_TOAST = "floor-layout-unsaved";
 
 /**
  * The floor plan in Settings. It is a picture until "Arrange the floor" is pressed. Arranging changes a draft,
- * never the venue: Save layout sends it, Cancel drops it.
+ * never the venue: Save layout sends it, Cancel drops it. Read only, it stays a picture: only an admin may arrange.
  */
-export function FloorEditor({ venueId }: { venueId: string }) {
+export function FloorEditor({ venueId, readOnly = false }: { venueId: string; readOnly?: boolean }) {
   const t = useT();
   const queryClient = useQueryClient();
   const tablesQuery = useTables(venueId);
@@ -62,7 +62,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
 
   const session = useFloorDraftStore((state) => state.sessions[venueId]);
   const store = useFloorDraftStore;
-  const arranging = session !== undefined;
+  const arranging = session !== undefined && !readOnly;
   const draft = useMemo(
     () => (session && ready ? pruneDraft(session.draft, tables, items) : (session?.draft ?? EMPTY_DRAFT)),
     [session, ready, tables, items],
@@ -291,10 +291,12 @@ export function FloorEditor({ venueId }: { venueId: string }) {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Button ref={startRef} className="w-full sm:w-auto" disabled={!ready} onClick={() => store.getState().start(venueId)}>
-            <MoveIcon aria-hidden="true" />
-            {t("floor.arrange.start")}
-          </Button>
+          !readOnly && (
+            <Button ref={startRef} className="w-full sm:w-auto" disabled={!ready} onClick={() => store.getState().start(venueId)}>
+              <MoveIcon aria-hidden="true" />
+              {t("floor.arrange.start")}
+            </Button>
+          )
         )}
       </CardHeader>
       <CardContent>

@@ -20,6 +20,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { freeTableCell } from "@/components/floor/geometry";
 import { useTables } from "@/hooks/use-tables";
 import { api, type Table } from "@/lib/api";
+import { FieldMessage } from "@/components/form-parts";
 
 interface TableFormValues {
   id: string;
@@ -135,7 +136,7 @@ export function TableFormDialog({
               })}
             />
             {errors.name && (
-              <p className="text-sm text-destructive">{errors.name.message}</p>
+              <FieldMessage>{errors.name.message}</FieldMessage>
             )}
           </div>
 
@@ -153,7 +154,7 @@ export function TableFormDialog({
                 })}
               />
               {errors.seats && (
-                <p className="text-sm text-destructive">{errors.seats.message}</p>
+                <FieldMessage>{errors.seats.message}</FieldMessage>
               )}
             </div>
             <div className="space-y-2">
@@ -187,7 +188,7 @@ export function TableFormDialog({
               {editing ? t("setup.table.idFixed") : t("setup.table.idHelp")}
             </p>
             {errors.id && (
-              <p className="text-sm text-destructive">{errors.id.message}</p>
+              <FieldMessage>{errors.id.message}</FieldMessage>
             )}
           </div>
 

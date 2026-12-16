@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { t, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { isServerUnreachable } from "@/lib/server-status";
+import { FieldMessage } from "@/components/form-parts";
 
 interface SignInValues {
   email: string;
@@ -48,7 +49,7 @@ export function SignInForm() {
           {...register("email", { required: t("auth.error.emailRequired") })}
         />
         {errors.email && (
-          <p className="text-sm text-destructive">{errors.email.message}</p>
+          <FieldMessage>{errors.email.message}</FieldMessage>
         )}
       </div>
 
@@ -61,7 +62,7 @@ export function SignInForm() {
           {...register("password", { required: t("auth.error.passwordRequired") })}
         />
         {errors.password && (
-          <p className="text-sm text-destructive">{errors.password.message}</p>
+          <FieldMessage>{errors.password.message}</FieldMessage>
         )}
       </div>
 

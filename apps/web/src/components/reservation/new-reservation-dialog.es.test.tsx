@@ -29,7 +29,7 @@ describe("reservation dialogs in Spanish", () => {
     expect(screen.getByTestId("reservation-summary")).toHaveTextContent("viernes, 20 de noviembre a las 20:30 · 2 personas · mesa reservada 2 horas");
     expect(screen.getByRole("heading", { name: "Cuándo" })).toBeInTheDocument();
     expect(await screen.findByTestId("reservation-auto-table")).toHaveTextContent("Se elige una mesa libre por ti.");
-    await user.click(await screen.findByRole("button", { name: "Elegir mesas" }));
+    await user.click(await screen.findByRole("radio", { name: "Elegir mesas" }));
     expect(await screen.findByText("Elige una mesa para 2 personas")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 asientos, Libre" }));
     expect(screen.getByRole("button", { name: "Mesa 2, 4 asientos, Seleccionada" })).toBeInTheDocument();
@@ -38,7 +38,7 @@ describe("reservation dialogs in Spanish", () => {
     await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
     // Under the field and again in the alert above the buttons, both in Spanish.
     expect(await screen.findAllByText("Indica el tamaño del grupo.")).toHaveLength(2);
-    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    const alert = document.querySelector<HTMLElement>("[data-slot=inline-alert]");
     expect(alert).toHaveTextContent("¿Cuántas personas?");
     expect(alert).toHaveTextContent("Cambiar tamaño del grupo");
     expect(screen.queryByText("New reservation")).not.toBeInTheDocument();
@@ -58,12 +58,12 @@ describe("reservation dialogs in Spanish", () => {
       </NavigationProvider>,
     );
     expect(await screen.findByRole("button", { name: "Ver todas las horas libres" })).toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Elegir mesas" }));
+    await user.click(await screen.findByRole("radio", { name: "Elegir mesas" }));
     await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 asientos, Libre" }));
     await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
 
-    await waitFor(() => expect(document.querySelector("[data-slot=form-alert]")).not.toBeNull());
-    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    await waitFor(() => expect(document.querySelector("[data-slot=inline-alert]")).not.toBeNull());
+    const alert = document.querySelector<HTMLElement>("[data-slot=inline-alert]");
     expect(alert).toHaveTextContent("Esa mesa está ocupada");
     expect(alert).toHaveTextContent("Elegir una mesa");
     expect(alert).toHaveTextContent("Elegir por mí");
@@ -76,8 +76,8 @@ describe("reservation dialogs in Spanish", () => {
     renderWithApp(<WalkInDialog venueId="v1" open onOpenChange={vi.fn()} tableId="t7" tableName="Mesa 7" />);
     await user.click(screen.getByRole("button", { name: /Sentar/ }));
 
-    await waitFor(() => expect(document.querySelector("[data-slot=form-alert]")).not.toBeNull());
-    const alert = document.querySelector<HTMLElement>("[data-slot=form-alert]");
+    await waitFor(() => expect(document.querySelector("[data-slot=inline-alert]")).not.toBeNull());
+    const alert = document.querySelector<HTMLElement>("[data-slot=inline-alert]");
     expect(alert).toHaveTextContent("Mesa 7 está ocupada");
     expect(alert).toHaveTextContent("Sentar en cualquier mesa libre");
   });

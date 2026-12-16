@@ -1,20 +1,14 @@
 import { useState } from "react";
-import { CalendarPlusIcon, CalendarSearchIcon, ChevronRightIcon, ClockPlusIcon, UserRoundCheckIcon } from "lucide-react";
+import { CalendarPlusIcon, CalendarSearchIcon, ClockPlusIcon, UserRoundCheckIcon } from "lucide-react";
 import { AddOpeningHoursDialog, NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
+import { ChoiceButton } from "@/components/ui/choice-button";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useT } from "@/i18n";
 import { nextQuarter, toIsoDate, venueNow } from "@/lib/date";
 import { useUrlParam, validTime } from "@/lib/url-state";
 import { canEditSetup, useNavigation } from "./navigation";
-
-const CHOICE =
-  "flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left max-xs:gap-3 max-2xs:p-3 outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]";
-
-/** A quieter choice under the two main ones: one line, still a full-width target for the thumb. */
-const ROW =
-  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]";
 
 /**
  * The two things added in the middle of a service, one tap from any screen: a reservation and a walk-in. The
@@ -60,54 +54,32 @@ export function QuickAdd({
           </SheetHeader>
           <SheetBody className="space-y-3">
             {noHours && <NoOpeningHours venueId={venueId} variant="inline" />}
-            <button type="button" className={CHOICE} onClick={() => start("reservation")}>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-tint max-2xs:hidden">
-                <CalendarPlusIcon className="size-5" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1 break-words">
-                <span className="block font-semibold">{t("floor.plan.addReservation")}</span>
-                <span className="block text-sm text-muted-foreground">{t("layout.add.reservationHint")}</span>
-              </span>
-              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground max-xs:hidden" aria-hidden="true" />
-            </button>
-            <button type="button" className={CHOICE} onClick={() => start("walkIn")}>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-tint max-2xs:hidden">
-                <UserRoundCheckIcon className="size-5" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1 break-words">
-                <span className="block font-semibold">{t("floor.plan.walkInNow")}</span>
-                <span className="block text-sm text-muted-foreground">{t("layout.add.walkInHint")}</span>
-              </span>
-              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground max-xs:hidden" aria-hidden="true" />
-            </button>
+            <ChoiceButton look="card" icon={CalendarPlusIcon} title={t("floor.plan.addReservation")} hint={t("layout.add.reservationHint")} chevron onClick={() => start("reservation")} />
+            <ChoiceButton look="card" icon={UserRoundCheckIcon} title={t("floor.plan.walkInNow")} hint={t("layout.add.walkInHint")} chevron onClick={() => start("walkIn")} />
             {nav?.openFreeTimes && (
               <fieldset aria-label={t("layout.add.moreLabel")} className="min-w-0 space-y-0.5 border-t pt-2">
-                <button
-                  type="button"
-                  className={ROW}
+                <ChoiceButton
+                  look="quiet"
+                  icon={CalendarSearchIcon}
+                  title={t("layout.add.freeTimes")}
+                  chevron
                   onClick={() => {
                     onOpenChange(false);
                     nav.openFreeTimes?.({ date: dayLookedAt });
                   }}
-                >
-                  <CalendarSearchIcon className="size-[1.125rem] shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 break-words">{t("layout.add.freeTimes")}</span>
-                  <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                </button>
+                />
                 {/* Without any opening hours the note at the top already carries this button. */}
                 {canEditSetup(nav.role) && !noHours && (
-                  <button
-                    type="button"
-                    className={ROW}
+                  <ChoiceButton
+                    look="quiet"
+                    icon={ClockPlusIcon}
+                    title={t("layout.hours.add")}
+                    chevron
                     onClick={() => {
                       onOpenChange(false);
                       setAddingHours(true);
                     }}
-                  >
-                    <ClockPlusIcon className="size-[1.125rem] shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 break-words">{t("layout.hours.add")}</span>
-                    <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  </button>
+                  />
                 )}
               </fieldset>
             )}

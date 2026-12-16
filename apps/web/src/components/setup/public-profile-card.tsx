@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ import {
   type PublicProfile,
   type PublicProfileForm,
 } from "@/lib/public-profile";
+import { FieldMessage } from "@/components/form-parts";
 
 const EMPTY_FORM: PublicProfileForm = {
   publicProfileEnabled: false,
@@ -110,9 +112,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
 
   function error(key: TextKey) {
     return errors[key] ? (
-      <p id={`pp-${key}-error`} role="alert" className="text-sm text-destructive">
-        {errors[key]}
-      </p>
+      <FieldMessage id={`pp-${key}-error`}>{errors[key]}</FieldMessage>
     ) : null;
   }
 
@@ -146,12 +146,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
             />
 
             {incomplete && (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/50 p-3 text-sm text-destructive"
-              >
-                <p>{t("publicprofile.incomplete", { items: incomplete.join(", ") })}</p>
-              </div>
+              <InlineAlert>{t("publicprofile.incomplete", { items: incomplete.join(", ") })}</InlineAlert>
             )}
 
             <Group title={t("publicprofile.address.title")} description={t("publicprofile.address.description")}>

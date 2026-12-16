@@ -43,6 +43,7 @@ import { useT } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
 import { useFloorMoment } from "@/lib/url-state";
 import { cn } from "cn";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
@@ -256,39 +257,19 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       </div>
 
       {/* One column when the screen is narrow: a switch keeps the room and the guest list one tap apart instead of a long scroll. */}
-      <fieldset
-        aria-label={t("floor.pane.label")}
+      <SegmentedControl
+        fill
+        label={t("floor.pane.label")}
         data-testid="floor-pane-switch"
-        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur max-[18rem]:top-1 max-2xs:static @5xl:hidden print:hidden"
-      >
-        {(["room", "guests"] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={pane === id}
-            onClick={() => setPane(id)}
-            className={cn(
-              "inline-flex min-h-10 min-w-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium transition-colors max-2xs:gap-1 max-2xs:px-1",
-              pane === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {id === "room" ? <LayoutGridIcon className="size-4 shrink-0 max-[18rem]:hidden" aria-hidden="true" /> : <UsersIcon className="size-4 shrink-0 max-[18rem]:hidden" aria-hidden="true" />}
-            {t(id === "room" ? "floor.pane.room" : "floor.pane.guests")}
-            {id === "guests" && inService > 0 && (
-              <span
-                data-testid="floor-pane-count"
-                className={cn(
-                  "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
-                  pane === id ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground",
-                )}
-              >
-                <span aria-hidden="true">{inService}</span>
-                <span className="sr-only">{t("floor.pane.parties", { count: inService })}</span>
-              </span>
-            )}
-          </button>
-        ))}
-      </fieldset>
+        value={pane}
+        onChange={setPane}
+        options={[
+          { value: "room", label: t("floor.pane.room"), icon: LayoutGridIcon },
+          { value: "guests", label: t("floor.pane.guests"), icon: UsersIcon, count: { value: inService, label: t("floor.pane.parties", { count: inService }) } },
+        ]}
+        // It stays in reach while the room scrolls under it, so it is solid where the plain one is a wash.
+        className="sticky top-[4.25rem] z-[6] bg-card/95 shadow-sm backdrop-blur max-[18rem]:top-1 max-2xs:static @5xl:hidden print:hidden"
+      />
 
       <div className="grid items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_21rem] print:block">
         <div className={cn("min-w-0", pane !== "room" && "@max-5xl:hidden print:block")}>

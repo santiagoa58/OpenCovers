@@ -3,9 +3,11 @@ import { errorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
+import { Seats } from "@/components/form-parts";
+import { canEditSetup } from "@/components/layout/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
@@ -221,6 +223,8 @@ function show(el: HTMLElement) {
 export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
   const t = useT();
   const isAdmin = role === "admin";
+  // The engine refuses a table, a service or a layout from anyone but an admin, so the others get the lists to read.
+  const canEdit = canEditSetup(role);
   const sections = SECTIONS.filter((s) => !s.adminOnly || isAdmin);
   const param = useSyncExternalStore(subscribeSectionParam, readSectionParam, () => null);
   // The address may name a tab, or something inside one (a row of Extras, or a tab of the screen as it used to be).
@@ -287,10 +291,11 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
           <>
             {/* The two things a new venue needs first, tables and opening hours, come one after the other. The
                 plan they are arranged on is a long editor, so it comes after both. */}
-            <TablesSection venueId={venueId} />
-            <ServicesSection venueId={venueId} />
+            {!canEdit && <p className="text-sm text-muted-foreground">{t("setup.room.adminOnly")}</p>}
+            <TablesSection venueId={venueId} canEdit={canEdit} />
+            <ServicesSection venueId={venueId} canEdit={canEdit} />
             <div id="settings-floor" className={cn("rounded-xl", ANCHOR)}>
-              <FloorEditor venueId={venueId} />
+              <FloorEditor venueId={venueId} readOnly={!canEdit} />
             </div>
           </>
         );
@@ -382,7 +387,7 @@ function RowActions({
   );
 }
 
-function TablesSection({ venueId }: { venueId: string }) {
+function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean }) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useTables(venueId);
@@ -436,15 +441,17 @@ function TablesSection({ venueId }: { venueId: string }) {
           <CardTitle>{t("setup.tables.title")}</CardTitle>
           <CardDescription>{t("setup.tables.description")}</CardDescription>
         </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            setEditing(null);
-            setOpen(true);
-          }}
-        >
-          <PlusIcon className="size-4" /> {t("setup.tables.add")}
-        </Button>
+        {canEdit && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+          >
+            <PlusIcon className="size-4" /> {t("setup.tables.add")}
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
         {isPending ? (
@@ -468,23 +475,24 @@ function TablesSection({ venueId }: { venueId: string }) {
                 </h4>
                 <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {list.map((tb) => (
-                    <li key={tb.id} className="flex items-center justify-between gap-2 rounded-lg border bg-background py-1.5 pr-1 pl-3 max-2xs:flex-wrap">
+                    <li
+                      key={tb.id}
+                      className={cn("flex items-center justify-between gap-2 rounded-lg border bg-background pl-3 max-2xs:flex-wrap", canEdit ? "py-1.5 pr-1" : "py-2.5 pr-3")}
+                    >
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="truncate font-medium">{tb.name}</span>
-                        <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">
-                          <UsersIcon className="size-4" aria-hidden="true" />
-                          <span aria-hidden="true">{tb.seats}</span>
-                          <span className="sr-only">{t("common.seats", { count: tb.seats })}</span>
-                        </span>
+                        <Seats count={tb.seats} className="text-sm text-muted-foreground" />
                       </div>
-                      <RowActions
-                        label={tb.name}
-                        onEdit={() => {
-                          setEditing(tb);
-                          setOpen(true);
-                        }}
-                        onRemove={() => setRemoving(tb)}
-                      />
+                      {canEdit && (
+                        <RowActions
+                          label={tb.name}
+                          onEdit={() => {
+                            setEditing(tb);
+                            setOpen(true);
+                          }}
+                          onRemove={() => setRemoving(tb)}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -513,7 +521,7 @@ function TablesSection({ venueId }: { venueId: string }) {
   );
 }
 
-function ServicesSection({ venueId }: { venueId: string }) {
+function ServicesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean }) {
   const t = useT();
   const displayTime = useTimeDisplay();
   const queryClient = useQueryClient();
@@ -560,15 +568,17 @@ function ServicesSection({ venueId }: { venueId: string }) {
           <CardTitle>{t("setup.services.title")}</CardTitle>
           <CardDescription>{t("setup.services.description")}</CardDescription>
         </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            setEditing(null);
-            setOpen(true);
-          }}
-        >
-          <PlusIcon className="size-4" /> {t("setup.services.add")}
-        </Button>
+        {canEdit && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+          >
+            <PlusIcon className="size-4" /> {t("setup.services.add")}
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
         {isPending ? (
@@ -576,7 +586,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
         ) : isError && !data ? (
           <LoadError compact what={t("setup.services.loadWhat")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
         ) : services.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("setup.services.empty")}</p>
+          <p className="text-sm text-muted-foreground">{t(canEdit ? "setup.services.empty" : "layout.hours.none.ask")}</p>
         ) : (
           <ul className="-my-2 divide-y">
             {services.map((sv) => (
@@ -589,14 +599,16 @@ function ServicesSection({ venueId }: { venueId: string }) {
                   <Pill tone="info">
                     {displayTime(sv.openStart)}–{displayTime(sv.openEnd)}
                   </Pill>
-                  <RowActions
-                    label={sv.name}
-                    onEdit={() => {
-                      setEditing(sv);
-                      setOpen(true);
-                    }}
-                    onRemove={() => setRemoving(sv)}
-                  />
+                  {canEdit && (
+                    <RowActions
+                      label={sv.name}
+                      onEdit={() => {
+                        setEditing(sv);
+                        setOpen(true);
+                      }}
+                      onRemove={() => setRemoving(sv)}
+                    />
+                  )}
                 </div>
               </li>
             ))}

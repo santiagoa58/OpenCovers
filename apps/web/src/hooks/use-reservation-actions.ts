@@ -7,7 +7,7 @@ import { defer, flushDeferredChange, pendingTargets } from "@/lib/deferred";
 import { errorMessage, isApiError } from "@/lib/error-message";
 
 /** What an action needs to know about the reservation it changes. */
-export interface ActionTarget {
+interface ActionTarget {
   id: string;
   status: string;
   guest?: { name?: string };
@@ -22,7 +22,7 @@ const DONE: Record<string, { plain: MessageKey; named: MessageKey }> = {
 };
 
 /** The kind of a cancel that waits for Undo (`lib/deferred.ts`). Its targets are reservation ids. */
-export const CANCEL_KIND = "reservation-cancel";
+const CANCEL_KIND = "reservation-cancel";
 
 const cancelId = (reservationId: string) => `reservation:${reservationId}`;
 
@@ -85,7 +85,7 @@ function overlayWaitingCancels(queryClient: QueryClient) {
 }
 
 /** Every list that shows a reservation, a table or a free slot of this venue. */
-export function useInvalidateReservations(venueId: string) {
+function useInvalidateReservations(venueId: string) {
   const queryClient = useQueryClient();
   return useCallback(() => {
     for (const key of ["agenda", "floor", "availability", "table-availability", "preshift", "reservation", "pacing", "waitlist"]) {
@@ -140,7 +140,9 @@ export function useReservationActions(venueId: string) {
     async (
       target: ActionTarget,
       status: string,
-      opts: { undoable?: boolean; onNeedsTable?: () => void } = {},
+      // `onError` hands the failure to a panel that is still open, which shows it next to its buttons instead of in
+      // a notice that goes away.
+      opts: { undoable?: boolean; onNeedsTable?: () => void; onError?: (message: string) => void } = {},
     ): Promise<boolean> => {
       const previous = target.status;
       return run(
@@ -163,12 +165,11 @@ export function useReservationActions(venueId: string) {
           });
         },
         (err) => {
-          if (isApiError(err, "table_required")) {
-            toast.error(errorMessage(err, t("agenda.assignFirst")));
-            opts.onNeedsTable?.();
-            return;
-          }
-          toast.error(errorMessage(err, t("agenda.updateFailed")));
+          const needsTable = isApiError(err, "table_required");
+          const message = errorMessage(err, t(needsTable ? "agenda.assignFirst" : "agenda.updateFailed"));
+          if (opts.onError) opts.onError(message);
+          else toast.error(message);
+          if (needsTable) opts.onNeedsTable?.();
         },
       );
     },
@@ -179,8 +180,7 @@ export function useReservationActions(venueId: string) {
     async (
       target: ActionTarget,
       tables: string[],
-      // `onError` hands the failure to a dialog that is still open, which shows it next to its buttons instead of
-      // in a notice that goes away.
+      // `onError`: as for `setStatus`.
       opts: { undoable?: boolean; quiet?: boolean; onError?: (message: string) => void } = {},
     ): Promise<boolean> => {
       const previous = target.tables ?? [];

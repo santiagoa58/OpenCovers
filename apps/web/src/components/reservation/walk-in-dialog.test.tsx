@@ -18,7 +18,7 @@ function setup(
 }
 
 /** The alert about the whole form, above its buttons. */
-const formAlert = () => document.querySelector<HTMLElement>("[data-slot=form-alert]");
+const formAlert = () => document.querySelector<HTMLElement>("[data-slot=inline-alert]");
 async function refused() {
   await waitFor(() => expect(formAlert()).not.toBeNull());
   return formAlert() as HTMLElement;

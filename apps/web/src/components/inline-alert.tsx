@@ -2,63 +2,75 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { InfoIcon, OctagonXIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 
-export type InlineAlertTone = "error" | "warning" | "info";
+type InlineAlertTone = "error" | "warning" | "info";
 
 // The same icons and washes as the notices (components/ui/sonner.css), so an error looks like one wherever it shows.
-const TONES: Record<InlineAlertTone, { box: string; icon: string; Icon: typeof InfoIcon }> = {
-  error: { box: "border-destructive/45 bg-danger-soft", icon: "text-destructive", Icon: OctagonXIcon },
-  warning: { box: "border-warning/50 bg-warning-soft", icon: "text-warning", Icon: TriangleAlertIcon },
-  info: { box: "border-info/40 bg-info-soft", icon: "text-info", Icon: InfoIcon },
+const TONES: Record<InlineAlertTone, { box: string; ink: string; Icon: typeof InfoIcon }> = {
+  error: { box: "border-destructive/45 bg-danger-soft", ink: "text-destructive", Icon: OctagonXIcon },
+  warning: { box: "border-warning/50 bg-warning-soft", ink: "text-warning", Icon: TriangleAlertIcon },
+  info: { box: "border-info/40 bg-info-soft", ink: "text-info", Icon: InfoIcon },
 };
 
 /**
- * A message that stays where the person is working: what went wrong when a dialog could not save, or something to
- * know before going on. Put it next to the buttons it is about. A notice at the top of the screen leaves after a few
- * seconds and sits outside the dialog; this one stays until the next try, so it can be read and acted on.
+ * A message that stays where the person is working: what went wrong when a dialog could not save, what stopped a
+ * booking, or something to know before going on. Put it next to the buttons it is about. A notice at the top of the
+ * screen leaves after a few seconds and sits outside the dialog; this one stays until the next try, so it can be read
+ * and acted on. It is the only box of its kind: a message drawn by hand elsewhere is one more look to keep in step.
  *
- * It is read out when it appears: at once for an error or a warning, in turn for a note.
+ * It is read out when it appears: at once for an error or a warning, in turn for a note. `quiet` is for a message
+ * that is part of the page from the start and answers nothing the person just did, so it is not read out over them.
  */
 export function InlineAlert({
   tone = "error",
   title,
   action,
   reveal = false,
+  quiet = false,
   id,
   className,
   children,
+  ...rest
 }: {
   tone?: InlineAlertTone;
-  /** A short heading, for a message with several lines under it. */
+  /** A short heading in the color of the tone, with the reason under it. */
   title?: ReactNode;
-  /** What to do about it, such as a "Try again" button. */
+  /** The ways out, as one or two buttons under the text: "Try again", "Pick another table". */
   action?: ReactNode;
-  /** Bring it into view when it appears: for the answer to a press on Save in a form long enough to scroll. */
-  reveal?: boolean;
+  /**
+   * Bring it into view when it appears: for the answer to a press on Save in a form long enough to scroll. Give the
+   * failure itself instead of `true` and it comes into view again each time a new one arrives.
+   */
+  reveal?: unknown;
+  quiet?: boolean;
   id?: string;
   className?: string;
   children?: ReactNode;
+  "data-testid"?: string;
 }) {
-  const { box, icon, Icon } = TONES[tone];
+  const { box, ink, Icon } = TONES[tone];
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (reveal) ref.current?.scrollIntoView?.({ block: "nearest" });
+    if (!reveal) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    ref.current?.scrollIntoView?.({ block: "nearest", behavior: calm ? "auto" : "smooth" });
   }, [reveal]);
   return (
     <div
       ref={ref}
       id={id}
-      role={tone === "info" ? "status" : "alert"}
+      role={quiet ? undefined : tone === "info" ? "status" : "alert"}
       data-slot="inline-alert"
       data-tone={tone}
       // The margin keeps it clear of a form's sticky footer when it is scrolled into view.
-      className={cn("flex scroll-mb-24 items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm text-foreground", box, className)}
+      className={cn("flex scroll-mb-24 items-start gap-3 rounded-xl border px-3.5 py-3 text-sm text-foreground", box, className)}
+      {...rest}
     >
-      <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", icon)} />
-      <div className="min-w-0 flex-1 space-y-0.5 break-words">
-        {title && <p className="font-semibold">{title}</p>}
-        {children && <div className={title ? "text-muted-foreground" : "font-medium"}>{children}</div>}
+      <Icon aria-hidden="true" className={cn("size-5 shrink-0", ink)} />
+      <div className="min-w-0 flex-1 break-words">
+        {title && <p className={cn("font-semibold", ink)}>{title}</p>}
+        {children && <div className={title ? "mt-0.5" : "font-medium"}>{children}</div>}
+        {action && <div className="mt-2.5 flex flex-wrap gap-2">{action}</div>}
       </div>
-      {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
   );
 }

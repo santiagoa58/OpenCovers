@@ -47,6 +47,19 @@ describe("SetupView in Spanish", () => {
     expect(screen.queryByText("Every day")).not.toBeInTheDocument();
   });
 
+  it("says in Spanish that only an admin changes tables and hours, and shows the lists to read", async () => {
+    mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      "GET /v1/venues/v1/services": { body: SERVICES },
+    });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    expect(await screen.findByText("Solo un admin puede cambiar las mesas y los horarios.")).toBeInTheDocument();
+    expect(await screen.findByText("4 asientos")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Añadir mesa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Mesa 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Organizar la sala" })).not.toBeInTheDocument();
+  });
+
   it("finds a setting by a Spanish word, or by an English one, and names where it is in Spanish", async () => {
     const user = userEvent.setup();
     mockApi({
@@ -79,9 +92,9 @@ describe("SetupView in Spanish", () => {
     await user.click(await screen.findByRole("tab", { name: "Apariencia" }));
     expect(screen.getByText("Solo en este dispositivo")).toBeInTheDocument();
     expect(within(screen.getByRole("group", { name: "Tema de color" })).getByRole("button", { name: "Tinta Gris carbón neutro" })).toBeInTheDocument();
-    expect(within(screen.getByRole("group", { name: "Claro u oscuro" })).getByRole("button", { name: "Automático" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Idioma" })).toBeInTheDocument();
-    expect(within(screen.getByRole("group", { name: "Formato de hora" })).getByRole("button", { name: "24 horas 16:15" })).toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Claro u oscuro" })).getByRole("radio", { name: "Automático" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Idioma" })).toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Formato de hora" })).getByRole("radio", { name: "24 horas 16:15" })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Extras" }));
     for (const name of [/Página de reservas en línea/, /Emails a los clientes/, /Perfil público/, /Portales de reservas y agentes de IA/, /Claves de API/]) {
       expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
