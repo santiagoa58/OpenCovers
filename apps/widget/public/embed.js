@@ -34,7 +34,8 @@
   function pickLang(value) {
     if (typeof value !== "string") return "";
     var base = value.split(/[-_]/)[0].toLowerCase();
-    for (var i = 0; i < LANGS.length; i++) if (LANGS[i] === base) return LANGS[i];
+    var i;
+    for (i = 0; i < LANGS.length; i++) if (LANGS[i] === base) return LANGS[i];
     return "";
   }
 

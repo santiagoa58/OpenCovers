@@ -176,7 +176,7 @@ describe("embed.js", () => {
   });
 
   it("stays plain ASCII, so a host page in another charset reads the same text", () => {
-    expect(/^[\x00-\x7f]*$/.test(source)).toBe(true);
+    expect([...source].filter((ch) => ch.charCodeAt(0) > 127)).toEqual([]);
   });
 
   it("adds nothing for a missing or malformed data-key", () => {
