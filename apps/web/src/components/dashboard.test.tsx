@@ -44,7 +44,7 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    await waitFor(() => expect(document.title).toBe("Floor plan · La Taberna · OpenCovers"));
+    await waitFor(() => expect(document.title).toBe("Floor · La Taberna · OpenCovers"));
 
     await user.click(screen.getAllByRole("button", { name: "Waitlist" })[0]);
     await waitFor(() => expect(document.title).toBe("Waitlist · La Taberna · OpenCovers"));
@@ -101,7 +101,7 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    expect(await screen.findByText("Could not load your venues")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load your restaurants.")).toBeInTheDocument();
     expect(screen.queryByText("No restaurants yet")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add your restaurant/ })).not.toBeInTheDocument();
   });

@@ -52,7 +52,7 @@ describe("AvailabilityView in Spanish", () => {
 
     expect(await screen.findByText("Aún no hay horario de apertura")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Añadir horario de apertura" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Volver a Plano de sala" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver a Sala" })).toBeInTheDocument();
     expect(screen.queryByText("No opening hours yet")).not.toBeInTheDocument();
   });
 });

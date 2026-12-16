@@ -125,7 +125,7 @@ describe("the + sheet", () => {
     const sheet = await openSheet(user);
 
     expect(await within(sheet).findByText("No opening hours yet")).toBeInTheDocument();
-    expect(within(sheet).getByText("Nothing can be booked until you add when you open, such as lunch or dinner.")).toBeInTheDocument();
+    expect(within(sheet).getByText("Nothing can be booked until you add your hours, such as lunch or dinner.")).toBeInTheDocument();
     // One button for it, above everything else, instead of a second one further down.
     const buttons = within(sheet).getAllByRole("button").map((button) => button.textContent ?? "");
     const hours = buttons.filter((name) => name === "Add opening hours");
@@ -140,7 +140,7 @@ describe("the + sheet", () => {
     const { user } = show({ role: "write", services: [] });
     const sheet = await openSheet(user);
 
-    expect(await within(sheet).findByText("Nothing can be booked until an admin adds when the venue opens.")).toBeInTheDocument();
+    expect(await within(sheet).findByText("Nothing can be booked until an admin adds the opening hours.")).toBeInTheDocument();
     expect(within(sheet).queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
   });
 });

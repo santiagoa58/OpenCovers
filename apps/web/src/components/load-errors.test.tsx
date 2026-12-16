@@ -33,19 +33,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const SCREENS: [string, () => ReactElement, string, string][] = [
-  ["the agenda", () => <AgendaView venueId="v1" />, "Could not load the agenda", "No reservations"],
-  ["reservation details", () => <PreShiftView venueId="v1" date="2026-11-21" time="17:00" floorTables={[]} />, "Could not load reservation details", "No matching reservations"],
-  ["the floor plan", () => <FloorView venueId="v1" />, "Could not load the floor plan", "No tables yet"],
-  ["availability", () => <AvailabilityView venueId="v1" />, "Could not load the free times", "Closed this day"],
-  ["the waitlist", () => <WaitlistView venueId="v1" />, "Could not load the waitlist", "No one is waiting"],
-  ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Could not load booking load", "Closed this day"],
+  ["the agenda", () => <AgendaView venueId="v1" />, "Couldn't load the agenda.", "No reservations"],
+  ["reservation details", () => <PreShiftView venueId="v1" date="2026-11-21" time="17:00" floorTables={[]} />, "Couldn't load reservation details.", "No matching reservations"],
+  ["the floor plan", () => <FloorView venueId="v1" />, "Couldn't load the floor plan.", "No tables yet"],
+  ["availability", () => <AvailabilityView venueId="v1" />, "Couldn't load the free times.", "Closed this day"],
+  ["the waitlist", () => <WaitlistView venueId="v1" />, "Couldn't load the waitlist.", "No one is waiting"],
+  ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Couldn't load booking load.", "Closed this day"],
 ];
 
 describe.each(SCREENS)("%s when it cannot be loaded", (_what, view, title, emptyText) => {
   it("says so, and does not claim there is nothing", async () => {
     renderWithApp(view());
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByText(title).closest("[role=alert]")).toHaveTextContent("The server could not be reached");
+    expect(screen.getByText(title).closest("[role=alert]")).toHaveTextContent("Can't connect to OpenCovers");
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
   });
 
@@ -53,14 +53,14 @@ describe.each(SCREENS)("%s when it cannot be loaded", (_what, view, title, empty
     server.kind = "502";
     renderWithApp(view());
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByText(title).closest("[role=alert]")).toHaveTextContent("The server could not be reached");
+    expect(screen.getByText(title).closest("[role=alert]")).toHaveTextContent("Can't connect to OpenCovers");
   });
 
   it("says the server answered with an error when the API itself reported one", async () => {
     server.kind = "500";
     renderWithApp(view());
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByText(title).closest("[role=alert]")).toHaveTextContent("The server answered with an error");
+    expect(screen.getByText(title).closest("[role=alert]")).toHaveTextContent("Try again in a moment");
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
   });
 });
@@ -69,23 +69,23 @@ describe("Try again", () => {
   it("reads the data again, and shows it when the server is back", async () => {
     const user = userEvent.setup();
     renderWithApp(<AgendaView venueId="v1" />);
-    await screen.findByText("Could not load the agenda");
+    await screen.findByText("Couldn't load the agenda.");
 
     server.down = false;
     server.bodies = { "/agenda": { reservations: [] }, "/tables": { tables: [] } };
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("No reservations")).toBeInTheDocument();
-    expect(screen.queryByText("Could not load the agenda")).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load the agenda.")).not.toBeInTheDocument();
   });
 
   it("stays on the error when the server is still down", async () => {
     const user = userEvent.setup();
     renderWithApp(<PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />);
-    await screen.findByText("Could not load booking load");
+    await screen.findByText("Couldn't load booking load.");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
-    expect(screen.getByText("Could not load booking load")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load booking load.")).toBeInTheDocument();
   });
 });
 
@@ -96,12 +96,12 @@ describe("Settings when its cards cannot be loaded", () => {
     const inSection = async (tab: string, whats: string[]) => {
       await user.click(screen.getByRole("tab", { name: tab }));
       for (const what of whats) {
-        expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
+        expect(await screen.findByText(`Couldn't load ${what}.`), what).toBeInTheDocument();
       }
     };
     await inSection("Tables & hours", ["the opening hours"]);
     // The tables are read by the list and by the floor editor, and both say so.
-    expect(screen.getAllByText("Could not load the tables")).toHaveLength(2);
+    expect(screen.getAllByText("Couldn't load the tables.")).toHaveLength(2);
     await inSection("Restaurant", ["these settings", "the closed dates and limits"]);
     // In Extras each row says so once it is opened; a closed row shows no state it could not read.
     await user.click(screen.getByRole("tab", { name: "Extras" }));
@@ -112,7 +112,7 @@ describe("Settings when its cards cannot be loaded", () => {
       ["API keys", "the API keys"],
     ]) {
       await user.click(screen.getByRole("button", { name: new RegExp(row) }));
-      expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
+      expect(await screen.findByText(`Couldn't load ${what}.`), what).toBeInTheDocument();
     }
     for (const name of ["Save booking rules", "Save changes", "Save public profile", "Save online booking"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
@@ -126,13 +126,13 @@ describe("Settings when its cards cannot be loaded", () => {
     const user = userEvent.setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     await user.click(screen.getByRole("tab", { name: "Tables & hours" }));
-    await screen.findByText("Could not load the opening hours");
+    await screen.findByText("Couldn't load the opening hours.");
 
     server.down = false;
     server.bodies = { "/services": { services: [] } };
     const retry = screen.getAllByRole("button", { name: "Try again" });
     // Every card has its own button; the one on the services card is the one that matters here.
-    const card = screen.getByText("Could not load the opening hours").closest("[role=alert]") as HTMLElement;
+    const card = screen.getByText("Couldn't load the opening hours.").closest("[role=alert]") as HTMLElement;
     await user.click(retry.find((b) => card.contains(b)) as HTMLElement);
 
     expect(await screen.findByText(/No opening hours yet/)).toBeInTheDocument();

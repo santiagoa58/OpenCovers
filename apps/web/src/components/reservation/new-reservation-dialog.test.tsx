@@ -505,7 +505,7 @@ describe("NewReservationDialog", () => {
 
     it("tells someone who cannot add opening hours who can", async () => {
       closed([], "write");
-      expect(await screen.findByText("Nothing can be booked until an admin adds when the venue opens.")).toBeInTheDocument();
+      expect(await screen.findByText("Nothing can be booked until an admin adds the opening hours.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
     });
 

@@ -194,7 +194,7 @@ describe("AvailabilityView", () => {
         <AvailabilityView venueId="v1" />
       </NavigationProvider>,
     );
-    expect(await screen.findByText("Nothing can be booked until an admin adds when the venue opens.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing can be booked until an admin adds the opening hours.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
   });
 
@@ -218,7 +218,7 @@ describe("AvailabilityView", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Free times" })).toBeInTheDocument();
       expect(screen.getByText("Every time a party of 2 can be booked on this day. Tap one to book it.")).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Back to Floor plan" }));
+      await user.click(screen.getByRole("button", { name: "Back to Floor" }));
 
       expect(goTo).toHaveBeenCalledExactlyOnceWith("floor");
     });
@@ -231,7 +231,7 @@ describe("AvailabilityView", () => {
 
     it("falls back to the floor plan when the address names a screen that is not one", async () => {
       open("/?view=availability&from=nowhere");
-      expect(screen.getByRole("button", { name: "Back to Floor plan" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Back to Floor" })).toBeInTheDocument();
     });
 
     it("books from a free time without offering a link back to itself", async () => {

@@ -135,7 +135,7 @@ describe("PrintReservationsDialog", () => {
       />,
     );
     const user = userEvent.setup();
-    expect(await screen.findByText("Could not load reservation details")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load reservation details.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print list" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "Full day" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Print list" })).toBeEnabled());

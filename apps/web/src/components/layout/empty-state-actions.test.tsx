@@ -100,7 +100,7 @@ describe.each(NO_HOURS)("%s in a venue without opening hours", (_name, view) => 
     const user = userEvent.setup();
     show(view(), { role: "admin", goTo });
     expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
-    expect(screen.getByText("Nothing can be booked until you add when you open, such as lunch or dinner.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing can be booked until you add your hours, such as lunch or dinner.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add opening hours" }));
 
@@ -114,7 +114,7 @@ describe.each(NO_HOURS)("%s in a venue without opening hours", (_name, view) => 
     emptyVenue();
     show(view(), { role, goTo: vi.fn() });
     expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
-    expect(screen.getByText("Nothing can be booked until an admin adds when the venue opens.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing can be booked until an admin adds the opening hours.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
   });
 
