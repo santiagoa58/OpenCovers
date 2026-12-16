@@ -30,7 +30,12 @@ const MAX_OUTPUT_TOKENS = 4000;
  * The in-app assistant (ADR-0027). It registers under the venue auth middleware, so a caller is a member of the
  * venue and the chat, a POST, is refused to the `read` role. Session only: an API key has the MCP server.
  */
-export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: MiddlewareHandler<AppEnv>) {
+export function registerAssistantRoutes(
+  app: Hono<AppEnv>,
+  staffSessionOnly: MiddlewareHandler<AppEnv>,
+  /** The chat's budget per person and per venue (ADR-0031). It answers 429 `rate_limited` before the body is read. */
+  chatLimit: MiddlewareHandler<AppEnv>,
+) {
   app.get("/v1/venues/:venueId/assistant", staffSessionOnly, (c) => c.json({ enabled: assistantEnabled() }));
   app.get("/v1/venues/:venueId/assistant/models", staffSessionOnly, async (c) => {
     if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
@@ -43,7 +48,7 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
   });
 
   const limit = bodyLimit({ maxSize: MAX_ASSISTANT_BODY, onError: (c) => sendError(c, "assistant_attachment_invalid") });
-  app.post("/v1/venues/:venueId/assistant/chat", staffSessionOnly, limit, async (c) => {
+  app.post("/v1/venues/:venueId/assistant/chat", staffSessionOnly, chatLimit, limit, async (c) => {
     if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
     const parsed = assistantChatSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return sendError(c, "invalid_request");
