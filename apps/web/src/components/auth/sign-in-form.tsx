@@ -1,6 +1,7 @@
 import { authErrorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,11 +65,7 @@ export function SignInForm() {
         )}
       </div>
 
-      {serverError && (
-        <p role="alert" className="text-sm text-destructive">
-          {serverError}
-        </p>
-      )}
+      {serverError && <InlineAlert>{serverError}</InlineAlert>}
 
       <Button type="submit" className="w-full" disabled={isSubmitting}>
         {isSubmitting ? t("auth.signIn.submitting") : t("auth.signIn.submit")}

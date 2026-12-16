@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CrownIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   Dialog,
   DialogContent,
@@ -28,19 +29,19 @@ export function RoleSelect({ venueId, member }: { venueId: string; member: Membe
   });
 
   return (
-    <select
+    <NativeSelect
       aria-label={t("team.role.of", { email: member.email })}
       value={member.role}
       disabled={change.isPending}
       onChange={(e) => change.mutate(e.target.value as Role)}
-      className="h-9 rounded-md border border-input bg-background px-2 text-sm font-medium shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:h-11"
+      className="w-auto font-medium"
     >
       {ROLES.map((r) => (
         <option key={r} value={r}>
           {t(`common.role.${r}`)}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 

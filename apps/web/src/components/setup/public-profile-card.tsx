@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
@@ -92,7 +93,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
     setErrors({});
     setIncomplete(null);
     if (Object.keys(result.update).length === 0) {
-      toast.success(t("publicprofile.nothingToSave"));
+      toast.info(t("publicprofile.nothingToSave"));
       return;
     }
     save.mutate(result.update);
@@ -232,11 +233,10 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-price">{t("publicprofile.label.price")}</Label>
-                  <select
+                  <NativeSelect
                     id="pp-price"
                     value={form.priceRange}
                     onChange={(e) => setForm({ ...form, priceRange: e.target.value })}
-                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                   >
                     <option value="">{t("publicprofile.price.none")}</option>
                     {PRICE_RANGES.map((p) => (
@@ -244,7 +244,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                         {p}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
             </Group>

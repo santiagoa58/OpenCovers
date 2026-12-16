@@ -4,7 +4,7 @@ import { useT, type MessageKey } from "@/i18n";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill } from "@/components/pill";

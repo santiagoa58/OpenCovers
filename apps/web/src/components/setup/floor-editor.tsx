@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, LoaderCircleIcon, MoveIcon, PlusIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -88,7 +88,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
     const left = store.getState().sessions[venueId];
     const unsaved = left ? countChanges(left.draft) : 0;
     const remind = () =>
-      toast(t("floor.arrange.resumed", { count: unsaved }), {
+      toast.warning(t("floor.arrange.resumed", { count: unsaved }), {
         id: UNSAVED_TOAST,
         duration: 10_000,
         action: {

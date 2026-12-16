@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { t, type MessageKey } from "@/i18n";
 import { api, type FloorTable, type Reservation } from "@/lib/api";
 import { defer, flushDeferredChange, pendingTargets } from "@/lib/deferred";
@@ -176,7 +176,13 @@ export function useReservationActions(venueId: string) {
   );
 
   const setTables = useCallback(
-    async (target: ActionTarget, tables: string[], opts: { undoable?: boolean; quiet?: boolean } = {}): Promise<boolean> => {
+    async (
+      target: ActionTarget,
+      tables: string[],
+      // `onError` hands the failure to a dialog that is still open, which shows it next to its buttons instead of
+      // in a notice that goes away.
+      opts: { undoable?: boolean; quiet?: boolean; onError?: (message: string) => void } = {},
+    ): Promise<boolean> => {
       const previous = target.tables ?? [];
       // A seated party must hold a table, so a first table given to one cannot be taken away again.
       const reversible = previous.length > 0 || target.status !== "seated";
@@ -196,7 +202,11 @@ export function useReservationActions(venueId: string) {
                   },
           });
         },
-        (err) => toast.error(errorMessage(err, t(previous.length > 0 ? "floor.moveFailed" : "reservation.assign.failed"))),
+        (err) => {
+          const message = errorMessage(err, t(previous.length > 0 ? "floor.moveFailed" : "reservation.assign.failed"));
+          if (opts.onError) opts.onError(message);
+          else toast.error(message);
+        },
       );
     },
     [run, venueId],
@@ -221,7 +231,7 @@ export function useReservationActions(venueId: string) {
         send: ({ keepalive }) => api.cancelReservation(venueId, target.id, { keepalive }),
         onUndo: () => {
           restore();
-          toast(name ? t("undo.cancelUndoneNamed", { name }) : t("undo.cancelUndone"));
+          toast.info(name ? t("undo.cancelUndoneNamed", { name }) : t("undo.cancelUndone"));
         },
         onSent: invalidate,
         onFailed: (err) => {
