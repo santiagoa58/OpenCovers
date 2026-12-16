@@ -25,8 +25,8 @@ The owner's own words for the priorities:
 
 ## Goals
 
-1. Add parties to a day's plan, one at a time or many at once: from a pasted list, or from an uploaded
-   file or photo that the assistant reads.
+1. Add parties to a day's plan, one at a time by hand, or many at once from a list the assistant reads:
+   a file, a photo or pasted text.
 2. The arrival time is fixed by default. The table is what moves. A new time is the last fix offered.
 3. Pin a party to a table ("keep at T5"). A pinned party never moves when tables are suggested.
 4. Give one party a longer or shorter stay than the venue's usual length, and see what that does to the day.
@@ -51,6 +51,10 @@ The owner's own words for the priorities:
 - No learning of how long a named guest stays. The stay length is typed by a person.
 - No change to the guest booking widget or to the MCP server in this work.
 - No stay control on the ordinary reservation panel in this work (a natural follow-up).
+- No reader of lists written by us. The app has no parser for spreadsheets, CSV files, PDFs or pasted
+  text. A list of any kind is read by the assistant's model and handed back through one tool.
+  (Decided by the owner: "We're not going to add any custom logic for this file stuff, other than the
+  tools needed by the AI.")
 
 ## Anti-goals (it fails if this happens, even if it technically works)
 
@@ -241,29 +245,35 @@ a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a t
 
 - **Add party**: name, guests, arrival time, and optionally a table, a stay and a note. The same controls as
   the new-reservation form.
-- **Add a list** opens two choices, **Paste text** and **Upload a file or photo**. Both end in the same
-  review table (below). Nothing joins the plan until the person confirms that table.
-- **Paste text**: one party per line, read forgivingly, for example `Ruiz 4 20:30`, `20:30 Ruiz x4 T5`,
-  `García, 6, 21:00, 2h, window`. The app reads it itself. No assistant is needed.
-- **Upload a file or photo**: see "A list from a file or a photo".
+- **Add a list** takes a file, a photo or pasted text and gives all three to the assistant to read: see
+  "A list read by the assistant". Nothing joins the plan until the person confirms the review table.
+- Without the assistant (off, out of credits, not answering) parties are added one at a time with **Add
+  party**. Everything else in the plan works the same.
 - A new party may be added with no table and with a table that is already taken. Both are allowed in the
   plan and shown as problems.
 - **A table chosen by a person is kept.** When someone picks a table by hand for a party, or names one for a
-  new party (in the form or in a pasted line, `Ruiz x4 T5`), "Keep at this table" turns on by itself and can
+  new party (in the form, or on a list the assistant read, `Ruiz x4 T5`), "Keep at this table" turns on by itself and can
   be turned off. A table that came from "Suggest tables" or from a fix is not pinned.
 
-### A list from a file or a photo
+### A list read by the assistant
 
-The staff member picks a file or takes a photo with the phone's camera: a photographed sheet of paper, a
-screenshot of a message, a PDF from an event organiser, a spreadsheet export.
+The staff member picks a file, takes a photo with the phone's camera, or pastes text: a photographed sheet
+of paper, a screenshot of a message, a PDF from an event organiser, a spreadsheet, a few lines copied from
+an email. The picker does not filter by file type. The app does not open or convert the file: it goes to
+the assistant's model as it is, and pasted text goes as text.
 
-| File | Who reads it | Needs the assistant |
-| --- | --- | --- |
-| Photo or image | The assistant's model | Yes |
-| PDF | The assistant's model (only models that take PDFs, as today) | Yes |
-| CSV or plain text | The app itself, with the same reader as pasted text | No |
+What the model can take decides what works, not the app:
 
-Excel files are not read in the first version. The picker says so and suggests a CSV export or a photo.
+| What is sent | Today |
+| --- | --- |
+| Photo or image | Taken by all three models of the picker. |
+| PDF | Taken by all three models of the picker. |
+| Pasted text | Always works: it is ordinary text. |
+| Spreadsheet (Excel, CSV) and other documents | **Not verified.** The gateway's documentation names images and PDFs only. The model's own provider accepts spreadsheets, but the gateway may route a request to a provider that does not. The build must try each type with a real gateway key and, for a type that is refused, say so plainly ("This model cannot read an Excel file. Try a PDF, a photo, or paste the rows.") instead of failing silently. |
+
+Two things in the server change for this, and nothing else: the attachment check, which today refuses
+everything except images and PDFs, lets other file types through to the model; and the file picker stops
+filtering. The 8 MB limit stays.
 
 **How the assistant reads it.** The app sends the file with a fixed instruction, using the model chosen in
 the assistant's picker and the existing attachment limit (8 MB). The model does not answer in prose and does
@@ -277,7 +287,12 @@ not decide what happens next. It can only hand back what it read through one too
 - `skipped`: lines that are not parties (headings, totals), as written.
 
 The tool has no field for a phone number or an email address, so contact details on the page never enter
-the plan this way. The app, not the model, matches each `tableName` to a real table; a name that matches
+the plan this way. They are still inside the file that is sent: nothing can strip a phone number out of
+a photo or a PDF before the model sees it, and the AI SDK has no built-in filter for personal details. What
+the SDK and the gateway do offer is a routing rule, `zeroDataRetention`, that sends a request only to
+providers that have agreed not to keep it. The requests that carry a list set it. All three models of the
+picker have such a provider today; the build confirms it with a real key, and a request that finds none
+fails with a clear message rather than falling back to a provider that keeps data. The app, not the model, matches each `tableName` to a real table; a name that matches
 none is marked as unclear. The app, not the model, checks every time and number again. A reply that is not
 this tool call counts as a failed read.
 
@@ -287,16 +302,19 @@ lines listed underneath. A date on the page that differs from the plan's date is
 anything else. The button says how many: "Add 12 parties to the plan". After that the parties are ordinary
 plan entries: checked by the engine, shown with problems and fixes, and real only after Apply.
 
-**When it cannot be read.** With the assistant off, out of credits or not answering, photos and PDFs show
-"Reading a photo needs the assistant" with the reason, and offer Paste text and Add party instead. CSV and
-text files still work. A page the model cannot read gives "Could not read this list" with Try again and the
-same two ways out. Nothing is added by half.
+**When it cannot be read.** With the assistant off, out of credits or not answering, Add a list says
+"Reading a list needs the assistant" with the reason, and offers Add party instead. A list the model cannot
+read, or a file type it refuses, gives "Could not read this list" with Try again and the same way out.
+Nothing is added by half.
 
 **What the person is told.** Under the upload button: "The file is sent to the AI provider to be read." This
 is the assistant's existing rule for attachments (ADR-0027); here it is said where the choice is made.
 
-Reading a photo is the one step of the seating plan that is not the same every time. That is why it ends
-in a table a person confirms, and why everything after it is the engine's.
+Reading a list is the one step of the seating plan that is not the same every time. The tool fixes the
+shape of what comes back (a name, a whole number, a time), and the app checks every value against the
+venue's tables and hours. Neither can tell that a handwritten 7 was read as a 1. That is why it ends in a
+table a person confirms, with the line as written beside each row, and why everything after it is the
+engine's.
 
 ### Review and apply
 
@@ -430,15 +448,15 @@ worksheet that Undo takes back. Applying the plan is never a tool: the person pr
 The assistant's instructions say: change tables before times, never state a placement that did not come from
 the engine, and when the plan has problems, say how many and offer the first fix.
 
-- `reportGuestList(rows, date?, skipped)`: what the model read from an uploaded file or photo, in the shape
-  described under "A list from a file or a photo". The app answers it by opening the review table.
+- `reportGuestList(rows, date?, skipped)`: what the model read from a file, a photo or pasted text, in the
+  shape described under "A list read by the assistant". The app answers it by opening the review table.
 
 A guest list dropped into the chat ("add these to Saturday") goes the same way: the model calls
 `reportGuestList`, the worksheet opens on that day with the review table, and the person confirms. This
 replaces today's "one reservation card per row" for lists longer than a few rows.
 
 The model is the one chosen in the assistant's picker. The picker offers a fixed list with GPT-6.1 Terra as
-the default (ADR-0027, amended 2026-12-16).
+the default (ADR-0027, amended 2026-12-16). The list is plain code and is not read from the gateway.
 
 ## Left to the builder
 
@@ -450,8 +468,9 @@ the default (ADR-0027, amended 2026-12-16).
   engine's answer is the one shown once it arrives.
 - The order of delivery. Proposed, one pull request each: (1) contract, ADR-0030 and conformance cases for
   check, extended apply and the email rule; (2) the check route and the suggestion; (3) extended apply and
-  the email rule; (4) the worksheet with the device draft, problems and fixes, with Add party and Paste
-  text; (5) the timeline and the entry points; (6) the assistant's client tools; (7) Upload a file or photo.
+  the email rule; (4) the worksheet with the device draft, problems and fixes, with Add party; (5) the
+  timeline and the entry points; (6) the assistant's client tools; (7) Add a list (file, photo or pasted
+  text, read by the assistant), with each file type tried against a real gateway key.
 
 ## Calls made here that the owner has not seen
 
@@ -470,7 +489,9 @@ the default (ADR-0027, amended 2026-12-16).
 11. Undo after Apply asks once more when it would email a guest again; emails are not held back to wait
     for a possible Undo.
 12. A party with no zone may be given joined tables from different rooms, as an ordinary booking can today.
-13. From a file, the model may only hand back rows through `reportGuestList`; the app matches table names
+13. From a list, the model may only hand back rows through `reportGuestList`; the app matches table names
     and re-checks times and numbers itself.
-14. CSV and text files are read without the assistant. Excel files wait for a later version.
-15. Contact details on an uploaded list are not taken into the plan.
+14. Requests that carry a list are sent only to providers with zero data retention.
+15. Contact details on a list are not taken into the plan (they are still in the file the model reads).
+16. The review table stays even though the model answers through a tool: the tool guarantees the shape of
+    the answer, not that a photo was read correctly.
