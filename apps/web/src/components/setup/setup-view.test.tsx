@@ -367,7 +367,8 @@ describe("SetupView", () => {
       await user.type(field, "hours");
       expect(field).toHaveAttribute("aria-expanded", "true");
       expect(options()).toEqual(["Opening hoursin Tables & hours"]);
-      expect(screen.getByRole("status")).toHaveTextContent("1 setting found");
+      // The floor layout on the same tab has a status line of its own.
+      expect(screen.getAllByRole("status").some((el) => el.textContent?.includes("1 setting found"))).toBe(true);
       await user.clear(field);
       await user.type(field, "color");
       expect(options()).toEqual(["Color theme of the appin Appearance", "Color of the guest booking pagein Extras"]);
