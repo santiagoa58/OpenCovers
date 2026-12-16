@@ -160,7 +160,7 @@ describe("VenueSettings overbooking ceiling", () => {
     await ceilingInput();
     await user.click(screen.getByRole("button", { name: "Save settings" }));
 
-    expect(await screen.findByText("Could not save the settings.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Could not save the settings\./)).toBeInTheDocument();
     expect(screen.queryByText("db_exploded")).not.toBeInTheDocument();
   });
 

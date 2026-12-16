@@ -172,7 +172,7 @@ describe("EditReservationDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Could not update the reservation.")).toBeInTheDocument();
+    expect(await screen.findByText("Could not update the reservation. Try again in a moment.")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
