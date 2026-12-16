@@ -107,6 +107,7 @@ export default defineMessages({
     "setup.removeFailed": "Could not remove.",
 
     // Tables
+    "setup.room.adminOnly": "Only an admin can change tables and opening hours.",
     "setup.tables.title": "Tables",
     "setup.tables.description": "Every table, by area, with how many guests it seats.",
     "setup.tables.count": { one: "{count} table", other: "{count} tables" },
@@ -392,6 +393,7 @@ export default defineMessages({
     "setup.row.remove": "Quitar {name}",
     "setup.removeFailed": "No se pudo quitar.",
 
+    "setup.room.adminOnly": "Solo un admin puede cambiar las mesas y el horario de apertura.",
     "setup.tables.title": "Mesas",
     "setup.tables.description": "Todas las mesas, por zona, con los comensales que caben.",
     "setup.tables.count": { one: "{count} mesa", other: "{count} mesas" },

@@ -47,6 +47,19 @@ describe("SetupView in Spanish", () => {
     expect(screen.queryByText("Every day")).not.toBeInTheDocument();
   });
 
+  it("says in Spanish that only an admin changes tables and hours, and shows the lists to read", async () => {
+    mockApi({
+      "GET /v1/venues/v1/tables": { body: TABLES },
+      "GET /v1/venues/v1/services": { body: SERVICES },
+    });
+    renderWithApp(<SetupView venueId="v1" role="write" />);
+    expect(await screen.findByText("Solo un admin puede cambiar las mesas y el horario de apertura.")).toBeInTheDocument();
+    expect(await screen.findByText("4 plazas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Añadir mesa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Mesa 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Organizar la sala" })).not.toBeInTheDocument();
+  });
+
   it("finds a setting by a Spanish word, or by an English one, and names where it is in Spanish", async () => {
     const user = userEvent.setup();
     mockApi({
