@@ -119,7 +119,7 @@ describe("message", () => {
 
   it("does not read a value as a slot", () => {
     expect(message("es", "confirmation.lead", { venue: "{party}", party: "4 personas" })).toBe(
-      "Todo listo: tienes mesa en {party} para 4 personas.",
+      "Tienes mesa en {party} para 4 personas. Te esperamos.",
     );
   });
 });
