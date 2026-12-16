@@ -1,7 +1,9 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useId } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { RadioGroup } from "radix-ui";
+import { ActivePill } from "./active-pill";
+import { Ticker } from "./ticker";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -37,31 +39,34 @@ function SegmentCount({ count, on }: { count: NonNullable<SegmentedOption<string
     <span
       data-slot="segment-count"
       className={cn(
-        "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
+        "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums pill-ink",
         on ? "bg-primary-foreground/20 text-primary-foreground" : "bg-foreground/10 text-foreground",
       )}
     >
-      <span aria-hidden="true">{count.value}</span>
+      <span aria-hidden="true">
+        <Ticker value={count.value} />
+      </span>
       <span className="sr-only">{count.label}</span>
     </span>
   );
 }
 
-function Segment<T extends string>({ option, on, tall, size, fill }: { option: SegmentedOption<T>; on: boolean; tall: boolean; size: "default" | "sm"; fill: Fill }) {
+function Segment<T extends string>({ option, on, tall, size, fill, group }: { option: SegmentedOption<T>; on: boolean; tall: boolean; size: "default" | "sm"; fill: Fill; group: string }) {
   const counted = option.count && option.count.value > 0 ? option.count : null;
   return (
     <RadioGroup.Item
       value={option.value}
       lang={option.lang}
       className={cn(
-        "relative inline-flex min-w-0 items-center justify-center gap-1.5 text-center text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-2xs:gap-1 max-2xs:px-1",
+        "pill-item inline-flex min-w-0 items-center justify-center gap-1.5 text-center text-sm font-medium pill-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-2xs:gap-1 max-2xs:px-1",
         // Across a whole row the choices are the same width; otherwise each is as wide as its words ask for.
         fill === true ? "flex-1 basis-0" : "flex-auto",
         tall ? "rounded-[0.875rem]" : "rounded-full",
         SIZE[size],
-        on ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+        on ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >
+      {on && <ActivePill group={group} value={option.value} className="rounded-[inherit] bg-primary shadow-sm" />}
       {option.icon && <option.icon aria-hidden="true" className="size-4 shrink-0 max-[18rem]:hidden" />}
       <span className="py-1">
         {option.label}
@@ -99,6 +104,7 @@ export function SegmentedControl<T extends string>({
 } & Omit<ComponentProps<"div">, "onChange" | "role" | "children" | "dir" | "defaultValue">) {
   // Two lines do not sit well in a pill, so choices with a hint get the softer corners of a tile.
   const tall = options.some((option) => option.hint);
+  const group = useId();
   const choose = (next: string) => {
     const option = options.find((each) => each.value === next);
     if (option) onChange(option.value);
@@ -111,11 +117,11 @@ export function SegmentedControl<T extends string>({
       data-slot="segmented-control"
       value={value}
       onValueChange={choose}
-      className={cn("max-w-full border bg-muted/60 p-0.5 max-2xs:flex-col max-2xs:rounded-2xl", GROUP_FILL[String(fill)], tall ? "rounded-2xl" : "rounded-full", className)}
+      className={cn("isolate max-w-full border bg-muted/60 p-0.5 max-2xs:flex-col max-2xs:rounded-2xl", GROUP_FILL[String(fill)], tall ? "rounded-2xl" : "rounded-full", className)}
       {...rest}
     >
       {options.map((option) => (
-        <Segment key={option.value} option={option} on={option.value === value} tall={tall} size={size} fill={fill} />
+        <Segment key={option.value} option={option} on={option.value === value} tall={tall} size={size} fill={fill} group={group} />
       ))}
     </RadioGroup.Root>
   );

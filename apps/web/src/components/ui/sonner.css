@@ -129,3 +129,10 @@
     height: 2.25rem;
   }
 }
+
+/* Arriving and leaving on the app's motion (index.css), not the library's 400 ms: a notice drops in with the curve of
+   everything else that arrives. A notice under a finger keeps the library's own (none, so it follows the finger). */
+.toaster.toaster [data-sonner-toast]:not([data-swiping="true"]) {
+  transition-duration: var(--transition-duration-sheet), var(--transition-duration-base), var(--transition-duration-sheet), var(--transition-duration-quick);
+  transition-timing-function: var(--ease-enter);
+}

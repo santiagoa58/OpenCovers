@@ -55,14 +55,15 @@ function TimelineBlock({ block, lineId, first, mark, words, disabled, dragging, 
         to: displayTime(clockOf(to)),
       })}
       className={cn(
-        "absolute flex items-center gap-1.5 overflow-hidden rounded-lg border px-2 text-left text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [-webkit-touch-callout:none]",
+        "absolute left-0 flex items-center gap-1.5 overflow-hidden rounded-lg border px-2 text-left text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [-webkit-touch-callout:none]",
         blockTone(mark, edited),
         carried
           ? "pointer-events-none z-30 cursor-grabbing opacity-90 shadow-lg"
-          : "cursor-grab transition-[left,width] duration-200 motion-reduce:transition-none",
+          : "cursor-grab transition-[translate] duration-base ease-move motion-reduce:transition-none",
       )}
       style={{
-        left: (from - first) * PX_PER_MINUTE + 1,
+        // Placed by `translate`, not `left`: a new time slides the block along its line without laying the line out again.
+        translate: `${(from - first) * PX_PER_MINUTE + 1}px 0`,
         width: (to - from) * PX_PER_MINUTE - 2,
         top: lane * LANE + 4,
         height: LANE - 4,

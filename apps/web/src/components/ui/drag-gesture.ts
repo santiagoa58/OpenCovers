@@ -5,6 +5,8 @@
  *
  * The gesture starts on the handle and the header, and anywhere else in the sheet when its content is already
  * scrolled to the top. From `sm` up a sheet is a side panel and a dialog is centred: nothing is dragged there.
+ *
+ * This file is the arithmetic of the gesture, with no page in it, so each rule can be tested on its own.
  */
 
 /** Let go past this share of the sheet's height and it closes. */
@@ -48,4 +50,47 @@ export function releaseVelocity(samples: readonly DragSample[], now: number): nu
   const first = samples.find((sample) => last.t - sample.t <= VELOCITY_WINDOW_MS)
   if (!first || first === last) return 0
   return (last.y - first.y) / (last.t - first.t)
+}
+
+// Slower than this and the closing animation keeps its own pace; faster than the top one counts as the top one.
+const MIN_RELEASE_VELOCITY = 0.2
+const MAX_RELEASE_VELOCITY = 4
+// The time the rest of the way would take at the finger's speed is kept between these.
+const MIN_RELEASE_MS = 80
+const MAX_RELEASE_MS = 360
+
+/**
+ * The share of its usual time (from about a fifth to all of it) the closing animation takes after a pull lets go:
+ * the rest of the way at the finger's speed, so a hard flick does not slow down the moment the finger lifts. Taken
+ * from Base UI's Drawer, which hands the same number to CSS as `--drawer-swipe-strength`.
+ */
+export function releaseStrength({ distance, height, velocity }: { distance: number; height: number; velocity: number }): number {
+  const remaining = height - distance
+  if (remaining <= 0 || velocity <= MIN_RELEASE_VELOCITY) return 1
+  const ms = remaining / Math.min(velocity, MAX_RELEASE_VELOCITY)
+  return Math.min(Math.max(ms, MIN_RELEASE_MS), MAX_RELEASE_MS) / MAX_RELEASE_MS
+}
+
+/** Whose a touch in the body is: the pull's, the content's own scroll, or not known yet. */
+export type TouchIntent = "pull" | "scroll" | "undecided"
+
+/** A first move this small says nothing yet. */
+const FIRST_MOVE_PX = 2
+// Over something that scrolls sideways (a row of chips), a touch waits until one direction has clearly won, and a
+// sideways one must win by a margin. Taken from Base UI's Drawer: deciding on the first twitch would take a
+// sideways scroll for a pull, and on iOS a move the pull keeps cannot be handed back to the browser.
+const AXIS_SLOP_PX = 6
+const AXIS_BIAS_PX = 2
+
+/** Decides from how far a touch has moved (`dx` across, `dy` down) whether it is a pull, with `sideways` true over a sideways scroller. */
+export function touchIntent(dx: number, dy: number, sideways: boolean): TouchIntent {
+  const across = Math.abs(dx)
+  const along = Math.abs(dy)
+  if (!sideways) {
+    if (across < FIRST_MOVE_PX && along < FIRST_MOVE_PX) return "undecided"
+    return dy > 0 && across <= dy ? "pull" : "scroll"
+  }
+  if (across >= AXIS_SLOP_PX && across > along + AXIS_BIAS_PX) return "scroll"
+  if (along < AXIS_SLOP_PX) return "undecided"
+  return dy > 0 ? "pull" : "scroll"
 }

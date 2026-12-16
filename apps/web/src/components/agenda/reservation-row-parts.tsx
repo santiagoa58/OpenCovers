@@ -166,7 +166,7 @@ function NeedsNewTable({ guestLabel, readOnly, onAssign }: { guestLabel: string;
       type="button"
       aria-label={t("agenda.changeTablesNamed", { name: guestLabel })}
       onClick={onAssign}
-      className="relative z-[1] inline-flex min-h-11 items-center gap-1 rounded-lg border border-warning/50 bg-warning-soft px-2.5 text-left text-xs font-semibold text-warning outline-none hover:border-warning focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-8"
+      className="relative z-[1] inline-flex min-h-11 items-center gap-1 rounded-lg border border-warning/50 bg-warning-soft px-2.5 text-left text-xs font-semibold text-warning press outline-none hover:border-warning focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-8"
     >
       {t("agenda.needsNewTable")}
       <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />

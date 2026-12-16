@@ -75,7 +75,7 @@ function LiveBadge({ time }: { time: string }) {
       className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md bg-success-soft px-3 text-sm font-medium text-success"
     >
       <span aria-hidden="true" className="relative flex size-2">
-        <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
+        <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 animate-live" />
         <span className="relative inline-flex size-2 rounded-full bg-success" />
       </span>
       <span data-testid="floor-selected-time">

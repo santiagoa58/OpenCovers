@@ -121,6 +121,77 @@
   --font-display: "League Spartan", "Helvetica Neue", Arial, sans-serif;
 }
 
+/*
+ * Motion: the only durations and curves in the app. Tailwind turns them into `duration-quick`, `ease-enter` and so on,
+ * and every bare `transition-*` takes the quick one. Motion (the JS library, for what CSS cannot do) reads the same
+ * numbers from lib/motion.ts; a test keeps the two equal.
+ *
+ *  instant  a press                                  quick   a colour, a focus ring, something small leaving
+ *  base     a menu or row arriving, a pill moving    gentle  a dialog or a screen arriving
+ *  sheet    a sheet travelling from an edge
+ *
+ *  enter  decelerates into place   exit  accelerates away   move  from one place on screen to another
+ *  sheet  the long travel of a sheet
+ */
+@theme static {
+  --transition-duration-instant: 100ms;
+  --transition-duration-quick: 150ms;
+  --transition-duration-base: 200ms;
+  --transition-duration-gentle: 250ms;
+  --transition-duration-sheet: 300ms;
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-duration: var(--transition-duration-quick);
+  --default-transition-timing-function: var(--ease-enter);
+  /* How far a row, a screen, a revealed part or a new number travels as it arrives. None when motion is reduced.
+     Keyframes move with `transform`, so they never undo a `translate` a class or a finger has set. */
+  --motion-rise: 6px;
+  --motion-drop: -4px;
+  --motion-tick: 40%;
+  /* When the words of a row with a sliding pill change colour: about when the pill (lib/motion.ts SPRING.pill) is
+     half way. */
+  --motion-ink-delay: 40ms;
+  --animate-enter: rise-in var(--transition-duration-gentle) var(--ease-enter) both;
+  --animate-reveal: drop-in var(--transition-duration-base) var(--ease-enter) both;
+  --animate-fade: fade-in var(--transition-duration-base) var(--ease-enter) both;
+  --animate-tick: tick-in var(--transition-duration-base) var(--ease-enter) both;
+  /* The one loop: the dot that says the floor follows the clock. Slow, so it is seen without calling for the eye. */
+  --animate-live: live-ping 2.4s var(--ease-enter) infinite;
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-rise));
+    }
+  }
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-drop));
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes live-ping {
+    75%,
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
+  @keyframes tick-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-tick));
+    }
+  }
+}
+
 @theme inline {
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
@@ -190,6 +261,9 @@
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
+    /* Every control answers a tap itself (the `press` utility, its own colours); the grey flash of the browser on
+       top of that was a second, square answer. */
+    -webkit-tap-highlight-color: transparent;
   }
   /* A fieldset is as wide as its longest word by default, which pushes a narrow page sideways at a large text size. */
   fieldset {
@@ -211,10 +285,76 @@
   letter-spacing: -0.03em;
 }
 
+/*
+ * The feel of a press: whatever can be tapped gives a little under the finger, at once, and comes back. Large targets
+ * (a full-width row or card) give less, so they do not look like they are falling away.
+ */
+@utility press {
+  transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow, scale;
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    scale: var(--press-scale, 0.97);
+    transition-duration: var(--transition-duration-instant);
+  }
+}
+@utility press-soft {
+  --press-scale: 0.985;
+}
+
+/*
+ * The words of an item in a row with a sliding pill (`ActivePill`): they change colour as the pill passes under them,
+ * not when the tap lands, so they stay readable while it travels. A press still answers at once.
+ */
+/*
+ * An item of a row with a sliding pill. Its contents lie above the pill wherever the pill is on its way, also above
+ * the pill of a later item passing over this one; the row itself is `isolate`, so this layering stays inside it.
+ */
+@utility pill-item {
+  position: relative;
+  & > :not([data-slot="active-pill"]) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+@utility pill-ink {
+  transition-property: color, background-color, border-color, box-shadow, scale;
+  transition-duration: var(--transition-duration-instant), var(--transition-duration-instant), var(--transition-duration-instant), var(--transition-duration-instant), var(--transition-duration-quick);
+  transition-delay: var(--motion-ink-delay), var(--motion-ink-delay), var(--motion-ink-delay), var(--motion-ink-delay), 0s;
+  transition-timing-function: var(--ease-move);
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    scale: var(--press-scale, 0.97);
+  }
+}
+
+/*
+ * Less motion, not none (web.dev/articles/prefers-reduced-motion): nothing travels, grows or shrinks, and nothing loops;
+ * things still fade in and out and colours still change, so a change is still seen. Motion (the JS library) does the
+ * same through `MotionConfig reducedMotion="user"` (components/ui/motion-provider.tsx).
+ */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  *,
+  ::before,
+  ::after {
+    --motion-rise: 0px !important;
+    --motion-drop: 0px !important;
+    --motion-tick: 0px !important;
+    --press-scale: 1 !important;
+    --motion-ink-delay: 0ms !important;
+    /* The travel of tw-animate-css: a sheet or a menu fades where it will stand instead of sliding or zooming. */
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-exit-rotate: 0 !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-ping,
+  .animate-live,
+  .animate-pulse {
+    animation: none;
   }
 }
 

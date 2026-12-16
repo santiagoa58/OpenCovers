@@ -55,7 +55,7 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
         aria-label={t(mode === "dark" ? "onlinebooking.preview.darkLabel" : "onlinebooking.preview.label")}
         data-testid="theme-preview"
         data-mode={mode}
-        className="space-y-3.5 border p-4 text-sm shadow-sm transition-colors duration-200 sm:p-5"
+        className="space-y-3.5 border p-4 text-sm shadow-sm transition-colors duration-base sm:p-5"
         style={{ background: c.background, color: c.text, fontFamily: FONT_STACKS[theme.font], borderColor: c.border, borderRadius: radius }}
       >
         <div aria-hidden="true" className="space-y-3.5">
@@ -69,7 +69,7 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
               <div
                 key={day.number}
                 data-part={i === 0 ? "day-chosen" : "day"}
-                className="border py-1.5 text-center transition-colors duration-200"
+                className="border py-1.5 text-center transition-colors duration-base"
                 style={i === 0 ? chosen : box}
               >
                 <p className="text-[0.65rem] leading-none tracking-wide uppercase opacity-80">{day.name}</p>
@@ -83,7 +83,7 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
               <div
                 key={time}
                 data-part={time === CHOSEN ? "time-chosen" : "time"}
-                className="border py-2 text-center tabular-nums transition-colors duration-200"
+                className="border py-2 text-center tabular-nums transition-colors duration-base"
                 style={time === CHOSEN ? chosen : box}
               >
                 {displayTime(time)}
@@ -104,7 +104,7 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
             <div data-part="back" className="border px-3 py-2 text-center font-medium" style={box}>
               {t("onlinebooking.preview.back")}
             </div>
-            <div data-part="book" className="flex-1 border px-3 py-2 text-center font-medium transition-colors duration-200" style={chosen}>
+            <div data-part="book" className="flex-1 border px-3 py-2 text-center font-medium transition-colors duration-base" style={chosen}>
               {t("onlinebooking.preview.book")}
             </div>
           </div>

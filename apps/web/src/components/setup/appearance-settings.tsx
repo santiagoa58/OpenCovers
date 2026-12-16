@@ -46,7 +46,7 @@ export function AppearanceSettings({ onOpenBookingPageColor }: { /** Given to an
                   aria-pressed={chosen}
                   onClick={() => setColors(id)}
                   className={cn(
-                    "relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-sm transition-[border-color,box-shadow,transform] outline-none hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]",
+                    "relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-sm press press-soft outline-none hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                     chosen && "border-tint ring-1 ring-tint",
                   )}
                 >

@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import { DragHandle } from "@/components/ui/drag-handle";
+import { SWIPE_CONTENT_CLASS, SWIPE_OVERLAY_CLASS } from "@/components/ui/drag-motion";
 import { useDragDismiss } from "@/components/ui/use-drag-dismiss";
 import { t } from "@/i18n";
 
@@ -23,16 +24,17 @@ function SheetContent({
       <SheetPrimitive.Overlay
         ref={drag.overlayRef}
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] duration-300 dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+        className={cn("fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] dark:bg-black/60 fade-in-0 fade-out-0 data-[state=open]:animate-in data-[state=open]:duration-gentle data-[state=open]:ease-enter data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit", SWIPE_OVERLAY_CLASS)}
       />
       <SheetPrimitive.Content
         ref={drag.contentRef}
         data-slot="sheet-content"
         className={cn(
           // A sheet rising from the bottom on a phone, within reach of the thumb; a panel on the right from `sm` up.
-          "fixed z-50 flex w-full flex-col bg-background shadow-2xl outline-none duration-300 ease-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in motion-reduce:animate-none",
+          "fixed z-50 flex w-full flex-col bg-background shadow-2xl outline-none duration-sheet ease-sheet data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit motion-reduce:fade-in-0 motion-reduce:fade-out-0",
           "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-(--sheet-max-height) max-sm:rounded-t-3xl max-sm:border-t max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
           "sm:inset-y-0 sm:right-0 sm:max-w-md sm:border-l sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right",
+          SWIPE_CONTENT_CLASS,
           className,
         )}
         {...props}

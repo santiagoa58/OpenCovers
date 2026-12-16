@@ -4,6 +4,9 @@ import { ArmchairIcon, CheckCheckIcon } from "lucide-react";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
+import { AnimatedRow, AnimatedRows } from "@/components/ui/motion-list";
+import { Ticker } from "@/components/ui/ticker";
+import * as m from "motion/react-m";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
@@ -50,7 +53,8 @@ export function FloorServiceList({
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* `layoutScroll`: rows close gaps inside this scrolling box, so it is measured with its scroll. */}
+      <m.div layoutScroll className="min-h-0 flex-1 overflow-y-auto">
         {none ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">{t("floor.service.none")}</p>
         ) : (
@@ -59,7 +63,7 @@ export function FloorServiceList({
         {groups.later > 0 && (
           <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t("floor.service.more", { count: groups.later })}</p>
         )}
-      </div>
+      </m.div>
     </aside>
   );
 }
@@ -112,9 +116,11 @@ function Group({ title, count, children }: { title: string; count: number; child
     <section>
       <h3 className="sticky top-0 z-[2] flex items-center justify-between bg-muted/80 px-4 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur">
         {title}
-        <span className="tabular-nums">{count}</span>
+        <Ticker value={count} className="tabular-nums" />
       </h3>
-      <ul className="divide-y">{children}</ul>
+      <ul className="relative divide-y">
+        <AnimatedRows>{children}</AnimatedRows>
+      </ul>
     </section>
   );
 }
@@ -142,8 +148,8 @@ function Row({
   const back = dueBack(r);
   const point = () => onPoint(tables.length > 0 ? tables : null);
   return (
-    <li
-      className="animate-in fade-in-0 slide-in-from-left-1 duration-300 relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 max-2xs:flex-col max-2xs:items-stretch max-2xs:gap-2 has-[[data-row-open]:focus-visible]:bg-accent/60"
+    <AnimatedRow
+      className="relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 has-[[data-row-open]:active]:bg-muted max-2xs:flex-col max-2xs:items-stretch max-2xs:gap-2 has-[[data-row-open]:focus-visible]:bg-accent/60"
       onPointerEnter={point}
       onPointerLeave={() => onPoint(null)}
     >
@@ -192,6 +198,6 @@ function Row({
           {t(action === "seated" ? "agenda.action.seat" : "reservation.action.endShort")}
         </Button>
       )}
-    </li>
+    </AnimatedRow>
   );
 }

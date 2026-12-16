@@ -7,7 +7,7 @@ export function ScrollShadows({ more }: { more: { left: boolean; right: boolean 
       key={side}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-y-0 w-6 from-foreground/15 to-transparent transition-opacity duration-200",
+        "pointer-events-none absolute inset-y-0 w-6 from-foreground/15 to-transparent transition-opacity duration-base",
         side === "left" ? "left-0 bg-gradient-to-r" : "right-0 bg-gradient-to-l",
         more[side] ? "opacity-100" : "opacity-0",
       )}

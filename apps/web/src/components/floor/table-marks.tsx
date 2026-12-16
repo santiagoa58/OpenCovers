@@ -32,7 +32,7 @@ function NameTag({ table, facts }: { table: CanvasTable; facts: TableFacts }) {
       data-testid="floor-name-tag"
       aria-hidden="true"
       className={cn(
-        "animate-in fade-in-0 zoom-in-95 duration-200 absolute left-1/2 top-full z-[2] -mt-2.5 flex max-w-[8.5rem] -translate-x-1/2 flex-col items-center rounded-lg border bg-card px-2 py-0.5 text-center leading-tight text-card-foreground shadow-sm",
+        "animate-in fade-in-0 zoom-in-96 duration-base ease-enter absolute left-1/2 top-full z-[2] -mt-2.5 flex max-w-[8.5rem] -translate-x-1/2 flex-col items-center rounded-lg border bg-card px-2 py-0.5 text-center leading-tight text-card-foreground shadow-sm",
         TONE_TAG[facts.tone],
       )}
     >

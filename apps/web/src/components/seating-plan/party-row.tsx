@@ -5,6 +5,7 @@ import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
+import { AnimatedRow } from "@/components/ui/motion-list";
 import { useT, type Translate } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
 import { refOf, type PlanRow } from "@/lib/seating-draft";
@@ -167,13 +168,13 @@ export function PartyRow({
 }) {
   const displayTime = useTimeDisplay();
   return (
-    <li id={`plan-party-${row.ref}`} tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+    <AnimatedRow id={`plan-party-${row.ref}`} tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <button
         type="button"
         disabled={disabled}
         onClick={onOpen}
         className={cn(
-          "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:bg-accent disabled:opacity-60",
+          "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 active:bg-accent focus-visible:bg-accent disabled:opacity-60",
           mark === "conflict" && "bg-danger-soft/50",
         )}
       >
@@ -186,7 +187,7 @@ export function PartyRow({
       {problems.map((problem) => (
         <WaysOut key={problem.kind + JSON.stringify(problem.parties)} {...{ row, words, problem, disabled, onFix, onAddTable }} />
       ))}
-    </li>
+    </AnimatedRow>
   );
 }
 

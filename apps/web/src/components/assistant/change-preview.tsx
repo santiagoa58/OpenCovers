@@ -133,7 +133,7 @@ export function Preview({ call }: { call: ToolCall }) {
       data-pending-change
       aria-labelledby={headingId}
       className={cn(
-        "overflow-hidden rounded-xl border-2 bg-card shadow-sm duration-300 animate-in fade-in-0 slide-in-from-bottom-1",
+        "animate-enter overflow-hidden rounded-xl border-2 bg-card shadow-sm",
         destructive ? "border-destructive/50" : "border-tint/45",
       )}
     >

@@ -72,11 +72,11 @@ export function AssistantPanel({
     return (
       <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] duration-300 dark:bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 max-sm:hidden print:hidden" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] dark:bg-black/60 fade-in-0 fade-out-0 data-[state=open]:animate-in data-[state=open]:duration-gentle data-[state=open]:ease-enter data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit max-sm:hidden print:hidden" />
           <Dialog.Content
             id={ASSISTANT_PANEL_ID}
             aria-describedby={undefined}
-            className="fixed inset-0 z-50 flex h-dvh flex-col bg-background outline-none duration-200 data-[state=closed]:animate-out data-[state=open]:animate-in max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom sm:left-auto sm:w-[420px] sm:border-l sm:shadow-xl sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right print:hidden"
+            className="fixed inset-0 z-50 flex h-dvh flex-col bg-background outline-none duration-sheet ease-sheet data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit motion-reduce:fade-in-0 motion-reduce:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom sm:left-auto sm:w-[420px] sm:border-l sm:shadow-xl sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right print:hidden"
           >
             <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -98,7 +98,7 @@ export function AssistantPanel({
       id={ASSISTANT_PANEL_ID}
       aria-labelledby="assistant-panel-title"
       onKeyDown={onKeyDown}
-      className="sticky top-0 flex h-dvh w-[400px] max-w-full shrink-0 flex-col border-l bg-background duration-200 animate-in slide-in-from-right-8 fade-in-0 print:hidden"
+      className="sticky top-0 flex h-dvh w-[400px] max-w-full shrink-0 flex-col border-l bg-background animate-in duration-gentle ease-enter fade-in-0 slide-in-from-right-8 print:hidden"
     >
       <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b pr-3 pl-4">
         <div className="flex min-w-0 items-center gap-2.5">

@@ -28,7 +28,7 @@ export function Chip({
       />
       <span
         className={cn(
-          "inline-flex min-h-10 items-center gap-1.5 rounded-full border bg-card px-4 py-1.5 text-sm font-medium text-muted-foreground transition-colors",
+          "inline-flex min-h-10 items-center gap-1.5 rounded-full border bg-card px-4 py-1.5 text-sm font-medium text-muted-foreground press",
           "hover:bg-muted peer-checked:border-tint peer-checked:bg-primary peer-checked:text-primary-foreground",
           "peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50",
           // The tick is the second sign of "on", for people who do not tell the two fills apart.

@@ -8,7 +8,7 @@ export const MAX_PARTY = 99;
 
 /** A choice drawn as a chip over its (hidden) radio: filled when chosen, ringed when the keyboard is on it. */
 export const CHIP =
-  "flex cursor-pointer items-center justify-center border bg-card font-medium transition-colors select-none hover:bg-accent " +
+  "flex cursor-pointer items-center justify-center border bg-card font-medium press select-none hover:bg-accent " +
   "peer-checked:border-tint peer-checked:bg-primary peer-checked:text-primary-foreground " +
   "peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50";
 

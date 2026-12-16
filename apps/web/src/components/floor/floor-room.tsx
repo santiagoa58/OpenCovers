@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Ticker } from "@/components/ui/ticker";
 import { ArmchairIcon } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
@@ -73,7 +74,7 @@ function FloorLegend({ tables }: { tables: CanvasTable[] }) {
           return (
             <li key={tone} data-tone={tone} className={cn("inline-flex shrink-0 items-center gap-1.5", count === 0 && "text-muted-foreground")}>
               <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-[5px]", swatch)} />
-              <span className="font-semibold tabular-nums">{count}</span>
+              <Ticker value={count} className="font-semibold tabular-nums" />
               <span>{t(labelKey)}</span>
             </li>
           );

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog";
-import { DISMISS_FRACTION, FLICK_MIN_DISTANCE, FLICK_VELOCITY, dragOutcome, releaseVelocity } from "./drag-gesture";
+import { DISMISS_FRACTION, FLICK_MIN_DISTANCE, FLICK_VELOCITY, dragOutcome, releaseStrength, releaseVelocity, touchIntent } from "./drag-gesture";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 
 describe("dragOutcome", () => {
@@ -63,6 +63,42 @@ describe("releaseVelocity", () => {
   });
 });
 
+describe("releaseStrength", () => {
+  const height = 600;
+
+  it("keeps the usual pace after a slow release", () => {
+    expect(releaseStrength({ distance: 200, height, velocity: 0.1 })).toBe(1);
+  });
+
+  it("is shorter the harder the flick, and never below a fifth of the usual time", () => {
+    const firm = releaseStrength({ distance: 100, height, velocity: 2 });
+    const hard = releaseStrength({ distance: 100, height, velocity: 4 });
+    expect(firm).toBeLessThan(1);
+    expect(hard).toBeLessThan(firm);
+    expect(releaseStrength({ distance: 590, height, velocity: 50 })).toBeGreaterThanOrEqual(80 / 360);
+  });
+
+  it("keeps the usual pace when nothing is left to travel", () => {
+    expect(releaseStrength({ distance: height, height, velocity: 3 })).toBe(1);
+  });
+});
+
+describe("touchIntent", () => {
+  it("decides on the first real move when nothing scrolls sideways", () => {
+    expect(touchIntent(1, 1, false)).toBe("undecided");
+    expect(touchIntent(1, 3, false)).toBe("pull");
+    expect(touchIntent(0, -3, false)).toBe("scroll");
+    expect(touchIntent(4, 3, false)).toBe("scroll");
+  });
+
+  it("over a sideways scroller, waits until one direction has clearly won", () => {
+    expect(touchIntent(4, 5, true)).toBe("undecided");
+    expect(touchIntent(9, 6, true)).toBe("scroll");
+    expect(touchIntent(7, 6, true)).toBe("pull");
+    expect(touchIntent(2, -8, true)).toBe("scroll");
+  });
+});
+
 /** A phone, or not: the gesture asks the same media query as Tailwind's `max-sm`. */
 function screenIs(phone: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -79,14 +115,14 @@ function pull(from: Element, by: number, ms: number, { letGo = true }: { letGo?:
   sheet.getBoundingClientRect = () => ({ height: 600, top: 200, bottom: 800, left: 0, right: 390, width: 390, x: 0, y: 200, toJSON: () => ({}) });
   let now = 1000;
   const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
-  const pointer = { pointerId: 1, isPrimary: true, button: 0, clientX: 195 };
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 195 };
   fireEvent.pointerDown(from, { ...pointer, clientY: 210 });
   const steps = 10;
   for (let step = 1; step <= steps; step++) {
     now = 1000 + (ms * step) / steps;
     fireEvent.pointerMove(from, { ...pointer, clientY: 210 + (by * step) / steps });
   }
-  if (letGo) fireEvent.pointerUp(from, { ...pointer, clientY: 210 + by });
+  if (letGo) fireEvent.pointerUp(from, { ...pointer, buttons: 0, clientY: 210 + by });
   clock.mockRestore();
   return sheet;
 }
@@ -138,9 +174,13 @@ describe("pulling a sheet down on a phone", () => {
     const onOpenChange = vi.fn();
     render(<TheSheet onOpenChange={onOpenChange} />);
     const sheet = pull(handleOf(screen.getByRole("dialog")), 80, 2000, { letGo: false });
-    expect(sheet.style.translate).toBe("0px 80px");
+    // The first 8 pixels are the slop: the sheet follows from there, so it does not jump.
+    expect(sheet.style.getPropertyValue("--sheet-swipe-y")).toBe("72px");
+    expect(sheet).toHaveAttribute("data-swipe", "drag");
     fireEvent.pointerUp(handleOf(sheet), { pointerId: 1, isPrimary: true, button: 0, clientY: 290 });
-    expect(sheet.style.translate).toMatch(/^0px( 0px)?$/);
+    // jsdom has no stylesheet, so the way back takes no time: the sheet is at rest at once.
+    expect(sheet).not.toHaveAttribute("data-swipe");
+    expect(sheet.style.getPropertyValue("--sheet-swipe-y")).toBe("");
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -155,7 +195,7 @@ describe("pulling a sheet down on a phone", () => {
     const onOpenChange = vi.fn();
     render(<TheSheet onOpenChange={onOpenChange} />);
     const sheet = pull(screen.getByRole("button", { name: "Rename" }), 300, 2000);
-    expect(sheet.style.translate).toBe("");
+    expect(sheet).not.toHaveAttribute("data-swipe");
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -179,7 +219,7 @@ describe("pulling a sheet down on a phone", () => {
     const sheet = pull(handleOf(screen.getByRole("dialog")), 300, 2000);
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(sheet).toHaveAttribute("data-state", "open");
-    expect(sheet.style.translate).toMatch(/^0px( 0px)?$/);
+    expect(sheet).not.toHaveAttribute("data-swipe");
   });
 
   it("hides the handle from a screen reader and keeps the X as the named way out", () => {
@@ -203,7 +243,7 @@ describe("from a tablet up", () => {
     const onOpenChange = vi.fn();
     render(<TheSheet onOpenChange={onOpenChange} />);
     const sheet = pull(handleOf(screen.getByRole("dialog")), 300, 2000);
-    expect(sheet.style.translate).toBe("");
+    expect(sheet).not.toHaveAttribute("data-swipe");
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
@@ -227,7 +267,7 @@ describe("a dialog that has no X", () => {
     const dialog = screen.getByRole("dialog");
     expect(handleOf(dialog)).toBeNull();
     pull(screen.getByText("Edit seating plan"), 300, 2000);
-    expect(dialog.style.translate).toBe("");
+    expect(dialog).not.toHaveAttribute("data-swipe");
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

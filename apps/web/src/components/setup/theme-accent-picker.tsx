@@ -19,7 +19,7 @@ function AccentSwatches({ accent, onPick }: { accent: string | null; onPick: (he
           title={t(ACCENT_NAMES[option.id])}
           onClick={() => onPick(option.hex)}
           className={cn(
-            "grid size-11 place-items-center rounded-full border border-foreground/15 text-white transition-transform outline-none hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:size-10",
+            "grid size-11 place-items-center rounded-full border border-foreground/15 text-white press outline-none hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:size-10",
             accent === option.hex && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
           )}
           style={{ background: option.hex }}
@@ -38,7 +38,7 @@ function CustomSwatch({ accent, custom, value, onPick }: { accent: string | null
     <label
       title={t("onlinebooking.accent.custom")}
       className={cn(
-        "relative grid size-11 cursor-pointer place-items-center rounded-full border border-dashed border-muted-foreground/60 text-muted-foreground transition-transform hover:scale-105 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 sm:size-10",
+        "relative grid size-11 cursor-pointer place-items-center rounded-full border border-dashed border-muted-foreground/60 text-muted-foreground press hover:scale-105 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 sm:size-10",
         custom && "border-solid border-transparent text-white ring-2 ring-foreground ring-offset-2 ring-offset-card",
       )}
       style={custom ? { background: accent ?? undefined } : undefined}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { InlineAlert } from "@/components/inline-alert";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -25,12 +26,15 @@ export function ReservationPanel({
   onMoveOnFloor?: (reservation: Reservation) => void;
   readOnly?: boolean;
 }) {
+  // While the sheet slides away it still shows the reservation it held, so it does not shrink on its way out.
+  const [shownId, setShownId] = useState(reservationId);
+  if (reservationId !== null && reservationId !== shownId) setShownId(reservationId);
   const { data, isPending, isError } = useQuery({
-    queryKey: ["reservation", venueId, reservationId],
-    queryFn: () => api.getReservation(venueId, reservationId as string),
+    queryKey: ["reservation", venueId, shownId],
+    queryFn: () => api.getReservation(venueId, shownId as string),
     enabled: reservationId !== null,
   });
-  const reservation = reservationId !== null && data?.id === reservationId ? data : undefined;
+  const reservation = shownId !== null && data?.id === shownId ? data : undefined;
 
   return (
     <Sheet open={reservationId !== null} onOpenChange={(open) => !open && onClose()}>

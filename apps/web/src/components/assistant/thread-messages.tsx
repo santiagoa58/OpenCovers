@@ -14,11 +14,14 @@ import { useAssistantSession } from "./session";
 import { messageText } from "./thread-text";
 import { useBeside } from "./use-beside";
 
-/** Something the person said. `waiting` is a message that will be sent once a held cancellation has been applied. */
-export function Said({ text: value, files = [], waiting = false }: { text: string; files?: FileUIPart[]; waiting?: boolean }) {
+/**
+ * Something the person said. `waiting` is a message that will be sent once a held cancellation has been applied.
+ * `fresh`: it was just said, so it arrives rather than being there.
+ */
+export function Said({ text: value, files = [], waiting = false, fresh = false }: { text: string; files?: FileUIPart[]; waiting?: boolean; fresh?: boolean }) {
   const t = useT();
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={cn("flex flex-col items-end gap-1", fresh && "animate-enter")}>
       <p
         className={cn(
           "max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground",
@@ -111,11 +114,12 @@ function blocksOf(message: UIMessage, live: boolean): ReactNode[] {
   return blocks;
 }
 
-export function Message({ message, live }: { message: UIMessage; live: boolean }) {
+/** One message of the thread. `fresh`: it came while the thread was open, so it arrives rather than being there. */
+export function Message({ message, live, fresh = false }: { message: UIMessage; live: boolean; fresh?: boolean }) {
   const t = useT();
   const beside = useBeside();
   const setOpen = useAssistantStore((state) => state.setOpen);
-  if (message.role === "user") return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} />;
+  if (message.role === "user") return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} fresh={fresh} />;
   if (message.role !== "assistant") return null;
 
   const blocks = blocksOf(message, live);
@@ -129,5 +133,5 @@ export function Message({ message, live }: { message: UIMessage; live: boolean }
     );
   }
 
-  return blocks.length > 0 ? <div className="space-y-2.5">{blocks}</div> : null;
+  return blocks.length > 0 ? <div className={cn("space-y-2.5", fresh && "animate-enter")}>{blocks}</div> : null;
 }

@@ -43,7 +43,7 @@ export function TableTop({
         chairPositions(shape, table.seats, size).map((c) => (
           <div
             key={`${c.x}:${c.y}`}
-            className={cn("absolute h-[15px] w-[17px] rounded-[5px] border transition-colors", TONE_CHAIR[facts.paint])}
+            className={cn("absolute h-[15px] w-[17px] rounded-[5px] border transition-colors duration-base", TONE_CHAIR[facts.paint])}
             style={{
               left: NODE / 2 + c.x - 8.5,
               top: NODE / 2 + c.y - 7.5,
@@ -53,7 +53,7 @@ export function TableTop({
         ))}
       <div
         className={cn(
-          "absolute flex flex-col items-center justify-center border-2 text-center transition-colors group-focus-visible:ring-[3px] group-focus-visible:ring-foreground group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background",
+          "absolute flex flex-col items-center justify-center border-2 text-center transition-colors duration-base group-focus-visible:ring-[3px] group-focus-visible:ring-foreground group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background",
           "shadow-[0_1px_3px_rgb(0_0_0/0.16)]",
           rounding(shape),
           facts.closedHere ? "border-dashed border-foreground/60 bg-muted text-foreground" : TONE_TOP[facts.paint],

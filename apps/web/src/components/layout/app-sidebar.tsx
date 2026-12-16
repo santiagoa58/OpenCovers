@@ -1,6 +1,8 @@
+import { useId } from "react";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { cn } from "cn";
 import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
+import { ActivePill } from "@/components/ui/active-pill";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LanguageSelect } from "./language-select";
 import { ThemeToggle } from "./theme-toggle";
@@ -21,8 +23,9 @@ function NavList({
   collapsed?: boolean;
 }) {
   const t = useT();
+  const group = useId();
   return (
-    <nav aria-label={t("layout.nav.main")} className="flex-1 space-y-1 overflow-y-auto p-3">
+    <nav aria-label={t("layout.nav.main")} className="isolate flex-1 space-y-1 overflow-y-auto p-3">
       {NAV.filter((item) => !item.adminOnly || role === "admin").map((item) => {
         const isActive = active === item.id;
         return (
@@ -33,16 +36,16 @@ function NavList({
             aria-current={isActive ? "page" : undefined}
             title={collapsed ? t(item.labelKey) : undefined}
             className={cn(
-              "relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 max-lg:py-3.5 max-lg:text-base",
+              "pill-item flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground outline-none pill-ink press-soft hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 max-lg:py-3.5 max-lg:text-base",
               collapsed && "justify-center px-0",
-              isActive && "bg-accent text-accent-foreground",
+              isActive && "text-accent-foreground hover:bg-transparent",
             )}
           >
+            {/* The lit row and its bar slide together to the screen that is opened. */}
             {isActive && (
-              <span
-                aria-hidden="true"
-                className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-primary"
-              />
+              <ActivePill group={group} value={item.id} className="rounded-lg bg-accent">
+                <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-primary" />
+              </ActivePill>
             )}
             <item.icon className="size-[1.125rem] shrink-0" />
             <span className={cn(collapsed && "sr-only")}>{t(item.labelKey)}</span>
@@ -70,7 +73,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "theme-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col border-r transition-[width] duration-200 print:hidden lg:flex",
+        "theme-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col border-r print:hidden lg:flex",
         collapsed ? "w-[4.5rem]" : "w-60",
       )}
     >

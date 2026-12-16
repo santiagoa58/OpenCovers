@@ -26,7 +26,7 @@ export function Welcome({ onPick, disabled }: { onPick: (text: string) => void; 
               type="button"
               disabled={disabled}
               onClick={() => onPick(t(key))}
-              className="w-full rounded-xl border bg-card px-3.5 py-2.5 text-left text-sm shadow-xs transition-colors outline-none hover:border-ring/50 hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="w-full rounded-xl border bg-card px-3.5 py-2.5 text-left text-sm shadow-xs press press-soft outline-none hover:border-ring/50 hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               {t(key)}
             </button>

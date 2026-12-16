@@ -41,7 +41,7 @@ export function DashboardContent({ open, active, planDate }: { open: ReturnType<
   return (
     // Keyed by screen, so each one arrives with the same short rise instead of snapping in. Keyed by
     // restaurant too: what a screen had selected, typed or opened belongs to the restaurant it was for.
-    <div key={`${openVenueId}:${planDate ?? active}`} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
+    <div key={`${openVenueId}:${planDate ?? active}`} className="animate-enter">
       <Screen venueId={openVenueId} timezone={timezone} role={role} active={active} planDate={planDate} />
     </div>
   );

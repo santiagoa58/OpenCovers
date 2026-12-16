@@ -30,12 +30,12 @@ export function Pill({
     <span
       className={cn(
         // With very large text a long pill wraps inside its row instead of pushing the row wider than the screen.
-        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap max-2xs:rounded-xl max-2xs:whitespace-normal",
+        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-base max-2xs:rounded-xl max-2xs:whitespace-normal",
         t.pill,
         className,
       )}
     >
-      {dot && <span aria-hidden="true" className={cn("size-1.5 rounded-full", t.dot)} />}
+      {dot && <span aria-hidden="true" className={cn("size-1.5 rounded-full transition-colors duration-base", t.dot)} />}
       {children}
     </span>
   );

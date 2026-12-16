@@ -8,6 +8,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import { DragHandle } from "@/components/ui/drag-handle"
+import { SWIPE_CONTENT_CLASS, SWIPE_OVERLAY_CLASS } from "@/components/ui/drag-motion"
 import { useDragDismiss } from "@/components/ui/use-drag-dismiss"
 
 function Dialog({
@@ -42,7 +43,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 dark:bg-black/70 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-black/50 dark:bg-black/70 fade-in-0 fade-out-0 data-[state=open]:animate-in data-[state=open]:duration-gentle data-[state=open]:ease-enter data-[state=closed]:animate-out data-[state=closed]:duration-base data-[state=closed]:ease-exit",
         className
       )}
       {...props}
@@ -86,15 +87,16 @@ function DialogContent({
   const returnTo = React.useRef<HTMLElement | null>(null)
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay ref={drag.overlayRef} />
+      <DialogOverlay ref={drag.overlayRef} className={SWIPE_OVERLAY_CLASS} />
       <DialogPrimitive.Content
         ref={drag.contentRef}
         data-slot="dialog-content"
         className={cn(
-          "fixed z-50 grid w-full grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain border bg-background p-6 shadow-lg outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+          "fixed z-50 grid w-full grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain border bg-background p-6 shadow-lg outline-none data-[state=open]:animate-in data-[state=open]:ease-enter data-[state=closed]:animate-out data-[state=closed]:ease-exit motion-reduce:fade-in-0 motion-reduce:fade-out-0",
           // On a phone a dialog rises from the bottom edge, where the thumb is; from `sm` up it is centred.
-          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-(--sheet-max-height) max-sm:rounded-t-3xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:duration-300 max-sm:ease-out max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
-          "sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl sm:duration-200 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-(--sheet-max-height) max-sm:rounded-t-3xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:duration-sheet max-sm:data-[state=open]:ease-sheet max-sm:data-[state=closed]:duration-base max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
+          "sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl sm:duration-gentle sm:fade-in-0 sm:fade-out-0 sm:zoom-in-96 sm:zoom-out-96 sm:data-[state=closed]:duration-quick",
+          SWIPE_CONTENT_CLASS,
           className
         )}
         onCloseAutoFocus={(event) => {

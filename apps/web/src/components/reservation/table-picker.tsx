@@ -9,7 +9,7 @@ import { type NoticeKind, type PickerState, pickerState, takenTables } from "./t
 
 /** The one-tap answer beside the line above the grid: take the best fit, or keep only the tables the party needs. */
 const CHIP =
-  "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-tint/30 bg-accent px-3.5 text-sm font-medium text-accent-foreground transition-colors outline-none hover:border-tint focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98] sm:min-h-9";
+  "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-tint/30 bg-accent px-3.5 text-sm font-medium text-accent-foreground press outline-none hover:border-tint focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9";
 
 /**
  * The venue's tables as an even grid of choices, grouped by zone. Every choice says the same three things in the

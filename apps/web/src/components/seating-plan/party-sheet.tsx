@@ -120,7 +120,7 @@ function TimeSection({ row, venueId, date, onPatch }: Omit<FieldsProps, "state">
         className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {t("seating.party.changeTime")}
-        <ChevronDownIcon aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform", timeOpen && "rotate-180")} />
+        <ChevronDownIcon aria-hidden="true" className={cn("size-4 text-muted-foreground transition-transform duration-base", timeOpen && "rotate-180")} />
       </button>
       {timeOpen && (
         <div className="mt-2 space-y-1.5">

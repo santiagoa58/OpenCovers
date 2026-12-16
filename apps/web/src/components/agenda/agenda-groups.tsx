@@ -2,6 +2,8 @@ import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 import type { useReservationActions } from "@/hooks/use-reservation-actions";
 import { Button } from "@/components/ui/button";
+import { AnimatedRows } from "@/components/ui/motion-list";
+import { Ticker } from "@/components/ui/ticker";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { ReservationRow } from "./reservation-row";
@@ -15,12 +17,15 @@ type RowListProps = {
   readOnly: boolean;
   /** The floor layout on at a booking's time does not offer its tables. */
   isDisplaced: (r: Reservation) => boolean;
+  /** The list is being narrowed by a search: rows that no longer match go at once. */
+  searching: boolean;
 };
 
-function RowList({ items, tableNames, targets, actions, readOnly, isDisplaced }: RowListProps) {
+function RowList({ items, tableNames, targets, actions, readOnly, isDisplaced, searching }: RowListProps) {
   const { setAssigning, setCancelling, setEditing, setTracing, setOpenId } = targets;
   return (
-    <ul className="@container/agenda divide-y overflow-hidden rounded-xl border bg-card">
+    <ul className="@container/agenda relative divide-y overflow-hidden rounded-xl border bg-card">
+      <AnimatedRows quick={searching}>
       {items.map((r) => (
         <ReservationRow
           key={r.id}
@@ -36,6 +41,7 @@ function RowList({ items, tableNames, targets, actions, readOnly, isDisplaced }:
           readOnly={readOnly}
         />
       ))}
+      </AnimatedRows>
     </ul>
   );
 }
@@ -45,12 +51,12 @@ const sumCovers = (items: Reservation[]) => items.reduce((n, r) => n + r.partySi
 export function ServiceGroup({ service, ...list }: RowListProps & { service: string }) {
   const t = useT();
   return (
-    <section className="space-y-2">
+    <section className="animate-fade space-y-2">
       <div className="flex items-baseline justify-between gap-3 px-1">
         <h2 className="font-display text-lg first-letter:uppercase">{service || t("agenda.service")}</h2>
-        <span className="text-sm text-muted-foreground tabular-nums">
+        <Ticker value={`${list.items.length}:${sumCovers(list.items)}`} className="text-sm text-muted-foreground tabular-nums">
           {t("agenda.bookings", { count: list.items.length })} · {t("agenda.covers", { count: sumCovers(list.items) })}
-        </span>
+        </Ticker>
       </div>
       <RowList {...list} />
     </section>
@@ -66,12 +72,16 @@ export function GoneGroup({ open, onToggle, ...list }: RowListProps & { open: bo
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-h-10 w-full items-center gap-2 rounded-lg px-1 text-left text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="flex min-h-10 w-full items-center gap-2 rounded-lg px-1 text-left text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <ChevronRightIcon className={cn("size-4 transition-transform", open && "rotate-90")} aria-hidden="true" />
+        <ChevronRightIcon className={cn("size-4 transition-transform duration-base", open && "rotate-90")} aria-hidden="true" />
         {t("agenda.gone", { count: list.items.length })}
       </button>
-      {open && <RowList {...list} />}
+      {open && (
+        <div className="animate-reveal">
+          <RowList {...list} />
+        </div>
+      )}
     </section>
   );
 }
@@ -92,7 +102,9 @@ export function DaySummary({ bookings, covers }: { bookings: number; covers: num
   const t = useT();
   return (
     <p className="px-1 text-sm text-muted-foreground tabular-nums" data-testid="agenda-summary">
-      {t("agenda.bookings", { count: bookings })} · {t("agenda.covers", { count: covers })}
+      <Ticker value={`${bookings}:${covers}`}>
+        {t("agenda.bookings", { count: bookings })} · {t("agenda.covers", { count: covers })}
+      </Ticker>
     </p>
   );
 }

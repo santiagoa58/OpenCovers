@@ -54,7 +54,7 @@ export function SearchResults({ listId, shown, current, none, typed, tabLabel, o
   const t = useT();
   return (
     // Above the tabs, which stay fixed under the top bar, and below the top bar itself.
-    <div className="absolute inset-x-0 top-full z-[7] mt-2 animate-in rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg duration-150 fade-in-0 slide-in-from-top-1">
+    <div className="absolute inset-x-0 top-full z-[7] mt-2 animate-reveal rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg">
       {none && <p className="px-3 pt-2 pb-1.5 text-sm text-muted-foreground">{t("setup.find.none", { query: typed })}</p>}
       <div id={`${listId}-list`} role="listbox" aria-label={t("setup.find.results")}>
         {shown.map((entry, index) => (
