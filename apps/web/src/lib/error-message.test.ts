@@ -62,7 +62,7 @@ describe("authErrorMessage", () => {
       "Invalid email or password",
     );
     expect(authErrorMessage({ status: 400 }, "f")).toBe("f");
-    expect(authErrorMessage({ status: 500 }, "f")).toMatch(/not responding/i);
+    expect(authErrorMessage({ status: 500 }, "f")).toMatch(/isn't responding/i);
   });
 
   it("falls back to the API catalog for an API code with no auth entry", () => {

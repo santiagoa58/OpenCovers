@@ -84,7 +84,7 @@ describe("invitation redeem flow", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
-      (await screen.findAllByText("This invitation link is not valid. Ask for a new one.")).length,
+      (await screen.findAllByText("This invitation link doesn't work. Ask for a new one.")).length,
     ).toBeGreaterThan(0);
   });
 
@@ -132,7 +132,7 @@ describe("invitation redeem flow", () => {
     await user.click(screen.getByRole("button", { name: "Join" }));
 
     expect(
-      await screen.findByText("This invitation link is not valid. Ask for a new one."),
+      await screen.findByText("This invitation link doesn't work. Ask for a new one."),
     ).toBeInTheDocument();
     expect(screen.queryByText("dashboard")).not.toBeInTheDocument();
   });

@@ -65,7 +65,7 @@ describe("SignInForm", () => {
     await user.type(screen.getByLabelText("Password"), "hunter2hunter2");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByText("Can't reach the server. Check your connection and try again in a moment.")).toBeInTheDocument();
+    expect(await screen.findByText("Can't connect to OpenCovers. Check your connection.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 
@@ -78,7 +78,7 @@ describe("SignInForm", () => {
     await user.type(screen.getByLabelText("Password"), "hunter2hunter2");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByText("The server is not responding right now. Try again in a moment.")).toBeInTheDocument();
+    expect(await screen.findByText("OpenCovers isn't responding. Try again in a moment.")).toBeInTheDocument();
   });
 
   it("shows a refused sign-in once, as an alert next to the form, and not also as a toast", async () => {
@@ -107,7 +107,7 @@ describe("SignInForm", () => {
     await user.type(screen.getByLabelText("Password"), "hunter2hunter2");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("The server is not responding");
+    expect(await screen.findByRole("alert")).toHaveTextContent("OpenCovers isn't responding");
     expect(toastError).not.toHaveBeenCalled();
     toastError.mockRestore();
   });

@@ -36,11 +36,11 @@ describe("elapsed", () => {
   it("shortens a wait to minutes, hours or days", () => {
     const now = Date.parse("2026-11-18T12:00:00Z");
     const ago = (min: number) => new Date(now - min * 60000).toISOString();
-    expect(elapsed(ago(0), now)).toBe("<1m");
-    expect(elapsed(ago(12), now)).toBe("12m");
-    expect(elapsed(ago(65), now)).toBe("1h 5m");
-    expect(elapsed(ago(120), now)).toBe("2h");
-    expect(elapsed(ago(60 * 49), now)).toBe("2d");
-    expect(elapsed(ago(-5), now)).toBe("<1m");
+    expect(elapsed(ago(0), now)).toBe("under 1 min");
+    expect(elapsed(ago(12), now)).toBe("12 min");
+    expect(elapsed(ago(65), now)).toBe("1 h 5 min");
+    expect(elapsed(ago(120), now)).toBe("2 h");
+    expect(elapsed(ago(60 * 49), now)).toBe("2 d");
+    expect(elapsed(ago(-5), now)).toBe("under 1 min");
   });
 });

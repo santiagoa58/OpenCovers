@@ -43,7 +43,7 @@ describe("Sign-in in Spanish", () => {
     await user.type(screen.getByLabelText("Email"), "a@example.com");
     await user.type(screen.getByLabelText("Contraseña"), "hunter2hunter2");
     await user.click(screen.getAllByRole("button", { name: "Iniciar sesión" })[0]);
-    expect(await screen.findByText("Email o contraseña incorrectos")).toBeInTheDocument();
+    expect(await screen.findByText("El email o la contraseña no son correctos.")).toBeInTheDocument();
   });
 
   it("says the server cannot be reached in Spanish", () => {

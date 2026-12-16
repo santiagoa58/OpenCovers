@@ -132,7 +132,7 @@ describe("TablePicker", () => {
 
   it("joins a table while the party does not fit, drops a chosen one and takes the best fit in one tap", async () => {
     const { onChange, user } = setup({ selected: ["t1"] });
-    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("T1 · 2 seats: not enough for 4 guests");
+    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("T1 · 2 seats, not enough for 4 guests");
     await user.click(screen.getByRole("button", { name: /^P1,/ }));
     // T1 was too small and P1 seats the four alone, so it takes T1's place.
     expect(onChange).toHaveBeenLastCalledWith(["p1"]);

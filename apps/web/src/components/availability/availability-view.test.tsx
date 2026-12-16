@@ -238,7 +238,7 @@ describe("AvailabilityView", () => {
       const { user } = open("/?view=availability");
       await user.click(await screen.findByRole("button", { name: "20:00" }));
       const form = await screen.findByRole("dialog");
-      expect(within(form).queryByRole("button", { name: "See every free time" })).not.toBeInTheDocument();
+      expect(within(form).queryByRole("button", { name: "See all free times" })).not.toBeInTheDocument();
     });
   });
 

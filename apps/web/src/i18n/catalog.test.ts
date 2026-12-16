@@ -65,9 +65,9 @@ describe("translateIn", () => {
   it("picks the plural form of the language", () => {
     expect(translateIn("en", "common.guests", { count: 1 })).toBe("1 guest");
     expect(translateIn("en", "common.guests", { count: 3 })).toBe("3 guests");
-    expect(translateIn("es", "common.guests", { count: 1 })).toBe("1 comensal");
-    expect(translateIn("es", "common.guests", { count: 0 })).toBe("0 comensales");
-    expect(translateIn("es", "common.guests", { count: 2 })).toBe("2 comensales");
+    expect(translateIn("es", "common.guests", { count: 1 })).toBe("1 persona");
+    expect(translateIn("es", "common.guests", { count: 0 })).toBe("0 personas");
+    expect(translateIn("es", "common.guests", { count: 2 })).toBe("2 personas");
   });
 
   it("falls back to English and then to the key, so a gap shows and does not crash", () => {

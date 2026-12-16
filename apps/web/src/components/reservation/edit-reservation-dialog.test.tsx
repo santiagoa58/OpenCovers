@@ -42,11 +42,11 @@ describe("EditReservationDialog", () => {
   it("shows the recorded details, the note limit and the health data warning", () => {
     setup();
 
-    expect(screen.getByText("Update the details recorded for Jane Doe.")).toBeInTheDocument();
+    expect(screen.getByText("Change the details for Jane Doe.")).toBeInTheDocument();
     expect(screen.getByLabelText("Staff note")).toHaveValue("Window seat");
     expect(screen.getByLabelText("Staff note")).toHaveAttribute("maxlength", "500");
     expect(
-      screen.getByText("Optional instructions for staff, up to 500 characters. Do not include sensitive personal or health information."),
+      screen.getByText("Up to 500 characters. Don't include health or other sensitive personal details."),
     ).toBeInTheDocument();
   });
 
@@ -59,7 +59,7 @@ describe("EditReservationDialog", () => {
     const { api, onOpenChange, user } = setup();
 
     await user.click(screen.getByRole("combobox", { name: "Contact consent" }));
-    await user.click(await screen.findByRole("option", { name: "Granted" }));
+    await user.click(await screen.findByRole("option", { name: "Agreed" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -174,7 +174,7 @@ describe("EditReservationDialog", () => {
 
     // The reason stays inside the dialog, next to Save, and says what to try: it is not a notice that goes away.
     const alert = await within(screen.getByRole("dialog")).findByRole("alert");
-    expect(alert).toHaveTextContent("Could not update the reservation. Try again in a moment.");
+    expect(alert).toHaveTextContent("Couldn't update the reservation. Try again in a moment.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
