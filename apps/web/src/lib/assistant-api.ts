@@ -39,7 +39,22 @@ export async function getAssistantCatalog(venueId: string): Promise<AssistantCat
 }
 
 /** What a change made through the assistant can alter on the other screens. */
-const VENUE_DATA = ["agenda", "floor", "availability", "preshift", "waitlist", "reservation", "table-availability", "pacing"];
+const VENUE_DATA = [
+  "agenda",
+  "floor",
+  "availability",
+  "preshift",
+  "waitlist",
+  "reservation",
+  "table-availability",
+  "pacing",
+  "tables",
+  "services",
+  "config",
+  "online-booking",
+  "public-profile",
+  "members",
+];
 
 /** Reload every screen's view of the venue after a change was applied or undone. */
 export function refreshVenueData(queryClient: QueryClient, venueId: string): Promise<unknown> {

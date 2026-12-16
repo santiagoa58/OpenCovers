@@ -42,15 +42,19 @@ interface PartyFields {
   keepAtTable?: boolean;
 }
 interface EditInput {
+  date: string;
   add?: ({ name: string; guests: number; time: string; note?: string } & PartyFields)[];
   change?: ({ partyId: string; time?: string; guests?: number } & PartyFields)[];
   remove?: string[];
 }
 
-interface Context {
+export interface PlanContext {
   venueId: string;
   queryClient: QueryClient;
+  /** Whether the conversation that asked is over. A call that was still reading then changes nothing. */
+  closed?: () => boolean;
 }
+type Context = PlanContext;
 
 /** A call the plan cannot follow. The assistant reads the code and says it in its own words. */
 class Refused extends Error {
@@ -68,12 +72,13 @@ const openDate = () => {
 };
 
 /** The day's data as the worksheet has it, read again so an answer never rests on an old screen. */
-async function dayOf({ venueId, queryClient }: Context, date: string) {
+async function dayOf({ venueId, queryClient, closed }: Context, date: string) {
   const [day, { tables }, config] = await Promise.all([
     queryClient.fetchQuery({ queryKey: dayKey(venueId, date), queryFn: () => readDay(venueId, date), staleTime: 0 }),
     queryClient.fetchQuery({ queryKey: ["tables", venueId], queryFn: () => api.listTables(venueId) }),
     queryClient.fetchQuery({ queryKey: ["config", venueId], queryFn: () => api.getConfig(venueId) }),
   ]);
+  if (closed?.()) throw new Refused("conversation_closed");
   const stored = day.reservations.filter((row) => row.date === date);
   return { tables, rowsOf: (plan: Plan) => planRows(plan, stored, config.turnTimes) };
 }
@@ -198,14 +203,17 @@ function edited(plan: Plan, input: EditInput, day: Day): Plan {
 }
 
 function openable(date: string) {
+  if (!validDate(date)) throw new Refused("not_a_date", date);
   if (date < todayIso()) throw new Refused("day_is_over");
   if (openDate() !== date) setUrlParams({ plan: date });
 }
 
-function planned(): string {
-  const date = openDate();
-  if (!date) throw new Refused("no_plan_is_open");
-  return date;
+/** The day a call is about, which has to be the one on screen: the person may have gone to another one meanwhile. */
+function planned(input: unknown): string {
+  const open = openDate();
+  if (!open) throw new Refused("no_plan_is_open");
+  if ((input as { date?: string }).date !== open) throw new Refused("another_day_is_open", open);
+  return open;
 }
 
 async function run(name: PlanTool, input: unknown, context: Context): Promise<object> {
@@ -218,18 +226,18 @@ async function run(name: PlanTool, input: unknown, context: Context): Promise<ob
       return stateOf(context, date, await dayOf(context, date), false);
     }
     case "readSeatingPlan": {
-      const date = planned();
+      const date = planned(input);
       return stateOf(context, date, await dayOf(context, date), true);
     }
     case "editSeatingPlan": {
-      const date = planned();
+      const date = planned(input);
       const day = await dayOf(context, date);
       unlocked(venueId, date);
       store.edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
       return stateOf(context, date, day, false);
     }
     case "suggestSeatingPlan": {
-      const date = planned();
+      const date = planned(input);
       const { seatFirst } = input as { seatFirst?: SeatFirst };
       const key = planKey(venueId, date);
       const day = await dayOf(context, date);
@@ -237,6 +245,7 @@ async function run(name: PlanTool, input: unknown, context: Context): Promise<ob
       const rows = day.rowsOf(asked.plan);
       const first = seatFirst ?? asked.seatFirst;
       const answer: PlanAnswer = await api.checkSeatingPlan(venueId, checkRequest(asked.plan, rows, date, "suggest", first));
+      if (context.closed?.()) throw new Refused("conversation_closed");
       // The person went on working meanwhile: this answer is about a plan that is no longer there.
       if (unlocked(venueId, date).plan !== asked.plan) throw new Refused("plan_changed_meanwhile");
       const { moves, moved, seated, edits } = readSuggestion(answer, rows);
@@ -255,6 +264,9 @@ async function run(name: PlanTool, input: unknown, context: Context): Promise<ob
       const date = forDate ?? openDate() ?? list.date;
       if (!date) throw new Refused("which_day");
       if (list.rows.length === 0) throw new Refused("no_parties_read");
+      // A list on the screen is kept until the person has finished with it: another one would take its place.
+      const open = openDate();
+      if (open && store.list?.key === planKey(venueId, open)) throw new Refused("a_list_is_being_checked");
       unlocked(venueId, date);
       openable(date);
       store.showList({ key: planKey(venueId, date), list });

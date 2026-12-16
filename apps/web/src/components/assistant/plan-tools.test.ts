@@ -33,7 +33,12 @@ function setup(answer: (asked: PlanCheck) => Partial<PlanAnswer> = () => ({})) {
     }),
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return { api, call: (name: PlanTool, input: unknown) => runPlanTool(name, input, { venueId: "v1", queryClient }) };
+  return {
+    api,
+    call: (name: PlanTool, input: object, closed?: () => boolean) =>
+      // Each call names the day of the plan, as the server has the assistant do. A list names its own.
+      runPlanTool(name, name === "reportGuestList" ? input : { date: DATE, ...input }, { venueId: "v1", queryClient, closed }),
+  };
 }
 
 const plan = () => useSeatingStore.getState().entries[KEY]?.plan;
@@ -133,6 +138,19 @@ describe("the assistant's seating plan tools", () => {
     expect(await call("suggestSeatingPlan", {})).toMatchObject({ ok: false, code: "plan_changed_meanwhile" });
   });
 
+  it("changes nothing on another day than the one on screen, nor for a conversation that is over", async () => {
+    const { call } = setup();
+    const change = [{ partyId: "lee", tables: ["T3"] }];
+    const other = shiftIso(DATE, 1);
+    for (const name of ["readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan"] as const) {
+      expect(await call(name, { date: other, change })).toMatchObject({ ok: false, code: "another_day_is_open", about: DATE });
+    }
+    expect(await call("editSeatingPlan", { change }, () => true)).toMatchObject({ ok: false, code: "conversation_closed" });
+    expect(await call("openSeatingPlan", { date: "2031-02-30" })).toMatchObject({ ok: false, code: "not_a_date" });
+    expect(plan()).toBeUndefined();
+    expect(window.location.search).toBe(`?plan=${DATE}`);
+  });
+
   it("leaves a plan alone whose answer never came", async () => {
     const { call } = setup();
     useSeatingStore.getState().setSent(KEY, { key: "k", body: { date: DATE, changes: [], create: [], cancel: [] } });
@@ -151,6 +169,10 @@ describe("the assistant's seating plan tools", () => {
     expect(await call("reportGuestList", { rows, date: later })).toMatchObject({ ok: true, date: DATE, shownToThePerson: 1, addedToThePlan: 0 });
     expect(useSeatingStore.getState().list).toEqual({ key: KEY, list: { rows, date: later } });
     expect(plan()).toBeUndefined();
+    // The person is still checking the first one: another list would take its place unseen.
+    expect(await call("reportGuestList", { rows, forDate: later })).toMatchObject({ ok: false, code: "a_list_is_being_checked" });
+    expect(window.location.search).toBe(`?plan=${DATE}`);
+    useSeatingStore.getState().showList(null);
     await call("reportGuestList", { rows, forDate: later });
     expect(window.location.search).toBe(`?plan=${later}`);
     window.history.replaceState(null, "", "/");

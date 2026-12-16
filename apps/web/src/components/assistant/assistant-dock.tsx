@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useVenues } from "@/hooks/use-venues";
 import { toast } from "@/lib/toast";
 import { t as say, useT } from "@/i18n";
-import { api, type Reservation, type Venue } from "@/lib/api";
+import type { Reservation, Venue } from "@/lib/api";
 import {
   assistantChatPath,
   ATTACHMENT_REFUSED,
@@ -24,14 +24,16 @@ import { venueNow } from "@/lib/date";
 import { undoWindow } from "@/lib/deferred";
 import { errorMessage } from "@/lib/error-message";
 import { onBeforeSignOut } from "@/lib/forget";
+import { useNavigation } from "@/components/layout/navigation";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { AssistantPanel, useBeside } from "./assistant-panel";
 import { AssistantModelPicker } from "./assistant-model-picker";
 import { useAssistantDraft, type AssistantSubmission } from "./assistant-draft";
 import { AssistantThread } from "./assistant-thread";
-import { changeKind, changePhase, changesOf, reservationIdOf, type ToolCall } from "./changes";
-import { isPlanTool, runPlanTool } from "./plan-tools";
+import { isAppTool, runAppTool, showsScreen } from "./app-tools";
+import { changeKind, changePhase, changesOf, isFinal, sendFinalChange, toToolCall, type ToolCall } from "./changes";
+import { heldWords } from "./held";
 import { AssistantSessionContext, type AssistantSession } from "./session";
 
 /** How much of a long conversation goes back to the server with each message (it reads at most 60). */
@@ -85,11 +87,20 @@ function unansweredTurn(messages: UIMessage[]): { message: UIMessage; index: num
 const fileNames = (message: UIMessage | undefined): string[] =>
   (message?.parts ?? []).flatMap((part) => (part.type === "file" ? [part.filename ?? ""] : []));
 
-/** The last step asked for something of the seating plan, and everything it asked for has its result. */
-function planToolsAnswered({ messages }: { messages: UIMessage[] }): boolean {
+/** What the model is told of a call that was running here when the person pressed Stop. Not shown to the person. */
+const STOPPED = "The person stopped this before it was done."; // i18n-ok
+
+/** The calls that run here and have no result yet. */
+const runningHere = (messages: UIMessage[]): string[] =>
+  (messages.at(-1)?.role === "assistant" ? (messages.at(-1)?.parts ?? []) : [])
+    .map(toToolCall)
+    .flatMap((call) => (call && isAppTool(call.name) && call.state === "input-available" ? [call.id] : []));
+
+/** The last step asked for something that runs here, and everything it asked for has its result. */
+function appToolsAnswered({ messages }: { messages: UIMessage[] }): boolean {
   if (!lastAssistantMessageIsCompleteWithToolCalls({ messages })) return false;
   const parts = messages.at(-1)?.parts ?? [];
-  return parts.slice(parts.map((part) => part.type).lastIndexOf("step-start") + 1).some((part) => isToolUIPart(part) && isPlanTool(getToolName(part)));
+  return parts.slice(parts.map((part) => part.type).lastIndexOf("step-start") + 1).some((part) => isToolUIPart(part) && isAppTool(getToolName(part)));
 }
 
 /** Rewrite the tool calls of a conversation that `change` returns something for. */
@@ -119,7 +130,7 @@ export function AssistantDock() {
   return <Conversation key={`${venue.id}:${chat}`} venue={venue} onNewChat={() => setChat((number) => number + 1)} />;
 }
 
-/** The notice that carries Undo for a held cancellation while the panel is closed. */
+/** The notice that carries Undo for a held change while the panel is closed. */
 const holdToast = (callId: string) => `assistant-hold-${callId}`;
 
 function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => void }) {
@@ -131,6 +142,18 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const beside = useBeside();
   const besideRef = useRef(beside);
   besideRef.current = beside;
+  const navigation = useRef(useNavigation());
+  navigation.current = useNavigation();
+  // A tool that runs here may still be reading when its conversation goes away or the person presses Stop. It then
+  // changes nothing and answers nothing.
+  const gone = useRef(false);
+  const stopped = useRef(new Set<string>());
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   const selectedModel = useAssistantStore((state) => state.model);
   const setSelectedModel = useAssistantStore((state) => state.setModel);
   const assistantStatus = useQuery({
@@ -167,15 +190,17 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const { messages, status, error, sendMessage, setMessages, stop, clearError, addToolApprovalResponse, addToolOutput } = useChat({
     transport,
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
-    // The same goes for the seating plan's tools, which run here: the answer goes on once each has its result.
-    sendAutomaticallyWhen: (chat) => lastAssistantMessageIsCompleteWithApprovalResponses(chat) || planToolsAnswered(chat),
+    // The same goes for the tools that run here: the answer goes on once each has its result.
+    sendAutomaticallyWhen: (chat) => lastAssistantMessageIsCompleteWithApprovalResponses(chat) || appToolsAnswered(chat),
     onToolCall: ({ toolCall }) => {
       const { toolName: name, toolCallId, input } = toolCall;
-      if (!isPlanTool(name)) return;
+      if (!isAppTool(name)) return;
+      const closed = () => gone.current || stopped.current.has(toolCallId);
       // Not waited for: the answer may be given only after the stream that asked has gone on.
-      void runPlanTool(name, input, { venueId, queryClient }).then((output) => {
-        // The list is checked on the worksheet, which the panel covers where it is not beside it.
-        if (name === "reportGuestList" && "ok" in output && output.ok === true && !besideRef.current) setOpen(false);
+      void runAppTool(name, input, { venueId, queryClient, closed }, navigation.current).then((output) => {
+        if (closed()) return;
+        // The panel covers the screen where it is not beside it.
+        if (showsScreen(name, output) && !besideRef.current) setOpen(false);
         return addToolOutput({ tool: name, toolCallId, output });
       });
     },
@@ -217,11 +242,11 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     setBefore((known) => (known[callId] === reservation ? known : { ...known, [callId]: reservation }));
   }, []);
 
-  // The SDK's answer function is a new one on every render; the timers of held cancellations need the current one.
+  // The SDK's answer function is a new one on every render; the timers of held changes need the current one.
   const respond = useRef(addToolApprovalResponse);
   respond.current = addToolApprovalResponse;
 
-  // An approved cancellation waits here for a few seconds before its approval is sent: Undo in that window costs
+  // An approved change with no way back waits here for a few seconds before its approval is sent: Undo in that window costs
   // nothing, because nothing has happened on the server. The same window as a cancel made on the screens.
   const [held, setHeld] = useState<string[]>([]);
   const holding = useRef(new Map<string, { call: ToolCall; timer: ReturnType<typeof setTimeout> | null; until: number | null }>());
@@ -236,7 +261,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     return entry.call;
   }, []);
 
-  /** The window closed (or something flushed it): the approval goes to the server, which cancels. */
+  /** The window closed (or something flushed it): the approval goes to the server, which makes the change. */
   const commit = useCallback(
     (callId: string) => {
       const call = letGo(callId);
@@ -248,14 +273,14 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     for (const callId of [...holding.current.keys()]) commit(callId);
   }, [commit]);
 
-  /** Undo on a held cancellation: the card asks for a decision again. */
+  /** Undo on a held change: the card asks for a decision again. */
   const release = useCallback((callId: string) => void letGo(callId), [letGo]);
 
   const decide = useCallback(
     (calls: ToolCall[], approved: boolean) => {
       for (const call of calls) {
         if (!call.approvalId) continue;
-        if (approved && changeKind(call) === "cancel") {
+        if (approved && isFinal(changeKind(call))) {
           if (holding.current.has(call.id)) continue;
           const ms = undoWindow();
           // A window of 0 never closes on its own: tests flush it by closing the panel or sending a message.
@@ -269,7 +294,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     [commit],
   );
 
-  // Closing the panel neither loses a cancellation the person applied nor cuts its Undo short: the window goes on
+  // Closing the panel neither loses a held change the person applied nor cuts its Undo short: the window goes on
   // as the card promised, and Undo moves to a notice on the screen. Opening the panel again brings the card back.
   useEffect(() => {
     for (const [callId, entry] of holding.current) {
@@ -277,15 +302,16 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
         toast.dismiss(holdToast(callId));
         continue;
       }
-      toast.info(say("assistant.status.holding"), {
+      const words = heldWords(entry.call);
+      toast.info(words.status, {
         id: holdToast(callId),
-        description: say("assistant.card.holdNote"),
+        description: words.note,
         duration: entry.until === null ? Number.POSITIVE_INFINITY : Math.max(0, entry.until - Date.now()) + 400,
         action: {
           label: say("assistant.undo"),
           onClick: () => {
             release(callId);
-            toast.info(say("assistant.hold.kept"));
+            toast.info(words.kept);
           },
         },
       });
@@ -296,19 +322,17 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
       if (document.visibilityState === "hidden") commitAll();
     };
     // When the conversation itself goes away (the page, a new chat, another venue) there is no chat left to carry
-    // the approval, so the cancellation the person applied is sent through the staff API instead.
+    // the approval, so the change the person applied is sent through the staff API instead.
     const sendDirectly = (): Promise<void> => {
       const sent: Promise<void>[] = [];
       for (const [callId, { call, timer }] of holding.current) {
         if (timer) clearTimeout(timer);
         toast.dismiss(holdToast(callId));
-        const id = reservationIdOf(call);
-        if (!id) continue;
+        const words = heldWords(call);
         sent.push(
-          api
-            .cancelReservation(venueId, id, { keepalive: true })
-            .then(() => void toast.success(say("agenda.cancelled")))
-            .catch((err) => void toast.error(errorMessage(err, say("agenda.cancelFailed"))))
+          sendFinalChange(venueId, call)
+            .then(() => void toast.success(words.sent))
+            .catch((err) => void toast.error(errorMessage(err, words.failed)))
             .finally(() => void refreshVenueData(queryClient, venueId)),
         );
       }
@@ -316,7 +340,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
       return Promise.all(sent).then(() => undefined);
     };
     const onPageHide = () => void sendDirectly();
-    // Signing out ends the session the cancellation needs, so it is sent first, while the person may still send it.
+    // Signing out ends the session the change needs, so it is sent first, while the person may still send it.
     const stopWaitingForSignOut = onBeforeSignOut(() => {
       setHeld([]);
       return sendDirectly();
@@ -350,7 +374,17 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
 
   const changes = changesOf(messages);
   const undecided = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id)).length;
-  const working = status === "submitted" || status === "streaming";
+  // A call that runs here counts too: its answer goes on by itself, and a message in between would overtake it.
+  const here = runningHere(messages);
+  const working = status === "submitted" || status === "streaming" || here.length > 0;
+
+  const stopAll = () => {
+    for (const id of here) stopped.current.add(id);
+    void stop();
+    setMessages((current) =>
+      rewriteCalls(current, (part) => (here.includes(part.toolCallId) ? { ...part, state: "output-error", errorText: STOPPED } : null)),
+    );
+  };
 
   // Every screen shows the venue again once a change has been applied (or has failed part of the way).
   const settled = changes.filter((call) => ["applied", "failed", "undone"].includes(changePhase(call))).length;
@@ -375,7 +409,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     [setMessages, sendMessage],
   );
 
-  // A message written while a cancellation was held waits here: the cancellation the person applied goes first,
+  // A message written while a change was held waits here: the change the person applied goes first,
   // and the message follows the answer to it.
   const [outbox, setOutbox] = useState<AssistantSubmission | null>(null);
   const unsettled = changes.some((call) => ["pending", "queued"].includes(changePhase(call)));
@@ -403,8 +437,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
 
   const today = venueNow(venue.timezone).date;
   const session = useMemo<AssistantSession>(
-    () => ({ venueId, today, before, remember, decide, held, release, markUndone, retry, working, undecided }),
-    [venueId, today, before, remember, decide, held, release, markUndone, retry, working, undecided],
+    () => ({ venueId, role: venue.role, today, before, remember, decide, held, release, markUndone, retry, working, undecided }),
+    [venueId, venue.role, today, before, remember, decide, held, release, markUndone, retry, working, undecided],
   );
 
   if (!open) return null;
@@ -415,7 +449,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
         <Body status={assistantStatus}>
           <AssistantThread
             messages={messages}
-            status={status}
+            status={working && status === "ready" ? "streaming" : status}
             error={error}
             unreadFiles={unreadFiles}
             outbox={outbox}
@@ -427,7 +461,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
             maxBytes={model && !catalog.isError ? maxAttachmentBytes : 0}
             documents={model?.documents ?? false}
             onSend={send}
-            onStop={() => void stop()}
+            onStop={stopAll}
             onRetry={retry}
           />
         </Body>

@@ -86,6 +86,8 @@ export interface Service {
   openEnd: string;
   /** ISO weekdays the service opens on, 1 Monday to 7 Sunday. */
   days: number[];
+  minPartySize?: number | null;
+  maxPartySize?: number | null;
 }
 
 export interface VenueConfig {
@@ -460,7 +462,7 @@ export const api = {
 
   upsertService: (
     venueId: string,
-    body: { name: string; openStart: string; openEnd: string; days?: number[] },
+    body: { name: string; openStart: string; openEnd: string; days?: number[]; minPartySize?: number | null; maxPartySize?: number | null },
   ) =>
     request<{ services: Service[] }>(`/v1/venues/${venueId}/services`, {
       method: "POST",
@@ -545,10 +547,10 @@ export const api = {
   listMembers: (venueId: string) =>
     request<{ members: Member[] }>(`/v1/venues/${venueId}/members`),
 
-  removeMember: (venueId: string, userId: string) =>
+  removeMember: (venueId: string, userId: string, opts: { keepalive?: boolean } = {}) =>
     request<RemovedMember>(
       `/v1/venues/${venueId}/members/${encodeURIComponent(userId)}`,
-      { method: "DELETE" },
+      { method: "DELETE", keepalive: opts.keepalive },
     ),
 
   changeMemberRole: (venueId: string, userId: string, role: Role) =>

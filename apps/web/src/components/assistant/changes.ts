@@ -1,6 +1,8 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import { api, type Reservation, type Table } from "@/lib/api";
-import { currentLocale, type MessageKey } from "@/i18n";
+import { api, type Reservation, type Role, type Service, type Table, type VenueConfig } from "@/lib/api";
+import type { OnlineBookingUpdate } from "@/lib/online-booking";
+import type { ProfileUpdate } from "@/lib/public-profile";
+import { currentLocale, t, type MessageKey } from "@/i18n";
 
 /** The tools that change something. The server asks for approval for each of their calls (ADR-0027). */
 export const WRITE_TOOLS = [
@@ -11,6 +13,17 @@ export const WRITE_TOOLS = [
   "addWalkIn",
   "addToWaitlist",
   "seatFromWaitlist",
+  "removeFromWaitlist",
+  "changeManyReservations",
+  "saveOpeningHours",
+  "removeOpeningHours",
+  "saveTable",
+  "removeTable",
+  "updateBookingRules",
+  "updateOnlineBooking",
+  "updatePublicProfile",
+  "changeMemberRole",
+  "removeMember",
 ] as const;
 
 export type WriteTool = (typeof WRITE_TOOLS)[number];
@@ -34,7 +47,7 @@ export type ChangePhase = "draft" | "pending" | "queued" | "dismissed" | "applie
 
 type Part = UIMessage["parts"][number];
 
-function record(value: unknown): Record<string, unknown> {
+export function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
@@ -121,7 +134,55 @@ export type ChangeKind =
   | "walkIn"
   | "waitlistAdd"
   | "waitlistSeat"
+  | "waitlistRemove"
+  | "cancelMany"
+  | "seatMany"
+  | "finishMany"
+  | "noShowMany"
+  | "rebookMany"
+  | "hoursSave"
+  | "hoursRemove"
+  | "tableSave"
+  | "tableRemove"
+  | "bookingRules"
+  | "onlineBooking"
+  | "publicProfile"
+  | "memberRole"
+  | "memberRemove"
   | "unknown";
+
+const MANY: Record<string, ChangeKind> = {
+  cancel: "cancelMany",
+  seated: "seatMany",
+  attended: "finishMany",
+  no_show: "noShowMany",
+  booked: "rebookMany",
+};
+
+/** The changes to the restaurant itself, shown against what is set now. */
+const SETUP: Partial<Record<string, ChangeKind>> = {
+  saveOpeningHours: "hoursSave",
+  removeOpeningHours: "hoursRemove",
+  saveTable: "tableSave",
+  removeTable: "tableRemove",
+  updateBookingRules: "bookingRules",
+  updateOnlineBooking: "onlineBooking",
+  updatePublicProfile: "publicProfile",
+  changeMemberRole: "memberRole",
+  removeMember: "memberRemove",
+};
+
+export const isSetup = (call: ToolCall): boolean => SETUP[call.name] !== undefined;
+
+/** The changes with no way back once the server has them. Their approval is held for a few seconds first. */
+const FINAL: ChangeKind[] = ["cancel", "cancelMany", "waitlistRemove", "memberRemove"];
+export const isFinal = (kind: ChangeKind): boolean => FINAL.includes(kind);
+
+/** The changes that take something away, shown in red. */
+export const isRemoval = (kind: ChangeKind): boolean => isFinal(kind) || kind === "hoursRemove" || kind === "tableRemove";
+
+/** The reservations a bulk change is about, once each. */
+export const reservationIdsOf = (call: ToolCall): string[] => [...new Set(names(call.input.reservationIds) ?? [])];
 
 const MODIFY_FIELDS = ["date", "time", "partySize", "tables", "guestName", "note"];
 
@@ -149,12 +210,16 @@ export function changeKind(call: ToolCall): ChangeKind {
       return "waitlistAdd";
     case "seatFromWaitlist":
       return "waitlistSeat";
+    case "removeFromWaitlist":
+      return "waitlistRemove";
+    case "changeManyReservations":
+      return MANY[String(call.input.action)] ?? "unknown";
     default:
-      return "unknown";
+      return SETUP[call.name] ?? "unknown";
   }
 }
 
-export const KIND_TITLE: Record<ChangeKind, MessageKey> = {
+const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   modify: "assistant.change.modify",
   move: "assistant.change.move",
   seat: "assistant.change.seat",
@@ -166,8 +231,40 @@ export const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   walkIn: "assistant.change.walkIn",
   waitlistAdd: "assistant.change.waitlistAdd",
   waitlistSeat: "assistant.change.waitlistSeat",
+  waitlistRemove: "assistant.change.waitlistRemove",
+  cancelMany: "assistant.change.cancelMany",
+  seatMany: "assistant.change.seatMany",
+  finishMany: "assistant.change.finishMany",
+  noShowMany: "assistant.change.noShowMany",
+  rebookMany: "assistant.change.rebookMany",
+  hoursSave: "assistant.change.hoursSave",
+  hoursRemove: "assistant.change.hoursRemove",
+  tableSave: "assistant.change.tableSave",
+  tableRemove: "assistant.change.tableRemove",
+  bookingRules: "assistant.change.bookingRules",
+  onlineBooking: "assistant.change.onlineBooking",
+  publicProfile: "assistant.change.publicProfile",
+  memberRole: "assistant.change.memberRole",
+  memberRemove: "assistant.change.memberRemove",
   unknown: "assistant.change.unknown",
 };
+
+export function changeTitle(call: ToolCall): string {
+  return t(KIND_TITLE[changeKind(call)], { count: reservationIdsOf(call).length });
+}
+
+/** One reservation of a bulk change that was applied, and the status it had. */
+function changedOnes(call: ToolCall): { id: string; previousStatus: string }[] {
+  const changed = call.output?.changed;
+  return Array.isArray(changed) ? changed.map(record).map((row) => ({ id: String(row.id ?? ""), previousStatus: String(row.previousStatus ?? "") })) : [];
+}
+export const changedCount = (call: ToolCall): number => changedOnes(call).length;
+
+/** The reservations of a bulk change the server left as they were. */
+export function refusedOnes(call: ToolCall): { name?: string; code: string }[] {
+  const refused = call.output?.refused;
+  return Array.isArray(refused) ? refused.map(record).map((row) => ({ name: text(row.guestName), code: String(row.code ?? "") })) : [];
+}
 
 export type ModifyField = "date" | "time" | "party" | "tables" | "name" | "note";
 
@@ -258,8 +355,12 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
     case "addToWaitlist":
     case "seatFromWaitlist":
       return Boolean(waitlistEntryIdOf(call));
-    default:
+    case "changeManyReservations":
+      return call.input.action !== "cancel" && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
+    case "removeMember":
       return false;
+    default:
+      return isSetup(call) && call.output?.before !== undefined;
   }
 }
 
@@ -278,6 +379,16 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
     else await api.unseatWaitlist(venueId, id);
     return;
   }
+  if (call.name === "changeManyReservations") {
+    const results = await Promise.allSettled(changedOnes(call).map((row) => api.setStatus(venueId, row.id, row.previousStatus)));
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
+    return;
+  }
+  if (isSetup(call)) {
+    await undoSetup(venueId, call);
+    return;
+  }
   if (!before) throw new Error("nothing to undo");
   if (call.name === "setReservationStatus") {
     await api.setStatus(venueId, before.id, before.status);
@@ -292,6 +403,72 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
     ...(text(call.input.guestName) && before.guest.name ? { guest: { name: before.guest.name } } : {}),
     ...(text(call.input.note) !== undefined ? { commentary: before.commentary ?? "" } : {}),
   });
+}
+
+/** Put the restaurant back as the server said it was `before`. What the change added is removed. */
+async function undoSetup(venueId: string, call: ToolCall): Promise<void> {
+  const before = call.output?.before ? record(call.output.before) : null;
+  const now = record(call.output?.now);
+  switch (call.name) {
+    case "saveOpeningHours":
+    case "removeOpeningHours":
+      if (before) await api.upsertService(venueId, before as unknown as Service);
+      else await api.deleteService(venueId, String(now.name));
+      return;
+    case "saveTable":
+    case "removeTable": {
+      if (!before) {
+        await api.deleteTable(venueId, String(now.id));
+        return;
+      }
+      const { id, name, seats, zone, shape, posX, posY, rotation } = before as unknown as Table;
+      await api.upsertTable(venueId, { id, name, seats, zone, shape });
+      if (call.name === "removeTable") await api.updateTableLayout(venueId, id, { x: posX, y: posY, rotation });
+      return;
+    }
+    case "updateBookingRules":
+      await api.setConfig(venueId, before as Partial<VenueConfig>);
+      return;
+    case "updateOnlineBooking":
+      await api.setOnlineBooking(venueId, before as OnlineBookingUpdate);
+      return;
+    case "updatePublicProfile":
+      await api.setPublicProfile(venueId, before as ProfileUpdate);
+      return;
+    case "changeMemberRole":
+      await api.changeMemberRole(venueId, String(before?.userId), before?.role as Role);
+      return;
+    default:
+      throw new Error("nothing to undo");
+  }
+}
+
+/**
+ * Send a held change through the staff API, for when the conversation that would carry its approval is going away.
+ * The requests outlive the page.
+ */
+export async function sendFinalChange(venueId: string, call: ToolCall): Promise<void> {
+  const keepalive = { keepalive: true };
+  switch (changeKind(call)) {
+    case "cancel":
+      await api.cancelReservation(venueId, reservationIdOf(call) ?? "", keepalive);
+      return;
+    case "cancelMany": {
+      // All at once: a page that is closing has no time to send one after the other.
+      const results = await Promise.allSettled(reservationIdsOf(call).map((id) => api.cancelReservation(venueId, id, keepalive)));
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
+      return;
+    }
+    case "waitlistRemove":
+      await api.cancelWaitlist(venueId, text(call.input.entryId) ?? "", keepalive);
+      return;
+    case "memberRemove":
+      await api.removeMember(venueId, text(call.input.userId) ?? "", keepalive);
+      return;
+    default:
+      throw new Error("not a held change");
+  }
 }
 
 /** "Wed, Dec 16" or "mié, 16 dic", in the language of the app. */

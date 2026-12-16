@@ -7,6 +7,7 @@ import { signOut } from "@/lib/forget";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { NavigationProvider } from "@/components/layout/navigation";
 import { AssistantDock, recent } from "./assistant-dock";
 import { AssistantToggle } from "./assistant-toggle";
 
@@ -95,7 +96,7 @@ interface Sent {
 }
 
 /** The API as these tests need it: JSON for the staff routes, and one scripted stream for each chat request. */
-function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][], models = MODELS, refusal = "" } = {}) {
+function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][], models = MODELS, refusal = "", routes = {} as Record<string, unknown> } = {}) {
   const sent: Sent[] = [];
   const queue = [...answers];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -105,6 +106,8 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][],
       const path = String(input).split("?")[0];
       const method = init?.method ?? "GET";
       sent.push({ method, path, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+      const own = routes[`${method} ${path.replace(`/v1/venues/${VENUE}`, "")}`];
+      if (own !== undefined) return json(own);
       // `refusal` is the code of a chat the server turns down before any answer.
       if (method === "POST" && path === CHAT && refusal) return json({ code: refusal, message: refusal, retryable: false }, 400);
       if (method === "POST" && path === CHAT) return stream(queue.shift() ?? []);
@@ -763,5 +766,172 @@ describe("the seating plan in a chat", () => {
     expect(await screen.findByText("Which day?")).toBeInTheDocument();
     expect(sentCall(server.chats()[1], "p1")).toMatchObject({ output: { ok: false, code: "no_plan_is_open" } });
     expect(screen.getByText("Couldn't do that in the seating plan")).toBeInTheDocument();
+  });
+});
+
+describe("a change to several reservations at once", () => {
+  const second = { ...reservation, id: "r2", date: "2030-05-11", time: "20:00", partySize: 2, guest: { name: "Sato" } };
+  const MANY = proposal("changeManyReservations", { action: "cancel", reservationIds: ["r2", "r1"] });
+  const routes = { "GET /reservations/r2": second, "POST /reservations/r2/cancel": { ...second, status: "cancelled" } };
+  let restore: number | null = null;
+  afterEach(() => {
+    if (restore !== null) setUndoWindow(restore);
+    restore = null;
+  });
+
+  it("is one card that lists every one of them, and one approval", async () => {
+    const changed = [{ id: "r1", previousStatus: "booked" }];
+    const server = mockServer({
+      routes,
+      answers: [MANY, applied({ ok: true, changed, refused: [{ reservationId: "r2", guestName: "Sato", code: "invalid_transition" }] })],
+    });
+    restore = setUndoWindow(20);
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel everything in test");
+
+    const card = await screen.findByRole("region", { name: "Cancel 2 reservations" });
+    const rows = await within(card).findAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Patel"), expect.stringContaining("Sato")]);
+    expect(within(card).getByText(/a few seconds to undo/)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("1 reservation cancelled")).toBeInTheDocument();
+    expect(screen.getByText("1 reservation stayed as it was: Sato.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(sentCall(server.chats()[1] as Sent, "c1")).toMatchObject({ approval: { approved: true } });
+  });
+
+  it("is sent through the staff API, each of them, when the conversation goes away while it is held", async () => {
+    restore = setUndoWindow(0);
+    const server = mockServer({ routes, answers: [MANY] });
+    const { unmount } = renderWithApp(<AssistantDock />);
+    const user = await ask("cancel everything in test");
+    const card = await screen.findByRole("region", { name: "Cancel 2 reservations" });
+    await within(card).findByText("Sato");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("None are cancelled yet. Undo to keep them.")).toBeInTheDocument();
+    unmount();
+    await waitFor(() => expect(server.sent.filter((request) => request.path.endsWith("/cancel")).map((request) => request.path)).toHaveLength(2));
+  });
+});
+
+describe("a change to the restaurant", () => {
+  it("shows the setting before and after in the words of Settings, and Undo puts it back", async () => {
+    const server = mockServer({
+      role: "admin",
+      routes: { "GET /config": { leadTimeMinutes: 60, blockedDates: [] }, "PUT /config": {} },
+      answers: [
+        proposal("updateBookingRules", { leadTimeMinutes: 30, blockedDates: [{ from: "2030-12-25", to: "2030-12-25" }] }),
+        applied({ ok: true, before: { leadTimeMinutes: 60, blockedDates: [] }, now: { leadTimeMinutes: 30 } }),
+      ],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("close on Christmas Day");
+
+    const card = await screen.findByRole("region", { name: "Change booking rules" });
+    expect(await within(card).findByText("60 min becomes 30 min")).toBeInTheDocument();
+    expect(within(card).getByText("Minimum notice")).toBeInTheDocument();
+    expect(within(card).getByText("Closes on").parentElement).toHaveTextContent("Dec 25");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Booking rules saved")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
+    expect(server.sent.find((request) => request.method === "PUT")?.body).toEqual({ leadTimeMinutes: 60, blockedDates: [] });
+  });
+
+  it("has nothing to apply when it is already like that", async () => {
+    const hours = { name: "test", openStart: "12:00", openEnd: "15:00", days: [1, 2, 3, 4, 5, 6, 7] };
+    mockServer({ role: "admin", routes: { "GET /services": { services: [hours] } }, answers: [proposal("saveOpeningHours", { name: "Test", openEnd: "15:00" })] });
+    renderWithApp(<AssistantDock />);
+    await ask("test closes at three");
+    const card = await screen.findByRole("region", { name: "Save opening hours" });
+    expect(await within(card).findByText("Nothing to change. It's already like this.")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
+  it("says which reservations removed hours leave behind, and why a table cannot go", async () => {
+    const hours = { name: "test", openStart: "12:00", openEnd: "15:00", days: [1] };
+    mockServer({
+      role: "admin",
+      routes: { "GET /services": { services: [hours] } },
+      answers: [
+        proposal("removeOpeningHours", { name: "test" }),
+        applied({ ok: true, before: hours, reservationsStillBooked: 3 }),
+        proposal("removeTable", { table: "T1" }).map((part) => (part.toolCallId ? { ...part, toolCallId: "c2" } : part)).map((part) => (part.messageId ? { ...part, messageId: "m2" } : part)),
+        applied({ ok: false, code: "table_in_use", reservations: 2, nextDate: "2030-05-10" }).map((part) =>
+          part.toolCallId ? { ...part, toolCallId: "c2" } : part.messageId ? { ...part, messageId: "m2" } : part,
+        ),
+      ],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("remove test");
+    await user.click(within(await screen.findByRole("region", { name: "Remove opening hours" })).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("3 upcoming reservations made in these hours are still booked.")).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "remove T1{Enter}");
+    const card = await screen.findByRole("region", { name: "Remove table" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Apply" })).toBeEnabled());
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText(/This table has 2 reservations, the next on/)).toBeInTheDocument();
+  });
+});
+
+describe("a tool that runs here", () => {
+  const call = (toolName: string, input: Chunk): Chunk[] => [
+    { type: "start", messageId: "m1" },
+    { type: "start-step" },
+    { type: "tool-input-available", toolCallId: "p1", toolName, input },
+    { type: "finish-step" },
+    { type: "finish", finishReason: "tool-calls" },
+  ];
+  // The rest of the same answer, once the result is in.
+  const GOES_ON = ANSWER.map((part) => (part.messageId ? { ...part, messageId: "m1" } : part));
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("takes the person to a screen of the app, on the day asked for", async () => {
+    const server = mockServer({ answers: [call("openScreen", { screen: "agenda", date: "2030-05-10" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "write" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("show me the tenth of May");
+    expect(await screen.findByText("Opened Agenda")).toBeInTheDocument();
+    expect(goTo).toHaveBeenCalledWith("agenda", undefined);
+    expect(window.location.search).toBe("?date=2030-05-10");
+    expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
+  });
+
+  it("does not open the team for someone who may not see it", async () => {
+    const server = mockServer({ answers: [call("openScreen", { screen: "team" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "write" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("show me the team");
+    expect(await screen.findByText("Couldn't open that screen")).toBeInTheDocument();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: false, code: "forbidden" } });
+  });
+
+  it("keeps the next message back until it has answered, and Stop ends it with nothing changed", async () => {
+    const server = mockServer({ answers: [call("openSeatingPlan", { date: "2030-05-10" }), ANSWER] });
+    // The day never finishes loading.
+    const answer = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).includes("/reservations/search") ? new Promise<Response>(() => undefined) : (answer?.(input, init) as Promise<Response>),
+    );
+    renderWithApp(<AssistantDock />);
+    const user = await ask("plan the tenth of May");
+    await waitFor(() => expect(window.location.search).toBe("?plan=2030-05-10"));
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "and tomorrow?{Enter}");
+    expect(server.chats()).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "{Enter}");
+    expect(await screen.findByText("Nobody else.")).toBeInTheDocument();
+    expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ state: "output-error" });
   });
 });
