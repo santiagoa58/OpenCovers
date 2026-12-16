@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { t } from "@/i18n";
-import { api, ApiError, type PlanApply, type PlanProblem } from "@/lib/api";
+import { api, ApiError, type PlanApply, type PlanProblem, type Reservation } from "@/lib/api";
 import { shiftIso } from "@/lib/date";
-import { changedRows, checkRequest, inverseRequest, applyRequest, mailedRows, planRows, refOf, type PlanRow } from "@/lib/seating-draft";
+import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, type PlanRow } from "@/lib/seating-draft";
 import { toast } from "@/lib/toast";
-import { setUrlParams } from "@/lib/url-state";
+import { errorMessage, isApiError } from "@/lib/error-message";
+import { readUrlParam, setUrlParams } from "@/lib/url-state";
 import { NO_ENTRY, planKey, useSeatingStore, type SentPlan } from "@/stores/seating-store";
 
 /** A colleague's booking reaches an open worksheet within this time, without anybody pressing anything. */
@@ -32,6 +33,9 @@ function useSettled<T>(value: T, ms: number): T {
 export const isWaiting = (problem: PlanProblem) => problem.kind === "no_table" || problem.kind === "not_enough_seats";
 export type PlanMark = "waiting" | "conflict";
 
+/** The reservations that could be read. Outside the hook, so the list stays the same one while nothing changes. */
+const readOnes = (results: { data?: Reservation }[]): Reservation[] => results.flatMap(({ data }) => (data ? [data] : []));
+
 /** One day's plan as it stands: the draft over the stored day, and what the engine says about it. */
 export function usePlan(venueId: string, date: string) {
   const key = planKey(venueId, date);
@@ -47,15 +51,15 @@ export function usePlan(venueId: string, date: string) {
   const nearby = useMemo(() => day.data?.reservations ?? [], [day.data]);
   const turnTimes = config.data?.turnTimes;
   const { plan, seatFirst } = entry;
-  const rows = useMemo(
-    () =>
-      planRows(
-        plan,
-        nearby.filter((row) => row.date === date),
-        turnTimes,
-      ),
-    [plan, nearby, date, turnTimes],
-  );
+  const stored = useMemo(() => nearby.filter((row) => row.date === date), [nearby, date]);
+  const left = useQueries({
+    queries: (day.data ? leftDay(plan, stored) : []).map((id) => ({
+      queryKey: ["reservation", venueId, id],
+      queryFn: () => api.getReservation(venueId, id),
+    })),
+    combine: readOnes,
+  });
+  const rows = useMemo(() => (day.data ? planRows(plan, stored, turnTimes, left) : []), [plan, stored, turnTimes, left, day.data]);
 
   const ready = Boolean(day.data && tables.data && config.data);
   const body = useMemo(() => JSON.stringify(checkRequest(plan, rows, date, "check", seatFirst)), [plan, rows, date, seatFirst]);
@@ -126,8 +130,9 @@ export async function undoPlan(queryClient: QueryClient, venueId: string, body: 
   try {
     await api.applySeatingPlan(venueId, body, crypto.randomUUID());
     toast.success(t("undo.planUndone"));
-  } catch {
-    toast.error(t("undo.planFailed"));
+  } catch (error) {
+    const changedSince = isApiError(error, "reservation_changed");
+    toast.error(changedSince ? t("undo.planFailed") : errorMessage(error, t("undo.planNotUndone")));
   } finally {
     void queryClient.invalidateQueries();
   }
@@ -169,7 +174,8 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
             }
           : undefined,
       );
-      setUrlParams({ plan: null });
+      // The person may have opened another day while this one was being saved.
+      if (readUrlParam("plan") === date) setUrlParams({ plan: null });
     } catch (error) {
       if (refused(error)) {
         setSent(state.key, null);

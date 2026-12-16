@@ -3,6 +3,7 @@ import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon } from "luc
 import { cn } from "cn";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
+import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
@@ -85,21 +86,25 @@ export function PartyRow({
         <span className="min-w-0 space-y-1">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 font-semibold break-words">{guest}</span>
-            <PartySize count={row.partySize} className="text-sm text-muted-foreground" />
+            {row.partySize > 0 && <PartySize count={row.partySize} className="text-sm text-muted-foreground" />}
             {row.seated && <span className="text-xs text-muted-foreground">{t("common.status.seated")}</span>}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <Value
-              now={where}
-              before={was("tables") ? ((stored?.tables ?? []).length ? words.at(stored?.tables ?? []) : t("seating.noTable")) : undefined}
-              missing={row.tables.length === 0 && !overbooking}
-            />
-            <span className="text-muted-foreground">
+            {(row.tables.length > 0 || row.elsewhere !== "gone") && (
               <Value
-                now={was("stay") ? stayText(row.stay, t) : t("seating.stay", { time: stayText(row.stay, t) })}
-                before={was("stay") ? t("seating.stay", { time: stayText(stored?.durationMinutes ?? 0, t) }) : undefined}
+                now={where}
+                before={was("tables") ? ((stored?.tables ?? []).length ? words.at(stored?.tables ?? []) : t("seating.noTable")) : undefined}
+                missing={row.tables.length === 0 && !overbooking}
               />
-            </span>
+            )}
+            {row.stay > 0 && (
+              <span className="text-muted-foreground">
+                <Value
+                  now={was("stay") ? stayText(row.stay, t) : t("seating.stay", { time: stayText(row.stay, t) })}
+                  before={was("stay") ? t("seating.stay", { time: stayText(stored?.durationMinutes ?? 0, t) }) : undefined}
+                />
+              </span>
+            )}
             {was("time") && <span className="text-muted-foreground">{t("seating.was", { value: displayTime(stored?.time ?? "") })}</span>}
             {was("partySize") && (
               <span className="text-muted-foreground">
@@ -187,6 +192,8 @@ function WaysOut({
   const t = useT();
   const [open, setOpen] = useState(false);
   const [best, ...others] = problem.fixes;
+  // Another time, or another party, changes nothing when the booking itself is not possible: the reason says it all.
+  const noWay = problem.kind !== "not_bookable";
   const addTable = problem.kind === "not_enough_seats" ? onAddTable : undefined;
   const way = (fix: PlanFix, first = false) => (
     <Button
@@ -202,14 +209,14 @@ function WaysOut({
   );
   return (
     <Told text={words.problem(problem)} conflict={!isWaiting(problem)}>
-      {best ? way(best, true) : !addTable && <span className="text-sm text-muted-foreground">{t("seating.fix.none")}</span>}
+      {best ? way(best, true) : noWay && !addTable && <span className="text-sm text-muted-foreground">{t("seating.fix.none")}</span>}
       {others.length > 0 && !open && (
         <Button size="sm" variant="ghost" className={WAY} aria-expanded={false} onClick={() => setOpen(true)}>
           {t("seating.options", { count: others.length })}
           <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
         </Button>
       )}
-      {open && others.map((fix) => way(fix))}
+      {open && <TakesFocus className="flex basis-full flex-wrap items-center gap-2">{others.map((fix) => way(fix))}</TakesFocus>}
       {addTable && (
         <Button size="sm" variant="outline" className={WAY} onClick={addTable}>
           {t("seating.fix.addTable")}

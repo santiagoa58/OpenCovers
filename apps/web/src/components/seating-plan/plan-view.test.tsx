@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlanCheck, PlanProblem } from "@/lib/api";
@@ -24,6 +24,7 @@ const table = (id: string, seats: number) => ({ id, name: id, seats, zone: "", s
 
 function setup({
   day = () => [party("lee", "Lee", "19:00", 4, ["T1"]), party("ruiz", "Ruiz", "19:30", 2, ["T2"])],
+  left = [],
   problems = () => [],
   suggest,
   apply = { body: { applied: true, changed: [{ id: "lee", version: 2 }], created: [], cancelled: [] } },
@@ -33,6 +34,8 @@ function setup({
   assistant?: MockResponse;
   list?: MockResponse | (() => MockResponse);
   day?: () => unknown[];
+  /** Reservations that are on another day by now, read one by one. */
+  left?: ReturnType<typeof party>[];
   problems?: (asked: PlanCheck) => PlanProblem[];
   suggest?: { id: string; tables: string[] }[];
   apply?: MockResponse | (() => MockResponse);
@@ -40,6 +43,7 @@ function setup({
   const api = mockApi({
     "GET /v1/venues/v1/reservations": () => ({ body: { reservations: day() } }),
     "GET /v1/venues/v1/reservations/search": () => ({ body: { reservations: day() } }),
+    ...Object.fromEntries(left.map((one) => [`GET /v1/venues/v1/reservations/${one.id}`, { body: one }])),
     "GET /v1/venues/v1/tables": { body: { tables: [table("T1", 4), table("T2", 2), table("T3", 4)] } },
     "GET /v1/venues/v1/services": { body: { services: [{ name: "Dinner", days: [1, 2, 3, 4, 5, 6, 7], openStart: "18:00", openEnd: "22:00" }] } },
     "GET /v1/venues/v1/config": { body: { notificationsEnabled: true, resendConfigured: true, slotIntervalMinutes: 15 } },
@@ -210,6 +214,56 @@ describe("SeatingPlanView", () => {
     expect(status()).toHaveTextContent("1 change");
   });
 
+  it("names the party a refused plan is about", async () => {
+    move("lee", ["T3"]);
+    const { user } = setup({
+      apply: { status: 409, body: { code: "table_unavailable", message: "x", details: { party: { id: "lee" } } } },
+    });
+    await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Couldn't save the seating plan because of Lee. Nothing was changed.")).toBeInTheDocument();
+  });
+
+  it("leaves another day open when the plan of this one is saved late", async () => {
+    move("lee", ["T3"]);
+    const { user } = setup();
+    await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
+    window.history.replaceState(null, "", "/?plan=2031-01-01");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Seating plan saved")).toBeInTheDocument();
+    expect(window.location.search).toBe("?plan=2031-01-01");
+  });
+
+  it("keeps a change in view when its reservation moved to another day, until it is dropped", async () => {
+    move("sato", ["T3"]);
+    const { user } = setup({ left: [{ ...party("sato", "Sato", "20:00", 4, ["T1"], 2), date: shiftIso(DATE, 1) }] });
+    await screen.findByText("Sato", { selector: "li *" });
+    const sato = await row("sato");
+    expect(sato.getByText("This party no longer has a reservation on this day.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await user.click(sato.getByRole("button", { name: "Remove from plan" }));
+    expect(document.getElementById("plan-party-sato")).toBeNull();
+    expect(useSeatingStore.getState().entries[KEY]?.plan.edits).toEqual({});
+    await waitFor(() => expect(status()).toHaveFocus());
+  });
+
+  it("never shows the id of a table that was removed", async () => {
+    setup({ day: () => [party("lee", "Lee", "19:00", 4, ["tbl_gone"])] });
+    expect((await row("lee")).getByText("a removed table")).toBeInTheDocument();
+  });
+
+  it("says when a suggestion was not used because the plan changed under it", async () => {
+    const { user } = setup({ suggest: [{ id: "lee", tables: ["T3"] }] });
+    await user.click(await screen.findByRole("button", { name: "Suggest tables" }));
+    const use = await screen.findByRole("button", { name: "Use these tables" });
+    act(() => move("ruiz", ["T1"]));
+    await user.click(use);
+    expect(await screen.findByText(/Your plan changed while the suggestion was open/)).toBeInTheDocument();
+    expect(useSeatingStore.getState().entries[KEY]?.plan.edits.lee).toBeUndefined();
+  });
+
   it("asks again with the very same request when no answer came", async () => {
     move("lee", ["T3"]);
     let answers = 0;
@@ -308,6 +362,15 @@ describe("SeatingPlanView", () => {
       ]);
       expect(past).toHaveLength(1);
       expect(api.calls("POST", "/v1/venues/v1/seating-plan")).toHaveLength(0);
+    });
+
+    it("adds nothing on Enter in a field", async () => {
+      const { user } = setup({ list: { body: { rows: [line("Sato", 2, "20:00")] } } });
+      await paste(user);
+      const check = within(await screen.findByRole("dialog", { name: "Check the list" }));
+      await user.type(check.getByLabelText("Name"), "{Enter}");
+      expect(screen.getByRole("dialog", { name: "Check the list" })).toBeInTheDocument();
+      expect(useSeatingStore.getState().entries[KEY]).toBeUndefined();
     });
 
     it("says first when the list is for another day, and can plan that one", async () => {

@@ -11,6 +11,7 @@ import {
   applyEdits,
   changedRows,
   checkRequest,
+  leftDay,
   patchParty,
   planRows,
   refOf,
@@ -78,9 +79,11 @@ async function dayOf({ venueId, queryClient, closed }: Context, date: string) {
     queryClient.fetchQuery({ queryKey: ["tables", venueId], queryFn: () => api.listTables(venueId) }),
     queryClient.fetchQuery({ queryKey: ["config", venueId], queryFn: () => api.getConfig(venueId) }),
   ]);
-  if (closed?.()) throw new Refused("conversation_closed");
   const stored = day.reservations.filter((row) => row.date === date);
-  return { tables, rowsOf: (plan: Plan) => planRows(plan, stored, config.turnTimes) };
+  const gone = await Promise.allSettled(leftDay(entryOf(venueId, date).plan, stored).map((id) => api.getReservation(venueId, id)));
+  if (closed?.()) throw new Refused("conversation_closed");
+  const left = gone.flatMap((read) => (read.status === "fulfilled" ? [read.value] : []));
+  return { tables, rowsOf: (plan: Plan) => planRows(plan, stored, config.turnTimes, left) };
 }
 type Day = Awaited<ReturnType<typeof dayOf>>;
 

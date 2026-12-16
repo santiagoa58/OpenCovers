@@ -22,7 +22,7 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
     return ids
       .map((id) => {
         const table = byId.get(id);
-        if (!table) return id;
+        if (!table) return t("seating.removedTable");
         return rooms.size > 1 && table.zone ? `${table.name} (${table.zone})` : table.name;
       })
       .join(" + ");
@@ -36,7 +36,11 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
     const [, second] = issue.parties.map(refOf);
     switch (issue.kind) {
       case "not_enough_seats":
-        return t("seating.problem.not_enough_seats", { time: displayTime(issue.time), guests: issue.guests, seats: issue.seats });
+        return t("seating.problem.not_enough_seats", {
+          time: displayTime(issue.time),
+          guests: t("common.guests", { count: issue.guests }),
+          seats: t("common.seats", { count: issue.seats }),
+        });
       case "table_clash":
         return t("seating.problem.table_clash", {
           other: name(second ?? ""),
@@ -47,7 +51,7 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
       case "table_held":
         return t("seating.problem.table_held", { tables: at(issue.tables), from: displayTime(issue.from), to: displayTime(issue.to) });
       case "table_too_small":
-        return t("seating.problem.table_too_small", { tables: at(issue.tables), seats: issue.seats });
+        return t("seating.problem.table_too_small", { tables: at(issue.tables), seats: t("common.seats", { count: issue.seats }) });
       case "table_removed":
         return t("seating.problem.table_removed");
       case "not_bookable":

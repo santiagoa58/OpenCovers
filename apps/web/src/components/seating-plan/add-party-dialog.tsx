@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
+import { TakesFocus } from "@/components/takes-focus";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";
 import { Button } from "@/components/ui/button";
@@ -106,16 +107,18 @@ export function AddPartyDialog({
             aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}
           >
             {picking && time ? (
-              <PlanTablePicker
-                row={draft}
-                rows={state.rows}
-                nearby={state.nearby}
-                date={date}
-                tables={state.tables}
-                turnTimes={state.turnTimes}
-                labelledBy={`${id}-table`}
-                onChange={setTables}
-              />
+              <TakesFocus>
+                <PlanTablePicker
+                  row={draft}
+                  rows={state.rows}
+                  nearby={state.nearby}
+                  date={date}
+                  tables={state.tables}
+                  turnTimes={state.turnTimes}
+                  labelledBy={`${id}-table`}
+                  onChange={setTables}
+                />
+              </TakesFocus>
             ) : (
               <Button
                 type="button"

@@ -94,9 +94,36 @@ const hasChanges = (edit: PartyEdit) =>
 
 const storedStay = (row: Reservation, turnTimes: TurnTimes) => row.durationMinutes || bookingMinutes(turnTimes, row.partySize);
 
-/** Every party of the day as the plan leaves it, by arrival. */
-export function planRows(plan: Plan, day: Reservation[], turnTimes: TurnTimes): PlanRow[] {
-  const rows: PlanRow[] = [];
+/** The parties the plan changes whose reservation is no longer on the day: a colleague moved it to another one. */
+export function leftDay(plan: Plan, day: Reservation[]): string[] {
+  const here = new Set(day.map((row) => row.id));
+  return Object.entries(plan.edits).flatMap(([id, edit]) => (hasChanges(edit) && !here.has(id) ? [id] : []));
+}
+
+/**
+ * Every party of the day as the plan leaves it, by arrival. `left` are the reservations of `leftDay`, read one by one.
+ * Their edits stay in view until the person drops them, also while the reservation itself is not read.
+ */
+export function planRows(plan: Plan, day: Reservation[], turnTimes: TurnTimes, left: Reservation[] = []): PlanRow[] {
+  const rows: PlanRow[] = leftDay(plan, day).map((id) => {
+    const stored = left.find((row) => row.id === id) ?? null;
+    const edit = plan.edits[id];
+    return {
+      ref: id,
+      stored: stored ?? ({ id, version: edit?.version ?? 1, status: "cancelled", guest: {} } as Reservation),
+      name: stored?.guest.name ?? "",
+      contact: "",
+      note: "",
+      time: edit?.time ?? stored?.time ?? "",
+      partySize: edit?.partySize ?? stored?.partySize ?? 0,
+      stay: edit?.stay ?? (stored ? storedStay(stored, turnTimes) : 0),
+      tables: edit?.tables ?? [],
+      pinned: false,
+      seated: false,
+      changed: [],
+      elsewhere: "gone",
+    };
+  });
   for (const stored of day) {
     const edit = plan.edits[stored.id];
     const changes = edit && hasChanges(edit) ? edit : undefined;
@@ -247,6 +274,8 @@ export function checkRequest(plan: Plan, rows: PlanRow[], date: string, mode: Pl
     mode,
     seatFirst,
     parties: rows.flatMap((row): PlanCheck["parties"] => {
+      // It takes no table of this day any more, and the person is asked to drop it.
+      if (row.elsewhere === "gone") return [];
       const pinned = row.pinned ? { pinned: true } : {};
       if (!row.stored) {
         return [

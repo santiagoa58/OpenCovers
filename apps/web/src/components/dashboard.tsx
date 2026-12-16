@@ -56,9 +56,10 @@ export function Dashboard() {
   setVenueTimezone(timezone);
   useEffect(() => () => setVenueTimezone(undefined), []);
   // Unfinished plans whose day is over by the venue's clock, or that nobody came back to, are not kept on the device.
+  const today = todayIso();
   useEffect(() => {
-    if (timezone) useSeatingStore.getState().sweep();
-  }, [timezone]);
+    if (timezone && openVenueId) useSeatingStore.getState().sweep(openVenueId, today);
+  }, [timezone, openVenueId, today]);
   // The seating plan of a day opens over the screen it was opened from, which is there again when it closes.
   const planParam = useUrlParam("plan");
   const planDate = validDate(planParam) && role && role !== "read" && planParam >= todayIso() ? planParam : null;
@@ -181,7 +182,7 @@ export function Dashboard() {
                 {!planDate && active === "floor" && <FloorView venueId={openVenueId} timezone={timezone} />}
                 {!planDate && active === "availability" && <AvailabilityView venueId={openVenueId} timezone={timezone} />}
                 {!planDate && active === "waitlist" && <WaitlistView venueId={openVenueId} />}
-                {active === "team" && role === "admin" && <TeamView venueId={openVenueId} />}
+                {!planDate && active === "team" && role === "admin" && <TeamView venueId={openVenueId} />}
                 {!planDate && active === "setup" && <SetupView venueId={openVenueId} role={role} />}
               </div>
             ) : null}

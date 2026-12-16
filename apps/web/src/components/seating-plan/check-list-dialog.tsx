@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { cn } from "cn";
 import { FieldMessage, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
+import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useT, type MessageKey } from "@/i18n";
 import { longDate, todayIso } from "@/lib/date";
+import { validDate } from "@/lib/url-state";
 import { listParties, listRows, missingIn, type GuestList, type ListField, type ListRow } from "@/lib/guest-list";
 import { bookingMinutes } from "@/lib/planning-conflicts";
 import type { NewParty } from "@/lib/seating-draft";
@@ -55,7 +57,7 @@ export function CheckListDialog({
   const [rows, setRows] = useState(() => listRows(list, state.tables, state.rows));
   const [tried, setTried] = useState(false);
   const chosen = rows.filter((row) => row.include);
-  const otherDay = list.date && list.date !== date ? list.date : null;
+  const otherDay = list.date && validDate(list.date) && list.date !== date ? list.date : null;
 
   const set = (key: string, value: Partial<ListRow>, settles?: ListField) =>
     setRows((all) => all.map((row) => (row.key === key ? { ...row, ...value, check: row.check.filter((field) => field !== settles) } : row)));
@@ -91,7 +93,11 @@ export function CheckListDialog({
           </InlineAlert>
         )}
         <form noValidate onSubmit={submit} className="space-y-4">
-          <ul className="divide-y rounded-xl border">
+          {/* Enter after correcting one cell is not "add all of them". */}
+          <ul
+            className="divide-y rounded-xl border"
+            onKeyDown={(event) => event.key === "Enter" && event.target instanceof HTMLInputElement && event.preventDefault()}
+          >
             {rows.map((row) => (
               <ReadRow
                 key={row.key}
@@ -257,7 +263,7 @@ function ReadRow({
               </p>
             )}
             {more ? (
-              <div className="space-y-2.5">
+              <TakesFocus className="space-y-2.5">
                 <StayField
                   value={row.stay ?? usual}
                   usual={usual}
@@ -275,7 +281,7 @@ function ReadRow({
                     onChange={(event) => onSet({ note: event.target.value }, "note")}
                   />
                 </div>
-              </div>
+              </TakesFocus>
             ) : (
               extras && <p className="text-sm break-words">{extras}</p>
             )}

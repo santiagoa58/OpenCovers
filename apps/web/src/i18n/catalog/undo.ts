@@ -13,6 +13,7 @@ export default defineMessages({
     "undo.failed": "Couldn't undo the change.",
     "undo.planUndone": "Seating plan undone",
     "undo.planFailed": "Couldn't undo the seating plan because a reservation changed. Open the plan to check it.",
+    "undo.planNotUndone": "Couldn't undo the seating plan. Open the plan to check it.",
     "undo.signedOutUnsaved": {
       one: "You were signed out before your last change was saved. Make it again.",
       other: "You were signed out before your last {count} changes were saved. Make them again.",
@@ -33,6 +34,7 @@ export default defineMessages({
     "undo.failed": "No se pudo deshacer el cambio.",
     "undo.planUndone": "Plan de mesas deshecho",
     "undo.planFailed": "No se pudo deshacer el plan de mesas porque alguna reserva ha cambiado. Abre el plan para revisarlo.",
+    "undo.planNotUndone": "No se pudo deshacer el plan de mesas. Abre el plan para revisarlo.",
     "undo.signedOutUnsaved": {
       one: "Se cerró tu sesión antes de guardar tu último cambio. Vuelve a hacerlo.",
       other: "Se cerró tu sesión antes de guardar tus últimos {count} cambios. Vuelve a hacerlos.",

@@ -77,7 +77,7 @@ export function SuggestionDialog({
         )}
         {without.length > 0 && moves.length > 0 && (
           <p className="text-sm font-medium text-warning">
-            {t("seating.suggestion.without", { count: without.length })}: {without.map((row) => words.name(row.ref)).join(", ")}
+            {t("seating.suggestion.withoutNames", { count: without.length, names: without.map((row) => words.name(row.ref)).join(", ") })}
           </p>
         )}
         {!complete && <p className="text-sm text-muted-foreground">{t("seating.suggestion.partial")}</p>}

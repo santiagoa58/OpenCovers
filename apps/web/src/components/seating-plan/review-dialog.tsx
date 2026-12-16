@@ -41,9 +41,7 @@ export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanSt
         <div className="flex items-start gap-3 text-sm" data-testid="plan-emails">
           <MailIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           {emails.length ? (
-            <p className="min-w-0 break-words">
-              <span className="font-semibold">{t("seating.review.emails", { count: emails.length })}</span>: {namesOf(emails)}
-            </p>
+            <p className="min-w-0 break-words">{t("seating.review.emails", { count: emails.length, names: namesOf(emails) })}</p>
           ) : (
             <p className="text-muted-foreground">{t("seating.review.noEmails")}</p>
           )}

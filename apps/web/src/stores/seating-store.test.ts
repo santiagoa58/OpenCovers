@@ -3,6 +3,7 @@ import { EMPTY_PLAN, type Plan } from "@/lib/seating-draft";
 import { claimPlans, NO_ENTRY, planKey, useSeatingStore } from "./seating-store";
 
 const store = () => useSeatingStore.getState();
+const TODAY = "2026-12-16";
 const KEY = planKey("v1", "2099-01-02");
 const SAVED = `opencovers-seating:${KEY}`;
 const step = (id: string): Plan => ({
@@ -56,13 +57,34 @@ describe("unfinished seating plans on the device", () => {
     expect(localStorage.getItem(SAVED)).toBeNull();
     store().edit(planKey("v1", "2020-01-01"), () => step("a"));
     store().edit(KEY, () => step("a"));
-    store().sweep();
+    store().sweep("v1", TODAY);
     expect(Object.keys(store().entries)).toEqual([KEY]);
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 8 * 24 * 3600 * 1000);
-    store().sweep();
+    store().sweep("v1", TODAY);
     expect(store().entries).toEqual({});
     expect(localStorage.getItem(SAVED)).toBeNull();
+  });
+
+  it("leaves the days of another restaurant alone: there the date may not have ended", () => {
+    const other = planKey("v2", "2020-01-01");
+    store().edit(other, () => step("a"));
+    store().sweep("v1", TODAY);
+    expect(Object.keys(store().entries)).toEqual([other]);
+    store().sweep("v2", TODAY);
+    expect(store().entries).toEqual({});
+  });
+
+  it("takes a run of the same step back at once", () => {
+    store().edit(KEY, () => step("a"));
+    store().edit(KEY, () => step("b"), "guests:b");
+    store().edit(KEY, () => step("c"), "guests:b");
+    expect(store().entries[KEY]?.past).toEqual([EMPTY_PLAN, step("a")]);
+    store().undo(KEY);
+    expect(store().entries[KEY]?.plan).toEqual(step("a"));
+    // After Undo it is a step of its own again.
+    store().edit(KEY, () => step("b"), "guests:b");
+    expect(store().entries[KEY]?.past).toHaveLength(2);
   });
 
   it("is gone for the next person, also when the last one never signed out", () => {

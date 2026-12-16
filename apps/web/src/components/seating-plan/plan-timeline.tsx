@@ -262,17 +262,15 @@ export function PlanTimeline({
                           if (dropped.current) dropped.current = false;
                           else onOpen(row.ref);
                         }}
-                        aria-label={
-                          t("seating.timeline.block", {
-                            name: words.name(row.ref),
-                            guests: t("common.guests", {
-                              count: row.partySize,
-                            }),
-                            tables: row.tables.length ? words.at(row.tables) : t("seating.noTable"),
-                            from: displayTime(row.time),
-                            to: displayTime(clockOf(to)),
-                          }) + (problem ? `. ${t("seating.hasConflict")}` : "")
-                        }
+                        aria-label={t(problem ? "seating.timeline.blockProblem" : "seating.timeline.block", {
+                          name: words.name(row.ref),
+                          guests: t("common.guests", {
+                            count: row.partySize,
+                          }),
+                          tables: row.tables.length ? words.at(row.tables) : t("seating.noTable"),
+                          from: displayTime(row.time),
+                          to: displayTime(clockOf(to)),
+                        })}
                         className={cn(
                           "absolute flex items-center gap-1.5 overflow-hidden rounded-lg border px-2 text-left text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [-webkit-touch-callout:none]",
                           problem

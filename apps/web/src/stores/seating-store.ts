@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { create } from "zustand";
 import type { PlanApply, SeatFirst } from "@/lib/api";
-import { todayIso } from "@/lib/date";
 import type { GuestList } from "@/lib/guest-list";
 import { EMPTY_PLAN, isEmptyPlan, planSchema, type Plan } from "@/lib/seating-draft";
 
@@ -40,6 +39,8 @@ type Saved = z.infer<typeof savedSchema>;
 export interface PlanEntry extends Saved {
   past: Plan[];
   future: Plan[];
+  /** What the last edit was, when the next one may go on with it. */
+  step?: string;
 }
 
 export const NO_ENTRY: PlanEntry = {
@@ -75,14 +76,18 @@ interface SeatingState {
   list: ReadList | null;
   showList: (list: ReadList | null) => void;
   /** One undoable step. */
-  edit: (key: string, change: (plan: Plan) => Plan) => void;
+  /** Edits that name the same `step` one after the other, such as each digit of a number, are one step. */
+  edit: (key: string, change: (plan: Plan) => Plan, step?: string) => void;
   undo: (key: string) => void;
   redo: (key: string) => void;
   setSeatFirst: (key: string, seatFirst: SeatFirst) => void;
   setSent: (key: string, sent: SentPlan | null) => void;
   discard: (key: string) => void;
-  /** Drop the plans whose day has passed and those nobody touched for a week. */
-  sweep: () => void;
+  /**
+   * Drop the plans of this venue whose day has passed, and those nobody touched for a week. Only the open venue's day
+   * is known: another one may be in a time zone where the same date has not ended.
+   */
+  sweep: (venueId: string, today: string) => void;
   /** Read one plan again after another tab of this browser wrote it. */
   reread: (key: string) => void;
   forget: () => void;
@@ -169,10 +174,12 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     askUndo: (undoing) => set({ undoing }),
     list: null,
     showList: (list) => set({ list }),
-    edit: (key, change) =>
+    edit: (key, change, step) =>
       put(key, (entry) => {
         const plan = change(entry.plan);
-        return JSON.stringify(plan) === JSON.stringify(entry.plan) ? entry : { ...entry, plan, past: [...entry.past, entry.plan], future: [] };
+        if (JSON.stringify(plan) === JSON.stringify(entry.plan)) return entry;
+        const goesOn = step !== undefined && step === entry.step;
+        return { ...entry, plan, past: goesOn ? entry.past : [...entry.past, entry.plan], future: [], step };
       }),
     undo: (key) =>
       put(key, (entry) => {
@@ -183,23 +190,23 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
               plan,
               past: entry.past.slice(0, -1),
               future: [entry.plan, ...entry.future],
+              step: undefined,
             }
           : entry;
       }),
     redo: (key) =>
       put(key, (entry) => {
         const [plan, ...future] = entry.future;
-        return plan ? { ...entry, plan, past: [...entry.past, entry.plan], future } : entry;
+        return plan ? { ...entry, plan, past: [...entry.past, entry.plan], future, step: undefined } : entry;
       }),
     setSeatFirst: (key, seatFirst) => put(key, (entry) => ({ ...entry, seatFirst })),
     setSent: (key, sent) => put(key, (entry) => ({ ...entry, sent })),
     discard: (key) => drop([key]),
-    sweep: () => {
-      const today = todayIso();
+    sweep: (venueId, today) => {
       const now = Date.now();
       drop(
         Object.entries(get().entries)
-          .filter(([key, entry]) => key.slice(-10) < today || now - entry.editedAt > KEEP_MS)
+          .filter(([key, entry]) => (key.startsWith(`${venueId}:`) && key.slice(-10) < today) || now - entry.editedAt > KEEP_MS)
           .map(([key]) => key),
       );
     },

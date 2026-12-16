@@ -17,6 +17,7 @@ import {
   planRows,
   resetParty,
   type NewParty,
+  leftDay,
   type Plan,
 } from "./seating-draft";
 
@@ -131,6 +132,17 @@ describe("a seating plan over the stored day", () => {
     };
     expect(rowOf(plan, gone, "a").elsewhere).toBe("gone");
     expect(planRows({ edits: { a: { version: 1, pinned: true } }, added: [] }, gone, TURNS)).toEqual([]);
+  });
+
+  it("keeps an edit in view when a colleague moved the reservation to another day, and asks nothing about it", () => {
+    const plan: Plan = { edits: { a: { version: 1, tables: ["t2"] }, b: { version: 1, pinned: true } }, added: [] };
+    expect(leftDay(plan, [])).toEqual(["a"]);
+    const unread = planRows(plan, [], TURNS);
+    expect(unread).toMatchObject([{ ref: "a", elsewhere: "gone", tables: ["t2"] }]);
+    const rows = planRows(plan, [], TURNS, [stored("a", { date: "2026-12-20", version: 2, guest: { name: "Lee" } })]);
+    expect(rows).toMatchObject([{ ref: "a", elsewhere: "gone", name: "Lee", time: "20:00" }]);
+    expect(checkRequest(plan, rows, DATE, "check", "biggest_groups").parties).toEqual([]);
+    expect(applyRequest(plan, rows, DATE).changes).toEqual([]);
   });
 
   it("asks the engine without names, and lets a pin follow the stored version", () => {

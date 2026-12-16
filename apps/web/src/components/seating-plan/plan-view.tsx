@@ -26,8 +26,9 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useServices } from "@/hooks/use-services";
 import { useT } from "@/i18n";
-import { api, type PlanFix, type PlanProblem, type SeatFirst } from "@/lib/api";
+import { api, ApiError, type PlanPartyRef, type PlanProblem, type SeatFirst } from "@/lib/api";
 import { longDate } from "@/lib/date";
+import type { GuestList } from "@/lib/guest-list";
 import { errorMessage } from "@/lib/error-message";
 import {
   addParties,
@@ -93,17 +94,35 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestError, setSuggestError] = useState<unknown>(null);
+  const [outdated, setOutdated] = useState(false);
+  // Read by Add a list while one from the assistant was being checked: it comes next.
+  const [nextList, setNextList] = useState<GuestList | null>(null);
+  const [listsChecked, setListsChecked] = useState(0);
+  const statusRef = useRef<HTMLParagraphElement>(null);
 
   const words = planWords(rows, state.tables, t, displayTime);
   // A plan whose answer never came is settled first: another edit would be an edit of nobody knows what.
   const unknown = entry.sent !== null && !applying.sending;
   const locked = entry.sent !== null;
-  const change = (make: (plan: Plan) => Plan) => {
+  const change = (make: (plan: Plan) => Plan, step?: string) => {
     applying.clearFailure();
     setSuggestError(null);
-    edit(key, make);
+    setOutdated(false);
+    edit(key, make, step);
   };
-  const patch = (row: PlanRow, value: PartyPatch) => change((plan) => patchParty(plan, row, value));
+  // A table that was taken off the floor plan meanwhile leaves the party with the next table it is given.
+  const known = (ids: string[]) => ids.filter((id) => state.tables.some((table) => table.id === id));
+  const patch = (row: PlanRow, value: PartyPatch) =>
+    change(
+      (plan) => patchParty(plan, row, value.tables ? { ...value, tables: known(value.tables) } : value),
+      // A number is typed digit by digit, and is one thing to undo.
+      value.partySize === undefined ? undefined : `guests:${row.ref}`,
+    );
+  const closeList = () => {
+    showList(nextList && { key, list: nextList });
+    setNextList(null);
+    setListsChecked((count) => count + 1);
+  };
 
   const groups = groupByService(rows, services.data?.services ?? [], date);
   const shown = groups.filter((group) => service === ALL_DAY || group.name === service || !groups.some((other) => other.name === service));
@@ -139,9 +158,16 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
     }, 0);
   }
 
+  /** Settle something under a party. The button that did it goes, so the focus stays with the party, or with what is left. */
+  function settle(party: PlanRow, make: (plan: Plan) => Plan) {
+    change(make);
+    setTimeout(() => (document.getElementById(`plan-party-${party.ref}`) ?? statusRef.current)?.focus({ preventScroll: true }), 0);
+  }
+
   async function suggest() {
     setSuggesting(true);
     setSuggestError(null);
+    setOutdated(false);
     try {
       const answer = await api.checkSeatingPlan(venueId, checkRequest(entry.plan, rows, date, "suggest", entry.seatFirst));
       setSuggestion({ plan: entry.plan, read: readSuggestion(answer, rows) });
@@ -152,7 +178,8 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
     }
   }
 
-  const takeFix = (fix: PlanFix) => change((plan) => applyEdits(plan, rows, fix.edits));
+  const failedParty = applying.failure instanceof ApiError ? (applying.failure.details?.party as PlanPartyRef | undefined) : undefined;
+  const failedName = failedParty && rows.find((one) => one.ref === refOf(failedParty))?.name;
   const row = (party: PlanRow) => (
     <PartyRow
       key={party.ref}
@@ -163,9 +190,9 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
       overbooking={state.overbooking.get(party.ref)}
       disabled={locked}
       onOpen={() => party.elsewhere !== "gone" && setOpenRef(party.ref)}
-      onFix={takeFix}
-      onKeep={() => change((plan) => keepEdit(plan, party))}
-      onReset={() => change((plan) => resetParty(plan, party.ref))}
+      onFix={(fix) => settle(party, (plan) => applyEdits(plan, rows, fix.edits))}
+      onKeep={() => settle(party, (plan) => keepEdit(plan, party))}
+      onReset={() => settle(party, (plan) => resetParty(plan, party.ref))}
       onAddTable={addTable}
     />
   );
@@ -213,7 +240,11 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
           </InlineAlert>
         )}
         {applying.failure != null && (
-          <InlineAlert className="scroll-mt-24" reveal={applying.failure} title={t("seating.applyFailed")}>
+          <InlineAlert
+            className="scroll-mt-24"
+            reveal={applying.failure}
+            title={failedName ? t("seating.applyFailedFor", { name: failedName }) : t("seating.applyFailed")}
+          >
             {errorMessage(applying.failure, "", { complete: true })}
           </InlineAlert>
         )}
@@ -267,6 +298,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
             {suggesting ? t("seating.suggesting") : t("seating.suggest")}
           </Button>
         </div>
+        {outdated && <InlineAlert tone="warning">{t("seating.suggestion.outdated")}</InlineAlert>}
         {suggestError != null && <InlineAlert>{errorMessage(suggestError, t("seating.suggestFailed"))}</InlineAlert>}
 
         {rows.length === 0 ? (
@@ -367,7 +399,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
 
         {/* Above the bottom bar of a phone, so the state of the plan and the way out are always in reach. */}
         <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-background/95 p-2 pl-3 shadow-lg backdrop-blur lg:bottom-4">
-          <p className="min-w-0 text-sm" role="status" data-testid="plan-status">
+          <p ref={statusRef} tabIndex={-1} className="min-w-0 text-sm outline-none" role="status" data-testid="plan-status">
             <span className={cn("font-semibold", unknown && "text-warning")}>
               {unknown ? t("seating.unknown.status") : changed.length ? t("seating.changes", { count: changed.length }) : t("seating.noChanges")}
             </span>
@@ -453,22 +485,24 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
           onAddByHand={() => setDialog("add")}
           onRead={(list) => {
             setDialog(null);
-            showList({ key, list });
+            if (read?.key === key) setNextList(list);
+            else showList({ key, list });
           }}
         />
       )}
       {/* Opened by Add a list, or by the assistant when it read one in the chat. */}
       {read?.key === key && !state.pending && !locked && (
         <CheckListDialog
+          key={listsChecked}
           list={read.list}
           state={state}
           words={words}
           venueId={venueId}
           date={date}
-          onClose={() => showList(null)}
+          onClose={closeList}
           onAdd={(parties) => {
             change((plan) => addParties(plan, parties));
-            showList(null);
+            closeList();
           }}
           onChangeDay={(day) => {
             showList({ key: planKey(venueId, day), list: read.list });
@@ -484,6 +518,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
           onUse={() => {
             // An answer about another plan than the one on screen is not used.
             if (suggestion.plan === entry.plan) change((plan) => applyEdits(plan, rows, suggestion.read.edits));
+            else setOutdated(true);
             setSuggestion(null);
           }}
         />

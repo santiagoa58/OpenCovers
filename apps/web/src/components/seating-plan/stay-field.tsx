@@ -40,7 +40,7 @@ export function StayField({ value, usual, onChange }: { value: number; usual: nu
         <span className="text-sm text-muted-foreground">{t("seating.party.usual", { time: stayText(usual, t) })}</span>
       ) : (
         <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => onChange(usual)}>
-          {t("seating.party.useUsual")} ({stayText(usual, t)})
+          {t("seating.party.useUsual", { time: stayText(usual, t) })}
         </Button>
       )}
     </div>
