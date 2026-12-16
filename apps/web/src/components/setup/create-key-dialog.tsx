@@ -109,7 +109,7 @@ export function CreateKeyDialog({
               <Label htmlFor="key-principal">{t("setup.keys.principal")}</Label>
               <Input
                 id="key-principal"
-                placeholder="my-agent" // i18n-ok
+                placeholder={t("setup.keys.principalPlaceholder")}
                 {...register("principal", { required: t("setup.keys.principalRequired") })}
               />
               {errors.principal && (

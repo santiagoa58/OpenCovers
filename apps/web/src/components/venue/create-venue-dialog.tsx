@@ -86,7 +86,7 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
             <Label htmlFor="venue-name">{t("venue.create.name")}</Label>
             <Input
               id="venue-name"
-              placeholder="Casa Lola" // i18n-ok
+              placeholder={t("venue.create.namePlaceholder")}
               {...register("name", { required: t("venue.create.nameRequired") })}
             />
             {errors.name && (

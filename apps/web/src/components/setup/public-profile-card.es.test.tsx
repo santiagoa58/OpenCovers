@@ -37,6 +37,11 @@ describe("PublicProfileCard in Spanish", () => {
     expect(screen.getByLabelText("Publicar el perfil")).toBeInTheDocument();
     expect(screen.queryByText("Public profile")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Street")).not.toBeInTheDocument();
+    // The examples are Spanish ones here, and English ones in English.
+    expect(street).toHaveAttribute("placeholder", "Calle Mayor 1");
+    expect(screen.getByLabelText("Teléfono")).toHaveAttribute("placeholder", "+34 910 000 000");
+    expect(screen.getByLabelText("País")).toHaveAttribute("placeholder", "ES");
+    expect(screen.getByLabelText("Enlace de reservas")).toHaveAttribute("placeholder", "https://example.com/reservas");
 
     await user.clear(screen.getByLabelText("País"));
     await user.type(screen.getByLabelText("País"), "xx");

@@ -68,7 +68,7 @@ export function OutsideBookingCard({ venueId, embedded }: { venueId: string; /**
             <Input
               id="notice-address"
               type="email"
-              placeholder="owner@example.com" // i18n-ok
+              placeholder={t("common.emailPlaceholder")}
               aria-describedby="notice-address-help"
               value={noticeAddress}
               onChange={(e) => setNoticeAddress(e.target.value)}

@@ -82,7 +82,7 @@ export function GuestEmailCard({ venueId, embedded }: { venueId: string; /** Ins
               <Input
                 id="from-email"
                 type="email"
-                placeholder="reservas@tu-restaurante.com" // i18n-ok
+                placeholder={t("setup.venue.fromAddressPlaceholder")}
                 value={fromEmail}
                 onChange={(e) => setFromEmail(e.target.value)}
               />

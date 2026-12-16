@@ -75,7 +75,7 @@ export function SignUpForm({
           id="signup-email"
           type="email"
           autoComplete="email"
-          placeholder="you@example.com" // i18n-ok
+          placeholder={t("common.emailPlaceholder")}
           {...register("email", { required: t("auth.error.emailRequired") })}
         />
         {errors.email && (

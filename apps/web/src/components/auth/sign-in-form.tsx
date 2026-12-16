@@ -45,7 +45,7 @@ export function SignInForm() {
           id="signin-email"
           type="email"
           autoComplete="email"
-          placeholder="you@example.com" // i18n-ok
+          placeholder={t("common.emailPlaceholder")}
           {...register("email", { required: t("auth.error.emailRequired") })}
         />
         {errors.email && (

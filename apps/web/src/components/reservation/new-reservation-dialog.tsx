@@ -446,7 +446,7 @@ export function NewReservationDialog({
                 <Input
                   id="guest-contact"
                   autoComplete="off"
-                  placeholder="jane@example.com" // i18n-ok
+                  placeholder={t("reservation.contactPlaceholder")}
                   {...register("contact")}
                 />
               </div>

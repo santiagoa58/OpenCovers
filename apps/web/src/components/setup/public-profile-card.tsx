@@ -155,7 +155,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                   <Label htmlFor="pp-street">{t("publicprofile.label.street")}</Label>
                   <Input
                     id="pp-street"
-                    placeholder="Calle Mayor 1" // i18n-ok
+                    placeholder={t("publicprofile.street.placeholder")}
                     {...text("street")}
                   />
                   {error("street")}
@@ -164,28 +164,28 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                   <Label htmlFor="pp-locality">{t("publicprofile.label.locality")}</Label>
                   <Input
                     id="pp-locality"
-                    placeholder="Madrid" // i18n-ok
+                    placeholder={t("publicprofile.locality.placeholder")}
                     {...text("locality")}
                   />
                   {error("locality")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-postal">{t("publicprofile.label.postalCode")}</Label>
-                  <Input id="pp-postal" placeholder="28013" {...text("postalCode")} />
+                  <Input id="pp-postal" placeholder={t("publicprofile.postalCode.placeholder")} {...text("postalCode")} />
                   {error("postalCode")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-region">{t("publicprofile.label.region")}</Label>
                   <Input
                     id="pp-region"
-                    placeholder="Madrid" // i18n-ok
+                    placeholder={t("publicprofile.region.placeholder")}
                     {...text("region")}
                   />
                   {error("region")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-country">{t("publicprofile.label.country")}</Label>
-                  <Input id="pp-country" placeholder="ES" maxLength={2} {...text("country")} />
+                  <Input id="pp-country" placeholder={t("publicprofile.country.placeholder")} maxLength={2} {...text("country")} />
                   {error("country")}
                   <p className="text-sm text-muted-foreground">
                     {t("publicprofile.country.help")}
@@ -198,7 +198,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="pp-phone">{t("publicprofile.label.phone")}</Label>
-                  <Input id="pp-phone" type="tel" placeholder="+34 910 000 000" {...text("phone")} />
+                  <Input id="pp-phone" type="tel" placeholder={t("publicprofile.phone.placeholder")} {...text("phone")} />
                   {error("phone")}
                 </div>
                 <div className="space-y-2">
@@ -221,7 +221,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                   <Input
                     id="pp-booking"
                     type="url"
-                    placeholder="https://example.com/reservas" // i18n-ok
+                    placeholder={t("publicprofile.booking.placeholder")}
                     {...text("bookingUrl")}
                   />
                   {error("bookingUrl")}
@@ -252,7 +252,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                     id="pp-lat"
                     type="text"
                     inputMode="decimal"
-                    placeholder="40.4168"
+                    placeholder={t("publicprofile.latitude.placeholder")}
                     {...text("latitude")}
                   />
                   {error("latitude")}
@@ -263,7 +263,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
                     id="pp-lon"
                     type="text"
                     inputMode="decimal"
-                    placeholder="-3.7038"
+                    placeholder={t("publicprofile.longitude.placeholder")}
                     {...text("longitude")}
                   />
                   {error("longitude")}

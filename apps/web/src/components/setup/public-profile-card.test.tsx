@@ -40,6 +40,26 @@ async function loaded() {
 describe("PublicProfileCard", () => {
   afterEach(resetApiMocks);
 
+  it("gives its examples in English: a street, a phone and a country an English reader knows", async () => {
+    setup();
+    renderWithApp(<PublicProfileCard venueId="v1" />);
+    await loaded();
+
+    const example = (label: string) => screen.getByLabelText(label).getAttribute("placeholder");
+    expect(example("Street")).toBe("123 Main Street");
+    expect(example("City or town")).toBe("New York");
+    expect(example("Postal code")).toBe("10001");
+    expect(example("Region")).toBe("NY");
+    expect(example("Country")).toBe("US");
+    expect(example("Phone")).toBe("+1 212 555 0100");
+    expect(example("Cuisine")).toBe("Italian");
+    expect(example("Booking link")).toBe("https://example.com/book");
+    expect(screen.getByText("2 letters in capitals, like US.")).toBeInTheDocument();
+    for (const input of screen.getAllByRole("textbox")) {
+      expect(input.getAttribute("placeholder") ?? "").not.toMatch(/Calle|Madrid|\+34|reservas/);
+    }
+  });
+
   it("loads the current profile", async () => {
     setup();
     renderWithApp(<PublicProfileCard venueId="v1" />);
