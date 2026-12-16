@@ -376,13 +376,13 @@ export function parseForm(
 // What a screen reader calls the booking frame on the restaurant's own website. Its listener is a guest, so it is
 // written in the language the restaurant picked for its booking page, never in the language of the staff app.
 const EMBED_TITLES: Record<(typeof LOCALES)[number], string> = {
-  es: "Reservar mesa", // i18n-ok
+  es: "Reserva una mesa", // i18n-ok
   en: "Book a table", // i18n-ok
-  ca: "Reserva taula", // i18n-ok
+  ca: "Reserva una taula", // i18n-ok
   fr: "Réserver une table", // i18n-ok
   de: "Tisch reservieren", // i18n-ok
   it: "Prenota un tavolo", // i18n-ok
-  pt: "Reservar mesa", // i18n-ok
+  pt: "Reservar uma mesa", // i18n-ok
 };
 
 /** The frame's title in the booking page's language. English for a language this build does not know. */

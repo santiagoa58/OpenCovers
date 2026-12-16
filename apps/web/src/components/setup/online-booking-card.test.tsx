@@ -253,10 +253,10 @@ describe("OnlineBookingCard", () => {
 
     const o = window.location.origin;
     expect(screen.getByLabelText(/Embed code with automatic height/)).toHaveValue(
-      `<script src="${o}/w/embed.js" data-key="pk_abc123" data-title="Reservar mesa" async></script>`,
+      `<script src="${o}/w/embed.js" data-key="pk_abc123" data-title="Reserva una mesa" async></script>`,
     );
     expect(screen.getByLabelText("Embed code with a fixed height")).toHaveValue(
-      `<iframe src="${o}/w/pk_abc123" title="Reservar mesa" width="100%" height="640" style="border:0" loading="lazy"></iframe>`,
+      `<iframe src="${o}/w/pk_abc123" title="Reserva una mesa" width="100%" height="640" style="border:0" loading="lazy"></iframe>`,
     );
   });
 
