@@ -4,6 +4,14 @@ const MODELS_URL = "https://ai-gateway.vercel.sh/v1/models";
 const CATALOG_TTL = 60_000;
 const PER_MILLION = 1_000_000;
 
+/**
+ * The models the assistant offers, in the order the picker shows them. The first one the gateway still serves is
+ * the default. A fixed list, because the assistant's prompt and tools are tried against these and not against
+ * whatever the gateway adds next; it is still checked against the live catalog, so a model the gateway retires
+ * drops out of the picker instead of failing a chat. To change the picker, edit this list.
+ */
+export const ASSISTANT_MODELS: readonly string[] = ["openai/gpt-6.1-terra", "openai/gpt-6-luna", "openai/gpt-6.2-sol"];
+
 const tokenCost = z.union([
   z.number().nonnegative(),
   z.string().regex(/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i).transform(Number),
@@ -28,17 +36,17 @@ export interface AssistantCatalogModel {
   lowReasoning: boolean;
 }
 
-export function eligibleAssistantModels(entries: unknown[]): AssistantCatalogModel[] {
+export function eligibleAssistantModels(entries: unknown[], offered: readonly string[] = ASSISTANT_MODELS): AssistantCatalogModel[] {
   return entries.flatMap((entry) => {
     const parsed = modelEntry.safeParse(entry);
     if (!parsed.success) return [];
     const { id, name, tags, modalities, pricing, reasoning_options } = parsed.data;
-    // Batch variants are asynchronous. Chat needs a streaming model with tool arguments and image input.
-    if (id.endsWith("-batch") || !["tool-use", "structured-output"].every((tag) => tags.includes(tag))) return [];
+    if (!offered.includes(id)) return [];
+    // Chat needs a streaming model with tool arguments and image input. A listed model that lost one of these is left out.
+    if (!["tool-use", "structured-output"].every((tag) => tags.includes(tag))) return [];
     if (!modalities.input.includes("text") || !modalities.input.includes("image") || !modalities.output.includes("text")) return [];
     const input = Math.max(pricing.input, ...pricing.input_tiers.map((tier) => tier.cost));
     const output = Math.max(pricing.output, ...pricing.output_tiers.map((tier) => tier.cost));
-    if (input >= 1 / PER_MILLION || output >= 1 / PER_MILLION) return [];
     return [{
       id,
       name,
@@ -47,9 +55,10 @@ export function eligibleAssistantModels(entries: unknown[]): AssistantCatalogMod
       pdf: modalities.input.includes("pdf"),
       lowReasoning: reasoning_options?.some((option) => option.type === "effort" && option.values?.includes("low")) ?? false,
     }];
-  }).sort((a, b) => (a.input + a.output) - (b.input + b.output) || a.input - b.input || a.id.localeCompare(b.id));
+  }).sort((a, b) => offered.indexOf(a.id) - offered.indexOf(b.id));
 }
 
+/** `ASSISTANT_MODEL` when it names an offered model the gateway serves; otherwise the first of the list that it serves. */
 export function defaultAssistantModel(models: AssistantCatalogModel[], configured = process.env.ASSISTANT_MODEL) {
   return models.find((model) => model.id === configured) ?? models[0];
 }

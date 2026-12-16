@@ -8,7 +8,7 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { assistantAuth, assistantModel, setAssistantModel } from "../src/lib/assistant/model";
-import { defaultAssistantModel, eligibleAssistantModels } from "../src/lib/assistant/catalog";
+import { ASSISTANT_MODELS, defaultAssistantModel, eligibleAssistantModels } from "../src/lib/assistant/catalog";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, READ_TOOLS, WRITE_TOOLS } from "../src/lib/assistant/tools";
 import { nameMatches } from "../src/lib/assistant/views";
@@ -22,7 +22,7 @@ const EMAIL = "ana.contact@example.com";
 
 const CATALOG_URL = "https://ai-gateway.vercel.sh/v1/models";
 const STANDARD = {
-  id: "openai/example-vision", name: "Example vision", type: "language", tags: ["tool-use", "structured-output", "vision"],
+  id: ASSISTANT_MODELS[0], name: "Example vision", type: "language", tags: ["tool-use", "structured-output", "vision"],
   modalities: { input: ["text", "image", "pdf"], output: ["text"] },
   pricing: { input: "0.00000010", output: "0.0000005" },
 };
@@ -223,19 +223,33 @@ describe("assistant availability", () => {
 });
 
 describe("assistant catalog and attachments", () => {
-  it("filters and ranks streaming AI Gateway models by capabilities and standard prices", () => {
-    const cheaper = { ...STANDARD, id: "openai/cheaper", pricing: { input: 0.00000005, output: 0.0000004 } };
+  it("offers only the listed models the gateway serves, in the list's order, and defaults to the first", () => {
+    const [first, second] = ["openai/first", "openai/second"];
+    const entry = (id: string) => ({ ...STANDARD, id });
     const models = eligibleAssistantModels([
-      STANDARD, cheaper, { ...STANDARD, id: "other/vision" }, { ...STANDARD, id: "openai/vision-batch" },
-      { ...STANDARD, tags: ["vision", "tool-use"] }, { ...STANDARD, modalities: { input: ["text"], output: ["text"] } },
-      { ...STANDARD, pricing: { input: "0.000001", output: "0.0000005" } },
-      { ...STANDARD, pricing: { input: "0.0000005", output: "0.000001" } },
-      { ...STANDARD, pricing: { ...STANDARD.pricing, output_tiers: [{ cost: "0.0000012" }] } },
-      { ...STANDARD, pricing: { input: "", output: "0.0000005" } },
-    ]);
-    expect(models.map(({ id }) => id)).toEqual([cheaper.id, STANDARD.id]);
-    expect(defaultAssistantModel(models, "openai/removed")?.id).toBe(cheaper.id);
-    expect(defaultAssistantModel(models, STANDARD.id)?.id).toBe(STANDARD.id);
+      // A higher price than the old $1 cap: the list decides, not the price.
+      { ...entry(second), pricing: { input: "0.000004", output: "0.000015", output_tiers: [{ cost: "0.00002" }] } },
+      entry(first), entry("openai/unlisted"), entry("other/first"),
+    ], [first, second, "openai/retired"]);
+    expect(models.map(({ id }) => id)).toEqual([first, second]);
+    expect(models[1]).toMatchObject({ input: 4, output: 20 });
+    expect(defaultAssistantModel(models, undefined)?.id).toBe(first);
+    expect(defaultAssistantModel(models, "openai/retired")?.id).toBe(first);
+    expect(defaultAssistantModel(models, second)?.id).toBe(second);
+    // The first of the list is gone from the gateway: the next one becomes the default.
+    expect(defaultAssistantModel(eligibleAssistantModels([entry(second)], [first, second]), undefined)?.id).toBe(second);
+    // A listed model that cannot do what the chat needs is left out.
+    expect(eligibleAssistantModels([
+      { ...entry(first), tags: ["vision", "tool-use"] },
+      { ...entry(second), modalities: { input: ["text"], output: ["text"] } },
+      { ...entry(first), pricing: { input: "", output: "0.0000005" } },
+    ], [first, second])).toEqual([]);
+  });
+
+  it("ships with GPT-6.1 Terra first, so it is the default", () => {
+    expect(ASSISTANT_MODELS[0]).toBe("openai/gpt-6.1-terra");
+    expect(new Set(ASSISTANT_MODELS).size).toBe(ASSISTANT_MODELS.length);
+    expect(ASSISTANT_MODELS.every((id) => /^openai\/[a-z0-9._-]+$/.test(id) && !id.endsWith("-batch"))).toBe(true);
   });
 
   it("exposes one catalog and refuses a model outside it before streaming", async () => {

@@ -1964,10 +1964,13 @@ paths:
       operationId: assistant.models
       summary: Models available to the in-app assistant
       description: |
-        Returns eligible Vercel AI Gateway models for a staff session. They are
-        OpenAI streaming chat models with vision, tools and structured output
-        and standard input and output prices each below $1 per million tokens.
-        The server refreshes this catalog at most once per minute. An instance
+        Returns the models the assistant offers to a staff session, in the
+        order to show them. They come from a fixed list kept in the server and
+        are OpenAI streaming chat models with vision, tools and structured
+        output; a listed model the Vercel AI Gateway no longer serves is left
+        out. `defaultModel` is the first of the list that is served, unless the
+        instance prefers another one of the list. The server refreshes the
+        gateway catalog at most once per minute. An instance
         without a gateway credential returns `assistant_unavailable` (503).
       parameters:
         - $ref: "#/components/parameters/venueId"

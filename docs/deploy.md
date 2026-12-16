@@ -220,7 +220,7 @@ The credential is one of two:
 The key wins when both are present. Vercel issues the OIDC token to its own deployments only, so there is no keyless setup for the Compose stack or Cloud Run.
 
 - With a credential set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. Reservation tools omit guest email and phone. Uploaded images and PDFs are sent as supplied. Decide whether that fits what your venues tell their guests before you turn it on.
-- The model picker uses the current Vercel AI Gateway catalog and offers OpenAI streaming models that support image input, structured outputs and tools, with standard input and output prices below $1 per million tokens each. `ASSISTANT_MODEL` can prefer an eligible default. Otherwise the app uses the lowest combined input and output price.
+- The model picker offers a fixed list of OpenAI models that the assistant has been tried with (`ASSISTANT_MODELS` in `apps/api/src/lib/assistant/catalog.ts`): GPT-6.1 Terra, GPT-6 Luna and GPT-6.2 Sol. Each is checked against the current Vercel AI Gateway catalog, so a model the gateway retires, or one that loses image input, structured outputs or tools, drops out of the picker. The first of the list that the gateway serves is the default, which is GPT-6.1 Terra. `ASSISTANT_MODEL` can prefer another model of the list. The picker shows each model's price; nothing caps it, so set a spending limit on the gateway key.
 - Every change the assistant proposes waits for the person's approval and is then made through the staff API as that person, so it has their role, the same validation and the same events as a change made by hand.
 - The API stores no conversation and logs no message. Model calls are billed to the gateway account of the key, or to the Vercel team of the project with OIDC. Set a spending limit there: the chat route has no rate limit of its own.
 
@@ -246,5 +246,5 @@ The API reads these variables regardless of host:
 | `WIDGET_ADDRESS` | no | The booking widget's host, such as `book.example.com`. Caddy and the API both read it. Unset, a production API serves no widget page. It must not share the staff app's host name. See Booking widget. |
 | `WIDGET_DIST` | no | The widget build the API serves. Default: `apps/widget/dist` in the repository, which the image fills. |
 | `AI_GATEWAY_API_KEY` | no | A Vercel AI Gateway key. Set, the staff app has an assistant ([ADR-0027](adr/0027-in-app-assistant.md)). Unset, it has none and nothing is sent to a model provider. See Assistant. |
-| `ASSISTANT_MODEL` | no | Preferred eligible gateway model ID. The cheapest eligible model is the default when unset. |
+| `ASSISTANT_MODEL` | no | Preferred model ID, one of the assistant's fixed list. GPT-6.1 Terra is the default when unset. |
 | `VERCEL_OIDC_TOKEN` | no | Instead of the key, for local development only: the short-lived token `vercel env pull` writes. An API that Vercel runs needs neither. |
