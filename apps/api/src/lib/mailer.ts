@@ -1,5 +1,6 @@
 import { renderEmailHtml, renderEmailText, DEFAULT_ACCENT, type EmailBlock, type EmailLayout, type EmailRow } from "./email-layout";
 import {
+  capitalized,
   EMAIL_CATALOGS,
   formatEmailDay,
   formatEmailDayShort,
@@ -30,7 +31,10 @@ interface EmailContext {
   date: string;
   time: string;
   partySize: number;
-  /** The venue's name for the service (dinner, lunch). It is configuration, not guest text. */
+  /**
+   * The restaurant's own name for the opening hours the reservation falls in (dinner, lunch). Shown in the
+   * restaurant's `notice` only: a guest needs the time, and the name is staff wording in the restaurant's language.
+   */
   service: string;
   /** The booking's guest name, typed by the guest. Used by the venue's `notice` only, never in a mail to the guest. */
   guestName?: string;
@@ -154,8 +158,8 @@ function googleCalendarUrl(summary: string, location: string | undefined, start:
 
 // The wording and the legal basis are pending review (REQ-N2). Emails to the guest carry no guest name or other typed
 // text: whoever books types it, so it would put a stranger's text, links included, in the guest's inbox. The venue's
-// notice keeps the same rule, so nothing a guest typed reaches either inbox. `requested` is the resolved locale
-// (`resolveEmailLocale`); a locale without a catalog reads, and dates, in es.
+// notice names the guest and nothing else they typed. `requested` is the resolved locale (`resolveEmailLocale`): the
+// guest's for a mail to the guest, the restaurant's for its notice. A locale without a catalog reads, and dates, in es.
 export function buildEmail(
   kind: EmailKind,
   c: EmailContext,
@@ -180,13 +184,14 @@ export function buildEmail(
     { label: message(locale, "row.time"), value: c.time },
     { label: message(locale, "row.party"), value: String(c.partySize) },
   ];
-  // Only the venue's own notice names the guest. It goes to staff, who see the name in the agenda; the guest's
-  // mails never carry it. It is plain text in a row, never a link.
-  const guest = kind === "notice" ? noticeName(c.guestName) : "";
-  if (guest) rows.push({ label: message(locale, "row.guest"), value: guest });
-  const service = c.service.trim();
-  if (service) rows.push({ label: message(locale, "row.service"), value: service });
-  if (kind !== "notice") {
+  // Only the restaurant's own notice names the guest and the opening hours. It goes to staff, who see both in the
+  // agenda; the guest's mails carry neither. The name is plain text in a row, never a link.
+  if (kind === "notice") {
+    const guest = noticeName(c.guestName);
+    if (guest) rows.push({ label: message(locale, "row.guest"), value: guest });
+    const service = c.service.trim();
+    if (service) rows.push({ label: message(locale, "row.service"), value: service });
+  } else {
     if (venue?.address) rows.push({ label: message(locale, "row.where"), value: venue.address, ...(venue.mapUrl ? { href: venue.mapUrl } : {}) });
     if (venue?.phone) rows.push({ label: message(locale, "row.phone"), value: venue.phone.display, href: venue.phone.href });
   }
@@ -200,7 +205,6 @@ export function buildEmail(
     if (c.booking) {
       const summary = venueName ? message(locale, "ics.summary", { venue: venueName }) : message(locale, "ics.summaryNoVenue");
       const location = venue?.address ? [venueName, venue.address].filter(Boolean).join(", ") : undefined;
-      const description = [message(locale, "ics.description", { party }), service].filter(Boolean).join(" ");
       const event: IcsEvent = {
         uid: c.booking.uid,
         sequence: c.booking.version,
@@ -208,13 +212,16 @@ export function buildEmail(
         end: c.booking.endsAt,
         summary: cancelled ? message(locale, "ics.cancelled", { summary }) : summary,
         ...(location ? { location } : {}),
-        description,
+        description: message(locale, "ics.description", { party }),
         status: cancelled ? "CANCELLED" : "CONFIRMED",
         method: cancelled ? "CANCEL" : "PUBLISH",
         stamp: c.now ?? new Date(),
         ...(cancelled ? {} : { alarm: message(locale, "ics.alarm", { time: c.time }) }),
       };
-      attachments.push({ filename: cancelled ? "reserva-cancelada.ics" : "reserva.ics", content: Buffer.from(buildIcs(event), "utf8").toString("base64") });
+      attachments.push({
+        filename: message(locale, cancelled ? "ics.fileCancelled" : "ics.file"),
+        content: Buffer.from(buildIcs(event), "utf8").toString("base64"),
+      });
       if (cancelled) {
         blocks.push({ kind: "note", text: message(locale, "calendar.removed") });
       } else {
@@ -251,7 +258,7 @@ export function buildEmail(
 
   const layout: EmailLayout = {
     ...brandOf(venue),
-    preheader: message(locale, id("preheader"), slots),
+    preheader: capitalized(message(locale, id("preheader"), slots), locale),
     heading: message(locale, id("heading")),
     blocks,
     footer: message(locale, "footer"),
@@ -324,7 +331,7 @@ export function buildWaitlistJoinEmail(mail: WaitlistJoinMail, requested: string
   rows.push({ label: message(locale, "row.party"), value: String(mail.partySize) });
   const layout: EmailLayout = {
     ...brandOf(venue),
-    preheader: message(locale, "waitlist.preheader", slots),
+    preheader: capitalized(message(locale, "waitlist.preheader", slots), locale),
     heading: message(locale, "waitlist.heading"),
     blocks: [
       {

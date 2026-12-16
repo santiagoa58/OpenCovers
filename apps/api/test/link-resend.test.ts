@@ -453,7 +453,7 @@ describe("the resend follows each booking's stored locale (ADR-0024, C51, C67)",
     expect(res.status).toBe(200);
   }
 
-  it("gives each link its own booking's locale and writes the text of the earliest, falling back to es without a catalog", async () => {
+  it("gives each link its own booking's locale and writes the text in the language of the earliest", async () => {
     const v = await makeVenue();
     const contact = nextContact();
     await bookIn(v, contact, ahead(30), "en");
@@ -462,10 +462,13 @@ describe("the resend follows each booking's stored locale (ADR-0024, C51, C67)",
     expect((await resend(v.key, { email: contact }, { "accept-language": "de" })).status).toBe(202);
     const [message] = await waitFor(() => mailTo(contact), (m) => m.length === 1);
     expect(langs(message.text)).toEqual(["en", "fr", "es"]);
-    // Only the es catalog ships, so the en text falls back to es.
-    // The subject carries the venue name since the branded emails, so build the expected es line the way the code does.
+    // The earliest booking was made in English, so the text is English, whatever the venue's or the request's language.
+    // The subject carries the venue name since the branded emails, so build the expected line the way the code does.
     const [row] = await db.select().from(venues).where(eq(venues.id, v.id));
-    expect(message.subject).toBe(buildLinkEmail([], "es", emailVenue(row)).subject);
+    expect(message.subject).toBe(buildLinkEmail([], "en", emailVenue(row)).subject);
+    expect(message.subject).toContain("New link for your reservation");
+    expect(message.text).toContain("Here's a new link for each of your reservations.");
+    expect(message.text).toContain("Manage my reservation: ");
   });
 
   it("uses the venue's locale for a booking with no stored locale, shipped catalog or not", async () => {
@@ -477,5 +480,8 @@ describe("the resend follows each booking's stored locale (ADR-0024, C51, C67)",
     expect((await resend(v.key, { email: contact })).status).toBe(202);
     const [message] = await waitFor(() => mailTo(contact), (m) => m.length === 1);
     expect(langs(message.text)).toEqual(["fr", "pt"]);
+    // The earliest booking stored no language, so the text is in the venue's.
+    expect(message.subject).toContain("Nouveau lien pour votre réservation");
+    expect(message.text).toContain("Voici un nouveau lien pour chacune de vos réservations.");
   });
 });
