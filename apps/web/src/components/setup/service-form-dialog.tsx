@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,6 +50,7 @@ export function ServiceFormDialog({
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ServiceFormValues>();
 
@@ -88,7 +90,8 @@ export function ServiceFormDialog({
       toast.success(editing ? t("setup.service.updated") : t("setup.service.added"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorMessage(err, t("setup.service.saveFailed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("setup.service.saveFailed")) }); // i18n-ok
     }
   }
 
@@ -166,6 +169,8 @@ export function ServiceFormDialog({
               </p>
             )}
           </fieldset>
+
+          {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

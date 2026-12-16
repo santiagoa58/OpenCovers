@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -66,6 +67,7 @@ export function TableFormDialog({
     handleSubmit,
     reset,
     setValue,
+    setError,
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm<TableFormValues>();
 
@@ -102,7 +104,8 @@ export function TableFormDialog({
       toast.success(editing ? t("setup.table.updated") : t("setup.table.added"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorMessage(err, t("setup.table.saveFailed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("setup.table.saveFailed")) }); // i18n-ok
     }
   }
 
@@ -187,6 +190,8 @@ export function TableFormDialog({
               <p className="text-sm text-destructive">{errors.id.message}</p>
             )}
           </div>
+
+          {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

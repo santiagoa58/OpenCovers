@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +43,7 @@ export function CreateKeyDialog({
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<KeyFormValues>({ defaultValues: { principal: "", role: "write" } });
 
@@ -64,7 +66,8 @@ export function CreateKeyDialog({
       await queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
       setGenerated(key);
     } catch (err) {
-      toast.error(errorMessage(err, t("setup.keys.createFailed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("setup.keys.createFailed")) }); // i18n-ok
     }
   }
 
@@ -123,6 +126,8 @@ export function CreateKeyDialog({
                 {t("setup.keys.roleHelp")}
               </p>
             </div>
+
+            {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

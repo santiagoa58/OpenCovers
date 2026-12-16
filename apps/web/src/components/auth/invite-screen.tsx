@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -127,11 +128,7 @@ export function InviteJoin({ token, onDone }: { token: string; onDone: () => voi
   return (
     <Shell description={t("auth.invite.joinDescription")}>
       <div className="space-y-4">
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <InlineAlert>{error}</InlineAlert>}
         <Button className="w-full" onClick={join} disabled={pending}>
           {pending ? t("auth.invite.joining") : t("auth.invite.join")}
         </Button>
