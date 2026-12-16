@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { CheckIcon, PaletteIcon, SettingsIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { APP_THEMES } from "@/lib/app-themes";
 import { useTheme } from "@/lib/theme";
@@ -23,7 +23,7 @@ import { THEME_MODES, ThemeName, ThemeSwatch } from "./theme-options";
 export function ThemeToggle({ named = false }: { /** Write the choice out, where there is room. */ named?: boolean }) {
   const t = useT();
   const nav = useNavigation();
-  const { theme, resolvedTheme, setTheme, colors, setColors } = useTheme();
+  const { theme, setTheme, colors, setColors } = useTheme();
   // On a phone this menu lives in the More sheet. Going to Settings from there has to close the sheet too, or it
   // would stay open over the screen that was asked for.
   const trigger = useRef<HTMLButtonElement>(null);
@@ -40,8 +40,9 @@ export function ThemeToggle({ named = false }: { /** Write the choice out, where
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={trigger} variant="ghost" size={named ? "sm" : "icon"} className={named ? "gap-1.5 px-2" : undefined} aria-label={t("layout.theme.toggle")}>
-          {theme === "system" ? <MonitorIcon className="size-4" /> : resolvedTheme === "dark" ? <MoonIcon className="size-4" /> : <SunIcon className="size-4" />}
+        <Button ref={trigger} variant="ghost" size={named ? "sm" : "icon"} className={named ? "gap-1.5 px-2" : undefined} aria-label={t("layout.theme.toggle")} title={named ? undefined : t("layout.theme.toggle")}>
+          {/* Always the same picture: the menu holds the colours too, and a screen or a sun says nothing of them. */}
+          <PaletteIcon className="size-4" aria-hidden="true" />
           {named && <span className="text-sm font-medium">{t("layout.theme.toggle")}</span>}
         </Button>
       </DropdownMenuTrigger>
