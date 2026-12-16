@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { request } from "../client.js";
 import { fail } from "../fail.js";
-import { ok, idempotencyKeySchema, guestObject, mergeGuest, RETRY, idempotencyKey } from "./common.js";
+import { ok, idempotencyKeySchema, guestObject, mergeGuest, NOT_ENABLED, RETRY, idempotencyKey } from "./common.js";
 
 /** waitlist MCP operations; registered in their original order. */
 export function registerWaitlistTools(server: McpServer) {
@@ -67,6 +67,7 @@ export function registerWaitlistTools(server: McpServer) {
       title: "Seat a waitlist entry",
       description:
         "Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or today can be seated; another date fails with invalid_transition." +
+        NOT_ENABLED +
         RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({

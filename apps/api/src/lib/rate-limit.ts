@@ -16,6 +16,8 @@ export const RULE_NAMES = [
   "public_days",
   "oauth_authorize",
   "oauth_token",
+  "assistant_user",
+  "assistant_venue",
 ] as const;
 export type RuleName = (typeof RULE_NAMES)[number];
 
@@ -40,6 +42,11 @@ export const DEFAULT_RULES: Rules = {
   // of one hosting service share addresses. The authorization page is a GET that anyone can send.
   oauth_authorize: { max: 30, windowMs: 15 * 60_000 },
   oauth_token: { max: 60, windowMs: 15 * 60_000 },
+  // The assistant chat (ADR-0031): each request is a paid model call. Counted per signed-in person and per venue,
+  // not per address, because the caller is known and a team shares one address. An approval of a proposed change
+  // is a request of its own, so 30 per 5 minutes is about 15 changes by one person.
+  assistant_user: { max: 30, windowMs: 5 * 60_000 },
+  assistant_venue: { max: 120, windowMs: 5 * 60_000 },
 };
 
 export interface RateLimitConfig {
@@ -68,6 +75,8 @@ const RULE_ENV: Record<RuleName, string> = {
   public_days: "RATE_LIMIT_PUBLIC_DAYS",
   oauth_authorize: "RATE_LIMIT_OAUTH_AUTHORIZE",
   oauth_token: "RATE_LIMIT_OAUTH_TOKEN",
+  assistant_user: "RATE_LIMIT_ASSISTANT_USER",
+  assistant_venue: "RATE_LIMIT_ASSISTANT_VENUE",
 };
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
@@ -76,8 +85,12 @@ export const INVITATION_HEADER = "x-invitation-token";
 const DEFAULT_MAX_KEYS = 10_000;
 // A rule whose charge is returned when the route answers one of these statuses: the request never reached a
 // booking, so a malformed body or an unknown key costs the address budget and not the venue's.
+// A chat request refused before the model is called (a bad body or file, an unknown model, no gateway) costs nothing.
+const NO_MODEL_CALL: ReadonlySet<number> = new Set([400, 404, 409, 503]);
 const REFUNDED_ON: Partial<Record<RuleName, ReadonlySet<number>>> = {
   public_venue: new Set([400, 404]),
+  assistant_user: NO_MODEL_CALL,
+  assistant_venue: NO_MODEL_CALL,
 };
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const READS = new Set(["GET", "HEAD"]);
@@ -296,15 +309,7 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
     if (counter.count === 0) table.delete(subject);
   }
 
-  const middleware: MiddlewareHandler = async (c, next) => {
-    if (!config.enabled) return next();
-    const names = rulesFor(c.req.method, c.req.path, Boolean(c.req.header(INVITATION_HEADER)?.trim()), config.oauth);
-    if (names.length === 0) return next();
-    const client = clientOf(c);
-    const subjectOf = (name: RuleName) => {
-      if (name === "public_venue") return `venue:${bookingKeyOf(c.req.path)}`;
-      return client;
-    };
+  async function limit(c: Context, next: () => Promise<void>, names: RuleName[], subjectOf: (name: RuleName) => string) {
     const { retryAfter, charges } = consume(names, subjectOf, now());
     if (retryAfter === 0) {
       await next();
@@ -318,7 +323,34 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
       ERRORS.rate_limited.status,
       { "Retry-After": String(retryAfter) },
     );
+  }
+
+  const middleware: MiddlewareHandler = async (c, next) => {
+    if (!config.enabled) return next();
+    const names = rulesFor(c.req.method, c.req.path, Boolean(c.req.header(INVITATION_HEADER)?.trim()), config.oauth);
+    if (names.length === 0) return next();
+    const client = clientOf(c);
+    const subjectOf = (name: RuleName) => {
+      if (name === "public_venue") return `venue:${bookingKeyOf(c.req.path)}`;
+      return client;
+    };
+    return limit(c, next, names, subjectOf);
   };
 
-  return { middleware, size: () => RULE_NAMES.reduce((sum, name) => sum + tables[name].size, 0) };
+  /**
+   * A limit for one route that sits behind authentication, counted per subject the route names (a person, a venue)
+   * and not per client address. `subjects` runs after the route's authentication and gives each rule its subject.
+   * The refusal is the same 429 as every other rule's.
+   */
+  function guard<C extends Context = Context>(subjects: (c: C) => Partial<Record<RuleName, string>>): MiddlewareHandler {
+    return async (c, next) => {
+      if (!config.enabled) return next();
+      const bySubject = subjects(c as unknown as C);
+      const names = RULE_NAMES.filter((name) => bySubject[name] !== undefined);
+      if (names.length === 0) return next();
+      return limit(c, next, names, (name) => bySubject[name] as string);
+    };
+  }
+
+  return { middleware, guard, size: () => RULE_NAMES.reduce((sum, name) => sum + tables[name].size, 0) };
 }

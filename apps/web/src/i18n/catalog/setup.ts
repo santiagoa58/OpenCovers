@@ -121,6 +121,10 @@ export default defineMessages({
     "setup.tables.confirmDescription": "It comes off the floor plan and can't be booked any more. You can undo this right after.",
     "setup.tables.confirmLabel": "Remove table",
     "setup.tables.keepLabel": "Keep table",
+    "setup.tables.inUse": {
+      one: "This table has {count} reservation, on {date}. Move it to another table first.",
+      other: "This table has {count} reservations, the next on {date}. Move them to another table first.",
+    },
 
     // Services
     "setup.services.title": "Opening hours",
@@ -224,7 +228,7 @@ export default defineMessages({
     "setup.venue.reservations": "Booking sites and AI agents",
     "setup.venue.reservationsDescription": "Outside apps that book for your guests. Your team can always book in OpenCovers.",
     "setup.venue.accepting": "Let outside apps book",
-    "setup.venue.acceptingDescription": "Booking sites and AI agents can book tables for your guests.",
+    "setup.venue.acceptingDescription": "Apps that use one of your API keys can add reservations. Your booking page isn't affected.",
     "setup.venue.noticeAddress": "Email for notices",
     "setup.venue.noticeHelp": "Needed to turn this on. Legal notices and requests to stop messages are sent here.",
     "setup.venue.email": "Email",
@@ -408,6 +412,10 @@ export default defineMessages({
     "setup.tables.confirmDescription": "Desaparece del plano de la sala y ya no se puede reservar. Podrás deshacerlo justo después.",
     "setup.tables.confirmLabel": "Quitar mesa",
     "setup.tables.keepLabel": "Conservar mesa",
+    "setup.tables.inUse": {
+      one: "Esta mesa tiene {count} reserva, el {date}. Cámbiala antes a otra mesa.",
+      other: "Esta mesa tiene {count} reservas, la próxima el {date}. Cámbialas antes a otra mesa.",
+    },
 
     "setup.services.title": "Horarios de apertura",
     "setup.services.description": "Cuándo aceptas reservas. Añade un horario para cada comida del día, como el almuerzo o la cena.",
@@ -504,7 +512,7 @@ export default defineMessages({
     "setup.venue.reservations": "Portales de reservas y agentes de IA",
     "setup.venue.reservationsDescription": "Aplicaciones externas que reservan para tus clientes. Tu equipo siempre puede reservar en OpenCovers.",
     "setup.venue.accepting": "Dejar reservar a aplicaciones externas",
-    "setup.venue.acceptingDescription": "Los portales de reservas y los agentes de IA pueden reservar mesa para tus clientes.",
+    "setup.venue.acceptingDescription": "Las aplicaciones con una de tus claves de API pueden añadir reservas. Tu página de reservas no cambia.",
     "setup.venue.noticeAddress": "Email para avisos",
     "setup.venue.noticeHelp": "Hace falta para activar esto. Aquí llegan los avisos legales y las peticiones de no recibir mensajes.",
     "setup.venue.email": "Email",

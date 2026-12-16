@@ -1,6 +1,6 @@
 # Error vocabulary
 
-Every error response is `{"code": "...", "message": "...", "retryable": true|false}`. The `code` is one of the values below and is the stable contract. The `message` is human-readable and may change.
+Every error response is `{"code": "...", "message": "...", "retryable": true|false}`. The `code` is one of the values below and is the stable contract. The `message` is human-readable and may change. A few codes add `details`, an object with what the caller needs to act on the error. Each code that has one says so below.
 
 `retryable` is `true` when repeating the same request, unchanged, may succeed later: after the `Retry-After` of a `429`, or with the same idempotency key for a write. It is `false` when the caller must change something first, such as the input, the credentials, or its view of the venue (a `slot_taken` means query availability again, not retry). Each code below says which it is.
 
@@ -40,10 +40,11 @@ The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assista
 - `unauthorized`: the caller is not authenticated. Not retryable.
 - `forbidden`: the caller is authenticated but lacks the role for the operation, or made a write with a session cookie from an `Origin` the instance does not trust (`BETTER_AUTH_URL`, `TRUSTED_ORIGINS`). Not retryable.
 - `venue_creation_closed`: the instance does not let this account create a venue. Under `SIGNUP=first-user` and `SIGNUP=closed` only the owner may, so any other account, an invited one included, gets it with `403`. It is not `forbidden`, which is about a role in an existing venue. Nothing is created. Not retryable.
+- `venue_not_enabled`: the venue's `enabled` is off, so a request made with an API key cannot add a reservation. Create, walk-in and the seat of a waitlist entry only, and only for a key: a staff session and the venue's own booking page are never refused by it. `403`. Nothing is written, whatever else is wrong with the request. An admin turns `enabled` on in the venue configuration, which needs a notice address (C6). Changing the request does not help (C82, [ADR-0030](../adr/0030-table-removal-and-outside-booking.md)). Not retryable.
 
 ## Rate limiting
 
-- `rate_limited`: the caller sent too many requests of a limited kind. The response is `429` with a `Retry-After` header in whole seconds, the wait before retrying. The body is the same whatever the request named. The limited calls are sign-in and other writes under `/api/auth`, sign-up, invitation redemption, venue creation, and every request under `/v1/public/` (rules `public_read`, `public_booking`, `public_venue` and `self_service`). See [ADR-0007](../adr/0007-rate-limiting.md) and [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). Retryable.
+- `rate_limited`: the caller sent too many requests of a limited kind. The response is `429` with a `Retry-After` header in whole seconds, the wait before retrying. The body is the same whatever the request named. The limited calls are sign-in and other writes under `/api/auth`, sign-up, invitation redemption, venue creation, every request under `/v1/public/` (rules `public_read`, `public_booking`, `public_venue` and `self_service`), and the assistant chat, counted per signed-in person and per venue (rules `assistant_user` and `assistant_venue`, C83). See [ADR-0007](../adr/0007-rate-limiting.md), [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md) and [ADR-0031](../adr/0031-assistant-chat-rate-limit.md). Retryable.
 
 ## Availability and allocation
 
@@ -51,7 +52,8 @@ The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assista
 - `party_size_too_large`: the party exceeds the venue's capacity, or the maximum of the service that covers the time. Not retryable.
 - `party_size_too_small`: the party is below the minimum of the service that covers the time. Not retryable.
 - `no_suitable_table`: no table combination fits the party, and the venue's overbooking ceiling leaves no room for it. A modify that would leave a booking without tables beyond that ceiling fails with it too. Not retryable.
-- `table_required`: the reservation holds no table, so it cannot be seated. Staff assign a table with a modify first. A modify that would leave a seated reservation without tables fails with it too. Not retryable.
+- `table_required`: the reservation holds no table, so it cannot be seated. Staff assign a table with a modify first. A modify that would leave a seated reservation without tables fails with it too. A table that no longer exists counts as no table: a reservation that names one cannot be seated, put back to `booked` or `seated`, moved in time or grown until a modify gives it tables the venue has (C81). Not retryable.
+- `table_in_use`: the table cannot be removed, because a reservation still holds it: one that is `booked` or `seated` and whose table time ends today or later by the venue's clock. `409`. Nothing changed. `details` is `{"reservations": n, "nextDate": "YYYY-MM-DD"}`, the number of those reservations and the venue-local date of the first. Move them to another table or cancel them, then remove the table. Table removal only (C81, [ADR-0030](../adr/0030-table-removal-and-outside-booking.md)). Not retryable.
 - `outside_hours`: the time is outside the venue's hours or on a weekday the service does not open, off the slot grid, or after the last seating. Not retryable.
 - `lead_time_violation`: the booking is too close to the requested time. On the public channel it also covers a start earlier than now, whatever the lead time, so a past date or an earlier time today fails with it (C62). Staff create is unaffected, and a walk-in is never held to it. Not retryable.
 - `beyond_booking_horizon`: the date is further ahead than the venue's `maxAdvanceDays`. Not retryable.

@@ -25,6 +25,7 @@ import { useTables } from "@/hooks/use-tables";
 import { api, type Service, type Table as TableInfo } from "@/lib/api";
 import { formatDays } from "@/lib/weekdays";
 import { ServiceFormDialog } from "./service-form-dialog";
+import { RemoveTableDialog, tableInUse, type TableInUse } from "./remove-table-dialog";
 import { TableFormDialog } from "./table-form-dialog";
 import { VenueSettings } from "./venue-settings";
 import { useTimeDisplay } from "@/lib/time-format";
@@ -394,6 +395,7 @@ function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<TableInfo | null>(null);
   const [removing, setRemoving] = useState<TableInfo | null>(null);
+  const [inUse, setInUse] = useState<TableInUse | null>(null);
   const tables = data?.tables ?? [];
 
   const refreshTables = () => {
@@ -419,12 +421,18 @@ function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean
     mutationFn: (table: TableInfo) => api.deleteTable(venueId, table.id),
     onSuccess: (_answer, table) => {
       refreshTables();
+      setRemoving(null);
       toast.success(t("undo.tableDeleted", { name: table.name }), {
         action: { label: t("common.undo"), onClick: () => void restore(table) },
       });
     },
-    onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
-    onSettled: () => setRemoving(null),
+    onError: (err) => {
+      // Reservations still hold the table: the dialog stays open and says which, so staff know what to move.
+      const held = tableInUse(err);
+      if (held) return setInUse(held);
+      setRemoving(null);
+      toast.error(errorMessage(err, t("setup.removeFailed")));
+    },
   });
 
   // One group per area, in the order the areas first appear, the tables of each by name.
@@ -490,7 +498,10 @@ function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean
                             setEditing(tb);
                             setOpen(true);
                           }}
-                          onRemove={() => setRemoving(tb)}
+                          onRemove={() => {
+                            setInUse(null);
+                            setRemoving(tb);
+                          }}
                         />
                       )}
                     </li>
@@ -501,12 +512,10 @@ function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean
           </div>
         )}
       </CardContent>
-      <ConfirmDialog
+      <RemoveTableDialog
         open={removing !== null}
-        title={removing ? t("setup.tables.confirmTitle", { name: removing.name }) : t("setup.tables.confirmTitleFallback")}
-        description={t("setup.tables.confirmDescription")}
-        confirmLabel={t("setup.tables.confirmLabel")}
-        keepLabel={t("setup.tables.keepLabel")}
+        name={removing?.name}
+        inUse={inUse}
         pending={remove.isPending}
         onConfirm={() => removing && remove.mutate(removing)}
         onClose={() => setRemoving(null)}

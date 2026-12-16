@@ -91,6 +91,8 @@ describe("rateLimitConfigFromEnv", () => {
       public_days: { max: 60, windowMs: 15 * 60_000 },
       oauth_authorize: { max: 30, windowMs: 15 * 60_000 },
       oauth_token: { max: 60, windowMs: 15 * 60_000 },
+      assistant_user: { max: 30, windowMs: 5 * 60_000 },
+      assistant_venue: { max: 120, windowMs: 5 * 60_000 },
     });
   });
 
@@ -638,5 +640,112 @@ describe("public routes (C52)", () => {
     for (const name of ["RATE_LIMIT_PUBLIC_READ", "RATE_LIMIT_PUBLIC_BOOKING", "RATE_LIMIT_PUBLIC_VENUE", "RATE_LIMIT_PUBLIC_SELF_SERVICE"]) {
       expect(() => rateLimitConfigFromEnv({ [name]: "lots" })).toThrow(new RegExp(name));
     }
+  });
+});
+
+describe("C83 a limit a route names its own subjects for", () => {
+  const CHAT = "/v1/venues/v1/assistant/chat";
+
+  /** A route behind the guard, with the person and the venue read from headers the way a route reads its session. */
+  function guarded(env: Env = {}, options: RateLimitOptions = {}) {
+    const limiter = createRateLimiter(rateLimitConfigFromEnv({ RATE_LIMIT: "on", ...env }), options);
+    const app = new Hono();
+    app.use("*", limiter.middleware);
+    const chatLimit = limiter.guard((c) => ({
+      assistant_user: `user:${c.req.header("x-user")}`,
+      assistant_venue: `venue:${c.req.param("venueId")}`,
+    }));
+    app.post("/v1/venues/:venueId/assistant/chat", chatLimit, (c) =>
+      c.json({ ok: true }, Number(c.req.header("x-test-status") ?? 200) as 200),
+    );
+    return { app, limiter };
+  }
+
+  const chat = (app: Hono, user: string, opts: { venue?: string; status?: number; socket?: string } = {}) =>
+    call(app, "POST", `/v1/venues/${opts.venue ?? "v1"}/assistant/chat`, {
+      socket: opts.socket,
+      headers: { "x-user": user, ...(opts.status ? { "x-test-status": String(opts.status) } : {}) },
+    });
+
+  it("reads RATE_LIMIT_ASSISTANT_USER and RATE_LIMIT_ASSISTANT_VENUE and rejects a bad value at startup", () => {
+    const config = rateLimitConfigFromEnv({ RATE_LIMIT_ASSISTANT_USER: "5/1m", RATE_LIMIT_ASSISTANT_VENUE: "9/2h" });
+    expect(config.rules.assistant_user).toEqual({ max: 5, windowMs: 60_000 });
+    expect(config.rules.assistant_venue).toEqual({ max: 9, windowMs: 2 * 3_600_000 });
+    for (const name of ["RATE_LIMIT_ASSISTANT_USER", "RATE_LIMIT_ASSISTANT_VENUE"]) {
+      expect(() => rateLimitConfigFromEnv({ [name]: "0/5m" })).toThrow(new RegExp(name));
+    }
+  });
+
+  it("leaves the chat path to the route's own limit: the address rules do not count it", () => {
+    expect(rulesFor("POST", CHAT, false)).toEqual([]);
+    expect(rulesFor("POST", CHAT, false, true)).toEqual([]);
+  });
+
+  it("counts one person across addresses and venues, and answers the standard 429", async () => {
+    let now = 0;
+    const { app } = guarded({ RATE_LIMIT_ASSISTANT_USER: "3/5m" }, { now: () => now });
+    expect((await chat(app, "ana", { socket: "10.0.0.1" })).status).toBe(200);
+    expect((await chat(app, "ana", { socket: "10.0.0.2" })).status).toBe(200);
+    expect((await chat(app, "ana", { venue: "v2", socket: "10.0.0.3" })).status).toBe(200);
+
+    now += 60_000;
+    const refused = await chat(app, "ana", { venue: "v3", socket: "10.0.0.4" });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("240");
+    expect(await refused.json()).toEqual({ code: "rate_limited", message: expect.any(String), retryable: true });
+
+    // Another person at the same address has their own budget.
+    expect((await chat(app, "luis", { socket: "10.0.0.1" })).status).toBe(200);
+    now += 240_000;
+    expect((await chat(app, "ana")).status).toBe(200);
+  });
+
+  it("counts a venue across its people, and leaves other venues alone", async () => {
+    const { app } = guarded({ RATE_LIMIT_ASSISTANT_USER: "10/5m", RATE_LIMIT_ASSISTANT_VENUE: "3/5m" });
+    expect(await statuses(3, (i) => chat(app, `person-${i}`))).toEqual([200, 200, 200]);
+    expect((await chat(app, "person-9")).status).toBe(429);
+    expect((await chat(app, "person-9", { venue: "v2" })).status).toBe(200);
+  });
+
+  it("does not charge the venue for a request the person's own limit refused", async () => {
+    const { app } = guarded({ RATE_LIMIT_ASSISTANT_USER: "1/5m", RATE_LIMIT_ASSISTANT_VENUE: "3/5m" });
+    expect((await chat(app, "ana")).status).toBe(200);
+    expect(await statuses(5, () => chat(app, "ana"))).toEqual([429, 429, 429, 429, 429]);
+    expect(await statuses(3, (i) => chat(app, `person-${i}`))).toEqual([200, 200, 429]);
+  });
+
+  it("waits for the longer of the two windows", async () => {
+    let now = 0;
+    const { app } = guarded({ RATE_LIMIT_ASSISTANT_USER: "1/10s", RATE_LIMIT_ASSISTANT_VENUE: "1/1m" }, { now: () => now });
+    expect((await chat(app, "ana")).status).toBe(200);
+    now += 5_000;
+    expect((await chat(app, "ana")).headers.get("retry-after")).toBe("55");
+  });
+
+  it("gives back a request that never reached the model, and keeps one that did", async () => {
+    const { app } = guarded({ RATE_LIMIT_ASSISTANT_USER: "2/5m", RATE_LIMIT_ASSISTANT_VENUE: "2/5m" });
+    for (const status of [400, 404, 409, 503]) {
+      expect(await statuses(4, () => chat(app, "ana", { status })), String(status)).toEqual(Array(4).fill(status));
+    }
+    // A failure after the model was called (the stream answers 200, a crash 500) is a spent turn.
+    expect((await chat(app, "ana", { status: 500 })).status).toBe(500);
+    expect((await chat(app, "ana")).status).toBe(200);
+    expect((await chat(app, "ana")).status).toBe(429);
+  });
+
+  it("counts only the rules the route gives a subject for", async () => {
+    const limiter = createRateLimiter(rateLimitConfigFromEnv({ RATE_LIMIT: "on", RATE_LIMIT_ASSISTANT_VENUE: "1/5m" }));
+    const app = new Hono();
+    app.post("/chat", limiter.guard(() => ({ assistant_user: "user:ana" })), (c) => c.json({ ok: true }));
+    app.post("/open", limiter.guard(() => ({})), (c) => c.json({ ok: true }));
+    expect(await statuses(3, () => call(app, "POST", "/chat"))).toEqual([200, 200, 200]);
+    expect(await statuses(3, () => call(app, "POST", "/open"))).toEqual([200, 200, 200]);
+    expect(limiter.size()).toBe(1);
+  });
+
+  it("is off with the rest of the limiter", async () => {
+    const { app, limiter } = guarded({ RATE_LIMIT: "off", RATE_LIMIT_ASSISTANT_USER: "1/5m" });
+    expect(await statuses(3, () => chat(app, "ana"))).toEqual([200, 200, 200]);
+    expect(limiter.size()).toBe(0);
   });
 });
