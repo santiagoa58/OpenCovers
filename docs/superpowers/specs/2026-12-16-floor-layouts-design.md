@@ -1,6 +1,6 @@
 # Floor layouts: several versions of the room, switched in two taps
 
-Status: direction approved in conversation 2026-12-16. Not built. Builds on `feat/seating-plan`.
+Status: approved 2026-12-16. Not built. Builds on `feat/seating-plan`.
 
 ## Intent and why
 
@@ -144,6 +144,20 @@ Settings has the same list of layouts with their schedules, next to the floor pl
 the reason, with no button.
 
 Red is for real conflicts, amber for parties that need a table. English and Spanish, 390 px first, light and dark.
+
+### What staff are told
+
+The owner: "Users should know what happened and easily be fixed if they can."
+
+- After every change, one message says what is now true and until when, with Undo: "Rain is on until 23:30."
+- Anything left to do comes with the button that does it: "3 parties need a new table" with "Find tables".
+- A refusal names the table and the reason in plain words, and offers the way out when there is one: "Terrace 2 is
+  closed until 23:30", with the free tables that fit. It never shows a code.
+- When a layout comes on or ends by itself, the Floor screen says which one is on and why. Nobody has to have been
+  watching.
+- When someone else changed the layout, the line says who: "Ana turned on Rain."
+- A failed save keeps the work and says how to try again.
+- Someone who can only view is never offered a fix they cannot make.
 
 ## The assistant
 
