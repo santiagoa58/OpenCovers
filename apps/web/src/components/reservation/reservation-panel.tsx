@@ -14,6 +14,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/agenda/status-badge";
+import { InlineAlert } from "@/components/inline-alert";
 import { ReconfirmationPill } from "@/components/preshift/reconfirmation-pill";
 import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
@@ -119,6 +120,9 @@ function PanelContent({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [editing, setEditing] = useState(false);
   const [tracing, setTracing] = useState(false);
+  // A change the engine refused, shown next to the buttons it came from: the panel stays open, so a passing notice
+  // would be gone, or under the sheet, by the time the host looks for the reason.
+  const [failure, setFailure] = useState<{ at: "actions" | "tables"; message: string } | null>(null);
 
   const active = r.status === "booked" || r.status === "seated";
   const savedKey = saved.join("|");
@@ -136,20 +140,29 @@ function PanelContent({
   const names = (ids: string[]) => ids.map((id) => tables.find((table) => table.id === id)?.name ?? id).join(", ");
   const target = { id: r.id, status: r.status, guest: r.guest, tables: saved };
 
-  async function saveTables(): Promise<boolean> {
-    if (!dirty) return true;
-    if (selected.length === 0 || tooSmall) return false;
-    return actions.setTables(target, selected);
+  const failAt = (at: "actions" | "tables") => (message: string) => setFailure({ at, message });
+
+  async function saveTables() {
+    if (!dirty || selected.length === 0 || tooSmall) return;
+    setFailure(null);
+    await actions.setTables(target, selected, { onError: failAt("tables") });
   }
 
   async function seat() {
     if (selected.length === 0 || tooSmall) return;
-    if (dirty && !(await actions.setTables(target, selected, { quiet: true }))) return;
-    if (await actions.setStatus({ ...target, tables: selected }, "seated")) onClose();
+    setFailure(null);
+    if (dirty && !(await actions.setTables(target, selected, { quiet: true, onError: failAt("actions") }))) return;
+    if (await actions.setStatus({ ...target, tables: selected }, "seated", { onError: failAt("actions") })) onClose();
   }
 
   async function change(status: string) {
-    if (await actions.setStatus(target, status)) onClose();
+    setFailure(null);
+    if (await actions.setStatus(target, status, { onError: failAt("actions") })) onClose();
+  }
+
+  function choose(next: string[]) {
+    setFailure(null);
+    setSelected(next);
   }
 
   return (
@@ -187,6 +200,7 @@ function PanelContent({
       <SheetBody>
         {!readOnly && r.status !== "cancelled" && (
           <section aria-label={t("reservation.panel.actions")} className="space-y-2">
+            {failure?.at === "actions" && <InlineAlert reveal>{failure.message}</InlineAlert>}
             {r.status === "booked" && (
               <>
                 <Button
@@ -267,19 +281,20 @@ function PanelContent({
               <TablePicker
                 tables={tables}
                 selected={selected}
-                onChange={setSelected}
+                onChange={choose}
                 partySize={r.partySize}
                 availability={availability.data?.tables}
                 ownTables={saved}
                 labelledBy={tablesLabel}
                 disabled={actions.pending}
               />
+              {failure?.at === "tables" && <InlineAlert reveal>{failure.message}</InlineAlert>}
               {dirty && (
                 <div className="flex flex-wrap gap-2 rounded-xl border border-tint/30 bg-accent/60 p-2">
                   <Button variant="outline" className="flex-1 border-tint/40 bg-card font-semibold" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
                     {actions.pending ? t("common.saving") : t("reservation.assign.save")}
                   </Button>
-                  <Button variant="ghost" disabled={actions.pending} onClick={() => setSelected(saved)}>
+                  <Button variant="ghost" disabled={actions.pending} onClick={() => choose(saved)}>
                     {t("reservation.panel.resetTables")}
                   </Button>
                 </div>

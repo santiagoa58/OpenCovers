@@ -140,7 +140,9 @@ export function useReservationActions(venueId: string) {
     async (
       target: ActionTarget,
       status: string,
-      opts: { undoable?: boolean; onNeedsTable?: () => void } = {},
+      // `onError` hands the failure to a panel that is still open, which shows it next to its buttons instead of in
+      // a notice that goes away.
+      opts: { undoable?: boolean; onNeedsTable?: () => void; onError?: (message: string) => void } = {},
     ): Promise<boolean> => {
       const previous = target.status;
       return run(
@@ -163,12 +165,11 @@ export function useReservationActions(venueId: string) {
           });
         },
         (err) => {
-          if (isApiError(err, "table_required")) {
-            toast.error(errorMessage(err, t("agenda.assignFirst")));
-            opts.onNeedsTable?.();
-            return;
-          }
-          toast.error(errorMessage(err, t("agenda.updateFailed")));
+          const needsTable = isApiError(err, "table_required");
+          const message = errorMessage(err, t(needsTable ? "agenda.assignFirst" : "agenda.updateFailed"));
+          if (opts.onError) opts.onError(message);
+          else toast.error(message);
+          if (needsTable) opts.onNeedsTable?.();
         },
       );
     },
@@ -179,8 +180,7 @@ export function useReservationActions(venueId: string) {
     async (
       target: ActionTarget,
       tables: string[],
-      // `onError` hands the failure to a dialog that is still open, which shows it next to its buttons instead of
-      // in a notice that goes away.
+      // `onError`: as for `setStatus`.
       opts: { undoable?: boolean; quiet?: boolean; onError?: (message: string) => void } = {},
     ): Promise<boolean> => {
       const previous = target.tables ?? [];
