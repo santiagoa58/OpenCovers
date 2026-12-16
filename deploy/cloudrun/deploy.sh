@@ -13,6 +13,7 @@ ARTIFACT_REPO="${ARTIFACT_REPO:-opencovers}"
 DB_SECRET="${DB_SECRET:-opencovers-database-url}"
 AUTH_SECRET="opencovers-auth-secret"
 BLOCKLIST_SECRET="opencovers-blocklist-key"
+GATEWAY_SECRET="${GATEWAY_SECRET:-opencovers-ai-gateway-key}"
 SA_NAME="opencovers-runtime"
 SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 SKIP_BUILD="${SKIP_BUILD:-0}"
@@ -127,23 +128,19 @@ case "$SIGNUP" in
   *) echo 'SIGNUP must be closed or first-user.' >&2; exit 1 ;;
 esac
 
-# The staff app's assistant needs a Vercel AI Gateway key. CI takes it from the repository secret of the same
-# name and must not deploy without it (REQUIRE_ASSISTANT=1): an app that shows an assistant nobody can use is a
-# broken release. The key travels as a Cloud Run environment variable because the deployer may not write to
-# Secret Manager; whoever can view the service in Google Cloud can read it.
-API_ENV="^@^PORT=3000@SIGNUP=${SIGNUP}@TRUST_PROXY=true@RATE_LIMIT=on@BETTER_AUTH_URL=${APP_ORIGIN}@TRUSTED_ORIGINS=${TRUSTED_ORIGINS}"
-if [[ -n "${AI_GATEWAY_API_KEY:-}" ]]; then
-  # "@" separates the variables above, and a real key has none.
-  [[ "$AI_GATEWAY_API_KEY" =~ ^[A-Za-z0-9._-]+$ ]] || {
-    echo 'AI_GATEWAY_API_KEY has characters a Vercel AI Gateway key never has. Paste the key again, with no spaces or quotes.' >&2
-    exit 1
-  }
-  API_ENV="${API_ENV}@AI_GATEWAY_API_KEY=${AI_GATEWAY_API_KEY}"
+# The staff app's assistant needs a Vercel AI Gateway key. Like every other credential it lives in Secret Manager
+# (deploy/cloudrun/set-assistant-key.sh stores it) and Cloud Run mounts it: it is never an environment variable
+# in plain text, and never passes through GitHub. CI must not deploy without it (REQUIRE_ASSISTANT=1): an app
+# that shows an assistant nobody can use is a broken release.
+API_SECRETS="DATABASE_URL=${DB_SECRET}:latest,BETTER_AUTH_SECRET=${AUTH_SECRET}:latest,BLOCKLIST_KEY=${BLOCKLIST_SECRET}:latest"
+if gcloud secrets versions describe latest --secret="$GATEWAY_SECRET" --project "$PROJECT_ID" >/dev/null 2>&1; then
+  API_SECRETS="${API_SECRETS},AI_GATEWAY_API_KEY=${GATEWAY_SECRET}:latest"
 elif [[ "${REQUIRE_ASSISTANT:-0}" == "1" ]]; then
-  echo 'Missing AI_GATEWAY_API_KEY: the assistant would be off. Add it as a repository secret (Settings, Secrets and variables, Actions).' >&2
+  echo "Cannot read the Secret Manager secret ${GATEWAY_SECRET}: the assistant would be off." >&2
+  echo "Run once in Cloud Shell: PROJECT_ID=${PROJECT_ID} bash deploy/cloudrun/set-assistant-key.sh" >&2
   exit 1
 else
-  echo 'No AI_GATEWAY_API_KEY: deploying with the assistant off.' >&2
+  echo "No Secret Manager secret ${GATEWAY_SECRET}: deploying with the assistant off." >&2
 fi
 
 # IMPORTANT: global flags must precede --container; later flags are
@@ -160,8 +157,8 @@ gcloud run deploy "$SERVICE" \
   --container=api --image="$API_IMAGE" --memory=512Mi \
   --command=pnpm --args=start \
   --startup-probe='tcpSocket.port=3000,periodSeconds=2,timeoutSeconds=2,failureThreshold=60' \
-  --set-secrets="DATABASE_URL=${DB_SECRET}:latest,BETTER_AUTH_SECRET=${AUTH_SECRET}:latest,BLOCKLIST_KEY=${BLOCKLIST_SECRET}:latest" \
-  --set-env-vars="$API_ENV"
+  --set-secrets="$API_SECRETS" \
+  --set-env-vars="^@^PORT=3000@SIGNUP=${SIGNUP}@TRUST_PROXY=true@RATE_LIMIT=on@BETTER_AUTH_URL=${APP_ORIGIN}@TRUSTED_ORIGINS=${TRUSTED_ORIGINS}"
 
 APP_URL="$(gcloud run services describe "$SERVICE" \
   --project "$PROJECT_ID" --region "$REGION" \

@@ -214,12 +214,15 @@ The credential is one of two:
 
 | Credential | Where it works | What you store |
 | --- | --- | --- |
-| `AI_GATEWAY_API_KEY` | Any host: Docker Compose, Cloud Run, a VPS | A key from the gateway dashboard, as a secret |
+| `AI_GATEWAY_API_KEY` | Any host: Docker Compose, Cloud Run, a VPS | A key from the gateway dashboard, as a secret (on Cloud Run, a Secret Manager secret mounted as the variable) |
 | Vercel OIDC token | Only an API that Vercel runs, and local development | Nothing. Vercel gives the running app a token with every request and rotates it. For local development, `vercel link` and `vercel env pull` write a short-lived `VERCEL_OIDC_TOKEN` |
 
 The key wins when both are present. Vercel issues the OIDC token to its own deployments only, so there is no keyless setup for the Compose stack or Cloud Run.
 
-This repository's own Cloud Run deployment (`.github/workflows/ci.yml`) takes the key from the repository secret `AI_GATEWAY_API_KEY` and refuses to deploy without it: the job fails at its first step and names the missing secret. `deploy/cloudrun/deploy.sh` passes the key to the API container as an environment variable, because the deployer account may not write to Secret Manager. Anyone who can view the Cloud Run service in Google Cloud can read it, so keep that project's access small. Run by hand without the key, the script deploys with the assistant off and says so.
+This repository's own Cloud Run deployment keeps the key in Google Secret Manager, like the database URL, and Cloud Run mounts it into the API container. It is never a plain environment variable and never a GitHub secret.
+
+- Store it once from Cloud Shell: `PROJECT_ID=<project> bash deploy/cloudrun/set-assistant-key.sh`. The script asks for the key without showing it, saves it as the secret `opencovers-ai-gateway-key`, lets the running API read it, and lets the deployer check that it exists (the deployer cannot read it). Run it again to replace the key, then deploy again.
+- The deploy job in `.github/workflows/ci.yml` refuses to deploy without it: it stops before anything is built or migrated and says which command to run. `deploy/cloudrun/deploy.sh` run by hand without the secret deploys with the assistant off and says so.
 
 Staff are never shown this setting. When the API has no credential, the staff app says the assistant isn't available, and the API's start-up log says why (`assistant: off. Set AI_GATEWAY_API_KEY…`).
 

@@ -121,16 +121,6 @@ jobs:
       PUBLIC_URL: ${{ vars.OPENCOVERS_PUBLIC_URL }}
 
     steps:
-      # Before anything is built: a release whose assistant cannot answer is a failed release, not a quiet one.
-      - name: Require the assistant's AI Gateway key
-        env:
-          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
-        run: |
-          if [[ -z "$AI_GATEWAY_API_KEY" ]]; then
-            echo "::error title=Missing repository secret AI_GATEWAY_API_KEY::Add a Vercel AI Gateway key as the repository secret AI_GATEWAY_API_KEY (Settings, Secrets and variables, Actions, Repository secrets). An environment secret or another name is not read."
-            exit 1
-          fi
-
       - uses: actions/checkout@v7
 
       # A short-lived OIDC token for this repo's main branch; no Google keys in GitHub.
@@ -140,6 +130,17 @@ jobs:
           workload_identity_provider: projects/119503132504/locations/global/workloadIdentityPools/opencovers-github/providers/github
           service_account: opencovers-deployer@general-api-1790809492160.iam.gserviceaccount.com
           token_format: access_token
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # Before anything is built or migrated: a release whose assistant cannot answer is a failed release.
+      # The key lives in Secret Manager, never in GitHub; this only checks that it is there.
+      - name: Require the assistant's key in Secret Manager
+        run: |
+          if ! gcloud secrets versions describe latest --secret=opencovers-ai-gateway-key --project="$PROJECT_ID" >/dev/null 2>&1; then
+            echo "::error title=The assistant's key is not in Secret Manager::Run once in Cloud Shell, from the repository: PROJECT_ID=$PROJECT_ID bash deploy/cloudrun/set-assistant-key.sh"
+            exit 1
+          fi
 
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -168,14 +169,11 @@ jobs:
           cache-from: type=gha,scope=opencovers-web
           cache-to: type=gha,mode=max,scope=opencovers-web
 
-      - uses: google-github-actions/setup-gcloud@v3
-
       - name: Migrate Neon database before deployment
         run: bash deploy/cloudrun/migrate.sh
 
       - name: Deploy prebuilt images to Cloud Run
         env:
-          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
           REQUIRE_ASSISTANT: "1"
         run: bash deploy/cloudrun/deploy.sh
 
