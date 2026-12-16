@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
-import { Seats } from "@/components/form-parts";
+import { Seats, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,7 +33,7 @@ export function SeatingPlanDialog({ venueId, date, onClose }: { venueId: string;
   return (
     <Dialog open>
       <DialogContent
-        className="sm:max-w-6xl max-h-[calc(100dvh-1rem)] p-4 sm:p-6"
+        className="p-4 sm:max-w-6xl sm:p-6"
         showCloseButton={false}
         onEscapeKeyDown={event => event.preventDefault()}
         onInteractOutside={event => event.preventDefault()}
@@ -365,17 +365,18 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
           </section>
         </div>
       </div>
-      <DialogFooter className="sticky bottom-0 z-10 flex-row items-center gap-2 border-t bg-background py-3 sm:justify-end">
+      {/* The dialog is narrower inside on a phone than the others, so the footer reaches its edges by that much. */}
+      <StickyFooter className="items-center max-sm:-mx-4 max-sm:px-4">
         <Button variant="ghost" disabled={busy} onClick={() => { if (!dirty || window.confirm(t("floor.draft.discardConfirm"))) onClose(); }}>
           {dirty ? t("floor.draft.discard") : t("floor.draft.close")}
         </Button>
         <Button variant="outline" disabled={busy || history.length < 2} onClick={undo}>
           <Undo2Icon aria-hidden /><span className="max-sm:sr-only">{t("floor.draft.undo")}</span>
         </Button>
-        <Button className="max-sm:flex-1" disabled={busy || !dirty || !!issues.length || stale || loadError} onClick={apply}>
+        <Button disabled={busy || !dirty || !!issues.length || stale || loadError} onClick={apply}>
           {save.isPending ? t("floor.draft.applying") : t("floor.draft.apply")}
         </Button>
-      </DialogFooter>
+      </StickyFooter>
     </>
   );
 }
