@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { AsyncContent } from "@/components/async-content";
 import { EmptyState } from "@/components/empty-state";
+import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,6 +52,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useWaitlist(venueId);
   const tables = useTables(venueId).data?.tables;
+  const noHours = useNoOpeningHours(venueId);
   const [addOpen, setAddOpen] = useState(false);
   const [seating, setSeating] = useState<string | null>(null);
   // A party whose removal still waits for Undo is already gone from the list: that is what the person asked for.
@@ -118,6 +120,9 @@ export function WaitlistView({ venueId }: { venueId: string }) {
           </Button>
         }
       />
+
+      {/* A waiting party is seated as a walk-in, which needs opening hours: say so before someone is kept waiting. */}
+      {noHours && <NoOpeningHours venueId={venueId} variant="inline" />}
 
       <AsyncContent
         loading={isPending}

@@ -5,6 +5,11 @@ import type { ViewId } from "./sidebar";
 export interface Navigation {
   /** Opens a screen, and scrolls to one of its sections when it has them (the ids of Settings). */
   goTo: (view: ViewId, section?: string) => void;
+  /**
+   * Opens the free times of a day for a party size (the day and size being looked at when none is given), and
+   * remembers the screen it was opened from, to come back to.
+   */
+  openFreeTimes?: (at?: { date?: string; partySize?: number }) => void;
   /** The role in the current venue. */
   role?: Role;
 }
@@ -20,6 +25,12 @@ export function useNavigation(): Navigation | null {
 
 /** Whether the role can change the venue's setup: add tables and services, and so on. */
 export const canEditSetup = (role?: Role): boolean => role === "write" || role === "admin";
+
+/**
+ * Whether the role can add opening hours where they are missing. The engine lets only an admin change them, so
+ * anyone else is told to ask one instead of being handed a form that cannot be saved.
+ */
+export const canAddOpeningHours = (role?: Role): boolean => role === "admin";
 
 /**
  * Scrolls to the Settings section `settings-{section}` once it is on the page, then calls `done`. A screen draws its
