@@ -9,8 +9,7 @@ export function ThemeCornerPicker({ cornerId, onThemeChange }: { cornerId: Corne
   return (
     <div className="space-y-2">
       <p id="ob-corners-label" className="text-sm font-medium">{t("onlinebooking.corners")}</p>
-      {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
-      <div role="group" aria-labelledby="ob-corners-label" className="grid grid-cols-3 gap-2">
+      <fieldset aria-labelledby="ob-corners-label" className="grid grid-cols-3 gap-2">
         {CORNERS.map((option) => (
           <Choice
             key={option.id}
@@ -21,7 +20,7 @@ export function ThemeCornerPicker({ cornerId, onThemeChange }: { cornerId: Corne
             {t(CORNER_NAMES[option.id])}
           </Choice>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 }
@@ -31,8 +30,7 @@ export function ThemeFontPicker({ theme, onThemeChange }: { theme: ThemeForm; on
   return (
     <div className="space-y-2">
       <p id="ob-font-label" className="text-sm font-medium">{t("onlinebooking.font")}</p>
-      {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
-      <div role="group" aria-labelledby="ob-font-label" className="grid grid-cols-3 gap-2">
+      <fieldset aria-labelledby="ob-font-label" className="grid grid-cols-3 gap-2">
         {FONT_ORDER.map((font) => (
           <Choice
             key={font}
@@ -43,7 +41,7 @@ export function ThemeFontPicker({ theme, onThemeChange }: { theme: ThemeForm; on
             {t(FONT_NAMES[font])}
           </Choice>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 }

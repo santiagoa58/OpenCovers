@@ -10,8 +10,11 @@ import { ThemeProvider } from "@/lib/theme";
 import "./index.css";
 
 const inviteToken = takeInviteToken();
+const root = document.getElementById("root");
+// index.html always has the element; without it there is nothing to draw into.
+if (!root) throw new Error("index.html has no #root element");
 
-createRoot(document.getElementById("root")!).render(
+createRoot(root).render(
   <StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>

@@ -80,16 +80,14 @@ export function ExtraRow({
     <li id={`settings-${id}`} className={cn("first:rounded-t-xl last:rounded-b-xl", ANCHOR)}>
       <ExtraToggle id={id} isOpen={isOpen} status={status} onToggle={() => onToggle(!isOpen)} />
       {children !== null && (
-        // biome-ignore lint/a11y/useSemanticElements: the panel of a disclosure, named by its button; a section element would need the same attributes
-        <div
+        <section
           id={`settings-${id}-body`}
-          role="region"
           aria-labelledby={`settings-${id}-toggle`}
           hidden={!isOpen}
           className="animate-in px-6 pt-2 pb-6 duration-200 fade-in-0 slide-in-from-top-1 max-2xs:px-4"
         >
           {children}
-        </div>
+        </section>
       )}
     </li>
   );

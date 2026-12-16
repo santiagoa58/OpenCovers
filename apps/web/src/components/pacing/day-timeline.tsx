@@ -4,11 +4,11 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { PacingService } from "@/lib/api";
-import { HIGH_FROM, MEDIUM_FROM, pacingSlotAtTime, peakSlot, type PacingLevel } from "@/lib/pacing";
+import { HIGH_FROM, MEDIUM_FROM, peakSlot, type PacingLevel } from "@/lib/pacing";
 import { useTimeDisplay } from "@/lib/time-format";
 import { LEVEL } from "./pacing-level-styles";
 import { SlotColumn } from "./slot-column";
-import { useStripScroll } from "./use-strip-scroll";
+import { selectedSlotTime, useStripScroll } from "./use-strip-scroll";
 
 /**
  * The whole day on one strip: each service in turn, its name above its slots. One row to scan instead of a block per
@@ -25,8 +25,7 @@ export function DayTimeline({
 }) {
   const t = useT();
   const { stripRef, canScrollBack, canScrollForward, updateScrollState, scroll } = useStripScroll(services, selectedTime);
-  const active = services.map((service) => pacingSlotAtTime(selectedTime, service.slots)).find(Boolean);
-  const activeKey = active ? `${active.slot.time}` : undefined;
+  const activeKey = selectedSlotTime(services, selectedTime);
 
   return (
     <>
@@ -45,10 +44,8 @@ export function DayTimeline({
         </div>
       </div>
       <div className="min-w-0 rounded-xl border bg-card">
-        {/* biome-ignore lint/a11y/useSemanticElements: a named region that scrolls sideways; tests and screen readers find it by that role */}
-        <div
+        <section
           ref={stripRef}
-          role="region"
           aria-label={t("pacing.scrollRegionDay")}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls must take focus, so the keyboard can scroll it
           tabIndex={0}
@@ -59,7 +56,7 @@ export function DayTimeline({
           {services.map((service) => (
             <ServiceColumn key={service.service} service={service} activeKey={activeKey} onSelectTime={onSelectTime} />
           ))}
-        </div>
+        </section>
       </div>
       <PacingLegend />
     </>

@@ -1,6 +1,7 @@
 import { BanIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { AsyncContent } from "@/components/async-content";
-import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
+import { NoOpeningHours } from "@/components/no-opening-hours";
+import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { servicesInOrder } from "@/components/reservation/time-options";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAvailability } from "@/hooks/use-availability";

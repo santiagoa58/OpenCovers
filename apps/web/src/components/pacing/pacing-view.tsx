@@ -1,5 +1,6 @@
 import { LoadError } from "@/components/load-error";
-import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
+import { NoOpeningHours } from "@/components/no-opening-hours";
+import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePacing } from "@/hooks/use-pacing";
 import { useT } from "@/i18n";

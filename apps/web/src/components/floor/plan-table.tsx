@@ -7,7 +7,7 @@ import { FloorTableCard } from "./floor-table-card";
 import { shapeOf } from "./geometry";
 import { RotateHandle } from "./node-handles";
 import type { PlanState, TableFacts } from "./table-facts";
-import { focusable, tableLabel, tableRole } from "./table-label";
+import { focusable, tableSemantics } from "./table-label";
 import { TableMarks } from "./table-marks";
 import { TableTop } from "./table-top";
 import type { PointerHandlers } from "./use-plan-gestures";
@@ -115,7 +115,6 @@ export function PlanTable({
       onOpen={card.onOpen}
       onQuickStatus={card.onQuickStatus}
     >
-      {/* biome-ignore lint/a11y: The canvas node is a pointer drag handle and a named group moved with the arrow keys while the floor is arranged, and a keyboard-operable table target in view mode; role and label depend on mode. */}
       <div
         data-node={facts.key}
         data-held={held ? "" : undefined}
@@ -131,11 +130,9 @@ export function PlanTable({
           plan.moving && table.occupied && "pointer-events-none opacity-40",
         )}
         data-tone={dataTone(facts, plan)}
-        role={tableRole(facts, plan)}
+        {...tableSemantics(table, facts, plan, { tr, displayTime, tableNames })}
         tabIndex={focusable(facts, plan) ? 0 : undefined}
-        aria-pressed={plan.picking ? facts.chosen : undefined}
         aria-describedby={plan.arranging ? hintId : undefined}
-        aria-label={tableLabel(table, facts, plan, { tr, displayTime, tableNames })}
         draggable={facts.movableInView}
         {...tableEvents(table, facts, plan, act)}
         {...drag}

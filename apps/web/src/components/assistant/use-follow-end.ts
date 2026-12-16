@@ -16,15 +16,20 @@ export function useFollowEnd(messages: UIMessage[], status: ChatStatus, error: E
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new message, state or error can add height.
+  // Every new message, state or error can add height, so each one is followed. A render that changed none of them
+  // (another `working`, say) moves nothing: the conversation it was last followed for is kept to tell.
+  const followed = useRef<{ messages: UIMessage[]; status: ChatStatus; error: Error | undefined } | null>(null);
   useLayoutEffect(() => {
+    const before = followed.current;
+    followed.current = { messages, status, error };
+    if (before && before.messages === messages && before.status === status && before.error === error) return;
     const el = scroller.current;
     if (!el || !following.current) return;
     // Changes to approve are read from the first one down, so the answer stops there instead of at its last line.
     const first = working ? null : el.querySelector("[data-pending-change]");
     if (first) el.scrollTop += first.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
     else toEnd();
-  }, [messages, status, error]);
+  }, [messages, status, error, working, toEnd]);
 
   // A preview grows when its reservation arrives, which is no change to the messages.
   useEffect(() => {

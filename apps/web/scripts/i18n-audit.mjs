@@ -17,35 +17,53 @@ function walk(path, out = []) {
   return out;
 }
 
-const WORD = /[A-Za-z]{3,}/;
 // Text that reads as words: starts with a letter, may hold spaces and punctuation.
 const SUSPECT_ATTR = /\b(placeholder|title|aria-label|alt|label|description|helperText|hint|legend)=("|')([^"'{}]*?[A-Za-z]{3,}[^"'{}]*?)\2/g;
 const SUSPECT_CALL = /\b(toast\.(?:success|error|info|warning|message)|errorMessage|authErrorMessage|setServerError|setError)\(\s*(?:[^"'`)]*,\s*)?("|')([^"']*[A-Za-z]{3,}[^"']*)\2/g;
 const SUSPECT_PROP = /\b(message|required|label|title|description|text|name):\s*("|')([^"'{}]*?[A-Za-z]{3,}[^"'{}]*?)\2/g;
 
+// A line that cannot hold text for people: a comment or an import.
+function isSkipped(line) {
+  if (/\/\/ i18n-ok/.test(line)) return true;
+  const trimmed = line.trim();
+  return trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*") || trimmed.startsWith("import ");
+}
+
+// JSX text on a line of its own, or between tags: >Some words<
+function jsxText(line) {
+  const found = [];
+  for (const m of line.matchAll(/>([^<>{}=;]*[A-Za-z]{3,}[^<>{}=;]*)</g)) {
+    if (/^\s*[A-Za-z]{3,}\s*$/.test(m[1]) && /[=:(]/.test(line.slice(0, m.index))) continue;
+    if (!/\s/.test(m[1].trim()) && /^[a-z]/.test(m[1].trim())) continue; // a single lower-case token is code
+    found.push(["jsx-text", m[1]]);
+  }
+  const trimmed = line.trim();
+  if (/^[A-Z][A-Za-z0-9 ,.'’!?:;()&/\-—–]*[a-z][A-Za-z0-9 ,.'’!?:;()&/\-—–]*$/.test(trimmed) && !/[{}=;]/.test(trimmed) && /\s/.test(trimmed)) found.push(["jsx-text-line", trimmed]);
+  return found;
+}
+
+function attributesAndCalls(line) {
+  const found = [];
+  for (const m of line.matchAll(SUSPECT_ATTR)) found.push(["attr", `${m[1]}="${m[3]}"`]);
+  for (const m of line.matchAll(SUSPECT_CALL)) found.push(["call", `${m[1]}("${m[3]}")`]);
+  for (const m of line.matchAll(SUSPECT_PROP)) {
+    if (/^(name|label|title|description|text)$/.test(m[1]) && !/\s|^[A-Z]/.test(m[3])) continue; // a code identifier
+    found.push(["prop", `${m[1]}: "${m[3]}"`]);
+  }
+  return found;
+}
+
+function suspects(line) {
+  if (isSkipped(line)) return [];
+  return [...jsxText(line), ...attributesAndCalls(line)];
+}
+
 const findings = [];
 for (const root of targets) {
   for (const file of walk(root)) {
     const lines = readFileSync(file, "utf8").split("\n");
-    let inJsxText = false;
     lines.forEach((line, i) => {
-      if (/\/\/ i18n-ok/.test(line)) return;
-      const trimmed = line.trim();
-      if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*") || trimmed.startsWith("import ")) return;
-      const report = (kind, text) => findings.push(`${file.replace(ROOT, "")}:${i + 1}  ${kind}  ${text.trim().slice(0, 90)}`);
-      // JSX text on a line of its own, or between tags: >Some words<
-      for (const m of line.matchAll(/>([^<>{}=;]*[A-Za-z]{3,}[^<>{}=;]*)</g)) {
-        if (/^\s*[A-Za-z]{3,}\s*$/.test(m[1]) && /[=:(]/.test(line.slice(0, m.index))) continue;
-        if (!/\s/.test(m[1].trim()) && /^[a-z]/.test(m[1].trim())) continue; // a single lower-case token is code
-        report("jsx-text", m[1]);
-      }
-      if (/^[A-Z][A-Za-z0-9 ,.'’!?:;()&/\-—–]*[a-z][A-Za-z0-9 ,.'’!?:;()&/\-—–]*$/.test(trimmed) && !/[{}=;]/.test(trimmed) && /\s/.test(trimmed)) report("jsx-text-line", trimmed);
-      for (const m of line.matchAll(SUSPECT_ATTR)) report("attr", `${m[1]}="${m[3]}"`);
-      for (const m of line.matchAll(SUSPECT_CALL)) report("call", `${m[1]}("${m[3]}")`);
-      for (const m of line.matchAll(SUSPECT_PROP)) {
-        if (/^(name|label|title|description|text)$/.test(m[1]) && !/\s|^[A-Z]/.test(m[3])) continue; // a code identifier
-        report("prop", `${m[1]}: "${m[3]}"`);
-      }
+      for (const [kind, text] of suspects(line)) findings.push(`${file.replace(ROOT, "")}:${i + 1}  ${kind}  ${text.trim().slice(0, 90)}`);
     });
   }
 }

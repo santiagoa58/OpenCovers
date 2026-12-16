@@ -35,8 +35,7 @@ export function AppearanceSettings({ onOpenBookingPageColor }: { /** Given to an
       </CardHeader>
       <CardContent className="space-y-8">
         <Group id="settings-theme" title={t("setup.appearance.theme")} description={t("setup.appearance.themeHelp")}>
-          {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a grid; a fieldset does not lay out that way in every browser */}
-          <div role="group" aria-label={t("setup.appearance.theme")} className="grid grid-cols-2 gap-3 max-2xs:grid-cols-1 sm:grid-cols-3 xl:grid-cols-5">
+          <fieldset aria-label={t("setup.appearance.theme")} className="grid grid-cols-2 gap-3 max-2xs:grid-cols-1 sm:grid-cols-3 xl:grid-cols-5">
             {APP_THEMES.map((id) => {
               const chosen = colors === id;
               return (
@@ -68,7 +67,7 @@ export function AppearanceSettings({ onOpenBookingPageColor }: { /** Given to an
                 </button>
               );
             })}
-          </div>
+          </fieldset>
         </Group>
 
         <Group id="settings-mode" title={t("layout.theme.mode")} description={t("setup.appearance.modeHelp")}>

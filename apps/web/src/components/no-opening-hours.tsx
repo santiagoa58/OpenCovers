@@ -6,21 +6,16 @@ import { EmptyState } from "@/components/empty-state";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { ServiceFormDialog } from "@/components/setup/service-form-dialog";
 import { Button } from "@/components/ui/button";
-import { useServices } from "@/hooks/use-services";
 import { useT } from "@/i18n";
 
 /** Everything that is worked out from the opening hours: what can be booked, the load of a day and the plan. */
 const DEPENDS_ON_HOURS = ["services", "availability", "pacing", "floor", "table-availability"];
 
-/**
- * True once the venue's opening hours (its services) are read and there are none: no time of any day can be
- * booked. False while they load, so a screen never says "no opening hours" about hours it has not read.
- */
-export function useNoOpeningHours(venueId: string | null): boolean {
-  const { data } = useServices(venueId);
-  // Only a list that was read and is empty counts: an answer of another shape says nothing about the hours.
-  return Array.isArray(data?.services) && data.services.length === 0;
-}
+/** What the note says under its title: how to add the hours, or who to ask when the person may not. */
+const DESCRIPTIONS = {
+  venue: { mayAdd: "layout.hours.none.description", ask: "layout.hours.none.ask" },
+  day: { mayAdd: "layout.hours.day.description", ask: "layout.hours.day.ask" },
+} as const;
 
 /**
  * The form that adds opening hours, opened from wherever they are missing. When it closes, every screen that
@@ -71,11 +66,7 @@ export function NoOpeningHours({
   const mayAdd = canEditSetup(useNavigation()?.role);
   const [adding, setAdding] = useState(false);
   const title = t(scope === "venue" ? "layout.hours.none.title" : "layout.hours.day.title");
-  const description = t(
-    scope === "venue"
-      ? mayAdd ? "layout.hours.none.description" : "layout.hours.none.ask"
-      : mayAdd ? "layout.hours.day.description" : "layout.hours.day.ask",
-  );
+  const description = t(DESCRIPTIONS[scope][mayAdd ? "mayAdd" : "ask"]);
   const button = mayAdd && (
     <Button
       type="button"

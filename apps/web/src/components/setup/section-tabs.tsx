@@ -50,7 +50,7 @@ export function SectionTabs({
 }) {
   const t = useT();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const { list, measure, style } = useTabOverflow(sections);
+  const { list, measure, style } = useTabOverflow();
 
   // The bar scrolls sideways on a narrow screen; keep the active tab in view, and in the middle where it can be, so
   // the faded edge that says "there is more" never lies over the tab that is selected.

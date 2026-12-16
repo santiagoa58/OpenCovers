@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PacingService } from "@/lib/api";
+import { pacingSlotAtTime } from "@/lib/pacing";
+
+/** The time of the slot the selected moment falls in, in the first service that has one. */
+export function selectedSlotTime(services: PacingService[], selectedTime: string): string | undefined {
+  return services.map((service) => pacingSlotAtTime(selectedTime, service.slots)).find(Boolean)?.slot.time;
+}
 
 /**
  * The sideways scroll of the day's strip: whether it can go either way, buttons that scroll it, and the selected
  * moment kept in view.
  */
 export function useStripScroll(services: PacingService[], selectedTime: string) {
-  const stripRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLElement>(null);
   const [canScrollBack, setCanScrollBack] = useState(false);
   const [canScrollForward, setCanScrollForward] = useState(false);
 
@@ -17,21 +23,23 @@ export function useStripScroll(services: PacingService[], selectedTime: string) 
     setCanScrollForward(strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1);
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the strip is measured again when the services, and so its width, change
   useEffect(() => {
     updateScrollState();
     window.addEventListener("resize", updateScrollState);
     return () => window.removeEventListener("resize", updateScrollState);
-  }, [services, updateScrollState]);
+  }, [updateScrollState]);
 
-  // Keep the selected moment in view, including after a reload or a change in the time picker.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selected moment is read from the page, which changes with these values
+  // Keep the selected moment in view, including after a reload or a change in the time picker. New services change
+  // the width of the strip, so it is measured again whether or not a moment is selected.
   useEffect(() => {
     const strip = stripRef.current;
-    const selected = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!strip || !selected) return;
-    const left = selected.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
-    strip.scrollLeft = Math.max(0, left - (strip.clientWidth - selected.offsetWidth) / 2);
+    if (!strip) return;
+    const time = selectedSlotTime(services, selectedTime);
+    const selected = time === undefined ? null : strip.querySelector<HTMLElement>(`[data-time="${time}"]`);
+    if (selected) {
+      const left = selected.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
+      strip.scrollLeft = Math.max(0, left - (strip.clientWidth - selected.offsetWidth) / 2);
+    }
     updateScrollState();
   }, [selectedTime, services, updateScrollState]);
 

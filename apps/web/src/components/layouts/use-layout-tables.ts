@@ -22,9 +22,9 @@ export function useLayoutRoom(venueId: string, draft: LayoutDraft) {
 export function useReveal(canvas: RefObject<FloorCanvasHandle | null>, shown: ShownTable[]) {
   const reveal = useRef<string | null>(null);
   useEffect(() => {
-    void shown;
-    if (!reveal.current) return;
-    canvas.current?.reveal(nodeKey("table", reveal.current));
+    const id = reveal.current;
+    if (!id || !shown.some((table) => table.id === id)) return;
+    canvas.current?.reveal(nodeKey("table", id));
     reveal.current = null;
   }, [shown, canvas]);
   return reveal;

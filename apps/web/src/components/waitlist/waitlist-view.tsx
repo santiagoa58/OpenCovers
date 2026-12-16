@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { AsyncContent } from "@/components/async-content";
-import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
+import { NoOpeningHours } from "@/components/no-opening-hours";
+import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { useWaitlist } from "@/hooks/use-waitlist";

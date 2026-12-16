@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { PinIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { Seats } from "@/components/form-parts";
@@ -135,13 +135,13 @@ function TimelineLine({ line, width, marks, ...rest }: LineProps) {
 
 /** Only when another part of the day is asked for does the line scroll to where it opens: an edit does not move it under somebody's hand. */
 function useOpensAt(scroller: React.RefObject<HTMLElement | null>, origin: number, startAt: number, view: string) {
-  const opening = useRef({ origin, startAt });
-  opening.current = { origin, startAt };
+  // Where the line opens is worked out once for each part of the day, as it is asked for, and kept until the next.
+  const left = (at: number) => Math.max(0, at - origin - 30) * PX_PER_MINUTE;
+  const [opening, setOpening] = useState(() => ({ view, left: left(startAt) }));
+  if (opening.view !== view) setOpening({ view, left: left(startAt) });
   useEffect(() => {
-    void view;
-    const { origin: from, startAt: at } = opening.current;
-    if (scroller.current) scroller.current.scrollLeft = Math.max(0, at - from - 30) * PX_PER_MINUTE;
-  }, [view, scroller]);
+    if (scroller.current) scroller.current.scrollLeft = opening.left;
+  }, [opening, scroller]);
 }
 
 /**

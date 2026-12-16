@@ -1,6 +1,6 @@
 import { type RefObject, useRef } from "react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useNoOpeningHours } from "@/components/no-opening-hours";
+import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";

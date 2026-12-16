@@ -127,10 +127,19 @@ export const defaultThemeForm = (): ThemeForm => themeToForm({});
 
 const HEX = /^#[0-9a-f]{6}$/;
 
+/** Whether the text holds whitespace or a control character (U+0000 to U+001F, or U+007F). */
+function hasSpaceOrControl(text: string): boolean {
+  if (/\s/.test(text)) return true;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /** A logo address the API accepts: `https`, a host, no credentials, no spaces, up to 2048 characters. */
 export function isLogoUrl(text: string): boolean {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
-  if (text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
+  if (text.length > 2048 || hasSpaceOrControl(text)) return false;
   try {
     const u = new URL(text);
     return u.protocol === "https:" && u.hostname !== "" && u.username === "" && u.password === "";
@@ -144,8 +153,7 @@ export function isLogoUrl(text: string): boolean {
  * whitespace or control characters, up to 2048 characters.
  */
 export function isPrivacyNoticeUrl(text: string): boolean {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
-  if (!/^https:\/\//i.test(text) || text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
+  if (!/^https:\/\//i.test(text) || text.length > 2048 || hasSpaceOrControl(text)) return false;
   const authority = text.slice(8).split(/[/?#]/, 1)[0] ?? "";
   if (authority === "" || authority.includes("@")) return false;
   try {

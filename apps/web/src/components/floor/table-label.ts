@@ -69,6 +69,23 @@ export function tableRole(facts: TableFacts, plan: PlanState): "button" | "group
   return undefined;
 }
 
+/**
+ * What a table node says to assistive technology: its role, with the state and the name that go with it. While
+ * tables are picked each one is a button that is pressed or not. A node with no role is a plain box, which takes no
+ * name: what is drawn in it is read instead.
+ */
+export function tableSemantics(
+  table: CanvasTable,
+  facts: TableFacts,
+  plan: PlanState,
+  words: TableWords,
+): { role?: NonNullable<ReturnType<typeof tableRole>>; "aria-pressed"?: boolean; "aria-label"?: string } {
+  const role = tableRole(facts, plan);
+  if (!role) return {};
+  const label = tableLabel(table, facts, plan, words);
+  return plan.picking ? { role, "aria-pressed": facts.chosen, "aria-label": label } : { role, "aria-label": label };
+}
+
 /** A table takes the focus when it can be acted on or arranged. */
 export function focusable(facts: TableFacts, plan: PlanState): boolean {
   return Boolean(facts.seatable || facts.movableInView || plan.arranging || plan.picking);

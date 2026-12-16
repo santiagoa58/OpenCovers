@@ -14,7 +14,6 @@ function SearchOption({ entry, id, selected, tabLabel, onChoose, onHover }: {
 }) {
   const t = useT();
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard chooses from the field, which keeps the focus
     <div
       id={id}
       role="option"
@@ -22,6 +21,10 @@ function SearchOption({ entry, id, selected, tabLabel, onChoose, onHover }: {
       // Focusable, so a tap moves the focus here and not out of the search, which would close the list first.
       tabIndex={-1}
       onClick={onChoose}
+      // The keyboard chooses from the field, which keeps the focus; Enter here is for an option that took it anyway.
+      onKeyDown={(event) => {
+        if (event.key === "Enter") onChoose();
+      }}
       onPointerMove={onHover}
       className={cn(
         "flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm outline-none",

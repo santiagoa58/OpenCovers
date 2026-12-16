@@ -23,6 +23,7 @@ export function SlotColumn({
     <button
       type="button"
       data-testid={`floor-slot-${slot.time}`}
+      data-time={slot.time}
       aria-pressed={selected}
       aria-label={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
       onClick={() => onSelectTime(slot.time)}

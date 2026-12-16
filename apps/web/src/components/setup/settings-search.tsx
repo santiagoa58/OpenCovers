@@ -54,9 +54,9 @@ export function SettingsSearch({
   const highlighted = open ? shown[current] : undefined;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only watches where the focus is, to close the list when it leaves the field and the list together
-    <div
-      className="relative max-w-xl"
+    // Watches where the focus is, to close the list when it leaves the field and the list together.
+    <search
+      className="relative block max-w-xl"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) search.setDismissed(true);
       }}
@@ -107,6 +107,6 @@ export function SettingsSearch({
           onHover={search.setActive}
         />
       )}
-    </div>
+    </search>
   );
 }

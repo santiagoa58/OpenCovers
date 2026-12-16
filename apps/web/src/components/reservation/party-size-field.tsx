@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { MinusIcon, PlusIcon } from "lucide-react";
+import { ToggleGroup } from "radix-ui";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
 
 const QUICK = [1, 2, 3, 4, 5, 6, 7, 8];
+/** The value of the choice that opens the stepper for a larger party. */
+const MORE = "more";
 
 const CHIP =
   "flex h-11 items-center justify-center rounded-lg border text-base font-medium tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:text-sm";
@@ -41,48 +44,44 @@ export function PartySizeField({
   const [opened, setOpened] = useState(false);
   const large = opened || !(value <= QUICK.length);
 
+  // A press on the size already chosen unpresses nothing: the group always has one choice.
+  const choose = (next: string) => {
+    if (next === "") return;
+    if (next === MORE) {
+      setOpened(true);
+      if (!(value > QUICK.length)) onChange(QUICK.length + 1);
+      return;
+    }
+    setOpened(false);
+    onChange(Number(next));
+  };
+
   return (
     <div className="space-y-2">
-      <div
-        role="radiogroup"
+      {/* One tap target per size, each its own stop for Tab: the arrow keys are left to the page. */}
+      <ToggleGroup.Root
+        type="single"
+        rovingFocus={false}
+        value={large ? MORE : String(value)}
+        onValueChange={choose}
+        disabled={disabled}
         aria-label={label}
         aria-describedby={describedBy}
         className={cn("grid gap-1.5", compact ? "grid-cols-9" : "grid-cols-5 sm:grid-cols-9")}
       >
         {QUICK.map((n) => (
-          // biome-ignore lint/a11y/useSemanticElements: a button with the radio role keeps one tap target per size and the group's arrow-free, tab-through behaviour.
-          <button
-            key={n}
-            type="button"
-            role="radio"
-            aria-checked={!large && value === n}
-            aria-label={t("common.guests", { count: n })}
-            disabled={disabled}
-            onClick={() => {
-              setOpened(false);
-              onChange(n);
-            }}
-            className={cn(CHIP, !large && value === n ? ON : OFF)}
-          >
+          <ToggleGroup.Item key={n} value={String(n)} aria-label={t("common.guests", { count: n })} className={cn(CHIP, !large && value === n ? ON : OFF)}>
             {n}
-          </button>
+          </ToggleGroup.Item>
         ))}
-        {/* biome-ignore lint/a11y/useSemanticElements: the same control as its eight siblings. */}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={large}
+        <ToggleGroup.Item
+          value={MORE}
           aria-label={t("reservation.party.larger")}
-          disabled={disabled}
-          onClick={() => {
-            setOpened(true);
-            if (!(value > QUICK.length)) onChange(QUICK.length + 1);
-          }}
           className={cn(CHIP, compact ? "" : "max-sm:col-span-2", large ? ON : OFF)}
         >
           {QUICK.length + 1}+
-        </button>
-      </div>
+        </ToggleGroup.Item>
+      </ToggleGroup.Root>
       {large && <Stepper id={id} label={label} value={value} onChange={onChange} disabled={disabled} invalid={invalid} />}
     </div>
   );

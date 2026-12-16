@@ -84,8 +84,7 @@ export function ThemeAccentPicker({ theme, onPick }: { theme: ThemeForm; onPick:
   return (
     <div className="space-y-2">
       <p id="ob-accent-label" className="text-sm font-medium">{t("onlinebooking.look.color")}</p>
-      {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of buttons laid out as a row or grid; a fieldset does not lay out that way in every browser */}
-      <div role="group" aria-labelledby="ob-accent-label" className="flex flex-wrap gap-2.5">
+      <fieldset aria-labelledby="ob-accent-label" className="flex flex-wrap gap-2.5">
         <AccentSwatches
           accent={accent}
           onPick={(hex) => {
@@ -102,7 +101,7 @@ export function ThemeAccentPicker({ theme, onPick }: { theme: ThemeForm; onPick:
             onPick(hex);
           }}
         />
-      </div>
+      </fieldset>
       <p data-testid="look-color-name" className="text-sm text-muted-foreground">
         {preset && t(ACCENT_NAMES[preset.id])}
         {custom && t("onlinebooking.accent.customValue", { hex: accent ?? "" })}

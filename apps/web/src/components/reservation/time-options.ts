@@ -1,4 +1,4 @@
-import type { TimeOptionGroup } from "@/components/time-field";
+import type { TimeOptionGroup } from "@/components/time-field-options";
 import type { Availability, AvailabilitySlot } from "@/lib/api";
 import { byStartTime } from "@/lib/service-order";
 

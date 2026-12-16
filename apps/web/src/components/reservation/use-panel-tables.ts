@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
@@ -13,9 +13,14 @@ export function useChosenTables(venueId: string, r: Reservation, readOnly: boole
   const saved = r.tables ?? [];
   const [selected, setSelected] = useState<string[]>(saved);
   const active = r.status === "booked" || r.status === "seated";
+  // Follow the saved tables when they change on the server. They are compared by their ids, since a list is a new
+  // array on every fetch; the pick is set again while rendering, so it never shows the tables of before.
   const savedKey = saved.join("|");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Follow the saved tables when they change on the server; a list is a new array on every fetch.
-  useEffect(() => setSelected(saved), [savedKey]);
+  const [followedKey, setFollowedKey] = useState(savedKey);
+  if (followedKey !== savedKey) {
+    setFollowedKey(savedKey);
+    setSelected(saved);
+  }
 
   const availability = useQuery({
     queryKey: ["table-availability", venueId, r.date, r.time, r.partySize],

@@ -11,6 +11,9 @@ const TONES: Record<InlineAlertTone, { box: string; ink: string; Icon: typeof In
   info: { box: "border-info/40 bg-info-soft", ink: "text-info", Icon: InfoIcon },
 };
 
+// An error or a warning is read out at once; a note waits its turn.
+const ROLES: Record<InlineAlertTone, "alert" | "status"> = { error: "alert", warning: "alert", info: "status" };
+
 /**
  * A message that stays where the person is working: what went wrong when a dialog could not save, what stopped a
  * booking, or something to know before going on. Put it next to the buttons it is about. A notice at the top of the
@@ -58,7 +61,7 @@ export function InlineAlert({
     <div
       ref={ref}
       id={id}
-      role={quiet ? undefined : tone === "info" ? "status" : "alert"}
+      role={quiet ? undefined : ROLES[tone]}
       data-slot="inline-alert"
       data-tone={tone}
       // The margin keeps it clear of a form's sticky footer when it is scrolled into view.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { useNavigation } from "@/components/layout/navigation";
-import { useNoOpeningHours } from "@/components/no-opening-hours";
+import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useT } from "@/i18n";
 import { api, type TableJoin } from "@/lib/api";
