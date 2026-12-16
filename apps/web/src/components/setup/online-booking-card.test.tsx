@@ -3,7 +3,7 @@ import path from "node:path";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fitAccent, lookFor } from "@/lib/booking-look";
+import { contrast, fitAccent, lookFor } from "@/lib/booking-look";
 import { DEFAULT_THEME, FONT_STACKS, isLogoUrl, isPrivacyNoticeUrl, DEFAULT_DARK_COLORS } from "@/lib/online-booking";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { OnlineBookingCard } from "./online-booking-card";
@@ -435,6 +435,52 @@ describe("OnlineBookingCard", () => {
     expect((api.calls("PUT", PATH)[0].body as { theme: { colors: { primary: string } } }).theme.colors.primary).toBe(fitted);
   });
 
+  it("says why black is not black on a dark page, and the dark preview shows the lighter shade it names", async () => {
+    const user = userEvent.setup();
+    setup();
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    const look = lookFor("#000000");
+
+    fireEvent.change(screen.getByLabelText("Another color"), { target: { value: "#000000" } });
+    // Black reads on white as it is, so nothing is "made darker"; what changes is the dark page.
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Your own color · #000000");
+    expect(screen.getByTestId("look-color-name")).not.toHaveTextContent("Made a little darker");
+    const note = screen.getByTestId("look-dark-note");
+    expect(note).toHaveTextContent("Guests in dark mode see the lighter shade");
+    expect(note).toHaveTextContent("Black turns light grey.");
+    // The two shades are shown side by side: the one picked and the one a dark page uses.
+    const [light, dark] = [...note.querySelectorAll<HTMLElement>("[style]")];
+    expect(light).toHaveStyle({ background: "#000000" });
+    expect(dark).toHaveStyle({ background: look.darkColors!.primary });
+
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    expect(part("book")).toHaveStyle({ background: look.darkColors!.primary, color: look.darkColors!.onPrimary });
+    // Readable in both: the pair the note describes keeps the contrast the page promises.
+    expect(contrast(look.darkColors!.primary, look.darkColors!.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(look.darkColors!.onPrimary, look.darkColors!.primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("does not describe a dark shade for a look whose colors were set one by one", async () => {
+    setup({
+      theme: { colors: { primary: "#112233", background: "#fafafa", surface: "#eeeeee", text: "#111111", muted: "#555555", border: "#cccccc", onPrimary: "#ffffff" }, radius: 12 },
+    } as Partial<typeof SETTINGS>);
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    await screen.findByTestId("look-by-hand");
+    expect(screen.queryByTestId("look-dark-note")).not.toBeInTheDocument();
+  });
+
+  it("is named for the guest booking page, never as a theme or a look on its own", async () => {
+    setup();
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    const editor = screen.getByRole("group", { name: "Color of the guest booking page" });
+    expect(within(editor).getByText(/What guests see when they book online/)).toBeInTheDocument();
+    expect(within(editor).getByText("This does not change the app your team uses.")).toBeInTheDocument();
+    expect(within(editor).getByRole("button", { name: "The app's own colors are in Appearance" })).toBeInTheDocument();
+  });
+
   it("accepts only an https image address as a saved logo", () => {
     for (const bad of [
       "http://example.com/l.png",
@@ -648,16 +694,19 @@ describe("OnlineBookingCard", () => {
     for (const stack of Object.values(FONT_STACKS)) expect(widgetTheme).toContain(`'${stack}'`);
   });
 
-  it("is only shown to an admin in the Setup view", async () => {
+  it("is only shown to an admin in the Setup view, as a row of Extras that the old link still opens", async () => {
     setup();
+    window.history.replaceState(null, "", "/?section=online");
     const { unmount } = renderWithApp(<SetupView venueId="v1" role="write" />);
-    await screen.findByText("Booking policy");
-    expect(screen.queryByText("Online booking")).not.toBeInTheDocument();
+    await screen.findByRole("tablist");
+    expect(screen.queryByRole("tab", { name: "Extras" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Online booking page")).not.toBeInTheDocument();
     unmount();
 
-    window.history.replaceState(null, "", "/?section=online");
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    expect(await screen.findByText("Online booking")).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Online booking page/ })).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByLabelText("Accept online bookings")).toBeVisible();
     window.history.replaceState(null, "", "/");
   });
 });
