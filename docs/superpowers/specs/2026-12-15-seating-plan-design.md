@@ -1,6 +1,6 @@
 # Seating plan: fit a whole day, with suggestions
 
-Status: proposed design, not built. Written 2026-12-15. Pull request #15, which it builds on, is merged.
+Status: approved 2026-12-16, not built yet. Written 2026-12-15. Pull request #15, which it builds on, is merged.
 
 ## Intent and why
 
