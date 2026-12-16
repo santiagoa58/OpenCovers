@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { FieldMessage, FormSection, StickyFooter } from "@/components/reservation/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";
-import { bestFit, seatsOf, TablePicker } from "@/components/reservation/table-picker";
+import { bestFit, seatsOf, TablePicker, trimTables } from "@/components/reservation/table-picker";
 import { nearestFree, nextFreeFrom, slotAt, timeOptions } from "@/components/reservation/time-options";
 import { useAvailability } from "@/hooks/use-availability";
 import { useTables } from "@/hooks/use-tables";
@@ -262,6 +262,8 @@ export function NewReservationDialog({
                 onChange={(next) => {
                   setSubmitError(null);
                   setPartySize(next);
+                  // A smaller party lets go of the tables it no longer needs; the first ones chosen stay.
+                  setSelected((chosen) => trimTables(tables, chosen, next));
                 }}
               />
               {partyError && <FieldMessage>{partyError}</FieldMessage>}

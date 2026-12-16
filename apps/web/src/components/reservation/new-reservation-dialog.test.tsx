@@ -127,17 +127,44 @@ describe("NewReservationDialog", () => {
     expect(screen.getByRole("button", { name: "Table 1, 2 seats, Selected" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("sums the seats of several selected tables", async () => {
-    const { api, user } = setup();
+  it("joins tables for a party no single table seats, and sums their seats", async () => {
+    const { api, user } = setup({}, TABLES, 6);
     await pickTables(user);
     await user.click(table("Table 1"));
     await user.click(table("Table 2"));
     expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 1 + Table 2 · 6 seats together");
-    await user.click(screen.getByRole("radio", { name: "6 guests" }));
     await submit(user);
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toMatchObject({ partySize: 6, tables: ["t1", "t2"] });
+  });
+
+  it("gives a party of two one table: a tap on another table switches to it", async () => {
+    const { api, user } = setup();
+    await pickTables(user);
+    await user.click(table("Table 1"));
+    await user.click(table("Table 2"));
+    expect(table("Table 1")).toHaveAttribute("aria-pressed", "false");
+    expect(table("Table 2")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("table-picker-summary")).not.toBeInTheDocument();
+    await submit(user);
+
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).toMatchObject({ partySize: 2, tables: ["t2"] });
+  });
+
+  it("lets go of the joined table when the party shrinks to what the first one seats", async () => {
+    const { api, user } = setup({}, TABLES, 6);
+    await pickTables(user);
+    await user.click(table("Table 1"));
+    await user.click(table("Table 2"));
+    await user.click(screen.getByRole("radio", { name: "2 guests" }));
+    expect(table("Table 1")).toHaveAttribute("aria-pressed", "true");
+    expect(table("Table 2")).toHaveAttribute("aria-pressed", "false");
+    await submit(user);
+
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).toMatchObject({ partySize: 2, tables: ["t1"] });
   });
 
   it("offers the best fit in one tap: the smallest free table that seats the party", async () => {
