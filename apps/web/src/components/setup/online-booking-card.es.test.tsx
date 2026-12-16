@@ -64,8 +64,9 @@ describe("OnlineBookingCard in Spanish", () => {
     expect(screen.getByLabelText("Lun")).toBeInTheDocument();
     expect(screen.getByText("Reserva una mesa")).toBeInTheDocument();
     expect(screen.getByText("Página de reservas y código para incrustar")).toBeInTheDocument();
+    // The frame is named for the guest who hears it, in the language of the booking page.
     expect((screen.getByLabelText("Código para incrustar con altura fija") as HTMLTextAreaElement).value).toContain(
-      'title="Book a table"',
+      'title="Reservar mesa"',
     );
     expect(screen.getByText(/Úsalo si el editor de tu sitio web elimina los scripts/)).toBeInTheDocument();
     expect(screen.getAllByText("frame-src")[0].tagName).toBe("CODE");

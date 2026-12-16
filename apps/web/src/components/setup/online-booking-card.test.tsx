@@ -215,7 +215,7 @@ describe("OnlineBookingCard", () => {
 
   it("shows both embed snippets with the shared address, and copies each", async () => {
     const user = userEvent.setup();
-    setup({ enabled: true, bookingKey: "pk_abc123" });
+    setup({ enabled: true, bookingKey: "pk_abc123", locale: "en" });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
@@ -246,9 +246,23 @@ describe("OnlineBookingCard", () => {
     expect(writeText).toHaveBeenLastCalledWith((frame as HTMLTextAreaElement).value);
   });
 
+  it("names the frame in the language of the booking page, whatever language the staff app is in", async () => {
+    setup({ enabled: true, bookingKey: "pk_abc123", locale: "es" });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    const o = window.location.origin;
+    expect(screen.getByLabelText(/Embed code with automatic height/)).toHaveValue(
+      `<script src="${o}/w/embed.js" data-key="pk_abc123" data-title="Reservar mesa" async></script>`,
+    );
+    expect(screen.getByLabelText("Embed code with a fixed height")).toHaveValue(
+      `<iframe src="${o}/w/pk_abc123" title="Reservar mesa" width="100%" height="640" style="border:0" loading="lazy"></iframe>`,
+    );
+  });
+
   it("adds the dark-mode option to both snippets when asked", async () => {
     const user = userEvent.setup();
-    setup({ enabled: true, bookingKey: "pk_abc123" });
+    setup({ enabled: true, bookingKey: "pk_abc123", locale: "en" });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 

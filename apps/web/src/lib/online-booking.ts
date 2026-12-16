@@ -373,9 +373,26 @@ export function parseForm(
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, update };
 }
 
-export function embedSnippet(origin: string, key: string, followDark = false): string {
+// What a screen reader calls the booking frame on the restaurant's own website. Its listener is a guest, so it is
+// written in the language the restaurant picked for its booking page, never in the language of the staff app.
+const EMBED_TITLES: Record<(typeof LOCALES)[number], string> = {
+  es: "Reservar mesa", // i18n-ok
+  en: "Book a table", // i18n-ok
+  ca: "Reserva taula", // i18n-ok
+  fr: "Réserver une table", // i18n-ok
+  de: "Tisch reservieren", // i18n-ok
+  it: "Prenota un tavolo", // i18n-ok
+  pt: "Reservar mesa", // i18n-ok
+};
+
+/** The frame's title in the booking page's language. English for a language this build does not know. */
+export function embedTitle(locale: string): string {
+  return (EMBED_TITLES as Record<string, string | undefined>)[locale] ?? EMBED_TITLES.en;
+}
+
+export function embedSnippet(origin: string, key: string, followDark = false, locale = "en"): string {
   const base = origin.trim().replace(/\/+$/, "");
-  return `<iframe src="${base}/w/${key}${followDark ? "?scheme=auto" : ""}" title="Book a table" width="100%" height="640" style="border:0" loading="lazy"></iframe>`; // i18n-ok
+  return `<iframe src="${base}/w/${key}${followDark ? "?scheme=auto" : ""}" title="${embedTitle(locale)}" width="100%" height="640" style="border:0" loading="lazy"></iframe>`;
 }
 
 /** The widget address as an origin without a trailing slash, or null when it is not one (http or https, no path). */
@@ -390,8 +407,12 @@ export function widgetOrigin(input: string): string | null {
   }
 }
 
-/** The recommended snippet: `embed.js` adds an iframe that follows the widget's height. */
-export function scriptSnippet(origin: string, key: string, followDark = false): string {
+/**
+ * The recommended snippet: `embed.js` adds an iframe that follows the widget's height. The script titles its frame
+ * in English unless told otherwise, so any other language says its own.
+ */
+export function scriptSnippet(origin: string, key: string, followDark = false, locale = "en"): string {
   const base = origin.trim().replace(/\/+$/, "");
-  return `<script src="${base}/w/embed.js" data-key="${key}"${followDark ? ' data-scheme="auto"' : ""} async></script>`;
+  const title = embedTitle(locale);
+  return `<script src="${base}/w/embed.js" data-key="${key}"${title === EMBED_TITLES.en ? "" : ` data-title="${title}"`}${followDark ? ' data-scheme="auto"' : ""} async></script>`;
 }

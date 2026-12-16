@@ -209,6 +209,7 @@ export function OnlineBookingCard({ venueId, embedded }: { venueId: string; /** 
               enabled={data.enabled}
               host={host}
               followDark={followDark}
+              locale={data.locale}
               onHostChange={setHost}
               onFollowDarkChange={setFollowDark}
               onRotate={() => setConfirmRotate(true)}

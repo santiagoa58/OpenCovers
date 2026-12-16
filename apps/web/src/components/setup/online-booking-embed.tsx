@@ -39,6 +39,7 @@ export function OnlineBookingEmbed({
   enabled,
   host,
   followDark,
+  locale,
   onHostChange,
   onFollowDarkChange,
   onRotate,
@@ -47,6 +48,8 @@ export function OnlineBookingEmbed({
   enabled: boolean;
   host: string;
   followDark: boolean;
+  /** The language guests get the booking page in, as it is saved. */
+  locale: string;
   onHostChange: (host: string) => void;
   onFollowDarkChange: (checked: boolean) => void;
   onRotate: () => void;
@@ -56,8 +59,8 @@ export function OnlineBookingEmbed({
   const hostOk = origin !== null;
   // The page guests book on, whole: staff open it to see it and send it to guests, without building it from parts.
   const link = enabled && bookingKey && origin ? `${origin}/w/${bookingKey}` : null;
-  const snippet = bookingKey ? embedSnippet(host, bookingKey, followDark) : "";
-  const script = bookingKey ? scriptSnippet(host, bookingKey, followDark) : "";
+  const snippet = bookingKey ? embedSnippet(host, bookingKey, followDark, locale) : "";
+  const script = bookingKey ? scriptSnippet(host, bookingKey, followDark, locale) : "";
   return (
             <div id="settings-online-embed" className={cn("space-y-4 border-t pt-6", ANCHOR)}>
               <h3 className="font-display text-lg">{t("onlinebooking.embed.title")}</h3>
