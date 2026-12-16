@@ -3,7 +3,7 @@ import path from "node:path";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fitAccent, lookFor } from "@/lib/booking-look";
+import { contrast, fitAccent, lookFor } from "@/lib/booking-look";
 import { DEFAULT_THEME, FONT_STACKS, isLogoUrl, isPrivacyNoticeUrl, DEFAULT_DARK_COLORS } from "@/lib/online-booking";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { OnlineBookingCard } from "./online-booking-card";
@@ -64,10 +64,10 @@ describe("OnlineBookingCard", () => {
     await loaded();
 
     await waitFor(() => expect(screen.getByLabelText("Largest party")).toHaveValue("6"));
-    expect(screen.getByLabelText("Websites that may embed the page")).toHaveValue("https://example.com");
-    expect(screen.getByLabelText("Accept online bookings")).not.toBeChecked();
+    expect(screen.getByLabelText("Website addresses")).toHaveValue("https://example.com");
+    expect(screen.getByLabelText("Take reservations online")).not.toBeChecked();
     expect(screen.getByLabelText("lunch")).toBeChecked();
-    expect(screen.getByText(/created the first time you turn online booking on/)).toBeInTheDocument();
+    expect(screen.getByText(/the first time you turn on online booking/)).toBeInTheDocument();
   });
 
   it("sends only the changed fields when saving", async () => {
@@ -76,13 +76,13 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Accept online bookings"));
+    await user.click(screen.getByLabelText("Take reservations online"));
     const max = screen.getByLabelText("Largest party");
     await user.clear(max);
     await user.type(max, "10");
     await user.click(screen.getByLabelText("Sun"));
     await user.click(screen.getByLabelText("lunch"));
-    await user.type(screen.getByLabelText("Websites that may embed the page"), "https://Example.com");
+    await user.type(screen.getByLabelText("Website addresses"), "https://Example.com");
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
@@ -116,11 +116,11 @@ describe("OnlineBookingCard", () => {
 
     await user.clear(screen.getByLabelText("Largest party"));
     await user.type(screen.getByLabelText("Largest party"), "500");
-    await user.type(screen.getByLabelText("Websites that may embed the page"), "http://example.com/path");
+    await user.type(screen.getByLabelText("Website addresses"), "http://example.com/path");
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
-    expect(await screen.findByText("Whole number from 1 to 100.")).toBeInTheDocument();
-    expect(screen.getByText(/Each address is https:\/\/host/)).toBeInTheDocument();
+    expect(await screen.findByText("Enter a whole number from 1 to 100.")).toBeInTheDocument();
+    expect(screen.getByText(/Write each address like https:\/\/example\.com/)).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -137,14 +137,14 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await screen.findByLabelText("Largest party");
 
-    await user.click(screen.getByLabelText("Accept online bookings"));
-    expect(screen.getByLabelText("Accept online bookings")).toBeChecked();
+    await user.click(screen.getByLabelText("Take reservations online"));
+    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Accept online bookings")).not.toBeChecked();
-    expect(screen.getByText(/Add at least one service/)).toBeInTheDocument();
-    expect(screen.queryByText(/The venue needs a name/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Take reservations online")).not.toBeChecked();
+    expect(screen.getByText(/Add your opening hours/)).toBeInTheDocument();
+    expect(screen.queryByText(/Give your restaurant a name/)).not.toBeInTheDocument();
   });
 
   it("lists the missing venue name", async () => {
@@ -158,10 +158,10 @@ describe("OnlineBookingCard", () => {
     );
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
-    await user.click(screen.getByLabelText("Accept online bookings"));
+    await user.click(screen.getByLabelText("Take reservations online"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
-    expect(await screen.findByText(/The venue needs a name/)).toBeInTheDocument();
-    expect(screen.queryByText(/Add at least one service/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Give your restaurant a name/)).toBeInTheDocument();
+    expect(screen.queryByText(/Add your opening hours/)).not.toBeInTheDocument();
   });
 
   it("keeps unsaved edits when the settings refetch with the same values", async () => {
@@ -170,7 +170,7 @@ describe("OnlineBookingCard", () => {
     const { queryClient } = renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Accept online bookings"));
+    await user.click(screen.getByLabelText("Take reservations online"));
     await user.clear(screen.getByLabelText("Largest party"));
     await user.type(screen.getByLabelText("Largest party"), "5");
     // A new object with the same saved values, as a refetch or a cache write can produce.
@@ -180,7 +180,7 @@ describe("OnlineBookingCard", () => {
     await queryClient.invalidateQueries({ queryKey: ["online-booking", "v1"] });
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    expect(screen.getByLabelText("Accept online bookings")).toBeChecked();
+    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
     expect(screen.getByLabelText("Largest party")).toHaveValue("5");
   });
 
@@ -191,9 +191,9 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(await screen.findByLabelText("Public booking key")).toHaveValue("pk_abc123");
+    expect(await screen.findByLabelText("Booking link code")).toHaveValue("pk_abc123");
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    await user.click(screen.getByRole("button", { name: "Copy key" }));
+    await user.click(screen.getByRole("button", { name: "Copy code" }));
     expect(writeText).toHaveBeenCalledWith("pk_abc123");
   });
 
@@ -203,7 +203,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    const host = (await screen.findByLabelText("Address of the booking page")) as HTMLInputElement;
+    const host = (await screen.findByLabelText("Public web address")) as HTMLInputElement;
     const link = `${host.value.replace(/\/+$/, "")}/w/pk_abc123`;
     const open = screen.getByRole("link", { name: "Open booking page" });
     expect(open).toHaveAttribute("href", link);
@@ -215,7 +215,7 @@ describe("OnlineBookingCard", () => {
 
   it("shows both embed snippets with the shared address, and copies each", async () => {
     const user = userEvent.setup();
-    setup({ enabled: true, bookingKey: "pk_abc123" });
+    setup({ enabled: true, bookingKey: "pk_abc123", locale: "en" });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
@@ -227,7 +227,7 @@ describe("OnlineBookingCard", () => {
       `<iframe src="${o}/w/pk_abc123" title="Book a table" width="100%" height="640" style="border:0" loading="lazy"></iframe>`,
     );
 
-    const host = screen.getByLabelText("Address of the booking page");
+    const host = screen.getByLabelText("Public web address");
     await user.clear(host);
     await user.type(host, "https://reservas.example.com/");
     expect(script).toHaveValue(
@@ -238,17 +238,31 @@ describe("OnlineBookingCard", () => {
     );
 
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    await user.click(screen.getByRole("button", { name: "Copy script embed code" }));
+    await user.click(screen.getByRole("button", { name: "Copy embed code with automatic height" }));
     expect(writeText).toHaveBeenLastCalledWith(
       '<script src="https://reservas.example.com/w/embed.js" data-key="pk_abc123" async></script>',
     );
-    await user.click(screen.getByRole("button", { name: "Copy embed code" }));
+    await user.click(screen.getByRole("button", { name: "Copy embed code with a fixed height" }));
     expect(writeText).toHaveBeenLastCalledWith((frame as HTMLTextAreaElement).value);
+  });
+
+  it("names the frame in the language of the booking page, whatever language the staff app is in", async () => {
+    setup({ enabled: true, bookingKey: "pk_abc123", locale: "es" });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    const o = window.location.origin;
+    expect(screen.getByLabelText(/Embed code with automatic height/)).toHaveValue(
+      `<script src="${o}/w/embed.js" data-key="pk_abc123" data-title="Reserva una mesa" async></script>`,
+    );
+    expect(screen.getByLabelText("Embed code with a fixed height")).toHaveValue(
+      `<iframe src="${o}/w/pk_abc123" title="Reserva una mesa" width="100%" height="640" style="border:0" loading="lazy"></iframe>`,
+    );
   });
 
   it("adds the dark-mode option to both snippets when asked", async () => {
     const user = userEvent.setup();
-    setup({ enabled: true, bookingKey: "pk_abc123" });
+    setup({ enabled: true, bookingKey: "pk_abc123", locale: "en" });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
@@ -271,13 +285,13 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(screen.queryByText(/Enter the address as https:\/\/host/)).not.toBeInTheDocument();
-    const host = screen.getByLabelText("Address of the booking page");
+    expect(screen.queryByText(/Enter only the first part of the address/)).not.toBeInTheDocument();
+    const host = screen.getByLabelText("Public web address");
     await user.clear(host);
     await user.type(host, "https://reservas.example.com/path");
-    expect(screen.getByText(/Enter the address as https:\/\/host/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy script embed code" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Copy embed code" })).toBeDisabled();
+    expect(screen.getByText(/Enter only the first part of the address/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy embed code with automatic height" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Copy embed code with a fixed height" })).toBeDisabled();
   });
 
   it("tells which Content-Security-Policy directives each snippet needs", async () => {
@@ -285,7 +299,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(screen.getByText(/lets you paste a script/).textContent).toMatch(/script-src and frame-src/);
+    expect(screen.getByText(/accepts a script/).textContent).toMatch(/script-src and frame-src/);
     const fallback = screen.getByText(/removes scripts/).textContent ?? "";
     expect(fallback).toMatch(/frame-src/);
     expect(fallback).not.toMatch(/script-src/);
@@ -296,10 +310,10 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(await screen.findByLabelText("Public booking key")).toHaveValue("pk_abc123");
+    expect(await screen.findByLabelText("Booking link code")).toHaveValue("pk_abc123");
     expect(screen.queryByLabelText("Embed code with a fixed height")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Embed code with automatic height/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Address of the booking page")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Public web address")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open booking page" })).not.toBeInTheDocument();
   });
 
@@ -311,22 +325,22 @@ describe("OnlineBookingCard", () => {
     );
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
-    await screen.findByLabelText("Public booking key");
+    await screen.findByLabelText("Booking link code");
 
-    await user.click(screen.getByRole("button", { name: "Rotate key" }));
-    expect(await screen.findByText(/stop working immediately/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Replace link" }));
+    expect(await screen.findByText(/stop working right away/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(api.calls("POST", ROTATE)).toHaveLength(0);
-    expect(screen.getByLabelText("Public booking key")).toHaveValue("pk_old");
+    expect(screen.getByLabelText("Booking link code")).toHaveValue("pk_old");
 
-    await user.click(screen.getByRole("button", { name: "Rotate key" }));
+    await user.click(screen.getByRole("button", { name: "Replace link" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(
-      Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Rotate key") as HTMLElement,
+      Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Replace link") as HTMLElement,
     );
 
     await waitFor(() => expect(api.calls("POST", ROTATE)).toHaveLength(1));
-    await waitFor(() => expect(screen.getByLabelText("Public booking key")).toHaveValue("pk_new"));
+    await waitFor(() => expect(screen.getByLabelText("Booking link code")).toHaveValue("pk_new"));
     expect((screen.getByLabelText("Embed code with a fixed height") as HTMLTextAreaElement).value).toContain("/w/pk_new");
     expect((screen.getByLabelText(/Embed code with automatic height/) as HTMLTextAreaElement).value).toContain(
       'data-key="pk_new"',
@@ -341,16 +355,16 @@ describe("OnlineBookingCard", () => {
     );
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
-    await screen.findByLabelText("Public booking key");
+    await screen.findByLabelText("Booking link code");
 
-    await user.click(screen.getByRole("button", { name: "Rotate key" }));
+    await user.click(screen.getByRole("button", { name: "Replace link" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(
-      Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Rotate key") as HTMLElement,
+      Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Replace link") as HTMLElement,
     );
 
-    expect(await screen.findByText("Only an admin can rotate the booking key.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Public booking key")).toHaveValue("pk_old");
+    expect(await screen.findByText("Only an admin can change this.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Booking link code")).toHaveValue("pk_old");
   });
 
   const preview = () => screen.getByTestId("theme-preview");
@@ -394,7 +408,7 @@ describe("OnlineBookingCard", () => {
     expect(part("time-chosen")).toHaveStyle({ background: "#1f5c45" });
     expect(part("time")).toHaveStyle({ background: look.colors.surface });
 
-    await user.click(screen.getByRole("button", { name: "Dark" }));
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(screen.getByRole("img", { name: "Preview of the booking page in dark mode" })).toHaveStyle({
       background: look.darkColors!.background,
     });
@@ -426,13 +440,59 @@ describe("OnlineBookingCard", () => {
 
     fireEvent.change(screen.getByLabelText("Another color"), { target: { value: "#ffe066" } });
     expect(screen.getByTestId("look-color-name")).toHaveTextContent(`Your own color · ${fitted}`);
-    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Made a little darker than you picked");
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Made a little darker");
     expect(part("book")).toHaveStyle({ background: fitted, color: "#ffffff" });
     for (const { name } of [{ name: "Aubergine" }, { name: "Forest" }]) expect(pressed(name)).toHaveAttribute("aria-pressed", "false");
 
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect((api.calls("PUT", PATH)[0].body as { theme: { colors: { primary: string } } }).theme.colors.primary).toBe(fitted);
+  });
+
+  it("says why black is not black on a dark page, and the dark preview shows the lighter shade it names", async () => {
+    const user = userEvent.setup();
+    setup();
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    const look = lookFor("#000000");
+
+    fireEvent.change(screen.getByLabelText("Another color"), { target: { value: "#000000" } });
+    // Black reads on white as it is, so nothing is "made darker"; what changes is the dark page.
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Your own color · #000000");
+    expect(screen.getByTestId("look-color-name")).not.toHaveTextContent("Made a little darker");
+    const note = screen.getByTestId("look-dark-note");
+    expect(note).toHaveTextContent("Guests in dark mode see the lighter shade");
+    expect(note).toHaveTextContent("Black turns light grey.");
+    // The two shades are shown side by side: the one picked and the one a dark page uses.
+    const [light, dark] = [...note.querySelectorAll<HTMLElement>("[style]")];
+    expect(light).toHaveStyle({ background: "#000000" });
+    expect(dark).toHaveStyle({ background: look.darkColors!.primary });
+
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(part("book")).toHaveStyle({ background: look.darkColors!.primary, color: look.darkColors!.onPrimary });
+    // Readable in both: the pair the note describes keeps the contrast the page promises.
+    expect(contrast(look.darkColors!.primary, look.darkColors!.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(look.darkColors!.onPrimary, look.darkColors!.primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("does not describe a dark shade for a look whose colors were set one by one", async () => {
+    setup({
+      theme: { colors: { primary: "#112233", background: "#fafafa", surface: "#eeeeee", text: "#111111", muted: "#555555", border: "#cccccc", onPrimary: "#ffffff" }, radius: 12 },
+    } as Partial<typeof SETTINGS>);
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    await screen.findByTestId("look-by-hand");
+    expect(screen.queryByTestId("look-dark-note")).not.toBeInTheDocument();
+  });
+
+  it("is named for the guest booking page, never as a theme or a look on its own", async () => {
+    setup();
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    const editor = screen.getByRole("group", { name: "Color of the guest booking page" });
+    expect(within(editor).getByText(/Pick one color and the rest of the page/)).toBeInTheDocument();
+    expect(within(editor).getByText("This doesn't change how OpenCovers looks for your team.")).toBeInTheDocument();
+    expect(within(editor).getByRole("button", { name: "Your team's colors are in Appearance" })).toBeInTheDocument();
   });
 
   it("accepts only an https image address as a saved logo", () => {
@@ -454,9 +514,9 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    const field = screen.getByLabelText("Privacy notice address");
+    const field = screen.getByLabelText("Link to your privacy notice");
     expect(field).toHaveValue("");
-    expect(field).toHaveAccessibleDescription(/You write and host it\. OpenCovers writes no legal text/);
+    expect(field).toHaveAccessibleDescription(/the privacy notice on your own website/);
   });
 
   it("saves a privacy notice address, trimmed, and sends only that field", async () => {
@@ -465,7 +525,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.type(screen.getByLabelText("Privacy notice address"), "  https://example.com/privacy  ");
+    await user.type(screen.getByLabelText("Link to your privacy notice"), "  https://example.com/privacy  ");
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect(api.calls("PUT", PATH)[0]!.body).toEqual({ privacyNoticeUrl: "https://example.com/privacy" });
@@ -477,7 +537,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    const field = screen.getByLabelText("Privacy notice address");
+    const field = screen.getByLabelText("Link to your privacy notice");
     await waitFor(() => expect(field).toHaveValue("https://example.com/privacy"));
     await user.clear(field);
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
@@ -491,11 +551,11 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.type(screen.getByLabelText("Privacy notice address"), "http://example.com/privacy");
+    await user.type(screen.getByLabelText("Link to your privacy notice"), "http://example.com/privacy");
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
-    const message = await screen.findByText("An https address with no spaces, up to 2048 characters.");
+    const message = await screen.findByText("Enter a link that starts with https:// and has no spaces.");
     expect(message).toHaveAttribute("role", "alert");
-    expect(screen.getByLabelText("Privacy notice address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Link to your privacy notice")).toHaveAttribute("aria-invalid", "true");
     expect(api.calls("PUT", PATH)).toHaveLength(0);
 
     for (const bad of [
@@ -550,15 +610,15 @@ describe("OnlineBookingCard", () => {
 
     await waitFor(() => expect(preview()).toHaveStyle({ background: "#fafafa", borderRadius: "12px" }));
     expect(screen.getByTestId("look-by-hand")).toBeInTheDocument();
-    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Colors set one by one");
+    expect(screen.getByTestId("look-color-name")).toHaveTextContent("Custom colors");
     for (const name of ["Aubergine", "Wine", "Square", "Soft", "Round"]) expect(pressed(name)).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText("A logo saved earlier is shown from cdn.example.com.")).toBeInTheDocument();
+    expect(screen.getByText("The page shows a logo from cdn.example.com.")).toBeInTheDocument();
 
     await user.click(pressed("Wine"));
     expect(screen.queryByTestId("look-by-hand")).not.toBeInTheDocument();
     expect(preview()).toHaveStyle({ background: "#ffffff", borderRadius: "8px" });
     await user.click(screen.getByRole("button", { name: "Remove logo" }));
-    expect(screen.queryByText(/A logo saved earlier/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The page shows a logo/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
@@ -584,9 +644,9 @@ describe("OnlineBookingCard", () => {
     await user.click(pressed("Forest"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
-    const alert = await screen.findByText(/contrast of 1.24:1 against the background/);
-    expect(alert).toHaveTextContent("Saved, but");
-    expect(alert).toHaveTextContent("4.5:1");
+    const alert = await screen.findByText(/find the booking page hard to read\./);
+    expect(alert).toHaveTextContent("Some guests may");
+    expect(alert).toHaveTextContent("Pick a color above to fix it.");
   });
 
   it("shows the dark contrast warning apart from the light one", async () => {
@@ -606,9 +666,9 @@ describe("OnlineBookingCard", () => {
     await user.click(pressed("Forest"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
-    const alert = await screen.findByText(/dark text color has a contrast of 2.1:1/);
-    expect(alert).toHaveTextContent("4.5:1");
-    expect(screen.queryByText(/Saved, but the text color has a contrast/)).not.toBeInTheDocument();
+    const alert = await screen.findByText(/hard to read in dark mode/);
+    expect(alert).toHaveTextContent("Pick a color above to fix it.");
+    expect(screen.queryByText(/hard to read\. Pick a color/)).not.toBeInTheDocument();
   });
 
   it("keeps the built-in dark look equal to the widget's stylesheet", () => {
@@ -648,16 +708,19 @@ describe("OnlineBookingCard", () => {
     for (const stack of Object.values(FONT_STACKS)) expect(widgetTheme).toContain(`'${stack}'`);
   });
 
-  it("is only shown to an admin in the Setup view", async () => {
+  it("is only shown to an admin in the Setup view, as a row of Extras that the old link still opens", async () => {
     setup();
+    window.history.replaceState(null, "", "/?section=online");
     const { unmount } = renderWithApp(<SetupView venueId="v1" role="write" />);
-    await screen.findByText("Booking policy");
-    expect(screen.queryByText("Online booking")).not.toBeInTheDocument();
+    await screen.findByRole("tablist");
+    expect(screen.queryByRole("tab", { name: "Extras" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Online booking page")).not.toBeInTheDocument();
     unmount();
 
-    window.history.replaceState(null, "", "/?section=online");
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    expect(await screen.findByText("Online booking")).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Online booking page/ })).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByLabelText("Take reservations online")).toBeVisible();
     window.history.replaceState(null, "", "/");
   });
 });
@@ -731,7 +794,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await screen.findByLabelText("zone0");
     for (const n of names) await user.click(screen.getByLabelText(n));
     await user.click(save());
-    expect(await screen.findByText("At most 10 areas.")).toBeInTheDocument();
+    expect(await screen.findByText("Pick up to 10 areas.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
@@ -740,7 +803,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(await screen.findByText(/Each table has an area/)).toBeInTheDocument();
+    expect(await screen.findByText(/give your tables at least two different areas/)).toBeInTheDocument();
     expect(screen.queryByLabelText("terrace")).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Areas guests can choose" })).toBeDisabled();
   });
@@ -753,7 +816,7 @@ describe("OnlineBookingCard public zones and service names", () => {
 
     const garden = await screen.findByLabelText(/garden/);
     expect(garden).toBeChecked();
-    expect(screen.getByText(/no table uses this area/)).toBeInTheDocument();
+    expect(screen.getByText(/no tables/)).toBeInTheDocument();
     await user.click(garden);
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
@@ -766,7 +829,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    const sw = screen.getByLabelText("Show service names");
+    const sw = screen.getByLabelText("Show the names of your opening hours");
     expect(sw).not.toBeChecked();
     await user.click(sw);
     await user.click(save());
@@ -780,7 +843,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await waitFor(() => expect(screen.getByLabelText("Show service names")).toBeChecked());
+    await waitFor(() => expect(screen.getByLabelText("Show the names of your opening hours")).toBeChecked());
     await user.click(save());
     expect(await screen.findByText("Nothing to save")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);

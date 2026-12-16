@@ -47,7 +47,7 @@ function rowOf(guest: string) {
 
 async function openRowMenu(user: ReturnType<typeof userEvent.setup>, guest = "Jane Doe") {
   const row = (await screen.findByText(guest)).closest("[data-slot=reservation-row]") as HTMLElement;
-  await user.click(within(row).getByRole("button", { name: /^Actions for/ }));
+  await user.click(within(row).getByRole("button", { name: /^More actions for/ }));
 }
 
 describe("AgendaView actions", () => {
@@ -126,7 +126,8 @@ describe("AgendaView actions", () => {
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "attended" });
-    expect(await screen.findByText("Attended")).toBeInTheDocument();
+    // The filter above the list says "Ended" too, so the row's badge is the second one.
+    await waitFor(() => expect(screen.getAllByText("Ended").length).toBeGreaterThan(1));
   });
 
   it("offers undo for a mistakenly completed reservation", async () => {
@@ -137,7 +138,7 @@ describe("AgendaView actions", () => {
       },
     });
     await openRowMenu(user);
-    await user.click(await screen.findByRole("menuitem", { name: "Undo attended" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reopen visit" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "seated" });
     await waitFor(() => expect(within(rowOf("Jane Doe")).getByText("Seated")).toBeInTheDocument());
@@ -178,7 +179,7 @@ describe("AgendaView actions", () => {
 
     await user.click(await screen.findByRole("menuitem", { name: "Seat" }));
 
-    expect(await screen.findByText("This reservation cannot change to that status right now.")).toBeInTheDocument();
+    expect(await screen.findByText("This reservation can't change to that status. Check its current status first.")).toBeInTheDocument();
     expect(screen.getByText("Booked")).toBeInTheDocument();
   });
 
@@ -218,7 +219,7 @@ describe("AgendaView actions", () => {
     await openRowMenu(user);
 
     expect(await screen.findByRole("menuitem", { name: "Edit reservation" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Undo attended" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Reopen visit" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Seat" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Cancel" })).not.toBeInTheDocument();
   });
@@ -229,9 +230,9 @@ describe("AgendaView actions", () => {
     });
     await screen.findByText("Jane Doe");
 
-    await user.click(screen.getByRole("button", { name: "Walk-in" }));
+    await user.click(screen.getByRole("button", { name: "Seat walk-in" }));
     await user.type(await screen.findByLabelText("Guest name"), "Sam");
-    await user.click(screen.getByRole("button", { name: "Seat guest" }));
+    await user.click(screen.getByRole("button", { name: "Seat party" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].path).toBe("/v1/venues/v1/reservations/walk-in");
@@ -291,7 +292,7 @@ describe("AgendaView table assignment", () => {
       }),
     ]);
 
-    expect(await screen.findByText("Unassigned")).toBeInTheDocument();
+    expect(await screen.findByText("No table")).toBeInTheDocument();
     expect(await screen.findByText("Table 2")).toBeInTheDocument();
   });
 
@@ -319,13 +320,13 @@ describe("AgendaView table assignment", () => {
     await user.click(await screen.findByRole("button", { name: /^Table 1,/ }));
     await user.click(screen.getByRole("button", { name: "Save tables" }));
 
-    expect(screen.getByText("Table 1 · 2 seats: not enough for 4 guests")).toBeInTheDocument();
+    expect(screen.getByText("Table 1 · 2 seats, not enough for 4 guests")).toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
   });
 
   it.each([
     ["slot_taken", "One of those tables is already taken at that time. Pick another table."],
-    ["no_suitable_table", "Those tables do not fit this party at that time."],
+    ["no_suitable_table", "No free table fits this party at that time. Try another time."],
   ])("shows a clear message for %s", async (code, message) => {
     const { user } = setupTables([party4()], {
       [MODIFY]: { status: 409, body: { code, message: code } },
@@ -359,7 +360,7 @@ describe("AgendaView table assignment", () => {
     await openRowMenu(user, "Ana");
     await user.click(await screen.findByRole("menuitem", { name: "Seat" }));
 
-    expect(await screen.findByText("This reservation cannot change to that status right now.")).toBeInTheDocument();
+    expect(await screen.findByText("This reservation can't change to that status. Check its current status first.")).toBeInTheDocument();
   });
 });
 
@@ -387,9 +388,9 @@ describe("AgendaView overview", () => {
     const filters = within(screen.getByTestId("agenda-filters"));
     const count = (label: string) => filters.getByText(label).nextElementSibling;
     expect(count("All")).toHaveTextContent("2");
-    expect(count("To arrive")).toHaveTextContent("2");
+    expect(count("Arriving")).toHaveTextContent("2");
     expect(count("Needs table")).toHaveTextContent("1");
-    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 bookings · 6 guests");
+    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 reservations · 6 guests");
   });
 
   it("narrows the list with a tap on a count, and back with a second tap", async () => {

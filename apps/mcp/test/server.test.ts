@@ -359,3 +359,31 @@ describe("tool error text", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("the venue switch for bookings by key (C82)", () => {
+  it("names venue_not_enabled on every tool that adds a reservation, and on no other", async () => {
+    const { tools } = await client.listTools();
+    const adds = ["reservation.create", "reservation.walk_in", "waitlist.seat"];
+    for (const tool of tools) {
+      const says = (tool.description ?? "").includes("venue_not_enabled");
+      expect(says, tool.name).toBe(adds.includes(tool.name));
+    }
+    expect(tools.find((t) => t.name === "reservation.create")!.description).toContain("Do not retry");
+  });
+
+  it("says what enabled does on the config tools", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["venue.getConfig", "venue.setConfig"]) {
+      const description = tools.find((t) => t.name === name)!.description ?? "";
+      expect(description, name).toContain("enabled");
+      expect(description, name).toContain("API key");
+      expect(description, name).not.toMatch(/accepts reservations|Enable or disable reservations/);
+    }
+  });
+
+  it("reports the refusal by its code", () => {
+    expect(fail(new ApiError("venue_not_enabled", 403, false)).content[0].text).toBe(
+      "API error 403: venue_not_enabled (not retryable)",
+    );
+  });
+});

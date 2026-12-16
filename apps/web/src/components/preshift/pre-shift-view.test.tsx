@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Reservation } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { PreShiftView } from "./pre-shift-view";
@@ -44,9 +45,9 @@ describe("PreShiftView", () => {
     expect(screen.queryByText("Gone")).not.toBeInTheDocument();
     expect(screen.getByText("Reservations").nextElementSibling).toHaveTextContent("2");
     expect(screen.getByText("Guests").nextElementSibling).toHaveTextContent("10");
-    expect(screen.getByText("Large parties (6+)").nextElementSibling).toHaveTextContent("1");
+    expect(screen.getByText("Parties of 6+").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("Staff notes").nextElementSibling).toHaveTextContent("1");
-    expect(screen.getByText("8 large")).toBeInTheDocument();
+    expect(screen.getByText("Large party of 8")).toBeInTheDocument();
     expect(screen.getByText("Nut allergy")).toBeInTheDocument();
   });
 
@@ -63,8 +64,8 @@ describe("PreShiftView", () => {
 
   it("marks a booking without tables as unassigned and shows the reconfirmation state", async () => {
     setup([reservation({ reconfirmation: "declined" })]);
-    expect(await screen.findByText("Unassigned")).toBeInTheDocument();
-    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(await screen.findByText("No table")).toBeInTheDocument();
+    expect(screen.getByText("Not coming")).toBeInTheDocument();
   });
 
   it("does not show the live waitlist for an arbitrary selected floor time", async () => {
@@ -76,9 +77,32 @@ describe("PreShiftView", () => {
     expect(screen.queryByText("Waiting Wes")).not.toBeInTheDocument();
   });
 
+  it("is a list to read, without buttons, where nothing can be opened", async () => {
+    setup([reservation()]);
+    await screen.findByText("Jane Doe");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tap one to open it.")).not.toBeInTheDocument();
+  });
+
+  it("opens the reservation of the row that is pressed, and says the rows can be opened", async () => {
+    mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [reservation(), reservation({ id: "r2", guest: { consent: "unknown" } })] } },
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      "GET /v1/venues/v1/pacing": { body: { pacing: [] } },
+    });
+    const onOpen = vi.fn();
+    renderWithApp(<PreShiftView venueId="v1" date="2026-11-20" time="20:30" floorTables={[]} onOpen={onOpen} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open the 20:30 reservation, Jane Doe" }));
+    expect(onOpen).toHaveBeenLastCalledWith("r1");
+    // A party without a name is still a row that opens, named for a screen reader.
+    await userEvent.click(screen.getByRole("button", { name: "Open the 20:30 reservation, Unnamed guest" }));
+    expect(onOpen).toHaveBeenLastCalledWith("r2");
+    expect(screen.getByText(/Tap one to open it\./)).toBeInTheDocument();
+  });
+
   it("says when nobody is expected", async () => {
     setup([]);
-    expect(await screen.findByText("No matching reservations")).toBeInTheDocument();
+    expect(await screen.findByText("No reservations at this time")).toBeInTheDocument();
   });
 
   it("loads an overnight occupied booking from the prior day and preserves its notes", async () => {
@@ -111,11 +135,11 @@ describe("PreShiftView", () => {
 
     expect(await screen.findByText("Overnight Guest")).toBeInTheDocument();
     expect(screen.getByText("Severe nut allergy")).toBeInTheDocument();
-    expect(screen.getByText("8 large")).toBeInTheDocument();
+    expect(screen.getByText("Large party of 8")).toBeInTheDocument();
     expect(screen.getByText("Reconfirmed")).toBeInTheDocument();
     expect(screen.getByText("Window 1")).toBeInTheDocument();
     expect(screen.getByText("Friday, November 20")).toBeInTheDocument();
-    expect(screen.queryByText("No matching reservations")).not.toBeInTheDocument();
+    expect(screen.queryByText("No reservations at this time")).not.toBeInTheDocument();
     expect(api.calls("GET", "/v1/venues/v1/reservations/overnight")).toHaveLength(1);
     expect(api.calls("GET", "/v1/venues/v1/agenda")[0].path).toContain("date=2026-11-21");
   });
@@ -164,8 +188,8 @@ describe("PreShiftView", () => {
         }]}
       />,
     );
-    expect(await screen.findByText("Could not load reservation details")).toBeInTheDocument();
-    expect(screen.queryByText("No matching reservations")).not.toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the reservations.")).toBeInTheDocument();
+    expect(screen.queryByText("No reservations at this time")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
     expect(api.calls("GET", "/v1/venues/v1/reservations/missing")).toHaveLength(1);
     await (await import("@testing-library/user-event")).default.click(screen.getByRole("button", { name: "Try again" }));
@@ -176,7 +200,7 @@ describe("PreShiftView", () => {
     setup([reservation()]);
     await screen.findByText("Jane Doe");
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Reservation details" }).closest("section"))
+    expect(screen.getByRole("heading", { name: "Reservations at this time" }).closest("section"))
       .toHaveAttribute("data-print-target", "reservation-details");
   });
 
@@ -184,6 +208,6 @@ describe("PreShiftView", () => {
     setup([reservation()]);
     await screen.findByText("Jane Doe");
     expect(screen.queryByRole("button", { name: "Next day" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Service" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Opening hours" })).not.toBeInTheDocument();
   });
 });

@@ -4,7 +4,10 @@ import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/i18n";
 import { shiftIso, todayIso } from "@/lib/date";
 
-/** Previous day, the date as people say it ("Today · Tue, Dec 15"), next day, and a way back to today. */
+/**
+ * Previous day, the date as people say it ("Today · Tue, Dec 15"), next day, and a way back to today. "Today" is
+ * the venue's day (`todayIso` follows the venue's time zone), so a phone in another zone names the same days.
+ */
 export function DayNav({ date, onChange, showToday = true }: { date: string; onChange: (date: string) => void; showToday?: boolean }) {
   const t = useT();
   const today = todayIso();

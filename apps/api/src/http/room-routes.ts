@@ -59,7 +59,15 @@ app.post("/v1/venues/:venueId/tables", adminOnly, async (c) => {
 app.delete("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const tableId = c.req.param("tableId");
-  await deleteTable(db, venueId, tableId);
+  const removed = await deleteTable(db, venueId, tableId);
+  if (!removed.ok) {
+    const { reservations, nextDate } = removed;
+    const message =
+      reservations === 1
+        ? `1 reservation still holds this table. It is on ${nextDate}.`
+        : `${reservations} reservations still hold this table. The next one is on ${nextDate}.`;
+    return sendError(c, removed.code, { message, details: { reservations, nextDate } });
+  }
   const tables = await listTables(db, venueId);
   return c.json({ tables });
 });

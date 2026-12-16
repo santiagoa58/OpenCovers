@@ -7,24 +7,27 @@ export function toIsoDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function todayIso(): string {
-  return toIsoDate(new Date());
+// The venue the person is working in keeps its own clock. The dashboard sets its time zone here, so "today" is the
+// venue's day everywhere a date is named, not the day of the phone or laptop it is read on.
+let venueTimezone: string | undefined;
+
+/** Tell the date helpers which time zone "today" and "now" are read in; nothing for the device's own. */
+export function setVenueTimezone(timezone: string | undefined): void {
+  venueTimezone = timezone;
 }
 
+/** Today in the venue's time zone when one is set, else on this device. */
+export function todayIso(): string {
+  return venueTimezone ? venueNow(venueTimezone).date : toIsoDate(new Date());
+}
+
+/** The time now (HH:MM), read the same way as `todayIso`. */
 export function nowTime(): string {
+  if (venueTimezone) return venueNow(venueTimezone).time;
   const now = new Date();
   const h = String(now.getHours()).padStart(2, "0");
   const m = String(now.getMinutes()).padStart(2, "0");
   return `${h}:${m}`;
-}
-
-export function timeAgo(iso: string): string {
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return t("dates.justNow");
-  if (minutes < 60) return t("dates.minutesAgo", { count: minutes });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("dates.hoursAgo", { count: hours });
-  return t("dates.daysAgo", { count: Math.floor(hours / 24) });
 }
 
 function parseIso(iso: string): Date {

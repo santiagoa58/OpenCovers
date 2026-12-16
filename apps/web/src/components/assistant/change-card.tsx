@@ -25,6 +25,8 @@ import { Button } from "@/components/ui/button";
 import { useTables } from "@/hooks/use-tables";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT } from "@/i18n";
+import { FieldMessage } from "@/components/form-parts";
+import { Pill } from "@/components/pill";
 import { api, type Reservation, type Table } from "@/lib/api";
 import { refreshVenueData } from "@/lib/assistant-api";
 import { undoWindow } from "@/lib/deferred";
@@ -142,9 +144,9 @@ function Preview({ call }: { call: ToolCall }) {
             {t("assistant.card.loading")}
           </p>
         ) : missing ? (
-          <p role="alert" className="text-destructive">
+          <FieldMessage>
             {errorMessage(reservation.error, t("assistant.card.loadFailed"))}
-          </p>
+          </FieldMessage>
         ) : (
           <Details call={call} kind={kind} reservation={reservation.data} tables={tables} />
         )}
@@ -500,13 +502,6 @@ const EDGE: Record<Tone, string> = {
   muted: "before:bg-border",
 };
 
-const LABEL: Record<Tone, string> = {
-  success: "bg-success-soft text-success",
-  danger: "bg-danger-soft text-destructive",
-  warning: "bg-warning-soft text-warning",
-  muted: "bg-muted text-muted-foreground",
-};
-
 /**
  * The record of a decided change. Its state is said three ways, so it cannot be misread: in words (the label),
  * by its icon, and by its colour (the label and the edge of the record).
@@ -551,10 +546,10 @@ function ChangeRecord({
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className={cn("inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5 text-xs font-semibold", LABEL[tone])}>
+        <Pill tone={tone} className="gap-1">
           <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", spin && "animate-spin")} />
           {status}
-        </p>
+        </Pill>
         <p className="mt-1 break-words">
           <span className={cn("font-medium", quiet && "text-muted-foreground", struck && "line-through")}>{title}</span>
           {who && <span className="text-muted-foreground">{` · ${who}`}</span>}

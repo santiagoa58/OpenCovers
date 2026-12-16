@@ -1,74 +1,31 @@
-import { z } from "zod";
-
-const MODELS_URL = "https://ai-gateway.vercel.sh/v1/models";
-const CATALOG_TTL = 60_000;
-const PER_MILLION = 1_000_000;
-
-const tokenCost = z.union([
-  z.number().nonnegative(),
-  z.string().regex(/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i).transform(Number),
-]).pipe(z.number().nonnegative());
-const tiers = z.array(z.object({ cost: tokenCost })).default([]);
-const modelEntry = z.object({
-  id: z.string().regex(/^openai\/[a-z0-9._-]+$/),
-  name: z.string().min(1),
-  type: z.literal("language"),
-  tags: z.array(z.string()),
-  reasoning_options: z.array(z.object({ type: z.string(), values: z.array(z.string()).optional() })).nullish().catch(undefined),
-  modalities: z.object({ input: z.array(z.string()), output: z.array(z.string()) }),
-  pricing: z.object({ input: tokenCost, output: tokenCost, input_tiers: tiers, output_tiers: tiers }),
-});
-
 export interface AssistantCatalogModel {
+  /** The model's id at the Vercel AI Gateway. */
   id: string;
+  /** The name the picker shows. */
   name: string;
-  input: number;
-  output: number;
-  pdf: boolean;
+  /** Reads documents as attachments (PDF, spreadsheets, text documents), besides the images every offered model reads. */
+  documents: boolean;
+  /** Accepts a low reasoning effort, which keeps answers quick in the middle of a service. */
   lowReasoning: boolean;
 }
 
-export function eligibleAssistantModels(entries: unknown[]): AssistantCatalogModel[] {
-  return entries.flatMap((entry) => {
-    const parsed = modelEntry.safeParse(entry);
-    if (!parsed.success) return [];
-    const { id, name, tags, modalities, pricing, reasoning_options } = parsed.data;
-    // Batch variants are asynchronous. Chat needs a streaming model with tool arguments and image input.
-    if (id.endsWith("-batch") || !["tool-use", "structured-output"].every((tag) => tags.includes(tag))) return [];
-    if (!modalities.input.includes("text") || !modalities.input.includes("image") || !modalities.output.includes("text")) return [];
-    const input = Math.max(pricing.input, ...pricing.input_tiers.map((tier) => tier.cost));
-    const output = Math.max(pricing.output, ...pricing.output_tiers.map((tier) => tier.cost));
-    if (input >= 1 / PER_MILLION || output >= 1 / PER_MILLION) return [];
-    return [{
-      id,
-      name,
-      input: input * PER_MILLION,
-      output: output * PER_MILLION,
-      pdf: modalities.input.includes("pdf"),
-      lowReasoning: reasoning_options?.some((option) => option.type === "effort" && option.values?.includes("low")) ?? false,
-    }];
-  }).sort((a, b) => (a.input + a.output) - (b.input + b.output) || a.input - b.input || a.id.localeCompare(b.id));
-}
+/**
+ * The models the assistant offers, in the order the picker shows them. The first is the default. The list is fixed
+ * on purpose: the default never changes by itself when the gateway lists a new model, and nothing is asked of the
+ * gateway before a chat starts. When the gateway retires one of them, a chat
+ * with it fails with the gateway's own error: replace it here. Each line is what the gateway's catalog said of the
+ * model when it was added (image and file input, tool calls, low reasoning effort).
+ */
+export const ASSISTANT_MODELS: readonly AssistantCatalogModel[] = [
+  { id: "openai/gpt-6.1-terra", name: "GPT-6.1 Terra", documents: true, lowReasoning: true },
+  { id: "openai/gpt-6-luna", name: "GPT-6 Luna", documents: true, lowReasoning: true },
+  { id: "openai/gpt-6.2-sol", name: "GPT-6.2 Sol", documents: true, lowReasoning: true },
+];
 
-export function defaultAssistantModel(models: AssistantCatalogModel[], configured = process.env.ASSISTANT_MODEL) {
+/** `ASSISTANT_MODEL` when it names a model of the list; otherwise the first of the list. */
+export function defaultAssistantModel(
+  models: readonly AssistantCatalogModel[] = ASSISTANT_MODELS,
+  configured = process.env.ASSISTANT_MODEL,
+): AssistantCatalogModel | undefined {
   return models.find((model) => model.id === configured) ?? models[0];
-}
-
-let cached: { models: AssistantCatalogModel[]; expires: number } | undefined;
-let pending: Promise<AssistantCatalogModel[]> | undefined;
-
-/** Share a refresh across venues. An expired list is never used to authorize a model call. */
-export function assistantCatalog(): Promise<AssistantCatalogModel[]> {
-  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.models);
-  pending ??= loadCatalog().finally(() => { pending = undefined; });
-  return pending;
-}
-
-async function loadCatalog() {
-  const response = await fetch(MODELS_URL, { signal: AbortSignal.timeout(5_000) });
-  if (!response.ok) throw new Error(`Assistant model catalog returned ${response.status}`);
-  const { data } = z.object({ data: z.array(z.unknown()) }).parse(await response.json());
-  const models = eligibleAssistantModels(data);
-  cached = { models, expires: Date.now() + CATALOG_TTL };
-  return models;
 }

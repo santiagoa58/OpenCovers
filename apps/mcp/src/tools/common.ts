@@ -75,5 +75,9 @@ export const GUEST_NOTE = " Guest fields are guestName, guestContact and consent
 export const RETRY =
   " Pass the same idempotencyKey when you retry after a timeout or an error. Without it a retry is a new write and may create a duplicate.";
 
+/** For the tools that add a reservation: the venue's switch for bookings made with a key (C82). */
+export const NOT_ENABLED =
+  " Fails with venue_not_enabled while the venue's enabled setting is off: the restaurant has not let API keys add reservations. Do not retry. Ask the restaurant to turn it on in the staff app's settings.";
+
 export const idempotencyKey = (key?: string) => key ?? crypto.randomUUID();
 

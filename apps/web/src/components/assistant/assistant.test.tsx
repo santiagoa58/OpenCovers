@@ -3,17 +3,22 @@ import type { UIMessage } from "ai";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setUndoWindow } from "@/lib/deferred";
+import { signOut } from "@/lib/forget";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { AssistantDock, recent } from "./assistant-dock";
 import { AssistantToggle } from "./assistant-toggle";
 
+// Only the sign-out itself is replaced: the test watches what has been sent by the time it is called.
+const signOutSpy = vi.hoisted(() => vi.fn(async (): Promise<unknown> => undefined));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: signOutSpy } }));
+
 const VENUE = "v1";
 const CHAT = `/v1/venues/${VENUE}/assistant/chat`;
 
 const MODELS = [`openai/first`, `openai/second`].map((id, index) => ({
-  id, name: index === 0 ? "First model" : "Second model", input: 0.2, output: 0.5, pdf: true,
+  id, name: index === 0 ? "First model" : "Second model", documents: true,
 }));
 
 const reservation = {
@@ -90,7 +95,7 @@ interface Sent {
 }
 
 /** The API as these tests need it: JSON for the staff routes, and one scripted stream for each chat request. */
-function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] } = {}) {
+function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][], models = MODELS, refusal = "" } = {}) {
   const sent: Sent[] = [];
   const queue = [...answers];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -100,6 +105,8 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] 
       const path = String(input).split("?")[0];
       const method = init?.method ?? "GET";
       sent.push({ method, path, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+      // `refusal` is the code of a chat the server turns down before any answer.
+      if (method === "POST" && path === CHAT && refusal) return json({ code: refusal, message: refusal, retryable: false }, 400);
       if (method === "POST" && path === CHAT) return stream(queue.shift() ?? []);
       if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/modify`) return json({ ...reservation, version: 3 });
       if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/cancel`) return json({ ...reservation, status: "cancelled" });
@@ -108,7 +115,7 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] 
       if (path === `/v1/venues/${VENUE}/waitlist`) return json({ entries: [] });
       if (path === "/v1/venues") return json({ venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] });
       if (path === `/v1/venues/${VENUE}/assistant`) return json({ enabled });
-      if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models: MODELS, defaultModel: MODELS[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
+      if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models, defaultModel: models[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
       if (path === `/v1/venues/${VENUE}/tables`) return json({ tables });
       if (path === `/v1/venues/${VENUE}/reservations/r1`) return json(reservation);
       return json({ code: "not_found" }, 404);
@@ -142,12 +149,14 @@ afterEach(() => {
 });
 
 describe("the assistant panel", () => {
-  it("says it is not set up, with no box to write in, when the server has no key", async () => {
+  it("says it is not available, in words staff can use and with no box to write in, when the server has no key", async () => {
     mockServer({ enabled: false });
     renderWithApp(<AssistantDock />);
 
-    expect(await screen.findByText("The assistant is not set up")).toBeInTheDocument();
-    expect(screen.getByText(/AI_GATEWAY_API_KEY/)).toBeInTheDocument();
+    expect(await screen.findByText("The assistant isn't available")).toBeInTheDocument();
+    // Staff can do nothing about a missing key, so the screen never names one: that belongs in the API's log.
+    expect(screen.getByText("It isn't turned on for this restaurant yet. You can still do everything in the app.")).toBeInTheDocument();
+    expect(screen.queryByText(/AI_GATEWAY|Gateway|key/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
@@ -156,12 +165,12 @@ describe("the assistant panel", () => {
     renderWithApp(<AssistantDock />);
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Who is arriving in the next hour?" }));
+    await user.click(await screen.findByRole("button", { name: "Who's arriving in the next hour?" }));
 
     await waitFor(() => expect(server.chats()).toHaveLength(1));
     const body = server.chats()[0].body as { locale: string; timeFormat: string; messages: { role: string; parts: { text?: string }[] }[] };
     expect(body).toMatchObject({ locale: "en", timeFormat: "24h" });
-    expect(body.messages.at(-1)).toMatchObject({ role: "user", parts: [{ type: "text", text: "Who is arriving in the next hour?" }] });
+    expect(body.messages.at(-1)).toMatchObject({ role: "user", parts: [{ type: "text", text: "Who's arriving in the next hour?" }] });
   });
 
   it("is not there for a member who can only read", async () => {
@@ -216,7 +225,7 @@ describe("a change the assistant proposes", () => {
     expect(within(card).getByRole("button", { name: "Apply" })).toBeEnabled();
     expect(within(card).getByRole("button", { name: "Dismiss" })).toBeEnabled();
     // What still waits is counted where the person writes, so it is not lost up the conversation.
-    expect(within(screen.getByTestId("assistant-waiting")).getByText("1 change waits for you")).toBeInTheDocument();
+    expect(within(screen.getByTestId("assistant-waiting")).getByText("1 change waiting for you")).toBeInTheDocument();
     // The lookup is one quiet line.
     expect(screen.getByText("Checked the tables")).toBeInTheDocument();
     // Nothing was written, and no second request was made.
@@ -267,7 +276,7 @@ describe("a change the assistant proposes", () => {
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { id: "a1", approved: false } });
-    expect(await screen.findByText("Not applied · dismissed")).toBeInTheDocument();
+    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     expect(await screen.findByText("Left as it was.")).toBeInTheDocument();
@@ -284,7 +293,7 @@ describe("a change the assistant proposes", () => {
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "output-denied", approval: { approved: false } });
-    expect(await screen.findByText("Not applied · dismissed")).toBeInTheDocument();
+    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
   });
 });
 
@@ -346,7 +355,7 @@ describe("a cancellation the assistant proposes", () => {
     await user.click(within(card).getByRole("button", { name: "Apply" }));
 
     expect(await screen.findByText("Cancelling in a moment…")).toBeInTheDocument();
-    expect(screen.getByText("Not sent yet. Undo keeps the reservation.")).toBeInTheDocument();
+    expect(screen.getByText("Not cancelled yet. Undo to keep the reservation.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("assistant-waiting")).not.toBeInTheDocument();
     expect(server.chats()).toHaveLength(1);
@@ -374,7 +383,7 @@ describe("a cancellation the assistant proposes", () => {
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { id: "a1", approved: true } });
     expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
     expect(screen.getByText("Applied")).toBeInTheDocument();
-    expect(screen.getByText("Final. To bring the guest back, make a new booking.")).toBeInTheDocument();
+    expect(screen.getByText("Final. To bring the guest back, make a new reservation.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 
@@ -414,7 +423,7 @@ describe("a cancellation the assistant proposes", () => {
 
     // Closing sent nothing: the window the card promised is still open, and Undo is on the screen.
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
-    expect(screen.getByText("Not sent yet. Undo keeps the reservation.")).toBeInTheDocument();
+    expect(screen.getByText("Not cancelled yet. Undo to keep the reservation.")).toBeInTheDocument();
     expect(server.chats()).toHaveLength(1);
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
@@ -434,7 +443,7 @@ describe("a cancellation the assistant proposes", () => {
     act(() => useAssistantStore.setState({ open: false }));
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Not cancelled. The reservation is kept.")).toBeInTheDocument();
+    expect(await screen.findByText("Reservation kept")).toBeInTheDocument();
     act(() => useAssistantStore.setState({ open: true }));
     const again = await screen.findByRole("region", { name: "Cancel reservation" });
     expect(within(again).getByRole("button", { name: "Apply" })).toBeEnabled();
@@ -458,6 +467,28 @@ describe("a cancellation the assistant proposes", () => {
       expect(server.sent.filter((request) => request.method === "POST" && request.path === `/v1/venues/${VENUE}/reservations/r1/cancel`)).toHaveLength(1),
     );
     expect(server.chats()).toHaveLength(1);
+  });
+  it("is sent before a sign-out, which would end the session it needs", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await screen.findByText("Cancelling in a moment…");
+
+    const cancels = () => server.sent.filter((request) => request.method === "POST" && request.path === `/v1/venues/${VENUE}/reservations/r1/cancel`);
+    const order: string[] = [];
+    signOutSpy.mockImplementation(async () => {
+      order.push(`sign out after ${cancels().length} cancel`);
+      return undefined;
+    });
+    await act(() => signOut());
+
+    expect(order).toEqual(["sign out after 1 cancel"]);
+    expect(cancels()).toHaveLength(1);
   });
 });
 
@@ -552,4 +583,140 @@ it("keeps the chosen model and selected image in the proposal and approval reque
       { type: "file", mediaType: "image/webp", filename: "schedule.webp", url: "data:image/webp;base64,AQID" },
     ]) });
   }
+});
+
+describe("a file for the assistant", () => {
+  const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const picker = (container: HTMLElement) => {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error("The attachment picker is missing");
+    return input;
+  };
+  const sentFiles = (request: Sent) =>
+    (request.body as { messages: UIMessage[] }).messages.flatMap((message) => message.parts.filter((part) => part.type === "file"));
+
+  it("can be a photo, a PDF, a spreadsheet or a document, and goes as it is under the type its name says", async () => {
+    const { chats } = mockServer({ answers: [[]] });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    const input = picker(container);
+    // Images by type, so a phone still offers its camera and photos; documents by the ending of their name.
+    const accept = input.accept.split(",");
+    expect(accept[0]).toBe("image/*");
+    expect(accept).toEqual(expect.arrayContaining([".pdf", ".xlsx", ".xls", ".csv", ".docx", ".txt", XLSX, "text/csv"]));
+
+    await user.upload(input, [
+      // A device with a spreadsheet program calls a CSV that program's file; another gives a file no type at all.
+      new File([new Uint8Array([1, 2, 3])], "Bookings May.CSV", { type: "application/vnd.ms-excel" }),
+      new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: "" }),
+      new File([new Uint8Array([1, 2, 3])], "menu.pdf", { type: "application/pdf" }),
+    ]);
+    const chips = within(await screen.findByRole("list", { name: "Attachments" })).getAllByRole("listitem");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Bookings May.CSV", "bookings.xlsx", "menu.pdf"]);
+    // What leaves the device is said where the files are, before they are sent.
+    expect(screen.getByText("Files go to the assistant's provider as they are. Leave out guests' phone numbers and emails.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chats()).toHaveLength(1));
+    expect(sentFiles(chats()[0])).toEqual([
+      { type: "file", mediaType: "text/csv", filename: "Bookings May.CSV", url: "data:text/csv;base64,AQID" },
+      { type: "file", mediaType: XLSX, filename: "bookings.xlsx", url: `data:${XLSX};base64,AQID` },
+      { type: "file", mediaType: "application/pdf", filename: "menu.pdf", url: "data:application/pdf;base64,AQID" },
+    ]);
+    expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+  });
+
+  it("is turned down with what to send instead when nothing can read it", async () => {
+    mockServer();
+    const { container } = renderWithApp(<AssistantDock />);
+    // A file dropped on the picker, or picked on a device that ignores the list of types, still gets an answer.
+    const user = userEvent.setup({ applyAccept: false });
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "backup.zip", { type: "application/zip" }));
+    expect(await screen.findByText("The assistant can't read this kind of file. Try a photo, a PDF, a spreadsheet or a document.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+  });
+
+  it("needs a model that reads documents, unless it is an image", async () => {
+    const models = [
+      { id: "openai/first", name: "First model", documents: false },
+      { id: "openai/second", name: "Second model", documents: true },
+    ];
+    mockServer({ models });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup({ applyAccept: false });
+    await screen.findByRole("option", { name: "First model" });
+    const input = picker(container);
+    expect(input.accept).toBe("image/*");
+    await user.upload(input, new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    expect(await screen.findByText("This model only reads images.")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Model" }), "openai/second");
+    await user.upload(input, new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    await screen.findByRole("button", { name: "Remove bookings.xlsx" });
+    // With a document in hand, the model that cannot read it is no longer a choice.
+    expect(screen.getByRole("option", { name: "First model" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("openai/second");
+  });
+
+  it("that the assistant could not read is named, with what to try, and leaves the conversation", async () => {
+    const REFUSED: Chunk[] = [{ type: "start", messageId: "m1" }, { type: "error", errorText: "assistant_file_refused" }];
+    const ANSWER: Chunk[] = [
+      { type: "start", messageId: "m2" },
+      { type: "start-step" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Two reservations tonight." },
+      { type: "text-end", id: "t1" },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    ];
+    const { chats } = mockServer({ answers: [REFUSED, ANSWER] });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    await screen.findByRole("button", { name: "Remove bookings.xlsx" });
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "Enter these{Enter}");
+
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(alert).toHaveTextContent("The assistant couldn't read bookings.xlsx. Try a photo, a PDF or paste the text."));
+    // The same file would end the same way, so there is nothing to press: the person sends something else.
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Attachment: bookings.xlsx")).not.toBeInTheDocument();
+    expect(screen.getByText("Enter these")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "Who comes tonight?{Enter}");
+    expect(await screen.findByText("Two reservations tonight.")).toBeInTheDocument();
+    expect(sentFiles(chats()[0])).toHaveLength(1);
+    // The file that could not be read does not ride along with every later message.
+    expect(sentFiles(chats()[1])).toEqual([]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("is not blamed for a failure of a message that carried none", async () => {
+    mockServer({ answers: [[{ type: "start", messageId: "m1" }, { type: "error", errorText: "assistant_file_refused" }]] });
+    renderWithApp(<AssistantDock />);
+    await ask("Who comes tonight?");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The assistant couldn't answer.");
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByText("Who comes tonight?")).toBeInTheDocument();
+  });
+
+  it("the server would not take is answered in the same way", async () => {
+    const { chats } = mockServer({ refusal: "assistant_attachment_invalid" });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    await screen.findByRole("button", { name: "Remove bookings.xlsx" });
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't send the file. Try a photo, a PDF, a spreadsheet or a document, and check its size.");
+    // It was the only thing in the message, so the message goes with it.
+    await waitFor(() => expect(screen.queryByText("Attachment: bookings.xlsx")).not.toBeInTheDocument());
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
+    expect(chats()).toHaveLength(1);
+  });
 });

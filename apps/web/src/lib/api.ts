@@ -271,6 +271,8 @@ export class ApiError extends Error {
   constructor(
     public code: string,
     public status: number,
+    /** What a few refusals add to the code, such as how many reservations still hold a table. */
+    public details?: Record<string, unknown>,
   ) {
     super(code);
   }
@@ -287,8 +289,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> { // i18
   });
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { code?: string } | null;
-    throw new ApiError(body?.code ?? "error", res.status);
+    const body = (await res.json().catch(() => null)) as { code?: string; details?: unknown } | null;
+    const details = typeof body?.details === "object" && body.details !== null ? (body.details as Record<string, unknown>) : undefined;
+    throw new ApiError(body?.code ?? "error", res.status, details);
   }
 
   if (res.status === 204) return undefined as T;

@@ -42,7 +42,7 @@ A GiST exclusion constraint in PostgreSQL rejects overlapping table allocations.
 
 ### 🔑 Humans and machines, both first-class
 
-Staff sign in with Better Auth and get a per-venue role. Platforms and AI agents use scoped API keys (`read`/`write`) that a venue admin mints and revokes from the staff app.
+Staff sign in with Better Auth and get a per-venue role. Platforms and AI agents use scoped API keys (`read`/`write`) that a venue admin mints and revokes from the staff app. A key can add reservations only while the venue's **Let outside apps book** switch is on (Settings → Extras); it is off for a new venue.
 
 ### 🎛️ Control of the room and the book
 
@@ -80,7 +80,7 @@ The staff app is built for a phone first: a bar at the bottom reaches the floor,
 
 ### ✨ An assistant in the staff app
 
-Staff can ask in their own words: "who is arriving in the next hour?", "move the Patel party to T5", "book a table for 4 tonight at 8". The assistant looks things up, and for every change it shows a preview card with what will change, and **Apply** or **Dismiss**. Nothing is written until a person approves it. Each decided change stays in the conversation as a record that says in words whether it was applied, and an applied change has **Undo** (an approved cancellation waits a few seconds first, because it is final once sent). It works through the venue's own API as the signed-in member, so the same roles, validation and no-double-booking rule apply, and reservation tools omit guest contact details. Staff can choose a current OpenAI model that supports images and tools and costs under $1 per million tokens in each direction. Attach a schedule image or supported PDF to get proposals from it, then review and approve each change. Attachments are sent as supplied. The assistant is built on the [Vercel AI SDK](https://ai-sdk.dev) and every model call goes through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). It is off until the server has `AI_GATEWAY_API_KEY`, or a Vercel OIDC token when Vercel runs the API ([ADR-0027](docs/adr/0027-in-app-assistant.md), [deploy.md](docs/deploy.md)).
+Staff can ask in their own words: "who is arriving in the next hour?", "move the Patel party to T5", "book a table for 4 tonight at 8". The assistant looks things up, and for every change it shows a preview card with what will change, and **Apply** or **Dismiss**. Nothing is written until a person approves it. Each decided change stays in the conversation as a record that says in words whether it was applied, and an applied change has **Undo** (an approved cancellation waits a few seconds first, because it is final once sent). It works through the venue's own API as the signed-in member, so the same roles, validation and no-double-booking rule apply, and reservation tools omit guest contact details. Staff can choose among three OpenAI models, GPT-6.1 Terra by default. Attach a schedule as a photo, a PDF, a spreadsheet or a document to get proposals from it, then review and approve each change. Attachments are sent as supplied. The assistant is built on the [Vercel AI SDK](https://ai-sdk.dev) and every model call goes through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). It is off until the server has `AI_GATEWAY_API_KEY`, or a Vercel OIDC token when Vercel runs the API ([ADR-0027](docs/adr/0027-in-app-assistant.md), [deploy.md](docs/deploy.md)).
 
 ### 🪑 A visual floor plan
 
@@ -92,7 +92,7 @@ Every reservation event records which channel made the change (`widget`, `staff`
 
 ### 📧 Guest emails
 
-Through Resend, a guest gets an email when a booking is confirmed, changed or cancelled (by the guest or by the venue), and when they ask for a new self-service link. The venue gets a notice of each new booking. Booking emails go out once per reservation version, never duplicated. The confirmation, change and cancellation emails carry a calendar file. Each email shows the venue's logo and its primary colors, and falls back to the OpenCovers colors when the venue's pair is hard to read. The text follows the guest's booking language, then the venue's, and only the Spanish catalog ships so far ([ADR-0024](docs/adr/0024-guest-email-language.md)). A venue uses its own Resend account or the instance's, and email is off until the venue turns it on. The email text is a placeholder pending legal review.
+Through Resend, a guest gets an email when a booking is confirmed, changed or cancelled (by the guest or by the venue), and when they ask for a new self-service link. The venue gets a notice of each new booking. Booking emails go out once per reservation version, never duplicated. The confirmation, change and cancellation emails carry a calendar file. Each email shows the venue's logo and its primary colors, and falls back to the OpenCovers colors when the venue's pair is hard to read. The text follows the guest's booking language, then the venue's, in the seven languages of the booking page (Spanish, English, Catalan, French, German, Italian and Portuguese). Only the Spanish text has been reviewed by a native speaker ([ADR-0024](docs/adr/0024-guest-email-language.md)). A venue uses its own Resend account or the instance's, and email is off until the venue turns it on. The email text is a placeholder pending legal review.
 
 ### 🔔 Signed webhooks
 
@@ -197,13 +197,13 @@ The staff app includes the live floor plan, agenda, floor editor, waitlist, onli
   <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
 </p>
 <p align="center">
-  <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables dragged into place on a dotted grid, each with a rotate handle, and a list to add room elements" width="700">
+  <img src="docs/assets/floor-editor.webp" alt="Arranging the floor in Settings: tables dragged into place on a grid, a list to add room elements, and Cancel and Save floor plan buttons, because nothing is saved until you save" width="700">
 </p>
 <p align="center">
   <img src="docs/assets/waitlist.webp" alt="Waitlist: two parties waiting for a table, each with a Seat button" width="700">
 </p>
 <p align="center">
-  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: the switch that accepts online bookings, the services and days guests can book, and the party size and notice limits" width="560">
+  <img src="docs/assets/online-booking.webp" alt="Settings, Extras, Online booking page: the switch that takes reservations online, and the opening hours and days guests can book" width="560">
 </p>
 <p align="center">
   <img src="docs/assets/team.webp" alt="Team screen: members with their roles, invitations and the audit log" width="700">

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { AsyncContent } from "@/components/async-content";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT, type MessageKey } from "@/i18n";
 import type { FloorTable } from "@/lib/api";
@@ -114,27 +115,19 @@ export function FloorRoom({
       )}
 
       {areas.length > 1 && (
-        <fieldset aria-label={t("floor.area.label")} data-testid="floor-areas" className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
-          {[null, ...areas].map((zone) => (
-            <button
-              key={zone ?? ""}
-              type="button"
-              aria-pressed={shownArea === zone}
-              onClick={() => setArea(zone)}
-              className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors max-sm:h-10",
-                shownArea === zone
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              )}
-            >
-              <span className="first-letter:uppercase">{zone ?? t("floor.area.all")}</span>
-              <span className={cn("tabular-nums", shownArea === zone ? "text-primary-foreground/75" : "text-muted-foreground")}>
-                {zone === null ? bookingTables.length : bookingTables.filter((table) => table.zone === zone).length}
-              </span>
-            </button>
-          ))}
-        </fieldset>
+        <FilterChips
+          label={t("floor.area.label")}
+          data-testid="floor-areas"
+          className="-mx-1 gap-1.5 px-1 pb-0.5"
+          // An empty value stands for every area: an area always has a name.
+          value={shownArea ?? ""}
+          onChange={(zone) => setArea(zone || null)}
+          options={[null, ...areas].map((zone) => ({
+            value: zone ?? "",
+            label: <span className="inline-block first-letter:uppercase">{zone ?? t("floor.area.all")}</span>,
+            count: zone === null ? bookingTables.length : bookingTables.filter((table) => table.zone === zone).length,
+          }))}
+        />
       )}
 
       {availabilityError && (

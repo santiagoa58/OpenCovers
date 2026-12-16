@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { CalendarDaysIcon, LayoutGridIcon, MenuIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { type MessageKey, useT } from "@/i18n";
-import type { ViewId } from "./sidebar";
+import { inMenu, type ViewId } from "./sidebar";
 
 const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[] = [
   { id: "floor", labelKey: "layout.tab.floor", icon: LayoutGridIcon },
@@ -30,7 +30,8 @@ export function BottomNav({
   onMore: () => void;
 }) {
   const t = useT();
-  const elsewhere = !TABS.some((tab) => tab.id === active);
+  // More is lit for a screen that lives in its menu. The free times are in no menu, so they light nothing.
+  const elsewhere = inMenu(active) && !TABS.some((tab) => tab.id === active);
   const tab = (item: (typeof TABS)[number]) => {
     const isActive = active === item.id;
     return (

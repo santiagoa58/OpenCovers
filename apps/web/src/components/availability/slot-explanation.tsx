@@ -6,7 +6,9 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
+import { apiErrorText } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
+import { FieldMessage } from "@/components/form-parts";
 
 /**
  * An unavailable time slot. It stays muted but is clickable: a click opens a popover that asks
@@ -61,12 +63,13 @@ export function SlotExplanation({
             <Skeleton className="h-4 w-2/3" />
           </div>
         ) : isError ? (
-          <p className="text-sm text-destructive">{t("availability.explainFailed")}</p>
+          <FieldMessage>{t("availability.explainFailed")}</FieldMessage>
         ) : (
           <>
             <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-              {data.reasons.map((r) => (
-                <li key={`${r.code}-${r.message}`}>{r.message}</li>
+              {/* The app's own words for each reason, once: the engine can give two reasons with one code. */}
+              {[...new Set(data.reasons.map((r) => apiErrorText(r.code) ?? r.message))].map((reason) => (
+                <li key={reason}>{reason}</li>
               ))}
             </ul>
             {data.nearest.length > 0 && (

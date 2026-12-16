@@ -7,6 +7,8 @@ export type TimeFormat = "12h" | "24h";
 interface UiState {
   venueId: string | null;
   setVenue: (venueId: string) => void;
+  /** The restaurant that was open is not kept for the next person on this device. */
+  forgetVenue: () => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
   locale: Locale;
@@ -20,6 +22,7 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       venueId: null,
       setVenue: (venueId) => set({ venueId }),
+      forgetVenue: () => set({ venueId: null }),
       sidebarCollapsed: false,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       locale: detectLocale(),

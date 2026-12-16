@@ -62,6 +62,49 @@ describe("message catalog", () => {
     }
   });
 
+  it("ends with a full stop exactly where es does, in every locale: sentences do, labels and buttons do not", () => {
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      for (const [id, text] of Object.entries(CATALOGS.es)) {
+        const other = catalog[id as keyof typeof catalog];
+        expect(/[.?]$/.test(other), `${locale} ${id}: ${other}`).toBe(/[.?]$/.test(text));
+      }
+    }
+  });
+
+  it("says restaurant, reservation and people the same way in every locale, with no exclamation mark", () => {
+    // The words the copy pass removed from es and en: the business is a restaurant, never a venue or a "local".
+    const banned: Record<string, RegExp> = {
+      es: /\blocal\b|comensal|establecimiento/i,
+      en: /\bvenue|(?<!online )\bbooking\b(?! page)|party size|\bplease\b/i,
+      ca: /\blocal\b|comensal|establiment/i,
+      fr: /convive|établissement|veuillez/i,
+      // German is informal here: no "Prüfen Sie", no "Ihre". ("Sie kann" is the reservation, not the guest.)
+      de: /\bLokal\b|en Sie\b|\bIhre?[mnrs]?\b|\bbitte\b/,
+      it: /\blocale\b|coperti/i,
+      pt: /\blocal\b|estabelecimento|comensa/i,
+    };
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      for (const [id, text] of Object.entries(catalog)) {
+        expect(text, `${locale} ${id}`).not.toMatch(/[!¡]/);
+        expect(text.replace(/\{\w+\}/g, ""), `${locale} ${id}`).not.toMatch(banned[locale]!);
+      }
+    }
+  });
+
+  it("names the two actions of the cancel dialog, and never answers it with yes or no", () => {
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      expect(catalog["manage.cancelConfirm"], locale).not.toMatch(/^(sí|si|yes|oui|ja|sì|sim)\b/i);
+      expect(catalog["manage.cancelKeep"], locale).not.toMatch(/^(no|non|nein|não)\b/i);
+      expect(catalog["manage.cancelConfirm"], locale).not.toBe(catalog["manage.cancelKeep"]);
+    }
+  });
+
+  it("points a guest with a dead link to the lost-link form by the name it has on the page", () => {
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      expect(catalog["manage.invalidBody"], locale).toContain(catalog["lost.open"]);
+    }
+  });
+
   it("picks the locale from <html lang> and fills slots", () => {
     expect(localeOf("en")).toBe("en");
     expect(localeOf("en-GB")).toBe("en");

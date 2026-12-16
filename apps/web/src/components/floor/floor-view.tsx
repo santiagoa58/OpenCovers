@@ -2,6 +2,8 @@ import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeftIcon,
+  CalendarSearchIcon,
+  ClockPlusIcon,
   EllipsisIcon,
   ListIcon,
   LayoutGridIcon,
@@ -14,7 +16,8 @@ import {
 } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
-import { useNavigation } from "@/components/layout/navigation";
+import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { AddOpeningHoursDialog } from "@/components/no-opening-hours";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TimeField } from "@/components/time-field";
@@ -40,6 +43,7 @@ import { useT } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
 import { useFloorMoment } from "@/lib/url-state";
 import { cn } from "cn";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
@@ -64,6 +68,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [bookingOpen, setBookingOpen] = useState(false);
   const [walkIn, setWalkIn] = useState<{ open: boolean; table: FloorTable | null }>({ open: false, table: null });
   const [printOpen, setPrintOpen] = useState(false);
+  const [addingHours, setAddingHours] = useState(false);
   const [planDate, setPlanDate] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [freeTable, setFreeTable] = useState<FloorTable | null>(null);
@@ -184,6 +189,19 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                     <PrinterIcon />
                     {t("preshift.print")}
                   </DropdownMenuItem>
+                  {/* Below lg the + in the bottom bar offers these two; a wide screen has no bar, so they are here. */}
+                  {nav?.openFreeTimes && (
+                    <DropdownMenuItem className="max-lg:hidden" onSelect={() => nav.openFreeTimes?.({ date })}>
+                      <CalendarSearchIcon />
+                      {t("layout.add.freeTimes")}
+                    </DropdownMenuItem>
+                  )}
+                  {canEditSetup(nav?.role) && (
+                    <DropdownMenuItem className="max-lg:hidden" onSelect={() => setAddingHours(true)}>
+                      <ClockPlusIcon />
+                      {t("layout.hours.add")}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
@@ -192,7 +210,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="floor-filter-bar">
           <DayNav date={date} onChange={setDate} showToday={false} />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <TimeField label={t("floor.mapTime")} value={time} onChange={setTime} step={15} className="w-32 shrink-0 bg-background sm:w-28" />
+            <TimeField label={t("floor.mapTime")} value={time} onChange={setTime} step={15} className="w-auto shrink-0 bg-background" />
             {live ? (
               <span
                 role="status"
@@ -239,39 +257,19 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       </div>
 
       {/* One column when the screen is narrow: a switch keeps the room and the guest list one tap apart instead of a long scroll. */}
-      <fieldset
-        aria-label={t("floor.pane.label")}
+      <SegmentedControl
+        fill
+        label={t("floor.pane.label")}
         data-testid="floor-pane-switch"
-        className="sticky top-[4.25rem] z-[6] grid grid-cols-2 gap-1 rounded-full border bg-card/95 p-1 shadow-sm backdrop-blur max-[18rem]:top-1 max-2xs:static @5xl:hidden print:hidden"
-      >
-        {(["room", "guests"] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={pane === id}
-            onClick={() => setPane(id)}
-            className={cn(
-              "inline-flex min-h-10 min-w-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium transition-colors max-2xs:gap-1 max-2xs:px-1",
-              pane === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {id === "room" ? <LayoutGridIcon className="size-4 shrink-0 max-[18rem]:hidden" aria-hidden="true" /> : <UsersIcon className="size-4 shrink-0 max-[18rem]:hidden" aria-hidden="true" />}
-            {t(id === "room" ? "floor.pane.room" : "floor.pane.guests")}
-            {id === "guests" && inService > 0 && (
-              <span
-                data-testid="floor-pane-count"
-                className={cn(
-                  "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
-                  pane === id ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground",
-                )}
-              >
-                <span aria-hidden="true">{inService}</span>
-                <span className="sr-only">{t("floor.pane.parties", { count: inService })}</span>
-              </span>
-            )}
-          </button>
-        ))}
-      </fieldset>
+        value={pane}
+        onChange={setPane}
+        options={[
+          { value: "room", label: t("floor.pane.room"), icon: LayoutGridIcon },
+          { value: "guests", label: t("floor.pane.guests"), icon: UsersIcon, count: { value: inService, label: t("floor.pane.parties", { count: inService }) } },
+        ]}
+        // It stays in reach while the room scrolls under it, so it is solid where the plain one is a wash.
+        className="sticky top-[4.25rem] z-[6] bg-card/95 shadow-sm backdrop-blur max-[18rem]:top-1 max-2xs:static @5xl:hidden print:hidden"
+      />
 
       <div className="grid items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_21rem] print:block">
         <div className={cn("min-w-0", pane !== "room" && "@max-5xl:hidden print:block")}>
@@ -378,11 +376,11 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       </div>
 
       {/* Live, the guest list beside the room already says who is here and who is due. Planning another time, this
-          is the full list for that moment. */}
+          is the full list for that moment, and each party in it opens its reservation as a table of the plan does. */}
       {data && (
         // Live, it is still what the browser prints.
         <div className={live ? "hidden print:block" : undefined} data-testid="floor-details">
-          <PreShiftView venueId={venueId} date={date} time={time} floorTables={tables} />
+          <PreShiftView venueId={venueId} date={date} time={time} floorTables={tables} onOpen={live ? undefined : setOpenId} />
         </div>
       )}
 
@@ -396,6 +394,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
           onClose={() => setPrintOpen(false)}
         />
       )}
+
+      <AddOpeningHoursDialog venueId={venueId} open={addingHours} onOpenChange={setAddingHours} />
 
       {planDate && <SeatingPlanDialog venueId={venueId} date={planDate} onClose={() => setPlanDate(null)} />}
 

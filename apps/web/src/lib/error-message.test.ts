@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api";
 import { CATALOG } from "@/i18n/catalog";
 import { t } from "@/i18n";
 import { authErrorMessage, errorMessage } from "./error-message";
+import { useUiStore } from "@/stores/ui-store";
 
 // The documented vocabulary lives in docs/contract/errors.md as "- `code`: ..." bullets.
 const errorsDoc = readFileSync(resolve(__dirname, "../../../../docs/contract/errors.md"), "utf8");
@@ -27,20 +28,28 @@ describe("errorMessage", () => {
     const mapped = Object.keys(CATALOG.en)
       .filter((key) => key.startsWith("errors.api."))
       .map((key) => key.slice("errors.api.".length));
-    // Codes only the hosted demo answers sit outside docs/contract.
-    const demoOnly = ["demo_limit_reached"];
-    for (const code of mapped) if (!demoOnly.includes(code)) expect(documented).toContain(code);
+    for (const code of mapped) expect(documented).toContain(code);
   });
 
   it("shows a retry-later message for any 429", () => {
     expect(errorMessage(new ApiError("whatever", 429), "x")).toMatch(/try again/i);
   });
 
-  it("falls back for unknown codes and plain errors without leaking them", () => {
-    expect(errorMessage(new ApiError("db_exploded", 500), "Could not save.")).toBe("Could not save.");
-    expect(errorMessage(new ApiError("__proto__", 500), "Could not save.")).toBe("Could not save.");
-    expect(errorMessage(new TypeError("Failed to fetch"), "Could not save.")).toBe("Could not save.");
-    expect(errorMessage("boom", "Could not save.")).toBe("Could not save.");
+  it("falls back for unknown codes and plain errors without leaking them, and says what to try", () => {
+    expect(errorMessage(new ApiError("db_exploded", 500), "Could not save.")).toBe("Could not save. Try again in a moment.");
+    expect(errorMessage(new ApiError("__proto__", 500), "Could not save.")).toBe("Could not save. Try again in a moment.");
+    expect(errorMessage("boom", "Could not save.")).toBe("Could not save. Try again in a moment.");
+  });
+
+  it("points at the connection when the server did not answer at all", () => {
+    expect(errorMessage(new TypeError("Failed to fetch"), "Could not save.")).toBe("Could not save. Check your connection and try again.");
+    expect(errorMessage(new ApiError("error", 503), "Could not save.")).toBe("Could not save. Check your connection and try again.");
+  });
+
+  it("leaves alone a fallback that already says what to do", () => {
+    expect(errorMessage("boom", "Could not undo. Remove the party from the list instead.", { complete: true })).toBe(
+      "Could not undo. Remove the party from the list instead.",
+    );
   });
 });
 
@@ -52,7 +61,7 @@ describe("authErrorMessage", () => {
       "Invalid email or password",
     );
     expect(authErrorMessage({ status: 400 }, "f")).toBe("f");
-    expect(authErrorMessage({ status: 500 }, "f")).toMatch(/not responding/i);
+    expect(authErrorMessage({ status: 500 }, "f")).toMatch(/isn't responding/i);
   });
 
   it("falls back to the API catalog for an API code with no auth entry", () => {
@@ -61,8 +70,31 @@ describe("authErrorMessage", () => {
     );
   });
 
-  it("explains a demo sandbox at its limit", () => {
-    expect(errorMessage(new ApiError("demo_limit_reached", 409), "f")).toMatch(/reached its limit.*to keep going/);
-    expect(CATALOG.es["errors.api.demo_limit_reached" as keyof typeof CATALOG.es]).toMatch(/límite/);
+  it("has no words left for what only the removed hosted demo answered", () => {
+    const gone = Object.keys(CATALOG.en).filter((key) => /demo|DEMO_|CHALLENGE_|DISPOSABLE/.test(key));
+    expect(gone).toEqual([]);
+    expect(errorMessage(new ApiError("demo_limit_reached", 409), "Couldn't save.")).toBe("Couldn't save. Try again in a moment.");
+  });
+
+  it("says in the app's own words, in both languages, that new accounts are closed", () => {
+    const closed = { status: 403, code: "SIGNUP_CLOSED", message: "Sign-up is closed on this instance." };
+    expect(authErrorMessage(closed, "f")).toBe("New accounts aren't open here. Ask an admin for an invitation.");
+    useUiStore.setState({ locale: "es" });
+    try {
+      expect(authErrorMessage(closed, "f")).toBe("Aquí no se pueden crear cuentas nuevas. Pide una invitación a un admin.");
+    } finally {
+      useUiStore.setState({ locale: "en" });
+    }
+  });
+
+  it("keeps the caller's own words in Spanish when the sign-in service only has an English message", () => {
+    useUiStore.setState({ locale: "es" });
+    try {
+      expect(authErrorMessage({ status: 401, message: "Invalid email or password" }, "No se pudo iniciar sesión.")).toBe(
+        "No se pudo iniciar sesión.",
+      );
+    } finally {
+      useUiStore.setState({ locale: "en" });
+    }
   });
 });

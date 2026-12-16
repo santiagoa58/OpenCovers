@@ -1,7 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { services, tables } from "../db/schema";
+import { reservations, services, tableAllocations, tables, venues } from "../db/schema";
 import * as schema from "../db/schema";
+import { lockPlanner } from "./table-locks";
+import { localDateTime, toTimestamp } from "./time";
 
 export type Db = NodePgDatabase<typeof schema>;
 
@@ -108,10 +110,53 @@ export async function updateTableLayout(
     .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)));
 }
 
-export async function deleteTable(db: Db, venueId: string, tableId: string): Promise<void> {
-  await db
-    .delete(tables)
-    .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)));
+export type DeleteTableResult =
+  | { ok: true }
+  /** `reservations` still hold the table, and the first of them is on `nextDate` (venue-local, YYYY-MM-DD). */
+  | { ok: false; code: "table_in_use"; reservations: number; nextDate: string };
+
+/**
+ * Removes a table unless a reservation still holds it (C81, ADR-0030): one that is booked or seated and whose table
+ * time ends today or later on the venue's clock. Finished and past reservations keep naming the table and do not
+ * block. The check and the delete are one transaction. The planner lock keeps an auto-assign from picking the table
+ * meanwhile, and the row lock keeps out a write that names it (`tablesExist`), so no booking slips in between.
+ */
+export async function deleteTable(
+  db: Db,
+  venueId: string,
+  tableId: string,
+  opts: { now?: Date } = {},
+): Promise<DeleteTableResult> {
+  return db.transaction(async (tx) => {
+    await lockPlanner(tx, venueId);
+    const [table] = await tx
+      .select({ id: tables.id })
+      .from(tables)
+      .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)))
+      .for("update");
+    if (!table) return { ok: true };
+    const [venue] = await tx.select({ timezone: venues.timezone }).from(venues).where(eq(venues.id, venueId));
+    const today = localDateTime(opts.now ?? new Date(), venue.timezone).date;
+    const held = await tx
+      .select({ date: reservations.date })
+      .from(tableAllocations)
+      .innerJoin(reservations, eq(reservations.id, tableAllocations.reservationId))
+      .where(
+        and(
+          eq(tableAllocations.venueId, venueId),
+          eq(tableAllocations.tableId, tableId),
+          eq(tableAllocations.active, true),
+          inArray(reservations.status, ["booked", "seated"]),
+          gte(tableAllocations.endsAt, toTimestamp(today, "00:00", venue.timezone)),
+        ),
+      )
+      .orderBy(asc(tableAllocations.startsAt));
+    if (held.length > 0) {
+      return { ok: false, code: "table_in_use", reservations: held.length, nextDate: held[0].date };
+    }
+    await tx.delete(tables).where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)));
+    return { ok: true };
+  });
 }
 
 export async function listServices(db: Db, venueId: string): Promise<ServiceInfo[]> {

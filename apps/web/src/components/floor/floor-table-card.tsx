@@ -12,6 +12,7 @@ import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
 import { useTimeDisplay } from "@/lib/time-format";
 import { guestsText } from "./guests-text";
+import { FieldMessage } from "@/components/form-parts";
 
 const OPEN_DELAY = 250;
 const CLOSE_DELAY = 150;
@@ -266,15 +267,15 @@ function CardBody({
             {t("floor.card.summary", { guests: guestsText(party), table: table.name })}
           </p>
         </div>
-        <Button type="button" variant="ghost" size="icon" className="-mr-1 -mt-1 size-7 shrink-0" aria-label={t("common.close")} onClick={onClose}>
+        <Button type="button" variant="ghost" size="icon" className="-mt-3 -mr-3 shrink-0 sm:-mt-1 sm:-mr-1 sm:size-7" aria-label={t("common.close")} onClick={onClose}>
           <XIcon className="size-4" />
         </Button>
       </div>
 
       {isError ? (
-        <p role="alert" className="text-destructive">
+        <FieldMessage>
           {t("floor.card.loadFailed")}
-        </p>
+        </FieldMessage>
       ) : isPending || !r ? (
         <div data-testid="card-loading" role="status" aria-label={t("floor.card.loading")} className="space-y-2">
           <Skeleton className="h-4 w-3/4" />

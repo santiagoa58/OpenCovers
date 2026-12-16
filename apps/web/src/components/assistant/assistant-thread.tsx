@@ -3,15 +3,16 @@ import type { ChatStatus, FileUIPart, UIMessage } from "ai";
 import {
   ArrowDownIcon,
   CheckIcon,
-  CircleAlertIcon,
   HandIcon,
   LoaderCircleIcon,
   SparklesIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
+import { ATTACHMENT_REFUSED, chatErrorCode } from "@/lib/assistant-api";
 import { apiErrorText } from "@/lib/error-message";
 import { ChangeCard } from "./change-card";
 import { changePhase, changesOf, isWrite, shortDate, text, toToolCall, type ToolCall } from "./changes";
@@ -41,11 +42,12 @@ export function AssistantThread({
   messages,
   status,
   error,
+  unreadFiles = null,
   outbox = null,
   draft,
   controls,
   maxBytes,
-  pdf,
+  documents,
   onSend,
   onStop,
   onRetry,
@@ -53,12 +55,14 @@ export function AssistantThread({
   messages: UIMessage[];
   status: ChatStatus;
   error?: Error;
+  /** When the error is about the files of the last message: their names, which have left the conversation. */
+  unreadFiles?: string[] | null;
   /** A message the person sent that waits for a held cancellation to be applied first. */
   outbox?: AssistantSubmission | null;
   draft: AssistantDraft;
   controls: ReactNode;
   maxBytes: number;
-  pdf: boolean;
+  documents: boolean;
   onSend: (message: AssistantSubmission) => void;
   onStop: () => void;
   onRetry: () => void;
@@ -140,14 +144,26 @@ export function AssistantThread({
                 {t("assistant.thinking")}
               </p>
             )}
-            {error && !working && (
-              <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-danger-soft/60 px-3 py-2 text-sm">
-                <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-                <p className="min-w-0 flex-1 break-words">{chatErrorText(error, t("assistant.error.generic"))}</p>
-                <Button variant="outline" size="xs" onClick={onRetry}>
-                  {t("common.tryAgain")}
-                </Button>
-              </div>
+            {error && !working && unreadFiles !== null && (
+              // Sending the same file again would end the same way, so the way out is in the words, not a button.
+              <InlineAlert>
+                {chatErrorCode(error) === ATTACHMENT_REFUSED
+                  ? t("assistant.error.attachment")
+                  : unreadFiles.length === 1 && unreadFiles[0]
+                    ? t("assistant.error.fileUnreadable", { name: unreadFiles[0] })
+                    : t("assistant.error.filesUnreadable")}
+              </InlineAlert>
+            )}
+            {error && !working && unreadFiles === null && (
+              <InlineAlert
+                action={
+                  <Button variant="outline" size="sm" onClick={onRetry}>
+                    {t("common.tryAgain")}
+                  </Button>
+                }
+              >
+                {chatErrorText(error, t("assistant.error.generic"))}
+              </InlineAlert>
             )}
           </div>
         </div>
@@ -193,7 +209,7 @@ export function AssistantThread({
         </div>
       )}
       <AssistantComposer working={working} blocked={outbox !== null || (queued && undecided > 0)}
-        draft={draft} maxBytes={maxBytes} pdf={pdf} onSend={send} onStop={onStop} />
+        draft={draft} maxBytes={maxBytes} documents={documents} onSend={send} onStop={onStop} />
     </>
   );
 }
@@ -339,13 +355,8 @@ function Lookup({ call, live }: { call: ToolCall; live: boolean }) {
   );
 }
 
-/** The server answers a refused chat with an API error body; anything else is a failure with no words of its own. */
+/** The words for the code a failed chat carries; a failure with no code, or one the app has no words for, gets the fallback. */
 function chatErrorText(error: Error, fallback: string): string {
-  try {
-    const code = (JSON.parse(error.message) as { code?: unknown } | null)?.code;
-    if (typeof code === "string") return apiErrorText(code) ?? fallback;
-  } catch {
-    // Not an API error body.
-  }
-  return fallback;
+  const code = chatErrorCode(error);
+  return (code && apiErrorText(code)) || fallback;
 }

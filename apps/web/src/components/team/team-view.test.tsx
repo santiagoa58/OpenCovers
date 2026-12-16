@@ -54,7 +54,7 @@ describe("TeamView", () => {
     expect(await screen.findByText("A")).toBeInTheDocument();
     expect(screen.getByText("B")).toBeInTheDocument();
     const row = screen.getByText("new@example.com").closest("li") as HTMLElement;
-    expect(within(row).getByText("pending")).toBeInTheDocument();
+    expect(within(row).getByText("Pending")).toBeInTheDocument();
     expect(within(row).getByText("View only")).toBeInTheDocument();
   });
 
@@ -102,7 +102,7 @@ describe("TeamView", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }),
     );
     expect(await screen.findByText(
-      "A venue needs at least one admin. Make someone else an admin first.",
+      "A restaurant needs at least one admin. Make someone else an admin first.",
     )).toBeInTheDocument();
   });
 
@@ -115,7 +115,7 @@ describe("TeamView", () => {
       expect(api.calls("PATCH", "/v1/venues/v1/members/u2")).toHaveLength(1),
     );
     expect(api.calls("PATCH", "/v1/venues/v1/members/u2")[0].body).toEqual({ role: "admin" });
-    expect(await screen.findByText("Role updated")).toBeInTheDocument();
+    expect(await screen.findByText("Role changed")).toBeInTheDocument();
   });
 
   it("surfaces last_admin when demoting the only admin", async () => {
@@ -125,7 +125,7 @@ describe("TeamView", () => {
     });
     await user.selectOptions(await screen.findByLabelText("Role of ana@example.com"), "read");
     expect(await screen.findByText(
-      "A venue needs at least one admin. Make someone else an admin first.",
+      "A restaurant needs at least one admin. Make someone else an admin first.",
     )).toBeInTheDocument();
   });
 
@@ -135,15 +135,15 @@ describe("TeamView", () => {
       "POST /v1/account/transfer-creator": { body: { creator: { userId: "u2" } } },
     });
     expect(
-      await screen.findByRole("button", { name: "Make bo@example.com the venue creator" }),
+      await screen.findByRole("button", { name: "Let bo@example.com add restaurants instead of you" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Make ana@example.com the venue creator" }),
+      screen.queryByRole("button", { name: "Let ana@example.com add restaurants instead of you" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Make bo@example.com the venue creator" }));
+    await user.click(screen.getByRole("button", { name: "Let bo@example.com add restaurants instead of you" }));
     expect(api.calls("POST", "/v1/account/transfer-creator")).toHaveLength(0);
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Make creator" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Hand over" }),
     );
     await waitFor(() =>
       expect(api.calls("POST", "/v1/account/transfer-creator")).toHaveLength(1),
@@ -154,7 +154,7 @@ describe("TeamView", () => {
   it("hides Make creator from everyone else", async () => {
     setup({ "GET /v1/account": { body: { account: { userId: "u1", isCreator: false } } } });
     await screen.findByText("bo@example.com");
-    expect(screen.queryByRole("button", { name: /venue creator/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add restaurants/ })).not.toBeInTheDocument();
   });
 
   it("creates an invitation and shows the token once", async () => {
@@ -165,14 +165,14 @@ describe("TeamView", () => {
       },
     });
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    await user.click(await screen.findByRole("button", { name: /Invite/ }));
+    await user.click(await screen.findByRole("button", { name: /Add member/ }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("radio", { name: /Can edit/ }));
-    await user.click(within(dialog).getByRole("button", { name: "Create invitation" }));
+    await user.click(within(dialog).getByRole("button", { name: "Get invitation link" }));
 
     expect(await within(dialog).findByText("i2.secret")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/invitations")[0].body).toEqual({ role: "write" });
-    await user.click(within(dialog).getByRole("button", { name: "Copy token" }));
+    await user.click(within(dialog).getByRole("button", { name: "Copy code" }));
     expect(writeText).toHaveBeenCalledWith("i2.secret");
 
     const link = `${window.location.origin}/#/invite?token=i2.secret`;
@@ -190,9 +190,9 @@ describe("TeamView", () => {
         body: { invitation: { ...INVITATION, status: "revoked" } },
       },
     });
-    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel invitation" }));
     expect(api.calls("DELETE", "/v1/venues/v1/invitations/i1")).toHaveLength(0);
-    await user.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel invitation" }));
     await waitFor(() =>
       expect(api.calls("DELETE", "/v1/venues/v1/invitations/i1")).toHaveLength(1),
     );
@@ -200,9 +200,9 @@ describe("TeamView", () => {
 
   it("keeps a pending invitation when the confirmation is declined", async () => {
     const { api, user } = setup();
-    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel invitation" }));
     expect(
-      await screen.findByRole("heading", { name: `Revoke the invitation for ${INVITATION.email}?` }),
+      await screen.findByRole("heading", { name: `Cancel the invitation for ${INVITATION.email}?` }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep invitation" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

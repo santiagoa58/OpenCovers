@@ -3,7 +3,8 @@ import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import { TimeField } from "@/components/time-field";
 import { Label } from "@/components/ui/label";
 import { api, type Service } from "@/lib/api";
 import { ALL_WEEKDAYS, WEEKDAYS } from "@/lib/weekdays";
+import { FieldMessage } from "@/components/form-parts";
 
 interface ServiceFormValues {
   name: string;
@@ -49,6 +51,7 @@ export function ServiceFormDialog({
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ServiceFormValues>();
 
@@ -88,7 +91,8 @@ export function ServiceFormDialog({
       toast.success(editing ? t("setup.service.updated") : t("setup.service.added"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorMessage(err, t("setup.service.saveFailed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("setup.service.saveFailed")) }); // i18n-ok
     }
   }
 
@@ -112,7 +116,7 @@ export function ServiceFormDialog({
               {...register("name", { required: t("setup.form.nameRequired") })}
             />
             {errors.name && (
-              <p className="text-sm text-destructive">{errors.name.message}</p>
+              <FieldMessage>{errors.name.message}</FieldMessage>
             )}
           </div>
 
@@ -125,7 +129,7 @@ export function ServiceFormDialog({
                 )}
               />
               {errors.openStart && (
-                <p className="text-sm text-destructive">{errors.openStart.message}</p>
+                <FieldMessage>{errors.openStart.message}</FieldMessage>
               )}
             </div>
             <div className="space-y-2">
@@ -136,7 +140,7 @@ export function ServiceFormDialog({
                 )}
               />
               {errors.openEnd && (
-                <p className="text-sm text-destructive">{errors.openEnd.message}</p>
+                <FieldMessage>{errors.openEnd.message}</FieldMessage>
               )}
             </div>
           </div>
@@ -161,11 +165,13 @@ export function ServiceFormDialog({
               ))}
             </div>
             {daysError && (
-              <p role="alert" className="text-sm text-destructive">
+              <FieldMessage>
                 {t("setup.service.daysRequired")}
-              </p>
+              </FieldMessage>
             )}
           </fieldset>
+
+          {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -70,7 +70,8 @@ export async function notifyReservation(
     if (guestModify && !(await claimGuestModify(db, venueId, reservationId, version))) return;
 
     const online = await getOnlineBooking(db, venueId);
-    const locale = resolveEmailLocale(reservation.guestLocale, online?.locale);
+    // The restaurant's notice is read by staff, so it is in the restaurant's language whatever the guest booked in (C67).
+    const locale = resolveEmailLocale(kind === "notice" ? null : reservation.guestLocale, online?.locale);
     const { subject, text, html, attachments } = buildEmail(
       kind,
       {

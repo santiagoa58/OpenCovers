@@ -38,16 +38,16 @@ describe("ReservationTraceDialog", () => {
     mockApi({ [TRACE]: { body: widgetTrace } });
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
 
-    const events = within(await screen.findByRole("list", { name: "Events" })).getAllByRole("listitem");
+    const events = within(await screen.findByRole("list", { name: "Changes" })).getAllByRole("listitem");
     expect(events).toHaveLength(3);
-    expect(within(events[0]).getByText("Online booking widget")).toBeInTheDocument();
-    expect(within(events[0]).getByText(/A guest, through the widget/)).toBeInTheDocument();
+    expect(within(events[0]).getByText("Online booking")).toBeInTheDocument();
+    expect(within(events[0]).getByText(/A guest/)).toBeInTheDocument();
     expect(within(events[0]).getByText("Booked")).toBeInTheDocument();
-    expect(within(events[0]).getByText("Version 1")).toBeInTheDocument();
+    expect(within(events[0]).getByText("Change number 1")).toBeInTheDocument();
     expect(within(events[0]).getByText("key-create")).toBeInTheDocument();
     expect(within(events[1]).getByText("Changed")).toBeInTheDocument();
     expect(within(events[2]).getByText("Cancelled")).toBeInTheDocument();
-    expect(within(events[2]).queryByText(/Idempotency key/)).not.toBeInTheDocument();
+    expect(within(events[2]).queryByText(/Reference code/)).not.toBeInTheDocument();
   });
 
   it("shows each entry's own channel and actor, MCP apart from API", async () => {
@@ -71,12 +71,12 @@ describe("ReservationTraceDialog", () => {
     });
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
 
-    const items = within(await screen.findByRole("list", { name: "Events" })).getAllByRole("listitem");
-    expect(items[0]).toHaveTextContent("MCP · API key key_0123456789ab");
-    expect(items[1]).toHaveTextContent("API · API key key_ba9876543210");
-    expect(items[2]).toHaveTextContent("Staff app · Marta Chef");
-    expect(items[3]).toHaveTextContent("Staff app · Staff member");
-    expect(items[4]).toHaveTextContent("Online booking widget · A guest, through the widget");
+    const items = within(await screen.findByRole("list", { name: "Changes" })).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("An AI agent · Key key_0123456789ab");
+    expect(items[1]).toHaveTextContent("Another app · Key key_ba9876543210");
+    expect(items[2]).toHaveTextContent("In OpenCovers · Marta Chef");
+    expect(items[3]).toHaveTextContent("In OpenCovers · A team member");
+    expect(items[4]).toHaveTextContent("Online booking · A guest");
     expect(screen.queryByText(/API or MCP/)).not.toBeInTheDocument();
   });
 
@@ -96,17 +96,17 @@ describe("ReservationTraceDialog", () => {
     });
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
 
-    const items = within(await screen.findByRole("list", { name: "Events" })).getAllByRole("listitem");
-    expect(items[0]).toHaveTextContent("Staff app (inferred)");
-    expect(items[0]).not.toHaveTextContent("Staff member");
-    expect(items[1]).toHaveTextContent("Unknown origin");
-    expect(items[2]).toHaveTextContent("Unknown origin");
+    const items = within(await screen.findByRole("list", { name: "Changes" })).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("In OpenCovers, probably");
+    expect(items[0]).not.toHaveTextContent("A team member");
+    expect(items[1]).toHaveTextContent("Unknown source");
+    expect(items[2]).toHaveTextContent("Unknown source");
   });
 
   it("says there are no events when none are kept", async () => {
     mockApi({ [TRACE]: { body: { ...widgetTrace, entries: [] } } });
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
-    expect(await screen.findByText(/No events are kept/)).toBeInTheDocument();
+    expect(await screen.findByText(/No history for this reservation/)).toBeInTheDocument();
   });
 
   it("shows an event type it does not know under its own name", async () => {
@@ -135,7 +135,7 @@ describe("ReservationTraceDialog", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This reservation no longer exists.");
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findAllByText("Online booking widget")).toHaveLength(3);
+    expect(await screen.findAllByText("Online booking")).toHaveLength(3);
   });
 });
 
@@ -152,12 +152,12 @@ describe("opening the trace from the agenda", () => {
     renderWithApp(<AgendaView venueId="v1" />);
 
     const row = (await screen.findByText("Jane Doe")).closest("[data-slot=reservation-row]") as HTMLElement;
-    within(row).getByRole("button", { name: /^Actions for the .* reservation, Jane Doe$/ }).focus();
+    within(row).getByRole("button", { name: /^More actions for Jane Doe at .*$/ }).focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("menuitem", { name: "See history" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Reservation history" });
-    expect(await within(dialog).findAllByText("Online booking widget")).toHaveLength(3);
+    expect(await within(dialog).findAllByText("Online booking")).toHaveLength(3);
     expect(api.calls("GET", "/v1/venues/v1/reservations/r1/trace")).toHaveLength(1);
   });
 });

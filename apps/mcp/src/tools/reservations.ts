@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { request } from "../client.js";
 import { fail } from "../fail.js";
-import { ok, consentSchema, ratingSchema, reconfirmationSchema, commentarySchema, idempotencyKeySchema, guestObject, mergeGuest, GUEST_NOTE, RETRY, idempotencyKey } from "./common.js";
+import { ok, consentSchema, ratingSchema, reconfirmationSchema, commentarySchema, idempotencyKeySchema, guestObject, mergeGuest, GUEST_NOTE, NOT_ENABLED, RETRY, idempotencyKey } from "./common.js";
 
 /** reservations MCP operations; registered in their original order. */
 export function registerReservationTools(server: McpServer) {
@@ -119,7 +119,7 @@ export function registerReservationTools(server: McpServer) {
     {
       title: "Create reservation",
       description:
-        "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + GUEST_NOTE + RETRY,
+        "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + GUEST_NOTE + NOT_ENABLED + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -175,7 +175,7 @@ export function registerReservationTools(server: McpServer) {
     {
       title: "Walk-in",
       description:
-        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + GUEST_NOTE + RETRY,
+        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + GUEST_NOTE + NOT_ENABLED + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),

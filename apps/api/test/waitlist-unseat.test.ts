@@ -11,7 +11,7 @@ let venueCounter = 0;
 
 async function seedVenue(tableCount = 2) {
   const venueId = `unseat-${++venueCounter}`;
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, noticeAddress: "notices@example.com", id: venueId, timezone: "Europe/Madrid" });
   await db.insert(services).values([{ venueId, name: "all", openStart: "00:00", openEnd: "24:00" }]);
   await db.insert(tables).values(Array.from({ length: tableCount }, (_, i) => ({ id: `${i + 1}`, venueId, name: `T${i + 1}`, seats: 4 })));
   await addKey(db, `write-${venueId}`, "writer", [venueId], "write");

@@ -1,18 +1,13 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
-import { Group, SaveBar, StatusPanel } from "./form-parts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Group, SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
@@ -29,6 +24,7 @@ import {
   type PublicProfile,
   type PublicProfileForm,
 } from "@/lib/public-profile";
+import { FieldMessage } from "@/components/form-parts";
 
 const EMPTY_FORM: PublicProfileForm = {
   publicProfileEnabled: false,
@@ -48,7 +44,7 @@ const EMPTY_FORM: PublicProfileForm = {
 
 type TextKey = Exclude<keyof PublicProfileForm, "publicProfileEnabled">;
 
-export function PublicProfileCard({ venueId }: { venueId: string }) {
+export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** Inside a row of Extras, which shows the title. */ embedded?: boolean }) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data, isPending, isError, error: loadError, isRefetching, refetch } = usePublicProfile(venueId);
@@ -99,7 +95,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
     setErrors({});
     setIncomplete(null);
     if (Object.keys(result.update).length === 0) {
-      toast.success(t("publicprofile.nothingToSave"));
+      toast.info(t("publicprofile.nothingToSave"));
       return;
     }
     save.mutate(result.update);
@@ -116,9 +112,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
 
   function error(key: TextKey) {
     return errors[key] ? (
-      <p id={`pp-${key}-error`} role="alert" className="text-sm text-destructive">
-        {errors[key]}
-      </p>
+      <FieldMessage id={`pp-${key}-error`}>{errors[key]}</FieldMessage>
     ) : null;
   }
 
@@ -134,12 +128,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("publicprofile.title")}</CardTitle>
-        <CardDescription>{t("publicprofile.description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
+    <SettingsCard title={t("publicprofile.title")} description={t("publicprofile.description")} embedded={embedded}>
         {isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : isError && !data ? (
@@ -157,12 +146,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
             />
 
             {incomplete && (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/50 p-3 text-sm text-destructive"
-              >
-                <p>{t("publicprofile.incomplete", { items: incomplete.join(", ") })}</p>
-              </div>
+              <InlineAlert>{t("publicprofile.incomplete", { items: incomplete.join(", ") })}</InlineAlert>
             )}
 
             <Group title={t("publicprofile.address.title")} description={t("publicprofile.address.description")}>
@@ -171,7 +155,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                   <Label htmlFor="pp-street">{t("publicprofile.label.street")}</Label>
                   <Input
                     id="pp-street"
-                    placeholder="Calle Mayor 1" // i18n-ok
+                    placeholder={t("publicprofile.street.placeholder")}
                     {...text("street")}
                   />
                   {error("street")}
@@ -180,28 +164,28 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                   <Label htmlFor="pp-locality">{t("publicprofile.label.locality")}</Label>
                   <Input
                     id="pp-locality"
-                    placeholder="Madrid" // i18n-ok
+                    placeholder={t("publicprofile.locality.placeholder")}
                     {...text("locality")}
                   />
                   {error("locality")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-postal">{t("publicprofile.label.postalCode")}</Label>
-                  <Input id="pp-postal" placeholder="28013" {...text("postalCode")} />
+                  <Input id="pp-postal" placeholder={t("publicprofile.postalCode.placeholder")} {...text("postalCode")} />
                   {error("postalCode")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-region">{t("publicprofile.label.region")}</Label>
                   <Input
                     id="pp-region"
-                    placeholder="Madrid" // i18n-ok
+                    placeholder={t("publicprofile.region.placeholder")}
                     {...text("region")}
                   />
                   {error("region")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-country">{t("publicprofile.label.country")}</Label>
-                  <Input id="pp-country" placeholder="ES" maxLength={2} {...text("country")} />
+                  <Input id="pp-country" placeholder={t("publicprofile.country.placeholder")} maxLength={2} {...text("country")} />
                   {error("country")}
                   <p className="text-sm text-muted-foreground">
                     {t("publicprofile.country.help")}
@@ -214,7 +198,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="pp-phone">{t("publicprofile.label.phone")}</Label>
-                  <Input id="pp-phone" type="tel" placeholder="+34 910 000 000" {...text("phone")} />
+                  <Input id="pp-phone" type="tel" placeholder={t("publicprofile.phone.placeholder")} {...text("phone")} />
                   {error("phone")}
                 </div>
                 <div className="space-y-2">
@@ -237,18 +221,17 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                   <Input
                     id="pp-booking"
                     type="url"
-                    placeholder="https://example.com/reservas" // i18n-ok
+                    placeholder={t("publicprofile.booking.placeholder")}
                     {...text("bookingUrl")}
                   />
                   {error("bookingUrl")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="pp-price">{t("publicprofile.label.price")}</Label>
-                  <select
+                  <NativeSelect
                     id="pp-price"
                     value={form.priceRange}
                     onChange={(e) => setForm({ ...form, priceRange: e.target.value })}
-                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                   >
                     <option value="">{t("publicprofile.price.none")}</option>
                     {PRICE_RANGES.map((p) => (
@@ -256,7 +239,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                         {p}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
             </Group>
@@ -269,7 +252,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                     id="pp-lat"
                     type="text"
                     inputMode="decimal"
-                    placeholder="40.4168"
+                    placeholder={t("publicprofile.latitude.placeholder")}
                     {...text("latitude")}
                   />
                   {error("latitude")}
@@ -280,7 +263,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                     id="pp-lon"
                     type="text"
                     inputMode="decimal"
-                    placeholder="-3.7038"
+                    placeholder={t("publicprofile.longitude.placeholder")}
                     {...text("longitude")}
                   />
                   {error("longitude")}
@@ -290,12 +273,6 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
             <p className="text-sm text-muted-foreground">
               {t("publicprofile.clearHelp")}
             </p>
-
-            <SaveBar>
-              <Button onClick={submit} disabled={save.isPending}>
-                {save.isPending ? t("common.saving") : t("publicprofile.saveButton")}
-              </Button>
-            </SaveBar>
 
             <div className="space-y-3 border-t pt-6">
               <h3 className="font-display text-lg">{t("publicprofile.preview.title")}</h3>
@@ -322,9 +299,15 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                 <li>{t("publicprofile.note.hours")}</li>
               </ul>
             </div>
+
+            {/* Last in the card, so it rests under the final field and never over one. */}
+            <SaveBar>
+              <Button onClick={submit} disabled={save.isPending}>
+                {save.isPending ? t("common.saving") : t("publicprofile.saveButton")}
+              </Button>
+            </SaveBar>
           </>
         )}
-      </CardContent>
-    </Card>
+    </SettingsCard>
   );
 }

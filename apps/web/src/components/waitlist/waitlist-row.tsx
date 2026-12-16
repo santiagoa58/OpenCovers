@@ -7,8 +7,8 @@ import type { WaitlistEntry } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
 
 /** A wait gets a colour at these marks, in minutes: amber means "seat them soon", red means "they have waited long". */
-export const WAIT_SOON_MINUTES = 15;
-export const WAIT_LONG_MINUTES = 30;
+const WAIT_SOON_MINUTES = 15;
+const WAIT_LONG_MINUTES = 30;
 
 export type WaitTone = "ok" | "soon" | "long";
 
@@ -79,15 +79,11 @@ export function WaitlistRow({
       )}
     >
       <div className="flex min-w-0 items-start gap-3 max-2xs:flex-col max-2xs:gap-2">
-        <span
-          className={cn(
-            "mt-0.5 flex h-7 w-12 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
-            next ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-          )}
-        >
+        {/* Every place in line is the same width, so the names start on one line down the list. */}
+        <Pill tone={next ? "primary" : "muted"} className="mt-0.5 h-7 w-12 shrink-0 justify-center px-0 font-semibold tabular-nums">
           <span className="sr-only">{t("waitlist.position", { position })}</span>
           <span aria-hidden="true">{next ? t("waitlist.next") : `#${position}`}</span>
-        </span>
+        </Pill>
         <div className="min-w-0 flex-1 max-2xs:w-full">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className={cn("min-w-0 font-medium break-words", !entry.guestName && "text-muted-foreground")}>{name}</span>

@@ -2,9 +2,11 @@ import { Group } from "./form-parts";
 import { Chip } from "./online-booking-chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { LOCALES, LOCALE_NAMES, type OnlineBookingForm, type FormErrors } from "@/lib/online-booking";
 import { WEEKDAYS } from "@/lib/weekdays";
+import { FieldMessage } from "@/components/form-parts";
 
 type NumberKey =
   | "minPartySize"
@@ -29,7 +31,7 @@ export function OnlineBookingAvailabilityFields({
   const setForm = onChange;
   function error(key: keyof FormErrors) {
     if (!errors[key]) return null;
-    return <p id={`ob-${key}-error`} role="alert" className="text-sm text-destructive">{errors[key]}</p>;
+    return <FieldMessage id={`ob-${key}-error`}>{errors[key]}</FieldMessage>;
   }
   function num(key: NumberKey) {
     return {
@@ -87,7 +89,7 @@ export function OnlineBookingAvailabilityFields({
               </fieldset>
             </Group>
 
-            <Group title={t("onlinebooking.party.title")} description={t("onlinebooking.party.description")}>
+            <Group id="settings-online-party" title={t("onlinebooking.party.title")} description={t("onlinebooking.party.description")}>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="ob-min">{t("onlinebooking.minParty")}</Label>
@@ -121,18 +123,17 @@ export function OnlineBookingAvailabilityFields({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="ob-locale">{t("common.language")}</Label>
-                  <select
+                  <NativeSelect
                     id="ob-locale"
                     value={form.locale}
                     onChange={(e) => setForm({ ...form, locale: e.target.value })}
-                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                   >
                     {LOCALES.map((l) => (
                       <option key={l} value={l}>
                         {LOCALE_NAMES[l]}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
             </Group>

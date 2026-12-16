@@ -1,7 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { NavigationProvider } from "@/components/layout/navigation";
 import { AvailabilityView, pastSlotCount } from "./availability-view";
 
 const ROUTE = "GET /v1/venues/v1/availability";
@@ -54,8 +55,8 @@ describe("AvailabilityView", () => {
     expect(screen.getByText("2 of 3 times free")).toBeInTheDocument();
     expect(screen.getByText("20:00 – 20:30")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "20:00" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "20:15, full" })).toBeEnabled();
-    expect(screen.getByRole("list", { name: "What the colours mean" })).toHaveTextContent("Full: tap to see why");
+    expect(screen.getByRole("button", { name: "20:15, not free" })).toBeEnabled();
+    expect(screen.getByRole("list", { name: "What the colors mean" })).toHaveTextContent("Not free, tap to see why");
   });
 
   it("asks again for the new party size when another size is tapped", async () => {
@@ -115,9 +116,9 @@ describe("AvailabilityView", () => {
 
   it("explains an unavailable slot with the reasons and the nearest free times", async () => {
     const { api, user } = setup2();
-    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
-    expect(await screen.findByText("Why 20:15 is not available")).toBeInTheDocument();
-    expect(await screen.findByText("No table fits 2 guests.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
+    expect(await screen.findByText("Why 20:15 isn't free")).toBeInTheDocument();
+    expect(await screen.findByText("No free table fits this party at that time. Try another time.")).toBeInTheDocument();
     expect(screen.getByText("Nearest free times")).toBeInTheDocument();
     const req = api.requests.find((r) => r.path.includes("/availability/explain"));
     expect(req?.path).toContain("time=20:15");
@@ -127,18 +128,18 @@ describe("AvailabilityView", () => {
 
   it("opens the new reservation dialog when a nearest time is picked", async () => {
     const { user } = setup2();
-    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
+    await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
     await user.click(await screen.findByRole("button", { name: "20:45" }));
     expect(await screen.findByText("New reservation")).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByText("Why 20:15 is not available")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Why 20:15 isn't free")).not.toBeInTheDocument(),
     );
   });
 
   it("shows an error line when the explanation cannot be loaded", async () => {
     const { user } = setup2({ status: 500, body: { code: "internal" } });
-    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
-    expect(await screen.findByText("Could not load the explanation.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
+    expect(await screen.findByText("Couldn't load the reasons. Tap the time again.")).toBeInTheDocument();
   });
 
   it("does not ask for an explanation when a free slot is clicked", async () => {
@@ -148,11 +149,99 @@ describe("AvailabilityView", () => {
     expect(api.requests.some((r) => r.path.includes("/availability/explain"))).toBe(false);
   });
 
-  it("points the host to Settings when no service is configured", async () => {
-    mockApi({ [ROUTE]: { body: { availability: {} } } });
+  it("says the day is closed when no opening hours cover it, without claiming the venue has none", async () => {
+    mockApi({
+      [ROUTE]: { body: { availability: {} } },
+      "GET /v1/venues/v1/services": { body: { services: [{ id: "s1", name: "dinner", startTime: "19:00", endTime: "23:00", daysOfWeek: [5, 6] }] } },
+    });
     renderWithApp(<AvailabilityView venueId="v1" />);
-    expect(await screen.findByText("No services configured")).toBeInTheDocument();
+    expect(await screen.findByText("Closed this day")).toBeInTheDocument();
+    expect(screen.queryByText("No opening hours yet")).not.toBeInTheDocument();
   });
+
+  it("lets an admin add opening hours in place when the venue has none, and reads the times again", async () => {
+    const api = mockApi({
+      [ROUTE]: { body: { availability: {} } },
+      "GET /v1/venues/v1/services": { body: { services: [] } },
+      "POST /v1/venues/v1/services": { status: 201, body: { id: "s1", name: "dinner", startTime: "12:00", endTime: "16:00", daysOfWeek: [0, 1, 2, 3, 4, 5, 6] } },
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: vi.fn(), role: "admin" }}>
+        <AvailabilityView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
+    const before = api.calls("GET", "/v1/venues/v1/availability").length;
+
+    await user.click(screen.getByRole("button", { name: "Add opening hours" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Name"), "dinner");
+    // The form's own wording belongs to Settings, so its send button is found by what it is, not by its name.
+    await user.click(form.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+
+    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/services")).toHaveLength(1));
+    // The form closes and the screen asks again for what the new hours make bookable.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/availability").length).toBeGreaterThan(before));
+    expect(api.calls("GET", "/v1/venues/v1/services").length).toBeGreaterThan(1);
+  });
+
+  it("tells someone who cannot add opening hours that an admin has to", async () => {
+    mockApi({ [ROUTE]: { body: { availability: {} } }, "GET /v1/venues/v1/services": { body: { services: [] } } });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: vi.fn(), role: "write" }}>
+        <AvailabilityView venueId="v1" />
+      </NavigationProvider>,
+    );
+    expect(await screen.findByText("Nothing can be booked until an admin adds the opening hours.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add opening hours" })).not.toBeInTheDocument();
+  });
+
+  describe("the way back", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    function open(search: string) {
+      window.history.replaceState(null, "", search);
+      mockApi({ [ROUTE]: { body: { availability: AVAILABILITY } }, "GET /v1/venues/v1/tables": { body: { tables: [] } } });
+      const goTo = vi.fn();
+      renderWithApp(
+        <NavigationProvider value={{ goTo, role: "admin" }}>
+          <AvailabilityView venueId="v1" />
+        </NavigationProvider>,
+      );
+      return { goTo, user: userEvent.setup() };
+    }
+
+    it("is titled for what it does and leads back to the floor plan by default", async () => {
+      const { goTo, user } = open("/?view=availability");
+      expect(screen.getByRole("heading", { level: 1, name: "Free times" })).toBeInTheDocument();
+      expect(screen.getByText("Every time a party of 2 can be booked on this day. Tap one to book it.")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Back to Floor" }));
+
+      expect(goTo).toHaveBeenCalledExactlyOnceWith("floor");
+    });
+
+    it("leads back to the screen it was opened from", async () => {
+      const { goTo, user } = open("/?view=availability&from=agenda");
+      await user.click(screen.getByRole("button", { name: "Back to Agenda" }));
+      expect(goTo).toHaveBeenCalledExactlyOnceWith("agenda");
+    });
+
+    it("falls back to the floor plan when the address names a screen that is not one", async () => {
+      open("/?view=availability&from=nowhere");
+      expect(screen.getByRole("button", { name: "Back to Floor" })).toBeInTheDocument();
+    });
+
+    it("books from a free time without offering a link back to itself", async () => {
+      const { user } = open("/?view=availability");
+      await user.click(await screen.findByRole("button", { name: "20:00" }));
+      const form = await screen.findByRole("dialog");
+      expect(within(form).queryByRole("button", { name: "See all free times" })).not.toBeInTheDocument();
+    });
+  });
+
   it("restores party size and date from the address and writes new selections there", async () => {
     window.history.replaceState(null, "", "/?view=availability&date=2026-11-20&party=4");
     const { user } = setup();
@@ -190,7 +279,7 @@ describe("AvailabilityView", () => {
 
     it("says a service is finished when every time has gone by", async () => {
       setupAt("2026-11-20T22:00:00Z", "2026-11-20");
-      expect(await screen.findByText("Finished for today")).toBeInTheDocument();
+      expect(await screen.findByText("Over for today")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Show 3 earlier times" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "20:30" })).not.toBeInTheDocument();
     });

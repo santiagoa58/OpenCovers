@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +17,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/api";
+import { FieldMessage } from "@/components/form-parts";
 
 interface KeyFormValues {
   principal: string;
@@ -41,6 +44,7 @@ export function CreateKeyDialog({
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<KeyFormValues>({ defaultValues: { principal: "", role: "write" } });
 
@@ -63,7 +67,8 @@ export function CreateKeyDialog({
       await queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
       setGenerated(key);
     } catch (err) {
-      toast.error(errorMessage(err, t("setup.keys.createFailed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("setup.keys.createFailed")) }); // i18n-ok
     }
   }
 
@@ -104,28 +109,26 @@ export function CreateKeyDialog({
               <Label htmlFor="key-principal">{t("setup.keys.principal")}</Label>
               <Input
                 id="key-principal"
-                placeholder="my-agent" // i18n-ok
+                placeholder={t("setup.keys.principalPlaceholder")}
                 {...register("principal", { required: t("setup.keys.principalRequired") })}
               />
               {errors.principal && (
-                <p className="text-sm text-destructive">{errors.principal.message}</p>
+                <FieldMessage>{errors.principal.message}</FieldMessage>
               )}
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="key-role">{t("setup.keys.role")}</Label>
-              <select
-                id="key-role"
-                {...register("role")}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
+              <NativeSelect id="key-role" {...register("role")}>
                 <option value="read">{t("setup.keys.roleRead")}</option>
                 <option value="write">{t("setup.keys.roleWrite")}</option>
-              </select>
+              </NativeSelect>
               <p className="text-sm text-muted-foreground">
                 {t("setup.keys.roleHelp")}
               </p>
             </div>
+
+            {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

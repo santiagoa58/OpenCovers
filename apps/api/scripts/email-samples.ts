@@ -1,11 +1,12 @@
-// Writes one sample file per email (HTML, plain text and the calendar file) to a folder, so the layout can be opened
-// in a browser. The venue is a made-up one with an address and a phone, and "bare" has neither, to see both shapes.
+// Writes one sample file per email and language (HTML, plain text and the calendar file) to a folder, so the layout
+// can be opened in a browser and a native speaker can read each language as a guest gets it. The venue is a made-up
+// one with an address and a phone, and "bare" has neither, to see both shapes.
 // Run: pnpm --filter @opencovers/api exec tsx scripts/email-samples.ts [outDir]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { magicLinkEmail } from "../src/lib/auth";
+import { EMAIL_CATALOGS } from "../src/lib/email-messages";
 import { emailVenue } from "../src/lib/email-venue";
-import { buildEmail, buildLinkEmail } from "../src/lib/mailer";
+import { buildEmail, buildLinkEmail, buildWaitlistJoinEmail, type BuiltEmail } from "../src/lib/mailer";
 
 const out = resolve(process.argv[2] ?? "email-samples");
 mkdirSync(out, { recursive: true });
@@ -25,30 +26,36 @@ const booking = (version: number) => ({
   endsAt: new Date("2026-12-01T21:30:00Z"),
 });
 const ctx = { date: "2026-12-01", time: "20:30", partySize: 4, service: "Cena", venue, booking: booking(1), now: new Date("2026-11-20T10:00:00Z") };
-const link = (token: string) => `https://reservas.example.com/r?lang=es#${token}`;
+const mails: Record<string, BuiltEmail> = {};
 
-const mails = {
-  confirmation: buildEmail("confirmation", ctx, "es"),
-  "confirmation-bare": buildEmail("confirmation", { ...ctx, venue: bare, service: "" }, "es"),
-  modification: buildEmail("confirmation", { ...ctx, booking: booking(2) }, "es"),
-  cancellation: buildEmail("cancellation", { ...ctx, booking: booking(3) }, "es"),
-  notice: buildEmail("notice", ctx, "es"),
-  "self-service-link": buildLinkEmail(
-    [
-      { date: "2026-12-01", time: "20:30", partySize: 4, url: link("tokenA") },
-      { date: "2026-12-05", time: "21:00", partySize: 2, url: link("tokenB") },
-    ],
-    "es",
-    venue,
-  ),
-  "magic-link-es": magicLinkEmail("es", "https://demo.opencovers.dev/api/auth/magic-link/verify?token=abc123&callbackURL=%2F"),
-  "magic-link-en": magicLinkEmail("en", "https://demo.opencovers.dev/api/auth/magic-link/verify?token=abc123&callbackURL=%2F"),
-};
+for (const locale of Object.keys(EMAIL_CATALOGS)) {
+  const link = (token: string) => `https://reservas.example.com/r?lang=${locale}#${token}`;
+  Object.assign(mails, {
+    [`${locale}-confirmation`]: buildEmail("confirmation", ctx, locale),
+    [`${locale}-confirmation-bare`]: buildEmail("confirmation", { ...ctx, venue: bare, service: "" }, locale),
+    [`${locale}-modification`]: buildEmail("confirmation", { ...ctx, booking: booking(2) }, locale),
+    [`${locale}-cancellation`]: buildEmail("cancellation", { ...ctx, booking: booking(3) }, locale),
+    [`${locale}-notice`]: buildEmail("notice", { ...ctx, guestName: "Maya Patel" }, locale),
+    [`${locale}-self-service-link`]: buildLinkEmail(
+      [
+        { date: "2026-12-01", time: "20:30", partySize: 4, url: link("tokenA") },
+        { date: "2026-12-05", time: "21:00", partySize: 2, url: link("tokenB") },
+      ],
+      locale,
+      venue,
+    ),
+    [`${locale}-waitlist-join`]: buildWaitlistJoinEmail(
+      { date: "2026-12-01", window: { from: "20:30", to: "22:00" }, partySize: 2, url: `https://reservas.example.com/r/waitlist?lang=${locale}#tokenW` },
+      locale,
+      venue,
+    ),
+  });
+}
 
 for (const [name, mail] of Object.entries(mails)) {
   writeFileSync(join(out, `${name}.html`), mail.html);
   writeFileSync(join(out, `${name}.txt`), `Subject: ${mail.subject}\n\n${mail.text}`);
-  const ics = "attachments" in mail ? mail.attachments[0] : undefined;
+  const ics = mail.attachments[0];
   if (ics) writeFileSync(join(out, `${name}.ics`), Buffer.from(ics.content, "base64"));
 }
 console.log(`wrote ${Object.keys(mails).length} emails to ${out}`);

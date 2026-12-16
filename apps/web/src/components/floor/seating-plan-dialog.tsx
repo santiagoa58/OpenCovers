@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Seats, StickyFooter } from "@/components/form-parts";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { api, type Reservation, type SeatingPlanChange, type Table } from "@/lib/api";
 import { dateTime, longDate, shiftIso } from "@/lib/date";
@@ -30,7 +34,7 @@ export function SeatingPlanDialog({ venueId, date, onClose }: { venueId: string;
   return (
     <Dialog open>
       <DialogContent
-        className="sm:max-w-6xl max-h-[calc(100dvh-1rem)] p-4 sm:p-6"
+        className="p-4 sm:max-w-6xl sm:p-6"
         showCloseButton={false}
         onEscapeKeyDown={event => event.preventDefault()}
         onInteractOutside={event => event.preventDefault()}
@@ -41,7 +45,7 @@ export function SeatingPlanDialog({ venueId, date, onClose }: { venueId: string;
         </DialogHeader>
         {!reservations.data || !tables.data ? (
           <>
-            <p role="status">{reservations.isError || tables.isError ? t("floor.draft.loadFailed") : t("floor.draft.loading")}</p>
+            {reservations.isError || tables.isError ? <InlineAlert>{t("floor.draft.loadFailed")}</InlineAlert> : <p role="status">{t("floor.draft.loading")}</p>}
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>{t("floor.draft.close")}</Button>
               {(reservations.isError || tables.isError) && <Button onClick={() => void reload()}>{t("floor.draft.retry")}</Button>}
@@ -69,6 +73,8 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
   const [adjacent, setAdjacent] = useState(false);
   const [search, setSearch] = useState("");
   const [reloading, setReloading] = useState(false);
+  // Leaving or reloading with changes not saved is asked first, in the app's own dialog.
+  const [asking, setAsking] = useState<"discard" | "reload" | null>(null);
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
   const draft = history[history.length - 1];
   const changes = draftChanges(draft);
@@ -153,7 +159,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
   }
 
   async function reloadDraft() {
-    if (dirty && !window.confirm(t("floor.draft.reloadConfirm"))) return;
+    setAsking(null);
     setReloading(true);
     try {
       if (await reload()) {
@@ -203,7 +209,8 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
 
   const when = (row: { date: string; time: string }) =>
     row.date === date ? displayTime(row.time) : t("floor.draft.adjacentDate", { date: dateTime(row.date, { day: "numeric", month: "short" }), time: displayTime(row.time) });
-  const blocked = stale || loadError || save.isError || issues.length > 0;
+  // What stops the plan from being applied until the live plan is read again; a party marked in red is not one of these.
+  const failure = stale ? t("floor.draft.stale") : loadError ? t("floor.draft.loadFailed") : save.isError ? errorMessage(save.error, t("floor.draft.failed")) : null;
 
   return (
     <>
@@ -211,24 +218,26 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
         <div
           className={cn(
             "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm",
-            blocked ? "border-destructive/50 bg-destructive/5" : dirty ? "border-tint/40 bg-primary/5" : "bg-muted/40",
+            issues.length ? "border-destructive/50 bg-destructive/5" : dirty && !failure ? "border-tint/40 bg-primary/5" : "bg-muted/40",
           )}
         >
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1" role="status">
-            {blocked && <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />}
-            {!blocked && dirty && <PencilLineIcon className="size-4 shrink-0 text-tint" aria-hidden />}
+            {issues.length > 0 && <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />}
+            {!issues.length && !failure && dirty && <PencilLineIcon className="size-4 shrink-0 text-tint" aria-hidden />}
             <strong className="font-semibold">{dirty ? t("floor.draft.changed", { count: changes.length }) : t("floor.draft.changedNone")}</strong>
-            <span className={issues.length || stale ? "font-medium text-destructive" : "text-muted-foreground"}>
-              {stale ? t("floor.draft.stale") : issues.length ? t("floor.draft.issues") : dirty ? t("floor.draft.ready") : t("floor.draft.live")}
-            </span>
+            {/* A failure says its own piece in the alert below, so this line does not call the plan ready over it. */}
+            {(issues.length > 0 || !failure) && (
+              <span className={issues.length ? "font-medium text-destructive" : "text-muted-foreground"}>
+                {issues.length ? t("floor.draft.issues") : dirty ? t("floor.draft.ready") : t("floor.draft.live")}
+              </span>
+            )}
           </p>
-          {(stale || loadError || save.isError) && (
-            <div className="flex flex-wrap items-center gap-2" role="alert">
-              {loadError ? t("floor.draft.loadFailed") : save.isError ? errorMessage(save.error, t("floor.draft.failed")) : null}
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void reloadDraft()}>{t("floor.draft.reload")}</Button>
-            </div>
-          )}
         </div>
+        {failure && (
+          <InlineAlert action={<Button variant="outline" size="sm" className="max-sm:min-h-11" disabled={busy} onClick={() => (dirty ? setAsking("reload") : void reloadDraft())}>{t("floor.draft.reload")}</Button>}>
+            {failure}
+          </InlineAlert>
+        )}
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <section className="min-w-0 space-y-3" aria-labelledby="draft-reservations">
             <h3 id="draft-reservations" className="text-sm font-semibold text-muted-foreground">{t("floor.draft.reservations")}</h3>
@@ -298,17 +307,17 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                           {tableName(id)}<XIcon className="size-3.5 text-muted-foreground" aria-hidden />
                         </button>
                       ))}
-                      <select className={cn(fieldClass, "min-h-8 max-w-36 text-xs font-medium")} disabled={busy} value="" aria-label={t("floor.draft.move", { name: guest })}
+                      <NativeSelect size="sm" className="w-auto max-w-36 font-medium" disabled={busy} value="" aria-label={t("floor.draft.move", { name: guest })}
                         onChange={event => patch(row.id, { tables: [event.target.value] })}>
                         <option value="" disabled>{t("floor.draft.moveShort")}</option>
                         {tableOptions()}
-                      </select>
+                      </NativeSelect>
                       {!!assigned.length && (
-                        <select className={cn(fieldClass, "min-h-8 max-w-36 text-xs font-medium")} disabled={busy} value="" aria-label={t("floor.draft.add", { name: guest })}
+                        <NativeSelect size="sm" className="w-auto max-w-36 font-medium" disabled={busy} value="" aria-label={t("floor.draft.add", { name: guest })}
                           onChange={event => patch(row.id, { tables: [...assigned, event.target.value] })}>
                           <option value="" disabled>{t("floor.draft.addShort")}</option>
                           {tableOptions(assigned)}
-                        </select>
+                        </NativeSelect>
                       )}
                     </div>
                   </div>
@@ -346,7 +355,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                     <span className="sr-only">{t("floor.draft.table", { name: table.name, seats: table.seats })}</span>
                     <span className="flex items-center justify-between gap-2" aria-hidden>
                       <span className="truncate text-sm font-semibold">{table.name}</span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"><UsersIcon className="size-3.5" />{table.seats}</span>
+                      <Seats count={table.seats} className="text-xs text-muted-foreground" />
                     </span>
                     {conflict && <span className="block text-xs font-medium text-destructive">{t("floor.draft.conflictTable")}</span>}
                     {occupants.length ? occupants.map(row => (
@@ -359,17 +368,36 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
           </section>
         </div>
       </div>
-      <DialogFooter className="sticky bottom-0 z-10 flex-row items-center gap-2 border-t bg-background py-3 sm:justify-end">
-        <Button variant="ghost" disabled={busy} onClick={() => { if (!dirty || window.confirm(t("floor.draft.discardConfirm"))) onClose(); }}>
+      {/* The dialog is narrower inside on a phone than the others, so the footer reaches its edges by that much. */}
+      <StickyFooter className="items-center max-sm:-mx-4 max-sm:px-4">
+        <Button variant="ghost" disabled={busy} onClick={() => (dirty ? setAsking("discard") : onClose())}>
           {dirty ? t("floor.draft.discard") : t("floor.draft.close")}
         </Button>
         <Button variant="outline" disabled={busy || history.length < 2} onClick={undo}>
           <Undo2Icon aria-hidden /><span className="max-sm:sr-only">{t("floor.draft.undo")}</span>
         </Button>
-        <Button className="max-sm:flex-1" disabled={busy || !dirty || !!issues.length || stale || loadError} onClick={apply}>
+        <Button disabled={busy || !dirty || !!issues.length || stale || loadError} onClick={apply}>
           {save.isPending ? t("floor.draft.applying") : t("floor.draft.apply")}
         </Button>
-      </DialogFooter>
+      </StickyFooter>
+      <ConfirmDialog
+        open={asking === "discard"}
+        title={t("floor.draft.discardTitle", { count: changes.length })}
+        description={t("floor.draft.discardBody")}
+        confirmLabel={t("floor.draft.discard")}
+        keepLabel={t("floor.draft.keepEditing")}
+        onConfirm={onClose}
+        onClose={() => setAsking(null)}
+      />
+      <ConfirmDialog
+        open={asking === "reload"}
+        title={t("floor.draft.reloadTitle")}
+        description={t("floor.draft.reloadBody")}
+        confirmLabel={t("floor.draft.reload")}
+        keepLabel={t("floor.draft.keepEditing")}
+        onConfirm={() => void reloadDraft()}
+        onClose={() => setAsking(null)}
+      />
     </>
   );
 }

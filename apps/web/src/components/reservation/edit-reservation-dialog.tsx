@@ -3,13 +3,13 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { TimeField } from "@/components/time-field";
-import { FieldMessage, FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import {
@@ -70,6 +70,7 @@ export function EditReservationDialog({
     reset,
     control,
     register,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<EditValues>({ defaultValues: toValues(reservation) });
 
@@ -98,7 +99,8 @@ export function EditReservationDialog({
       announceEdited(reservation, t("reservation.edit.done"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorMessage(err, t("reservation.edit.failed")));
+      // The dialog stays open, so the reason stays in it, next to Save, until the next try.
+      setError("root", { message: errorMessage(err, t("reservation.edit.failed")) }); // i18n-ok
     }
   }
 
@@ -228,6 +230,8 @@ export function EditReservationDialog({
               />
             </div>
           </FormSection>
+
+          {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
           <StickyFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
