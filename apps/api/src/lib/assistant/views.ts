@@ -38,7 +38,7 @@ type Raw = Record<string, unknown>;
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 const number = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
-const record = (value: unknown): Raw => (typeof value === "object" && value !== null ? (value as Raw) : {});
+export const record = (value: unknown): Raw => (typeof value === "object" && value !== null ? (value as Raw) : {});
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 export function tableView(raw: unknown): TableView {

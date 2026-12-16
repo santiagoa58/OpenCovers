@@ -8,10 +8,11 @@ import { z } from "zod";
  * wait for approval. There is no tool that applies a plan: only the person does that.
  */
 
-/** The most parties one list may hold: what one plan can create (`seatingPlanSchema`). */
+/** The most parties one list may hold: what a model can report in one answer (`MAX_ANSWER_TOKENS`). */
 export const MAX_LIST_ROWS = 200;
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const planDay = date.describe("The day of the plan. It has to be the one open on the screen, so a call never lands on another day");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const partyId = z.string().min(1).max(100).describe("The party's id in the plan, from a result of the plan's tools");
 const tables = z.array(z.string().min(1).max(100)).max(20).describe("Every table of the party, by name. An empty list takes its table away");
@@ -48,17 +49,18 @@ export type GuestList = z.infer<typeof guestListSchema>;
 export const planTools = {
   openSeatingPlan: tool({
     description:
-      "Open the seating plan of one day on the person's screen: a worksheet where parties can be moved and added freely and nothing is real until the person applies it. Answers with the state of the plan. Call it before the other plan tools unless the plan of that day is already open.",
+      "Open the seating plan of one day on the person's screen: a worksheet where parties can be moved and added freely and nothing is real until the person saves it. Answers with the state of the plan. Call it before the other plan tools unless the plan of that day is already open.",
     inputSchema: z.object({ date }),
   }),
   readSeatingPlan: tool({
     description: "Every party of the open seating plan, with its time, guests, tables and stay, and what does not fit yet with the ways out.",
-    inputSchema: z.object({}),
+    inputSchema: z.object({ date: planDay }),
   }),
   editSeatingPlan: tool({
     description:
       "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. Answers with what still does not fit.",
     inputSchema: z.object({
+      date: planDay,
       add: z
         .array(
           z.object({
@@ -93,6 +95,7 @@ export const planTools = {
     description:
       "Let the restaurant's own calculation choose tables for the open plan and put them in the plan as one step. It moves as few parties as it can and leaves seated parties and parties kept at their table where they are. Answers with who moved and what still does not fit.",
     inputSchema: z.object({
+      date: planDay,
       seatFirst: z
         .enum(["biggest_groups", "most_guests", "most_parties"])
         .optional()
@@ -109,3 +112,19 @@ export const planTools = {
 };
 
 export const PLAN_TOOLS = Object.keys(planTools) as (keyof typeof planTools)[];
+
+/** Where the person can be taken. A name the app knows as a screen, or as a part of Settings (`settings-section.ts`). */
+export const SCREENS = [
+  "floor", "agenda", "availability", "waitlist", "team",
+  "tables", "services", "floor_layout", "venue", "appearance", "online", "email", "profile", "outside", "developers",
+] as const;
+
+/** Run by the staff app, like the plan's tools: it shows a screen and changes nothing. */
+export const openScreen = tool({
+  description:
+    "Take the person to a screen of the app. Use it when they ask to see something, and for what can only be done by hand there. floor: the live floor plan. agenda: the reservations of a day. availability: free times. waitlist. team: members and invitations. The rest are parts of Settings. tables and services (opening hours): the lists. floor_layout: drawing the room. venue: closed dates and booking rules. appearance: colors, language and time format of this device. online: the booking page, its link and its look. email: emails to guests. profile: the public profile. outside: booking sites and AI agents. developers: API keys.",
+  inputSchema: z.object({ screen: z.enum(SCREENS), date: date.optional().describe("The day to show, on the screens of a day") }),
+});
+
+/** The tools the staff app runs on the person's device, without approval. */
+export const APP_TOOLS = [...PLAN_TOOLS, "openScreen"] as const;

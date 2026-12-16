@@ -24,23 +24,24 @@ import { ASSISTANT_MODELS, defaultAssistantModel } from "../lib/assistant/catalo
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
 import { guestListSchema, planTools } from "../lib/assistant/plan-tools";
 import { assistantInstructions, guestListInstructions } from "../lib/assistant/prompt";
-import { assistantToolApproval, assistantTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
+import { assistantToolApproval, assistantTools, offeredTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
 import { localDateTime } from "../lib/time";
 import { assistantChatSchema, assistantGuestListSchema } from "./assistant-schemas";
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
 /** Model calls one message of the person may cost: lookups, the proposed changes, and the answer. */
-const MAX_STEPS = 8;
+const MAX_STEPS = 12;
 /**
  * The same budget across requests. A tool the staff app runs ends the request, and its result starts another with steps
  * of its own, so without this a model that kept calling one would never stop. When it is spent the model has to answer.
  */
 const MAX_TURN_STEPS = 24;
-// A reasoning model spends part of this thinking before it writes, so it is well above what an answer needs.
-const MAX_OUTPUT_TOKENS = 4000;
-/** Reporting the longest list a plan can take (200 parties), each with its line as written. */
-const MAX_LIST_TOKENS = 32_000;
+/**
+ * Enough to report the longest list (`MAX_LIST_ROWS`), each party with its line as written. A list can be a file or be
+ * typed into the chat, so every answer may be this long. A reasoning model also spends part of it thinking.
+ */
+const MAX_ANSWER_TOKENS = 32_000;
 
 /**
  * Images and PDFs are file input wherever the offered models run. A spreadsheet or a text document is file input of
@@ -105,24 +106,24 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     const invalid = assistantMessageError(messages, choice.documents);
     if (invalid) return sendError(c, invalid);
     const sent = withTextFilesInline(messages);
-    const providerOptions = fileOptions(messages);
-    const hasFile = providerOptions !== undefined;
+    const spent = turnSteps(messages);
     // Once a model call has ended well, the model has taken the conversation, files included.
     let taken = false;
 
     const result = streamText({
       model: assistantModel(choice.id),
-      instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, locale, timeFormat }),
+      instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, admin: venue.role === "admin", locale, timeFormat }),
       // A tool call cut short by Stop has no result, and a model rejects a history that holds one.
       messages: await convertToModelMessages(sent, { tools, ignoreIncompleteToolCalls: true }),
       tools,
+      activeTools: offeredTools(tools, venue.role),
       toolApproval: assistantToolApproval,
-      toolChoice: turnSteps(messages) >= MAX_TURN_STEPS ? "none" : "auto",
+      prepareStep: ({ stepNumber }) => ({ toolChoice: spent + stepNumber >= MAX_TURN_STEPS ? "none" : "auto" }),
       stopWhen: isStepCount(MAX_STEPS),
-      maxOutputTokens: hasFile ? MAX_LIST_TOKENS : MAX_OUTPUT_TOKENS,
+      maxOutputTokens: MAX_ANSWER_TOKENS,
       // Staff are mid-service: a short think is enough to look a party up and propose one change.
       reasoning: choice.lowReasoning ? "low" : undefined,
-      providerOptions,
+      providerOptions: fileOptions(messages),
       maxRetries: 1,
       abortSignal: c.req.raw.signal,
       onStepEnd: ({ finishReason }) => {
@@ -174,7 +175,7 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
         messages: await convertToModelMessages(withTextFilesInline(messages), { tools }),
         tools,
         toolChoice: { type: "tool", toolName: "reportGuestList" },
-        maxOutputTokens: MAX_LIST_TOKENS,
+        maxOutputTokens: MAX_ANSWER_TOKENS,
         reasoning: choice.lowReasoning ? "low" : undefined,
         providerOptions: fileOptions(messages),
         maxRetries: 1,
@@ -243,9 +244,9 @@ function callerHeaders(c: Context<AppEnv>): Record<string, string> {
 }
 
 async function answerOf(response: Response): Promise<VenueAnswer> {
-  const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  const body = (await response.json().catch(() => null)) as { code?: unknown; details?: unknown } | null;
   if (response.ok) return { ok: true, data: body };
-  return { ok: false, code: typeof body?.code === "string" ? body.code : "transient" };
+  return { ok: false, code: typeof body?.code === "string" ? body.code : "transient", details: body?.details };
 }
 
 /**
@@ -263,6 +264,19 @@ function venueApi(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string, chatId
       return { ok: false, code: "transient" };
     }
   };
+  const write = (method: string, path: string, toolCallId: string, body?: unknown) => {
+    // One key per tool call of one conversation of one person, so a repeated approval replays the first outcome.
+    const key = createHash("sha256").update(`${principal}\n${chatId}\n${toolCallId}`).digest("hex");
+    return send(path, {
+      method,
+      headers: {
+        ...headers,
+        "Idempotency-Key": `assistant-${key}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  };
   return {
     get(path, query = {}) {
       const params = new URLSearchParams();
@@ -272,26 +286,17 @@ function venueApi(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string, chatId
       const search = params.size > 0 ? `?${params}` : "";
       return send(path + search, { headers });
     },
-    post(path, toolCallId, body) {
-      // One key per tool call of one conversation of one person, so a repeated approval replays the first outcome.
-      const key = createHash("sha256").update(`${principal}\n${chatId}\n${toolCallId}`).digest("hex");
-      return send(path, {
-        method: "POST",
-        headers: {
-          ...headers,
-          "Idempotency-Key": `assistant-${key}`,
-          ...(body === undefined ? {} : { "content-type": "application/json" }),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-    },
+    post: (path, toolCallId, body) => write("POST", path, toolCallId, body),
+    put: (path, toolCallId, body) => write("PUT", path, toolCallId, body),
+    patch: (path, toolCallId, body) => write("PATCH", path, toolCallId, body),
+    delete: (path, toolCallId) => write("DELETE", path, toolCallId),
   };
 }
 
-/** The venue's name and time zone as the caller's own venue list has them. */
+/** The venue's name and time zone, and the caller's role, as the caller's own venue list has them. */
 async function venueOf(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string) {
   const response = await app.request(new URL("/v1/venues", c.req.url), { headers: callerHeaders(c) }, c.env);
   if (!response.ok) return null;
-  const { venues } = (await response.json()) as { venues: { id: string; name: string; timezone: string }[] };
+  const { venues } = (await response.json()) as { venues: { id: string; name: string; timezone: string; role: string }[] };
   return venues.find((venue) => venue.id === venueId) ?? null;
 }
