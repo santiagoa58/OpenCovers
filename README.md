@@ -197,13 +197,13 @@ The staff app includes the live floor plan, agenda, floor editor, waitlist, onli
   <img src="docs/assets/phone-reservation.webp" alt="A reservation on a phone, opened as a sheet from the bottom: End visit, Undo seating, Cancel reservation and the tables to move to" width="260">
 </p>
 <p align="center">
-  <img src="docs/assets/floor-editor.webp" alt="Floor editor: tables dragged into place on a dotted grid, each with a rotate handle, and a list to add room elements" width="700">
+  <img src="docs/assets/floor-editor.webp" alt="Arranging the floor in Settings: tables dragged into place on a grid, a list to add room elements, and Cancel and Save floor plan buttons, because nothing is saved until you save" width="700">
 </p>
 <p align="center">
   <img src="docs/assets/waitlist.webp" alt="Waitlist: two parties waiting for a table, each with a Seat button" width="700">
 </p>
 <p align="center">
-  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: the switch that accepts online bookings, the services and days guests can book, and the party size and notice limits" width="560">
+  <img src="docs/assets/online-booking.webp" alt="Settings, Extras, Online booking page: the switch that takes reservations online, and the opening hours and days guests can book" width="560">
 </p>
 <p align="center">
   <img src="docs/assets/team.webp" alt="Team screen: members with their roles, invitations and the audit log" width="700">
