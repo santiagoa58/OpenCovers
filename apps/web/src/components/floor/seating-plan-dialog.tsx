@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";

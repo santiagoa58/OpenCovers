@@ -1,7 +1,7 @@
 import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   Card,
   CardContent,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
 import {
@@ -100,7 +100,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
     setErrors({});
     setIncomplete(null);
     if (Object.keys(result.update).length === 0) {
-      toast.success(t("publicprofile.nothingToSave"));
+      toast.info(t("publicprofile.nothingToSave"));
       return;
     }
     save.mutate(result.update);

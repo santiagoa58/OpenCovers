@@ -30,7 +30,7 @@ function SheetContent({
         className={cn(
           // A sheet rising from the bottom on a phone, within reach of the thumb; a panel on the right from `sm` up.
           "fixed z-50 flex w-full flex-col bg-background shadow-2xl outline-none duration-300 ease-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in motion-reduce:animate-none",
-          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:rounded-t-3xl max-sm:border-t max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-(--sheet-max-height) max-sm:rounded-t-3xl max-sm:border-t max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
           "sm:inset-y-0 sm:right-0 sm:max-w-md sm:border-l sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right",
           className,
         )}

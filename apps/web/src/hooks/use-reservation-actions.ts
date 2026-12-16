@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { t, type MessageKey } from "@/i18n";
 import { api, type FloorTable, type Reservation } from "@/lib/api";
 import { defer, flushDeferredChange, pendingTargets } from "@/lib/deferred";
@@ -221,7 +221,7 @@ export function useReservationActions(venueId: string) {
         send: ({ keepalive }) => api.cancelReservation(venueId, target.id, { keepalive }),
         onUndo: () => {
           restore();
-          toast(name ? t("undo.cancelUndoneNamed", { name }) : t("undo.cancelUndone"));
+          toast.info(name ? t("undo.cancelUndoneNamed", { name }) : t("undo.cancelUndone"));
         },
         onSent: invalidate,
         onFailed: (err) => {

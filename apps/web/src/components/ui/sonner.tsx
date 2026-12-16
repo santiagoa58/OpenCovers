@@ -1,65 +1,46 @@
-"use client"
-
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-} from "lucide-react"
-import { useSyncExternalStore } from "react"
-import { useTheme } from "@/lib/theme"
+import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { useT } from "@/i18n"
+import { NOTICE_MS } from "@/lib/toast"
+import { useTheme } from "@/lib/theme"
+import "./sonner.css"
 
+/**
+ * Where the notices show: top centre, on every screen size and whatever is open. The bottom of a phone holds the
+ * navigation bar, the buttons of a sheet and the thumb, so a notice there took the next tap or went unseen; nothing
+ * is pressed at the very top. How each kind looks is in sonner.css; how long each stays is in `lib/toast`.
+ */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedTheme } = useTheme()
-  const compact = useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia?.("(max-width: 1023px)")
-      query?.addEventListener("change", onChange)
-      return () => query?.removeEventListener("change", onChange)
-    },
-    () => window.matchMedia?.("(max-width: 1023px)").matches ?? false,
-    () => false,
-  )
-
-  // A sheet or a dialog keeps its buttons at the bottom (Add table, Book table, the assistant's box). A notice that
-  // landed there took the next tap, so while one is open the notices go to the top, where nothing is pressed.
-  const overDialog = useSyncExternalStore(
-    (onChange) => {
-      const observer = new MutationObserver(onChange)
-      // Every sheet and dialog is added to the end of the page and taken away when it closes.
-      observer.observe(document.body, { childList: true })
-      return () => observer.disconnect()
-    },
-    () => document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]') !== null,
-    () => false,
-  )
+  const t = useT()
+  // Below the status bar or the notch of a phone.
   const top = "calc(env(safe-area-inset-top, 0px) + 0.75rem)"
 
   return (
     <Sonner
       theme={resolvedTheme}
+      // A dialog turns off pointer events on the page behind it; a notice must still take a tap on Undo.
       className="toaster group pointer-events-auto"
-      position={overDialog ? "top-center" : "bottom-right"}
-      // Phones and tablets have the bottom bar: toasts sit just above it, still within reach of the thumb.
-      mobileOffset={{ bottom: "5.5rem", top }}
-      offset={compact ? { bottom: "5.5rem", top } : { top }}
+      position="top-center"
+      offset={{ top }}
+      mobileOffset={{ top, left: "0.75rem", right: "0.75rem" }}
+      duration={NOTICE_MS}
+      containerAriaLabel={t("common.notices")}
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <CircleCheckIcon aria-hidden="true" />,
+        info: <InfoIcon aria-hidden="true" />,
+        warning: <TriangleAlertIcon aria-hidden="true" />,
+        error: <OctagonXIcon aria-hidden="true" />,
+        loading: <Loader2Icon aria-hidden="true" className="animate-spin" />,
       }}
-      // Undo lives in the toast's action, so it is sized for a thumb, not as a footnote.
-      toastOptions={{ classNames: { actionButton: "h-10! rounded-md! px-3.5! text-sm! font-semibold! sm:h-8!" } }}
+      toastOptions={{ closeButtonAriaLabel: t("common.dismissNotice") }}
       style={
         {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          "--width": "min(26rem, calc(100vw - 1.5rem))",
         } as React.CSSProperties
       }
       {...props}

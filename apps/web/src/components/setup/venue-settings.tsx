@@ -2,7 +2,7 @@ import { errorMessage, isApiError } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
 import { Card, CardContent } from "@/components/ui/card";

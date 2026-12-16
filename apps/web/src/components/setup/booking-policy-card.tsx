@@ -3,7 +3,7 @@ import { CalendarOffIcon, PlusIcon, XIcon } from "lucide-react";
 import { currentLocale, useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import {
   Card,

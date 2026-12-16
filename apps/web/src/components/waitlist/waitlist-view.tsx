@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ArmchairIcon, PlusIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { AsyncContent } from "@/components/async-content";
 import { EmptyState } from "@/components/empty-state";
@@ -99,7 +99,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
         queryClient.setQueryData(["waitlist", venueId], answer);
         refresh(queryClient, venueId);
       },
-      onUndo: () => toast(name ? say("waitlist.keptNamed", { name }) : say("waitlist.kept")),
+      onUndo: () => toast.info(name ? say("waitlist.keptNamed", { name }) : say("waitlist.kept")),
       onFailed: (err) => {
         toast.error(errorMessage(err, name ? say("waitlist.removeFailedNamed", { name }) : say("waitlist.removeFailed")));
         refresh(queryClient, venueId);

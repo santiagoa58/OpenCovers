@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useForm } from "react-hook-form";
 import { NotebookPenIcon, SparklesIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { TimeField } from "@/components/time-field";
 import { Button } from "@/components/ui/button";

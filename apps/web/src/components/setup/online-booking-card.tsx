@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { SaveBar } from "./form-parts";
@@ -131,7 +131,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
     setLowContrast(null);
     setLowContrastDark(null);
     if (Object.keys(result.update).length === 0) {
-      toast.success(t("onlinebooking.nothingToSave"));
+      toast.info(t("onlinebooking.nothingToSave"));
       return;
     }
     save.mutate(result.update);
