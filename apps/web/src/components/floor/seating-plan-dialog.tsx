@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -42,7 +43,7 @@ export function SeatingPlanDialog({ venueId, date, onClose }: { venueId: string;
         </DialogHeader>
         {!reservations.data || !tables.data ? (
           <>
-            <p role="status">{reservations.isError || tables.isError ? t("floor.draft.loadFailed") : t("floor.draft.loading")}</p>
+            {reservations.isError || tables.isError ? <InlineAlert>{t("floor.draft.loadFailed")}</InlineAlert> : <p role="status">{t("floor.draft.loading")}</p>}
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>{t("floor.draft.close")}</Button>
               {(reservations.isError || tables.isError) && <Button onClick={() => void reload()}>{t("floor.draft.retry")}</Button>}
@@ -204,7 +205,8 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
 
   const when = (row: { date: string; time: string }) =>
     row.date === date ? displayTime(row.time) : t("floor.draft.adjacentDate", { date: dateTime(row.date, { day: "numeric", month: "short" }), time: displayTime(row.time) });
-  const blocked = stale || loadError || save.isError || issues.length > 0;
+  // What stops the plan from being applied until the live plan is read again; a party marked in red is not one of these.
+  const failure = stale ? t("floor.draft.stale") : loadError ? t("floor.draft.loadFailed") : save.isError ? errorMessage(save.error, t("floor.draft.failed")) : null;
 
   return (
     <>
@@ -212,24 +214,26 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
         <div
           className={cn(
             "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm",
-            blocked ? "border-destructive/50 bg-destructive/5" : dirty ? "border-tint/40 bg-primary/5" : "bg-muted/40",
+            issues.length ? "border-destructive/50 bg-destructive/5" : dirty && !failure ? "border-tint/40 bg-primary/5" : "bg-muted/40",
           )}
         >
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1" role="status">
-            {blocked && <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />}
-            {!blocked && dirty && <PencilLineIcon className="size-4 shrink-0 text-tint" aria-hidden />}
+            {issues.length > 0 && <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />}
+            {!issues.length && !failure && dirty && <PencilLineIcon className="size-4 shrink-0 text-tint" aria-hidden />}
             <strong className="font-semibold">{dirty ? t("floor.draft.changed", { count: changes.length }) : t("floor.draft.changedNone")}</strong>
-            <span className={issues.length || stale ? "font-medium text-destructive" : "text-muted-foreground"}>
-              {stale ? t("floor.draft.stale") : issues.length ? t("floor.draft.issues") : dirty ? t("floor.draft.ready") : t("floor.draft.live")}
-            </span>
+            {/* A failure says its own piece in the alert below, so this line does not call the plan ready over it. */}
+            {(issues.length > 0 || !failure) && (
+              <span className={issues.length ? "font-medium text-destructive" : "text-muted-foreground"}>
+                {issues.length ? t("floor.draft.issues") : dirty ? t("floor.draft.ready") : t("floor.draft.live")}
+              </span>
+            )}
           </p>
-          {(stale || loadError || save.isError) && (
-            <div className="flex flex-wrap items-center gap-2" role="alert">
-              {loadError ? t("floor.draft.loadFailed") : save.isError ? errorMessage(save.error, t("floor.draft.failed")) : null}
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void reloadDraft()}>{t("floor.draft.reload")}</Button>
-            </div>
-          )}
         </div>
+        {failure && (
+          <InlineAlert action={<Button variant="outline" size="sm" className="max-sm:min-h-11" disabled={busy} onClick={() => void reloadDraft()}>{t("floor.draft.reload")}</Button>}>
+            {failure}
+          </InlineAlert>
+        )}
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <section className="min-w-0 space-y-3" aria-labelledby="draft-reservations">
             <h3 id="draft-reservations" className="text-sm font-semibold text-muted-foreground">{t("floor.draft.reservations")}</h3>

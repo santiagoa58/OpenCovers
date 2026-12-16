@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CheckIcon, PipetteIcon } from "lucide-react";
 import { cn } from "cn";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
 import { ACCENTS, CORNERS, FONT_ORDER, accentOf, darkPaletteOf, fitAccent, nearestCorner, themePatchFor, type AccentId, type CornerId } from "@/lib/booking-look";
@@ -240,14 +241,10 @@ export function OnlineBookingThemeEditor({
       </div>
 
       {lowContrast !== null && (
-        <div role="alert" className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm">
-          {t("onlinebooking.contrast.light", { ratio: lowContrast })}
-        </div>
+        <InlineAlert tone="warning">{t("onlinebooking.contrast.light", { ratio: lowContrast })}</InlineAlert>
       )}
       {lowContrastDark !== null && (
-        <div role="alert" className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm">
-          {t("onlinebooking.contrast.dark", { ratio: lowContrastDark })}
-        </div>
+        <InlineAlert tone="warning">{t("onlinebooking.contrast.dark", { ratio: lowContrastDark })}</InlineAlert>
       )}
     </fieldset>
   );

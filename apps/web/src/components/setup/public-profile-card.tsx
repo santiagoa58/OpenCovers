@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { Input } from "@/components/ui/input";
@@ -146,12 +147,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
             />
 
             {incomplete && (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/50 p-3 text-sm text-destructive"
-              >
-                <p>{t("publicprofile.incomplete", { items: incomplete.join(", ") })}</p>
-              </div>
+              <InlineAlert>{t("publicprofile.incomplete", { items: incomplete.join(", ") })}</InlineAlert>
             )}
 
             <Group title={t("publicprofile.address.title")} description={t("publicprofile.address.description")}>
