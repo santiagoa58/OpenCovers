@@ -23,6 +23,7 @@ import type { Origin } from "./origin";
 import { ratingColumns, type Rating } from "./rating";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, revokeForCancel, rotateLink } from "./self-service";
+import { lockPlanner, tablesExist } from "./table-locks";
 import {
   addDays,
   formatTime,
@@ -320,15 +321,6 @@ function isExclusionViolation(error: unknown): boolean {
     return true;
   }
   return isExclusionViolation(e.cause);
-}
-
-/**
- * Serializes table planning per venue until the transaction ends, so a planner reads the allocations the previous
- * plan inserted. Without it concurrent auto-assigns choose the same free tables and the loser gets slot_taken while
- * others are free. Every path that takes it does so before the overbooking lock, never after.
- */
-async function lockPlanner(tx: DbTx, venueId: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`planner:${venueId}`}, 0))`);
 }
 
 // A write that names its tables can still take a planned table between plan and insert. The database refuses it
@@ -642,26 +634,6 @@ async function evaluateSlot(
   return [...reasons, fit.reason];
 }
 
-// Explicit table ids must be distinct tables of this venue (venue isolation: another venue's id is unknown).
-async function knownDistinctTables(db: Db | DbTx, venueId: string, tableIds: string[]) {
-  if (new Set(tableIds).size !== tableIds.length) return false;
-  if (tableIds.length === 0) return true;
-  const rows = await db
-    .select({ id: tables.id })
-    .from(tables)
-    .where(and(eq(tables.venueId, venueId), inArray(tables.id, tableIds)));
-  return rows.length === tableIds.length;
-}
-
-async function totalSeats(db: Db, venueId: string, tableIds: string[]) {
-  if (tableIds.length === 0) return 0;
-  const rows = await db
-    .select({ seats: tables.seats })
-    .from(tables)
-    .where(and(eq(tables.venueId, venueId), inArray(tables.id, tableIds)));
-  return rows.reduce((sum, r) => sum + r.seats, 0);
-}
-
 async function hasOverbookRoom(
   exec: Db | DbTx,
   venue: VenueRow,
@@ -829,22 +801,19 @@ export async function createReservation(
   let refusal: WriteErrorCode | null = reasons[0]?.code ?? (service ? null : "outside_hours");
   const autoAssign = !input.tableIds || input.tableIds.length === 0;
   if (!refusal && !autoAssign) {
-    if (!(await knownDistinctTables(db, venueId, input.tableIds as string[]))) {
+    // Explicit table ids must be distinct tables of this venue (venue isolation: another venue's id is unknown).
+    // One read answers all three checks, so a table removed meanwhile is an unknown table and never a short one.
+    const named = input.tableIds as string[];
+    const found = await db
+      .select({ seats: tables.seats, zone: tables.zone })
+      .from(tables)
+      .where(and(eq(tables.venueId, venueId), inArray(tables.id, named)));
+    if (new Set(named).size !== named.length || found.length !== named.length) {
       refusal = "invalid_request";
-    } else if (input.partySize > (await totalSeats(db, venueId, input.tableIds as string[]))) {
+    } else if (input.partySize > found.reduce((sum, t) => sum + t.seats, 0)) {
       refusal = "party_size_too_large";
-    } else if (zone !== "") {
-      const inZone = await db
-        .select({ id: tables.id })
-        .from(tables)
-        .where(
-          and(
-            eq(tables.venueId, venueId),
-            inArray(tables.id, input.tableIds as string[]),
-            eq(tables.zone, zone),
-          ),
-        );
-      if (inZone.length !== (input.tableIds as string[]).length) refusal = "invalid_request";
+    } else if (zone !== "" && found.some((t) => t.zone !== zone)) {
+      refusal = "invalid_request";
     }
   }
   const id = crypto.randomUUID();
@@ -907,6 +876,8 @@ export async function createReservation(
         if (held >= openCap) throw new ReservationError("online_booking_limit");
       }
       let tableIds = input.tableIds ?? [];
+      // The check above ran outside the transaction. This one holds the rows, so a table removed since is refused.
+      if (!autoAssign && !(await tablesExist(tx, venueId, tableIds))) throw new ReservationError("invalid_request");
       if (autoAssign) {
         await lockPlanner(tx, venueId);
         const fit = await tableReasons(tx, venueId, startsAt, endsAt, input.partySize, zone);
@@ -1129,7 +1100,10 @@ export async function modifyReservation(
         guest && partyChanged ? await guestTables(tx, venueId, current, input.partySize!, guest.rules) : input.tableIds;
       let tablesChanged = false;
       if (tableIds !== undefined) {
-        if (!(await knownDistinctTables(tx, venueId, tableIds))) throw new ReservationError("invalid_request");
+        // Explicit table ids must be distinct tables of this venue (venue isolation: another venue's id is unknown).
+        if (new Set(tableIds).size !== tableIds.length || !(await tablesExist(tx, venueId, tableIds))) {
+          throw new ReservationError("invalid_request");
+        }
         const currentTables = await tx
           .select({ tableId: tableAllocations.tableId })
           .from(tableAllocations)
@@ -1161,6 +1135,10 @@ export async function modifyReservation(
                 .from(tableAllocations).where(eq(tableAllocations.reservationId, id)))
                 .map((a) => a.tableId);
         if (assigned.length > 0) {
+          // A move in time or a larger party keeps the tables it has, so they must still be there (ADR-0030).
+          if (tableIds === undefined && !(await tablesExist(tx, venueId, assigned))) {
+            throw new ReservationError("table_required");
+          }
           const capacities = await tx.select({ seats: tables.seats })
             .from(tables)
             .where(and(eq(tables.venueId, venueId), inArray(tables.id, assigned)));
@@ -1332,17 +1310,21 @@ export async function setStatus(
         const held = await tx
           .select({ tableId: tableAllocations.tableId })
           .from(tableAllocations)
-          .where(and(eq(tableAllocations.reservationId, id), eq(tableAllocations.active, true)))
-          .limit(1);
-        if (held.length === 0) throw new ReservationError("table_required");
+          .where(and(eq(tableAllocations.reservationId, id), eq(tableAllocations.active, true)));
+        // A table that was removed is not a table to sit at (ADR-0030).
+        if (held.length === 0 || !(await tablesExist(tx, venueId, held.map((h) => h.tableId)))) {
+          throw new ReservationError("table_required");
+        }
       }
       const nextVersion = current.version + 1;
       // Reopening a no-show or completed seating must reclaim its table atomically.
       // PostgreSQL's exclusion constraint rejects the restoration if another party now holds it.
       if (ACTIVE_STATUSES.includes(status) && !ACTIVE_STATUSES.includes(current.status)) {
         const held = await tx.select({ tableId: tableAllocations.tableId })
-          .from(tableAllocations).where(eq(tableAllocations.reservationId, id)).limit(1);
-        if (held.length === 0) throw new ReservationError("table_required");
+          .from(tableAllocations).where(eq(tableAllocations.reservationId, id));
+        if (held.length === 0 || !(await tablesExist(tx, venueId, held.map((h) => h.tableId)))) {
+          throw new ReservationError("table_required");
+        }
         await tx.update(tableAllocations).set({ active: true }).where(eq(tableAllocations.reservationId, id));
       }
       await tx.update(reservations).set({ status, version: nextVersion }).where(eq(reservations.id, id));

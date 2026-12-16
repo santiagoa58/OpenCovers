@@ -864,6 +864,127 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/tables:
+    get:
+      operationId: venue.listTables
+      summary: List the venue's tables
+      description: Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: The tables, by name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: venue.upsertTable
+      summary: Create or update a table by id
+      description: |
+        The id is the caller's and stays the table's for good: a call with an
+        id the venue has updates that table's name, seats, zone and shape and
+        keeps its place on the floor plan, and a call with a new id adds a
+        table. Putting a removed table back with its id makes the reservations
+        that named it name it again. `seats` is an integer of at least 1. An
+        unknown field fails with `invalid_request`. Admin only. Any other role
+        fails with `forbidden`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name, seats]
+              properties:
+                id: { type: string, minLength: 1 }
+                name: { type: string }
+                seats: { type: integer, minimum: 1 }
+                zone: { type: string, description: "Empty when left out." }
+                shape: { type: string, description: "`round` when left out." }
+      responses:
+        "200":
+          description: The venue's tables after the update
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/tables/{tableId}:
+    parameters:
+      - $ref: "#/components/parameters/venueId"
+      - name: tableId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: venue.placeTable
+      summary: Move a table on the floor plan
+      description: |
+        Changes the table's place or rotation and nothing else. A body with
+        none of the three fields, or with an unknown one, fails with
+        `invalid_request`. An unknown table changes nothing. Admin only. Not
+        exposed through MCP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                x: { type: number }
+                y: { type: number }
+                rotation: { type: number }
+      responses:
+        "200":
+          description: The venue's tables after the update
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: venue.removeTable
+      summary: Remove a table
+      description: |
+        Removes the table, unless a reservation still holds it (C81,
+        ADR-0030). A reservation holds a table while it is `booked` or
+        `seated` and its table time ends today or later, by the venue's
+        clock. Then the answer is `409` with `table_in_use`, nothing changes,
+        and `details` says how many reservations hold the table and the date
+        of the first: move them to another table or cancel them, then remove
+        the table. The check and the removal are one transaction with the
+        writes that give a reservation a table, so a booking made at the same
+        moment either is counted or finds the table gone and fails with
+        `invalid_request`.
+
+        Reservations that are `attended`, `no_show` or `cancelled`, and
+        `booked` or `seated` ones whose table time ended before today, do not
+        hold the table. They keep the table's id in `tables` after it is
+        removed. An unknown table, one already removed included, answers `200`
+        and changes nothing. Admin only. Any other role fails with
+        `forbidden`. Not exposed through MCP.
+      responses:
+        "200":
+          description: The venue's tables after the removal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        "409":
+          description: |
+            A reservation still holds the table. The code is `table_in_use`
+            and `details` is a `TableInUseDetails`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default:
+          $ref: "#/components/responses/Error"
+
   /venues/{venueId}/events:
     get:
       operationId: reservation.events
@@ -4179,6 +4300,41 @@ components:
       description: ISO weekdays the service opens on, 1 (Monday) to 7 (Sunday). All seven when not set.
       example: [4, 5, 6]
 
+    Table:
+      type: object
+      required: [id, name, seats, zone, shape, posX, posY, rotation]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        seats: { type: integer, minimum: 1 }
+        zone: { type: string, description: "The area the table is in. Empty when it has none." }
+        shape: { type: string, example: round }
+        posX: { type: integer, description: "Place on the floor plan." }
+        posY: { type: integer }
+        rotation: { type: integer }
+
+    TableList:
+      type: object
+      required: [tables]
+      properties:
+        tables:
+          type: array
+          items: { $ref: "#/components/schemas/Table" }
+
+    TableInUseDetails:
+      type: object
+      description: The `details` of a `table_in_use` error.
+      required: [reservations, nextDate]
+      properties:
+        reservations:
+          type: integer
+          minimum: 1
+          description: How many reservations hold the table.
+        nextDate:
+          type: string
+          format: date
+          description: The venue-local date of the first of them.
+
     Service:
       type: object
       required: [name, openStart, openEnd, days]
@@ -5118,6 +5274,12 @@ components:
           description: |
             True when repeating the same request, unchanged, may succeed
             later. False when the caller must change something first.
+        details:
+          type: object
+          description: |
+            What the caller needs to act on the error, for the few codes that
+            carry it. Absent on every other code. `table_in_use` carries a
+            `TableInUseDetails`.
 
     ErrorCode:
       type: string
@@ -5137,6 +5299,7 @@ components:
         - party_size_too_small
         - no_suitable_table
         - table_required
+        - table_in_use
         - outside_hours
         - lead_time_violation
         - beyond_booking_horizon
