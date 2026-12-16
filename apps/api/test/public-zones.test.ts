@@ -11,8 +11,11 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime } from "../src/lib/time";
+import type { GuestViewBody, PublicConfigBody, PublicCreatedBody, PublicTimesBody } from "./api-body";
+import { json } from "./json";
 import { must } from "./must";
 
 // ADR-0021 stage 5, C66. Every date is a fixed offset from today in a venue open on every weekday, with no lead
@@ -78,7 +81,7 @@ async function makeVenue(
     body: JSON.stringify({ enabled: true, maxOpenBookingsPerContact: null, ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, ...keys, key: (await res.json()).bookingKey };
+  return { id, ...keys, key: must((await json<OnlineBooking>(res)).bookingKey) };
 }
 
 const put = (v: Venue, body: unknown, key: string = v.admin) =>
@@ -88,13 +91,13 @@ const put = (v: Venue, body: unknown, key: string = v.admin) =>
     body: JSON.stringify(body),
   });
 const read = async (v: Venue) =>
-  (await app.request(`/v1/venues/${v.id}/online-booking`, { headers: { apikey: v.admin } })).json();
+  json<OnlineBooking>(await app.request(`/v1/venues/${v.id}/online-booking`, { headers: { apikey: v.admin } }));
 
 const ZONES = ["Sala", "Terraza", "Bar"];
 const withZones = (settings: Record<string, unknown> = {}) => makeVenue({ settings: { publicZones: ZONES, ...settings } });
 
-const getPublic = (path: string) => app.request(`/v1/public/${path}`);
-const configOf = async (v: Venue) => (await getPublic(v.key)).json();
+const getPublic = async (path: string) => await app.request(`/v1/public/${path}`);
+const configOf = async (v: Venue) => json<PublicConfigBody>(await getPublic(v.key));
 const availability = (v: Venue, partySize: number, zone?: string, date: string = DATE) =>
   getPublic(
     `${v.key}/availability?date=${date}&partySize=${partySize}${zone === undefined ? "" : `&zone=${encodeURIComponent(zone)}`}`,
@@ -150,14 +153,14 @@ describe("C66 settings", () => {
     const v = await makeVenue();
     expect(await read(v)).toMatchObject({ publicZones: [], showServiceNames: false });
     const saved = await put(v, { enabled: true });
-    expect(await saved.json()).toMatchObject({ publicZones: [], showServiceNames: false });
+    expect(await json(saved)).toMatchObject({ publicZones: [], showServiceNames: false });
   });
 
   it("stores 2 to 10 distinct zones of the venue's tables, in the order sent, and [] clears", async () => {
     const v = await makeVenue();
     const res = await put(v, { publicZones: ["Terraza", "Sala"], showServiceNames: true });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ publicZones: ["Terraza", "Sala"], showServiceNames: true });
+    expect(await json(res)).toMatchObject({ publicZones: ["Terraza", "Sala"], showServiceNames: true });
     expect(await read(v)).toMatchObject({ publicZones: ["Terraza", "Sala"], showServiceNames: true });
     // A PUT without them keeps both, and does not check the list again.
     await db.update(tables).set({ zone: "Otra" }).where(eq(tables.id, `${v.id}-t1`));
@@ -191,7 +194,7 @@ describe("C66 settings", () => {
     for (const publicZones of invalid) {
       const res = await put(v, { publicZones });
       expect(res.status, JSON.stringify(publicZones)).toBe(400);
-      expect(await res.json()).toEqual(INVALID);
+      expect(await json(res)).toEqual(INVALID);
     }
     for (const showServiceNames of [null, "true", 1, "yes"]) {
       expect((await put(v, { showServiceNames })).status).toBe(400);
@@ -206,7 +209,7 @@ describe("C66 settings", () => {
     for (const key of [v.write, v.read]) {
       const res = await put(v, { publicZones: ZONES, showServiceNames: true }, key);
       expect(res.status).toBe(403);
-      expect((await res.json()).code).toBe("forbidden");
+      expect((await json(res)).code).toBe("forbidden");
     }
     expect(await read(v)).toMatchObject({ publicZones: [], showServiceNames: false });
     const b = await makeVenue();
@@ -254,7 +257,7 @@ describe("C66 effective zones and the config", () => {
     expect((await configOf(v)).zones).toEqual([]);
     const a = await availability(v, 2);
     const b = await availability(plain, 2);
-    expect(Object.keys(await a.json()).sort()).toEqual(["date", "partySize", "reason", "times"]);
+    expect(Object.keys(await json(a)).sort()).toEqual(["date", "partySize", "reason", "times"]);
     expect(await (await availability(v, 2)).text()).toBe(await b.text());
     expect((await availability(v, 2, "Sala")).status).toBe(400);
     expect((await create(v, createBody(v, "20:00", 2, "Sala"))).status).toBe(400);
@@ -279,15 +282,15 @@ describe("C66 availability", () => {
     await hold(v, "s2", "22:00");
     const res = await availability(v, 2);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<PublicTimesBody>(res);
     expect(body.slots).toEqual([
       { time: "20:00", zones: ["Sala", "Terraza", "Bar"] },
       { time: "21:00", zones: ["Sala", "Bar"] },
       { time: "22:00", zones: ["Sala", "Terraza"] },
     ]);
-    expect(body.times).toEqual(body.slots.map((s: { time: string }) => s.time));
+    expect(body.times).toEqual(body.slots?.map((s) => s.time));
     // A party only the table outside the public zones holds: listed with zones [].
-    const big = await (await availability(v, 8)).json();
+    const big = await json<PublicTimesBody>(await availability(v, 8));
     expect(big.slots).toEqual(TIMES.map((time) => ({ time, zones: [] })));
     expect(big.times).toEqual(TIMES);
     // The times are those of a venue without public zones.
@@ -295,17 +298,17 @@ describe("C66 availability", () => {
     await hold(plain, "t1", "21:00");
     await hold(plain, "b1", "22:00");
     await hold(plain, "s2", "22:00");
-    expect((await (await availability(plain, 2)).json()).times).toEqual(body.times);
+    expect((await json<PublicTimesBody>(await availability(plain, 2))).times).toEqual(body.times);
   });
 
   it("filters by zone, keeping the full zones of each slot", async () => {
     const v = await withZones();
     await hold(v, "t1", "21:00");
-    const t = await (await availability(v, 2, "Terraza")).json();
+    const t = await json<PublicTimesBody>(await availability(v, 2, "Terraza"));
     expect(t.times).toEqual(["20:00", "22:00"]);
-    expect(t.slots.map((s: { time: string }) => s.time)).toEqual(["20:00", "22:00"]);
-    expect(t.slots[0].zones).toEqual(ZONES);
-    expect((await (await availability(v, 8, "Sala")).json()).times).toEqual([]);
+    expect(t.slots?.map((s) => s.time)).toEqual(["20:00", "22:00"]);
+    expect(t.slots?.[0].zones).toEqual(ZONES);
+    expect((await json<PublicTimesBody>(await availability(v, 8, "Sala"))).times).toEqual([]);
   });
 
   it("refuses a zone that is not an effective public zone, with one body", async () => {
@@ -321,26 +324,26 @@ describe("C66 availability", () => {
 
   it("names the service only while showServiceNames is on", async () => {
     const v = await makeVenue({ settings: { showServiceNames: true } });
-    const body = await (await availability(v, 2)).json();
+    const body = await json<PublicTimesBody>(await availability(v, 2));
     expect(body.slots).toEqual(TIMES.map((time) => ({ time, service: "dinner" })));
     expect(body.times).toEqual(TIMES);
     expect((await availability(v, 2, "Sala")).status).toBe(400);
     const both = await makeVenue({ settings: { publicZones: ZONES, showServiceNames: true } });
-    const slots = (await (await availability(both, 2)).json()).slots;
-    expect(slots[0]).toEqual({ time: "20:00", zones: ZONES, service: "dinner" });
+    const slots = (await json<PublicTimesBody>(await availability(both, 2))).slots;
+    expect(slots?.[0]).toEqual({ time: "20:00", zones: ZONES, service: "dinner" });
     await put(both, { showServiceNames: false });
-    expect((await (await availability(both, 2)).json()).slots[0]).toEqual({ time: "20:00", zones: ZONES });
+    expect((await json<PublicTimesBody>(await availability(both, 2))).slots?.[0]).toEqual({ time: "20:00", zones: ZONES });
     const off = await makeVenue({ settings: { showServiceNames: false } });
-    expect(JSON.stringify(await (await availability(off, 2)).json())).not.toContain("dinner");
+    expect(JSON.stringify(await json(await availability(off, 2)))).not.toContain("dinner");
   });
 
   it("names the service the create books under", async () => {
     const v = await makeVenue({ settings: { showServiceNames: true } });
-    const body = await (await availability(v, 2)).json();
+    const body = await json<PublicTimesBody>(await availability(v, 2));
     const res = await create(v, createBody(v, "21:00", 2));
     expect(res.status).toBe(200);
     const [row] = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
-    expect(body.slots.find((s: { time: string }) => s.time === "21:00").service).toBe(must(row).service);
+    expect(body.slots?.find((s) => s.time === "21:00")?.service).toBe(must(row).service);
   });
 
   it("agrees with a create in each zone over zones, party sizes and times", async () => {
@@ -353,7 +356,7 @@ describe("C66 availability", () => {
     let refused = 0;
     for (const zone of ZONES) {
       for (const party of [1, 2, 3, 4, 5, 6, 8]) {
-        const open = (await (await availability(v, party, zone)).json()).times as string[];
+        const open = (await json<PublicTimesBody>(await availability(v, party, zone))).times;
         for (const time of TIMES) {
           const res = await create(v, createBody(v, time, party, zone));
           if (open.includes(time)) {
@@ -377,7 +380,7 @@ describe("C66 availability", () => {
             await cancel(v, row.id);
           } else {
             expect(res.status, `${zone} ${party} ${time}`).toBe(409);
-            expect((await res.json()).code).toBe("slot_taken");
+            expect((await json(res)).code).toBe("slot_taken");
             refused += 1;
           }
         }
@@ -395,12 +398,12 @@ describe("C66 public create", () => {
     expect(ok.status).toBe(200);
     const taken = await create(v, createBody(v, "20:00", 4, "Terraza"));
     expect(taken.status).toBe(409);
-    const err = await taken.json();
+    const err = await json(taken);
     expect(err).toEqual({ code: "slot_taken", message: "slot_taken", retryable: false });
     // A party the zone's seats cannot hold is also slot_taken, with no count in the answer.
     const big = await create(v, createBody(v, "21:00", 5, "Bar"));
     expect(big.status).toBe(409);
-    expect(await big.json()).toEqual(err);
+    expect(await json(big)).toEqual(err);
     // Sala still has tables, and without a zone the create uses every table.
     expect((await create(v, createBody(v, "20:00", 4))).status).toBe(200);
   });
@@ -410,7 +413,7 @@ describe("C66 public create", () => {
     for (const zone of ["Privado", "Nada", "", "sala", 3, null, ["Sala"], { a: 1 }]) {
       const res = await create(v, createBody(v, "20:00", 2, zone));
       expect(res.status, JSON.stringify(zone)).toBe(400);
-      expect(await res.json()).toEqual(INVALID);
+      expect(await json(res)).toEqual(INVALID);
     }
     expect(await db.select().from(reservations).where(eq(reservations.venueId, v.id))).toHaveLength(0);
   });
@@ -419,10 +422,10 @@ describe("C66 public create", () => {
     const v = await withZones({ showServiceNames: true });
     const res = await create(v, createBody(v, "20:00", 2, "Sala"));
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<PublicCreatedBody>(res);
     expect(JSON.stringify(body)).not.toMatch(/Sala|Terraza|Bar|Privado|zone/);
-    const link = await app.request("/v1/public/self-service", { headers: { "X-Self-Service-Token": body.selfServiceToken } });
-    expect(JSON.stringify(await link.json())).not.toMatch(/Sala|Terraza|Bar|Privado|zone|dinner/);
+    const link = await app.request("/v1/public/self-service", { headers: { "X-Self-Service-Token": must(body.selfServiceToken) } });
+    expect(JSON.stringify(await json<GuestViewBody>(link))).not.toMatch(/Sala|Terraza|Bar|Privado|zone|dinner/);
     const plain = await create(v, createBody(v, "21:00", 2));
     expect(plain.status).toBe(200);
     const rows = await db.select().from(reservations).where(eq(reservations.venueId, v.id)).orderBy(reservations.startsAt);
@@ -437,18 +440,18 @@ describe("C66 public create", () => {
     const again = await create(v, payload, key);
     expect(first.status).toBe(200);
     expect(again.status).toBe(200);
-    expect((await again.json()).reservation).toEqual((await first.json()).reservation);
+    expect((await json<PublicCreatedBody>(again)).reservation).toEqual((await json<PublicCreatedBody>(first)).reservation);
     expect(await db.select().from(reservations).where(eq(reservations.venueId, v.id))).toHaveLength(1);
   });
 
   it("still refuses zone on a guest modify", async () => {
     const v = await withZones();
-    const made = await (await create(v, createBody(v, "20:00", 2, "Sala"))).json();
+    const made = await json<PublicCreatedBody>(await create(v, createBody(v, "20:00", 2, "Sala")));
     const res = await app.request("/v1/public/self-service/modify", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "X-Self-Service-Token": made.selfServiceToken,
+        "X-Self-Service-Token": must(made.selfServiceToken),
         "Idempotency-Key": crypto.randomUUID(),
       },
       body: JSON.stringify({ version: 1, zone: "Bar", partySize: 2 }),

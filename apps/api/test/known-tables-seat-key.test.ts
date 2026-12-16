@@ -6,6 +6,8 @@ import { migrateDb } from "../src/db/migrate";
 import { events, reservations, services, tableAllocations, tables, venues, waitlist } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { addWaitlist, seatWaitlist } from "../src/lib/waitlist";
+import type { ReservationBody } from "./api-body";
+import { json } from "./json";
 import { must } from "./must";
 
 const A = "kt-a";
@@ -49,7 +51,7 @@ describe("explicit table ids", () => {
   it("refuses an unknown table on create and writes nothing", async () => {
     const res = await create(A, { tables: ["1", "nope"], partySize: 4 });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     expect(await allocationCount(A)).toBe(0);
     expect(await eventCount(A)).toBe(0);
   });
@@ -57,35 +59,35 @@ describe("explicit table ids", () => {
   it("refuses duplicate ids with a 400, not a 500", async () => {
     const res = await create(A, { tables: ["1", "1"], partySize: 4 });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
   });
 
   it("treats another venue's table as unknown", async () => {
     const res = await create(A, { tables: ["9"] });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
   });
 
   it("accepts known tables of the venue", async () => {
     const res = await create(A, { tables: ["1", "2"], partySize: 6 }, "21:00");
     expect(res.status).toBe(200);
-    expect((await res.json()).tables).toEqual(["1", "2"]);
+    expect((await json<ReservationBody>(res)).tables).toEqual(["1", "2"]);
   });
 
   it("refuses unknown, duplicate and foreign tables on modify and keeps the booking", async () => {
     const made = await create(A, { tables: ["1"] }, "18:00");
     expect(made.status).toBe(200);
-    const { id } = await made.json();
+    const { id } = await json<ReservationBody>(made);
     for (const bad of [["ghost"], ["2", "2"], ["9"]]) {
       const res = await post(A, `/reservations/${id}/modify`, { tables: bad });
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     const rows = await db.select().from(tableAllocations).where(eq(tableAllocations.reservationId, id));
     expect(rows.map((r) => r.tableId)).toEqual(["1"]);
     const ok = await post(A, `/reservations/${id}/modify`, { tables: ["2"] });
     expect(ok.status).toBe(200);
-    expect((await ok.json()).tables).toEqual(["2"]);
+    expect((await json<ReservationBody>(ok)).tables).toEqual(["2"]);
   });
 });
 
@@ -95,15 +97,15 @@ describe("replay of a create with explicit tables", () => {
     const body = { tables: ["3"], partySize: 2 };
     const first = await create(A, body, "18:00");
     expect(first.status).toBe(200);
-    const stored = await first.json();
+    const stored = await json<ReservationBody>(first);
     const firstKey = `kt-${n}`;
     await db.delete(tables).where(and(eq(tables.venueId, A), eq(tables.id, "3")));
-    const replay = await post(A, "/reservations", { date: DATE, time: "18:00", partySize: 2, ...body }, firstKey);
+    const replay = await post(A, "/reservations", { date: DATE, time: "18:00", ...body }, firstKey);
     expect(replay.status).toBe(200);
-    expect((await replay.json()).id).toBe(stored.id);
+    expect((await json<ReservationBody>(replay)).id).toBe(stored.id);
     const fresh = await create(A, body, "18:00");
     expect(fresh.status).toBe(400);
-    expect((await fresh.json()).code).toBe("invalid_request");
+    expect((await json(fresh)).code).toBe("invalid_request");
   });
 });
 
@@ -111,21 +113,21 @@ describe("waitlist seat with a key that already made a create", () => {
   it("refuses a foreign create key and leaves the entry waiting", async () => {
     const made = await create(B, {}, "19:00");
     expect(made.status).toBe(200);
-    const old = await made.json();
+    const old = await json<ReservationBody>(made);
     const key = "foreign-create-key";
     const first = await create(B, { tables: ["8"] }, "17:00");
     expect(first.status).toBe(200);
     // the key below belongs to an unrelated create
     const keyed = await post(B, "/reservations", { date: DATE, time: "22:00", partySize: 2 }, key);
     expect(keyed.status).toBe(200);
-    const unrelated = await keyed.json();
+    const unrelated = await json<ReservationBody>(keyed);
 
     const added = await addWaitlist(db, B, { partySize: 2, guestName: "Ana" });
     if (!added.ok) throw new Error("add failed");
     const before = await eventCount(B);
     const res = await post(B, `/waitlist/${added.id}/seat`, {}, key);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     const row = (await db.select().from(waitlist).where(eq(waitlist.id, added.id)))[0];
     expect(row.status).toBe("waiting");
     expect(row.reservationId).toBeNull();
@@ -140,7 +142,7 @@ describe("waitlist seat with a key that already made a create", () => {
     expect(one.status).toBe(200);
     const again = await post(B, `/waitlist/${added.id}/seat`, {}, "own-seat-key");
     expect(again.status).toBe(200);
-    expect((await again.json()).id).toBe((await one.json()).id);
+    expect((await json<ReservationBody>(again)).id).toBe((await json<ReservationBody>(one)).id);
     const seatedRows = await db
       .select()
       .from(reservations)

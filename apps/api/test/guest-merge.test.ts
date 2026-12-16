@@ -7,6 +7,9 @@ import { guestAudit, guests, reservations, services, tables, venues } from "../s
 import { addKey } from "../src/lib/api-keys";
 import { runRetention } from "../src/lib/retention";
 import { erase } from "../src/lib/venue";
+import type { GuestDetailBody, ReservationBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 const NOW = new Date("2026-11-13T12:00:00Z");
 let requestCounter = 0;
@@ -48,8 +51,8 @@ async function book(venueId: string, date: string, name: string, contact: string
     { key: `write-${venueId}` },
   );
   expect(res.status).toBe(200);
-  const body = (await res.json()) as { id: string; guest: { guestId: string } };
-  return { id: body.id, guestId: body.guest.guestId };
+  const body = await json<ReservationBody>(res);
+  return { id: body.id, guestId: must(body.guest.guestId, "guest id") };
 }
 
 function merge(venueId: string, guestId: string, intoGuestId: string, opts: { key?: string; idem?: string } = {}) {
@@ -93,10 +96,10 @@ describe("guest merge", () => {
     const g = await pair(venueId);
     const asRead = await merge(venueId, g.b, g.a, { key: `read-${venueId}` });
     expect(asRead.status).toBe(403);
-    expect((await asRead.json()).code).toBe("forbidden");
+    expect((await json(asRead)).code).toBe("forbidden");
     const asWrite = await merge(venueId, g.b, g.a, { key: `write-${venueId}` });
     expect(asWrite.status).toBe(403);
-    expect((await asWrite.json()).code).toBe("forbidden");
+    expect((await json(asWrite)).code).toBe("forbidden");
     expect((await post(venueId, `/guests/${g.b}/unmerge`, {}, { key: `write-${venueId}` })).status).toBe(403);
     expect(await holder(g.b1)).toBe(g.b);
     expect((await merge(venueId, g.b, g.a)).status).toBe(200);
@@ -108,17 +111,17 @@ describe("guest merge", () => {
     const before = await guestRow(g.b);
     const res = await merge(venueId, g.b, g.a);
     expect(res.status).toBe(200);
-    const target = await res.json();
+    const target = await json<GuestDetailBody>(res);
     expect(target.id).toBe(g.a);
     expect(target.visitCount).toBe(3);
-    expect(target.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.a1, g.b1, g.b2].sort());
+    expect(target.reservations.map((r) => r.id).sort()).toEqual([g.a1, g.b1, g.b2].sort());
     expect(target.lastVisitAt).toBe(before.lastVisitAt.toISOString());
     expect(target.mergedGuests).toEqual([{ id: g.b, name: "Ana Lopez", email: null, phone: "+34600123456" }]);
     expect(await holder(g.b1)).toBe(g.a);
     expect((await guestRow(g.b)).mergedInto).toBe(g.a);
 
-    const listed = await (await get(venueId, "/guests")).json();
-    expect(listed.guests.map((x: { id: string }) => x.id)).toEqual([g.a]);
+    const listed = await json<{ guests: GuestDetailBody[] }>(await get(venueId, "/guests"));
+    expect(listed.guests.map((x) => x.id)).toEqual([g.a]);
     expect((await get(venueId, `/guests/${g.b}`)).status).toBe(404);
   });
 
@@ -128,12 +131,12 @@ describe("guest merge", () => {
     const first = await merge(venueId, g.b, g.a, { idem: "same-key" });
     const again = await merge(venueId, g.b, g.a, { idem: "same-key" });
     expect(again.status).toBe(200);
-    expect(await again.json()).toEqual(await first.json());
+    expect(await json(again)).toEqual(await json(first));
     const merges = await db.select().from(guestAudit).where(eq(guestAudit.venueId, venueId));
     expect(merges.filter((e) => e.action === "merged")).toHaveLength(1);
     const reused = await merge(venueId, g.a, g.b, { idem: "same-key" });
     expect(reused.status).toBe(400);
-    expect((await reused.json()).code).toBe("invalid_request");
+    expect((await json(reused)).code).toBe("invalid_request");
   });
 
   it("rejects self, foreign, cleared, already merged, and cyclic merges", async () => {
@@ -145,21 +148,21 @@ describe("guest merge", () => {
     await db.update(guests).set({ email: null, phone: null, name: "" }).where(eq(guests.id, gone.guestId));
 
     const self = await merge(venueId, g.a, g.a);
-    expect([self.status, (await self.json()).code]).toEqual([400, "invalid_request"]);
+    expect([self.status, (await json(self)).code]).toEqual([400, "invalid_request"]);
     const foreign = await merge(venueId, g.b, other.a);
-    expect([foreign.status, (await foreign.json()).code]).toEqual([404, "guest_not_found"]);
+    expect([foreign.status, (await json(foreign)).code]).toEqual([404, "guest_not_found"]);
     const fromForeign = await merge(venueId, other.b, g.a);
-    expect([fromForeign.status, (await fromForeign.json()).code]).toEqual([404, "guest_not_found"]);
+    expect([fromForeign.status, (await json(fromForeign)).code]).toEqual([404, "guest_not_found"]);
     const cleared = await merge(venueId, gone.guestId, g.a);
-    expect([cleared.status, (await cleared.json()).code]).toEqual([404, "guest_not_found"]);
+    expect([cleared.status, (await json(cleared)).code]).toEqual([404, "guest_not_found"]);
 
     expect((await merge(venueId, g.b, g.a)).status).toBe(200);
     const twice = await merge(venueId, g.b, c.guestId);
-    expect([twice.status, (await twice.json()).code]).toEqual([409, "guest_merged"]);
+    expect([twice.status, (await json(twice)).code]).toEqual([409, "guest_merged"]);
     const intoMerged = await merge(venueId, c.guestId, g.b);
-    expect([intoMerged.status, (await intoMerged.json()).code]).toEqual([409, "guest_merged"]);
+    expect([intoMerged.status, (await json(intoMerged)).code]).toEqual([409, "guest_merged"]);
     const cycle = await merge(venueId, g.a, g.b);
-    expect([cycle.status, (await cycle.json()).code]).toEqual([409, "guest_merged"]);
+    expect([cycle.status, (await json(cycle)).code]).toEqual([409, "guest_merged"]);
     expect((await guestRow(g.a)).mergedInto).toBeNull();
   });
 
@@ -184,15 +187,15 @@ describe("guest unmerge", () => {
 
     const res = await unmerge(venueId, g.b);
     expect(res.status).toBe(200);
-    const restored = await res.json();
+    const restored = await json<GuestDetailBody>(res);
     expect(restored).toMatchObject({ id: g.b, name: "Ana Lopez", phone: "+34600123456" });
-    expect(restored.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.b1, g.b2].sort());
+    expect(restored.reservations.map((r) => r.id).sort()).toEqual([g.b1, g.b2].sort());
     expect(await holder(later.id)).toBe(g.a);
     expect(await holder(g.a1)).toBe(g.a);
 
-    const target = await (await get(venueId, `/guests/${g.a}`)).json();
+    const target = await json<GuestDetailBody>(await get(venueId, `/guests/${g.a}`));
     expect(target.mergedGuests).toEqual([]);
-    expect(target.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.a1, later.id].sort());
+    expect(target.reservations.map((r) => r.id).sort()).toEqual([g.a1, later.id].sort());
     expect(new Date(target.lastVisitAt) > aBefore.lastVisitAt).toBe(true);
     // A booking that has not happened yet counts from now, never from its future start.
     expect(new Date(target.lastVisitAt).getTime()).toBeLessThanOrEqual(Date.now());
@@ -216,15 +219,15 @@ describe("guest unmerge", () => {
     await merge(venueId, g.b, g.a);
     expect((await unmerge(venueId, g.b)).status).toBe(200);
     const second = await unmerge(venueId, g.b);
-    expect([second.status, (await second.json()).code]).toEqual([409, "guest_not_merged"]);
+    expect([second.status, (await json(second)).code]).toEqual([409, "guest_not_merged"]);
     const never = await unmerge(venueId, g.a);
-    expect([never.status, (await never.json()).code]).toEqual([409, "guest_not_merged"]);
+    expect([never.status, (await json(never)).code]).toEqual([409, "guest_not_merged"]);
     const unknown = await unmerge(venueId, "no-such-guest");
-    expect([unknown.status, (await unknown.json()).code]).toEqual([404, "guest_not_found"]);
+    expect([unknown.status, (await json(unknown)).code]).toEqual([404, "guest_not_found"]);
 
     await db.update(guests).set({ mergedInto: g.a }).where(eq(guests.id, c.guestId));
     const noEntry = await unmerge(venueId, c.guestId);
-    expect([noEntry.status, (await noEntry.json()).code]).toEqual([409, "unmerge_unavailable"]);
+    expect([noEntry.status, (await json(noEntry)).code]).toEqual([409, "unmerge_unavailable"]);
   });
 
   it("undoes only the latest merge, and only while the target is active", async () => {
@@ -237,7 +240,7 @@ describe("guest unmerge", () => {
     await merge(venueId, z.guestId, g.a);
 
     const blocked = await unmerge(venueId, g.b);
-    expect([blocked.status, (await blocked.json()).code]).toEqual([409, "guest_merged"]);
+    expect([blocked.status, (await json(blocked)).code]).toEqual([409, "guest_merged"]);
     expect((await unmerge(venueId, z.guestId)).status).toBe(200);
     expect(await holder(g.b1)).toBe(z.guestId);
     expect((await unmerge(venueId, g.b)).status).toBe(200);
@@ -307,7 +310,7 @@ describe("merge audit privacy", () => {
     for (const value of personal) expect(dump).not.toContain(value);
     expect(dump).toContain('"action":"expired"');
     const res = await unmerge(venueId, g.b);
-    expect([res.status, (await res.json()).code]).toEqual([409, "unmerge_unavailable"]);
+    expect([res.status, (await json(res)).code]).toEqual([409, "unmerge_unavailable"]);
     expect((await guestRow(g.b)).mergedInto).toBe(g.a);
   });
 });

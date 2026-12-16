@@ -55,8 +55,8 @@ async function bookOnTableOne(venueId: string, key: string): Promise<string> {
 }
 
 async function attend(venueId: string, id: string) {
-  expect((await setStatus(db, venueId, id, "seated", `${id}-seat`)).ok).toBe(true);
-  expect((await setStatus(db, venueId, id, "attended", `${id}-attend`)).ok).toBe(true);
+  expect((await setStatus(db, venueId, id, "seated", `${id}-seat`, null)).ok).toBe(true);
+  expect((await setStatus(db, venueId, id, "attended", `${id}-attend`, null)).ok).toBe(true);
 }
 
 beforeAll(async () => {
@@ -95,7 +95,7 @@ describe("tables released after the visit", () => {
   it("lets a no-show's table be booked again for an overlapping time", async () => {
     await seedSingleTableVenue("release-no-show");
     const missed = await bookOnTableOne("release-no-show", "k1");
-    expect((await setStatus(db, "release-no-show", missed, "no_show", "k2")).ok).toBe(true);
+    expect((await setStatus(db, "release-no-show", missed, "no_show", "k2", null)).ok).toBe(true);
 
     const again = await createReservation(
       db,
@@ -113,7 +113,7 @@ describe("tables released after the visit", () => {
     const before = await getAvailability(db, "release-reads", "2026-11-12", 2);
     expect(before.dinner.find((s) => s.time === "21:00")?.available).toBe(false);
 
-    await setStatus(db, "release-reads", missed, "no_show", "k2");
+    await setStatus(db, "release-reads", missed, "no_show", "k2", null);
 
     const after = await getAvailability(db, "release-reads", "2026-11-12", 2);
     expect(after.dinner.find((s) => s.time === "21:00")?.available).toBe(true);
@@ -141,7 +141,7 @@ describe("tables released after the visit", () => {
   it("books a free table at most once under concurrency", async () => {
     await seedSingleTableVenue("release-concurrent");
     const missed = await bookOnTableOne("release-concurrent", "k1");
-    await setStatus(db, "release-concurrent", missed, "no_show", "k2");
+    await setStatus(db, "release-concurrent", missed, "no_show", "k2", null);
 
     const results = await Promise.all([
       createReservation(db, "release-concurrent", booking, "c1"),
@@ -176,7 +176,7 @@ describe("tables released after the visit", () => {
   it("still blocks an overlapping booking on a seated table", async () => {
     await seedSingleTableVenue("hold-seated");
     const id = await bookOnTableOne("hold-seated", "k1");
-    expect((await setStatus(db, "hold-seated", id, "seated", "k2")).ok).toBe(true);
+    expect((await setStatus(db, "hold-seated", id, "seated", "k2", null)).ok).toBe(true);
 
     const overlap = await createReservation(
       db,

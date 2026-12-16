@@ -15,11 +15,13 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 // The widget's own client, so this drives the engine exactly as the /r page does.
 import { publicApi, selfServiceApi, type SelfServiceToken } from "../../widget/src/api";
 import { createKeyedAction } from "../../widget/src/submit";
 import { saturdayAhead } from "./dates";
+import { json } from "./json";
 import { must } from "./must";
 
 const POLICY =
@@ -150,7 +152,7 @@ describe("create, view, change and cancel through the widget's client", () => {
       headers: { apikey: "rflow-admin", "content-type": "application/json" },
       body: JSON.stringify({ enabled: true }),
     });
-    return (await res.json()).bookingKey as string;
+    return must((await json<OnlineBooking>(res)).bookingKey, "the booking key");
   }
 
   it("books, reads, changes with a replay-safe key, sees a staff change, and cancels once", async () => {

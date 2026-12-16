@@ -29,6 +29,8 @@ import {
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
+import type { PublicTimesBody } from "./api-body";
+import { json } from "./json";
 
 const REAL_START = Date.now();
 const config = challengeConfigFromEnv();
@@ -75,7 +77,7 @@ async function makeVenue(
     body: JSON.stringify({ enabled: true, ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: (await json<{ bookingKey: string }>(res)).bookingKey };
 }
 
 let contacts = 0;
@@ -120,7 +122,7 @@ function staff(v: Venue, path: string, payload: unknown) {
 async function times(v: Venue, date: string, partySize = 2) {
   const res = await app.request(`/v1/public/${v.key}/availability?date=${date}&partySize=${partySize}`);
   expect(res.status).toBe(200);
-  return (await res.json()) as { times: string[]; reason: string | null };
+  return json<PublicTimesBody>(res);
 }
 
 describe("public channel never takes a start in the past (C62)", () => {
@@ -134,7 +136,7 @@ describe("public channel never takes a start in the past (C62)", () => {
     const v = await makeVenue();
     const res = await publicCreate(v.key, createBody(v.key, { date: "2020-01-01", time: "20:00" }));
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("lead_time_violation");
+    expect((await json(res)).code).toBe("lead_time_violation");
     expect(await db.select().from(reservations).where(eq(reservations.venueId, v.id))).toHaveLength(0);
   });
 
@@ -147,7 +149,7 @@ describe("public channel never takes a start in the past (C62)", () => {
     expect(listed.times.every((t) => t >= NOW_TIME)).toBe(true);
     const early = await publicCreate(v.key, createBody(v.key, { date: today(), time: "20:00" }));
     expect(early.status).toBe(400);
-    expect((await early.json()).code).toBe("lead_time_violation");
+    expect((await json(early)).code).toBe("lead_time_violation");
     const later = await publicCreate(v.key, createBody(v.key, { date: today(), time: listed.times[0] }));
     expect(later.status).toBe(200);
   });
@@ -158,7 +160,7 @@ describe("public channel never takes a start in the past (C62)", () => {
     const listed = await times(v, today());
     expect(listed.times.every((t) => t >= "22:30")).toBe(true);
     const res = await publicCreate(v.key, createBody(v.key, { date: today(), time: "22:00" }));
-    expect((await res.json()).code).toBe("lead_time_violation");
+    expect((await json(res)).code).toBe("lead_time_violation");
   });
 
   it("a date past the horizon gives reason beyond_horizon, a free date has none", async () => {
@@ -189,7 +191,7 @@ describe("public channel never takes a start in the past (C62)", () => {
     const results = await Promise.all(
       [1, 2, 3].map(() => publicCreate(v.key, createBody(v.key, { date: NEAR, time: "21:00" }))),
     );
-    const codes = await Promise.all(results.map(async (r) => (r.status === 200 ? "ok" : (await r.json()).code)));
+    const codes = await Promise.all(results.map(async (r) => (r.status === 200 ? "ok" : (await json(r)).code)));
     expect(codes.filter((c) => c === "ok")).toHaveLength(1);
     expect(codes.filter((c) => c === "slot_taken")).toHaveLength(2);
   });

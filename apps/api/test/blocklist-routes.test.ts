@@ -11,6 +11,7 @@ import { blocklistHash, normalizeContact } from "../src/lib/contact";
 import { addMembership } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
 import { credentialsOf } from "./credentials";
+import { json } from "./json";
 
 const A = "bl-a";
 const B = "bl-b";
@@ -29,7 +30,7 @@ async function signUp(): Promise<Account> {
     body: { name: "Staff", email: `bl-staff-${n}-${Math.random().toString(36).slice(2)}@example.com`, password: "password123" },
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<{ user: { id: string } }>(res);
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
   return { id: body.user.id, cookie: res.headers.get("set-cookie") as string };
 }

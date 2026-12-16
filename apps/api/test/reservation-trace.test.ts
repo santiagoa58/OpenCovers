@@ -14,7 +14,11 @@ import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
+import type { ReservationTrace } from "../src/lib/reservation-trace";
+import type { ReservationBody, ReservationListBody, VenueCreatedBody } from "./api-body";
 import { saturdayAhead } from "./dates";
+import { json } from "./json";
+import { must } from "./must";
 
 const DATE = saturdayAhead();
 const config = challengeConfigFromEnv();
@@ -31,7 +35,7 @@ async function signUp(email: string, name = "Staff"): Promise<string> {
     body: { name, email, password: "password123" },
     asResponse: true,
   });
-  return res.headers.get("set-cookie") as string;
+  return must(res.headers.get("set-cookie"), "the session cookie");
 }
 
 async function makeVenue(cookie: string): Promise<string> {
@@ -40,7 +44,7 @@ async function makeVenue(cookie: string): Promise<string> {
     headers: { Cookie: cookie, "Content-Type": "application/json" },
     body: JSON.stringify({ name: "Trace Venue" }),
   });
-  const id = (await res.json()).venue.id as string;
+  const id = (await json<VenueCreatedBody>(res)).venue.id;
   // Keys book in these tests, so the venue lets them (C82).
   await db.update(venues).set({ enabled: true, noticeAddress: "notices@example.com" }).where(eq(venues.id, id));
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
@@ -48,16 +52,6 @@ async function makeVenue(cookie: string): Promise<string> {
     ["a", "b", "c", "d"].map((n) => ({ id: `${id}-${n}`, venueId: id, name: n, seats: 4 })),
   );
   return id;
-}
-
-/** An entry of a reservation's trace, as the endpoint answers it. */
-interface TraceEntry {
-  type: string;
-  version: number;
-  channel: string;
-  actor: string | null;
-  recorded: boolean;
-  idempotencyKey: string;
 }
 
 /** Every object key and every string value of a JSON value, at any depth. */
@@ -92,17 +86,17 @@ describe("C65 reservation trace", () => {
     const created = await write(venueId, "/reservations", h, "k-create", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Ana", contact: "ana@example.com" },
     });
-    const { id } = await created.json();
+    const { id } = await json<ReservationBody>(created);
     await write(venueId, `/reservations/${id}/modify`, h, "k-modify", { partySize: 3 });
     await write(venueId, `/reservations/${id}/cancel`, h, "k-cancel", {});
 
     const res = await trace(venueId, id, { apikey: "reader-key" });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<ReservationTrace>(res);
     expect(body.reservationId).toBe(id);
     expect(Object.keys(body).sort()).toEqual(["entries", "reservationId"]);
     expect(strings(body).filter((v) => v.includes("@"))).toEqual([]);
-    expect(body.entries.map((e: TraceEntry) => [e.type, e.version, e.idempotencyKey])).toEqual([
+    expect(body.entries.map((e) => [e.type, e.version, e.idempotencyKey])).toEqual([
       ["created", 1, "k-create"],
       ["modified", 2, "k-modify"],
       ["cancelled", 3, "k-cancel"],
@@ -117,11 +111,11 @@ describe("C65 reservation trace", () => {
     const created = await write(venueId, "/reservations", { Cookie: cookie }, "s-create", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Luis", contact: "luis@example.com" },
     });
-    const { id } = await created.json();
+    const { id } = await json<ReservationBody>(created);
     await write(venueId, `/reservations/${id}/modify`, { Cookie: cookie }, "s-modify", { partySize: 3 });
-    const body = await (await trace(venueId, id, { Cookie: cookie })).json();
+    const body = await json<ReservationTrace>(await trace(venueId, id, { Cookie: cookie }));
     expect(Object.keys(body).sort()).toEqual(["entries", "reservationId"]);
-    expect(body.entries.map((e: TraceEntry) => [e.type, e.channel, e.actor, e.recorded])).toEqual([
+    expect(body.entries.map((e) => [e.type, e.channel, e.actor, e.recorded])).toEqual([
       ["created", "staff", "Marta Staff", true],
       ["modified", "staff", "Marta Staff", true],
     ]);
@@ -139,7 +133,7 @@ describe("C65 reservation trace", () => {
       headers: { Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: true }),
     });
-    const { bookingKey } = await enable.json();
+    const { bookingKey } = await json<{ bookingKey: string }>(enable);
     const widgetKey = crypto.randomUUID();
     const challenge = issueChallenge(config, bookingKey, Date.now() - 10_000);
     const booked = await app.request(`/v1/public/${bookingKey}/reservations`, {
@@ -152,14 +146,14 @@ describe("C65 reservation trace", () => {
       }),
     });
     expect(booked.status).toBe(200);
-    const agenda = await (
-      await app.request(`/v1/venues/${venueId}/agenda?date=${DATE}`, { headers: { Cookie: cookie } })
-    ).json();
-    const id = agenda.reservations[0].id;
-    const body = await (await trace(venueId, id, { Cookie: cookie })).json();
+    const agenda = await json<ReservationListBody>(
+      await app.request(`/v1/venues/${venueId}/agenda?date=${DATE}`, { headers: { Cookie: cookie } }),
+    );
+    const id = must(agenda.reservations[0], "the booked reservation").id;
+    const body = await json<ReservationTrace>(await trace(venueId, id, { Cookie: cookie }));
     expect(Object.keys(body).sort()).toEqual(["entries", "reservationId"]);
     expect(strings(body).filter((v) => v.includes("@"))).toEqual([]);
-    expect(body.entries.map((e: TraceEntry) => [e.type, e.idempotencyKey])).toEqual([["created", widgetKey]]);
+    expect(body.entries.map((e) => [e.type, e.idempotencyKey])).toEqual([["created", widgetKey]]);
   });
 
   it("returns reservation_not_found for an unknown id or another venue's reservation", async () => {
@@ -169,17 +163,17 @@ describe("C65 reservation trace", () => {
     const created = await write(venueA, "/reservations", { Cookie: cookie }, "iso-create", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Eva" },
     });
-    const { id } = await created.json();
+    const { id } = await json<ReservationBody>(created);
     for (const [venue, rid] of [[venueB, id], [venueA, "nope"]]) {
       const res = await trace(venue, rid, { Cookie: cookie });
       expect(res.status).toBe(404);
-      expect((await res.json()).code).toBe("reservation_not_found");
+      expect((await json(res)).code).toBe("reservation_not_found");
     }
   });
 });
 
 describe("C65 each entry's persisted origin", () => {
-  const origins = (body: { entries: TraceEntry[] }) => body.entries.map((e: TraceEntry) => [e.type, e.channel, e.actor, e.recorded]);
+  const origins = (body: ReservationTrace) => body.entries.map((e) => [e.type, e.channel, e.actor, e.recorded]);
 
   it("shows a key's create, a session's modify and a guest's cancel, each with its own channel and actor", async () => {
     const cookie = await signUp("trace-origin@example.com", "Marta Chef");
@@ -188,10 +182,10 @@ describe("C65 each entry's persisted origin", () => {
     const created = await write(venueId, "/reservations", { apikey: "origin-key" }, "o-create", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Ana", contact: "ana-o@example.com" },
     });
-    const { id } = await created.json();
+    const { id } = await json<ReservationBody>(created);
     expect((await write(venueId, `/reservations/${id}/modify`, { Cookie: cookie }, "o-modify", { partySize: 3 })).status).toBe(200);
     const link = await write(venueId, `/reservations/${id}/self-service-link`, { Cookie: cookie }, "o-link", {});
-    const { selfServiceToken } = await link.json();
+    const { selfServiceToken } = await json<{ selfServiceToken: string }>(link);
     const guestKey = crypto.randomUUID();
     const cancelled = await app.request("/v1/public/self-service/cancel", {
       method: "POST",
@@ -199,7 +193,7 @@ describe("C65 each entry's persisted origin", () => {
     });
     expect(cancelled.status).toBe(200);
 
-    const body = await (await trace(venueId, id, { Cookie: cookie })).json();
+    const body = await json<ReservationTrace>(await trace(venueId, id, { Cookie: cookie }));
     const rows = origins(body);
     expect(rows.map((r) => [r[0], r[1], r[3]])).toEqual([
       ["created", "api", true],
@@ -210,7 +204,7 @@ describe("C65 each entry's persisted origin", () => {
     expect(rows[1][2]).toBe("Marta Chef");
     expect(rows[2][2]).toBeNull();
     // The guest's key shows as the guest sent it, without the engine's `public:` prefix, on a booking a key made.
-    expect(body.entries.map((e: TraceEntry) => e.idempotencyKey)).toEqual(["o-create", "o-modify", guestKey]);
+    expect(body.entries.map((e) => e.idempotencyKey)).toEqual(["o-create", "o-modify", guestKey]);
     const text = JSON.stringify(body);
     expect(text).not.toContain("trace-origin@example.com");
     expect(text).not.toContain("ana-o@example.com");
@@ -224,10 +218,10 @@ describe("C65 each entry's persisted origin", () => {
     const created = await write(venueId, "/reservations", { apikey: "mcp-key", "X-OpenCovers-Channel": "mcp" }, "m-create", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Eva" },
     });
-    const { id } = await created.json();
+    const { id } = await json<ReservationBody>(created);
     await write(venueId, `/reservations/${id}/modify`, { apikey: "mcp-key" }, "m-modify", { partySize: 3 });
-    const body = await (await trace(venueId, id, { Cookie: cookie })).json();
-    expect(body.entries.map((e: TraceEntry) => e.channel)).toEqual(["mcp", "api"]);
+    const body = await json<ReservationTrace>(await trace(venueId, id, { Cookie: cookie }));
+    expect(body.entries.map((e) => e.channel)).toEqual(["mcp", "api"]);
     expect(body.entries[0].actor).toBe(body.entries[1].actor);
   });
 
@@ -235,20 +229,20 @@ describe("C65 each entry's persisted origin", () => {
     const owner = await signUp("trace-owner@example.com", "trace-owner@example.com");
     const venueId = await makeVenue(owner);
     const book = async (key: string) =>
-      (await (await write(venueId, "/reservations", { Cookie: owner }, key, {
+      (await json<ReservationBody>(await write(venueId, "/reservations", { Cookie: owner }, key, {
         date: DATE, time: "20:00", partySize: 2, guest: { name: "Luis" },
-      })).json()).id as string;
+      }))).id;
     const emailNamed = await book("n-create-1");
     const left = await signUp("trace-left@example.com", "Pedro Left");
     const [leftUser] = (await db.execute(sql`SELECT id FROM "user" WHERE email = 'trace-left@example.com'`)).rows as { id: string }[];
     await addMembership(db, leftUser.id, venueId, "write");
-    const leftId = (await (await write(venueId, "/reservations", { Cookie: left }, "n-create-2", {
+    const leftId = (await json<ReservationBody>(await write(venueId, "/reservations", { Cookie: left }, "n-create-2", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Eva" },
-    })).json()).id as string;
-    expect(origins(await (await trace(venueId, leftId, { Cookie: owner })).json())).toEqual([["created", "staff", "Pedro Left", true]]);
+    }))).id;
+    expect(origins(await json<ReservationTrace>(await trace(venueId, leftId, { Cookie: owner })))).toEqual([["created", "staff", "Pedro Left", true]]);
     await db.execute(sql`DELETE FROM venue_memberships WHERE user_id = ${leftUser.id}`);
-    expect(origins(await (await trace(venueId, emailNamed, { Cookie: owner })).json())).toEqual([["created", "staff", null, true]]);
-    expect(origins(await (await trace(venueId, leftId, { Cookie: owner })).json())).toEqual([["created", "staff", null, true]]);
+    expect(origins(await json<ReservationTrace>(await trace(venueId, emailNamed, { Cookie: owner })))).toEqual([["created", "staff", null, true]]);
+    expect(origins(await json<ReservationTrace>(await trace(venueId, leftId, { Cookie: owner })))).toEqual([["created", "staff", null, true]]);
   });
 
   it("reads an event stored without an origin as derived or unknown, without failing", async () => {
@@ -258,12 +252,12 @@ describe("C65 each entry's persisted origin", () => {
     const created = await write(venueId, "/reservations", { apikey: "legacy-key" }, "l-create", {
       date: DATE, time: "20:00", partySize: 2, guest: { name: "Eva" },
     });
-    const { id } = await created.json();
+    const { id } = await json<ReservationBody>(created);
     await write(venueId, `/reservations/${id}/modify`, { apikey: "legacy-key" }, "l-modify", { partySize: 3 });
     await db.update(events).set({ channel: null, actor: null }).where(eq(events.reservationId, id));
     const res = await trace(venueId, id, { Cookie: cookie });
     expect(res.status).toBe(200);
-    expect(origins(await res.json())).toEqual([
+    expect(origins(await json<ReservationTrace>(res))).toEqual([
       ["created", "api", null, false],
       ["modified", null, null, false],
     ]);

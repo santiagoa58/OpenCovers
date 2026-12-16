@@ -37,7 +37,9 @@ import {
 import { blocklistKeys, insertBlocklistEntry } from "../src/lib/blocklist";
 import { blocklistHash, normalizeContact } from "../src/lib/contact";
 import { formatEmailDay } from "../src/lib/email-messages";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { WAITLIST_CAPS } from "../src/lib/public-waitlist";
+import type { WaitlistEntry } from "../src/lib/waitlist";
 import { solve } from "../src/lib/public-challenge";
 import { addDays, isoWeekday } from "../src/lib/time";
 import {
@@ -56,11 +58,20 @@ import {
   readEntry,
   snapshot,
   staff,
-  staffList,
   today,
   TOKEN,
+  type JoinAnswer,
   type Venue,
 } from "./waitlist-helpers";
+import type {
+  PublicConfigBody,
+  PublicCreatedBody,
+  PublicDaysBody,
+  PublicWaitlistJoinedBody,
+  ReservationBody,
+  WaitlistGuestViewBody,
+} from "./api-body";
+import { json } from "./json";
 import { must } from "./must";
 
 beforeAll(async () => {
@@ -83,12 +94,17 @@ async function settle() {
 const mailTo = (address: string) => mail.sent.filter((m) => m.to === address);
 
 async function config(v: Venue) {
-  return (await app.request(`/v1/public/${v.key}`)).json();
+  return json<PublicConfigBody>(await app.request(`/v1/public/${v.key}`));
 }
 
 async function readSetting(v: Venue, apikey = v.admin) {
   const res = await app.request(`/v1/venues/${v.id}/online-booking`, { headers: { apikey } });
-  return (await res.json()).waitlistEnabled;
+  return (await json<OnlineBooking>(res)).waitlistEnabled;
+}
+
+async function staffEntries(v: Venue, date: string) {
+  const res = await staff(v, "GET", `/waitlist?date=${date}`, undefined, null);
+  return (await json<{ entries: WaitlistEntry[] }>(res)).entries;
 }
 
 async function footprint(venueId: string) {
@@ -110,12 +126,12 @@ const UNAVAILABLE = { code: "waitlist_unavailable", message: "waitlist_unavailab
 
 async function expectUnavailable(res: Response) {
   expect(res.status).toBe(409);
-  expect(await res.json()).toEqual(UNAVAILABLE);
+  expect(await json(res)).toEqual(UNAVAILABLE);
 }
 
 async function expectInvalid(res: Response) {
   expect(res.status).toBe(400);
-  expect(await res.json()).toEqual({ code: "invalid_request", message: "invalid_request", retryable: false });
+  expect(await json(res)).toEqual({ code: "invalid_request", message: "invalid_request", retryable: false });
 }
 
 describe("C68 public waitlist setting and config", () => {
@@ -127,7 +143,7 @@ describe("C68 public waitlist setting and config", () => {
     for (const key of [v.read, v.write]) {
       const res = await putOnline(v.id, key, { waitlistEnabled: true });
       expect(res.status).toBe(403);
-      expect((await res.json()).code).toBe("forbidden");
+      expect((await json(res)).code).toBe("forbidden");
     }
     const other = await makeVenue();
     expect((await putOnline(v.id, other.admin, { waitlistEnabled: true })).status).toBe(404);
@@ -136,7 +152,7 @@ describe("C68 public waitlist setting and config", () => {
 
   it("round-trips true and false, keeps the value on a PUT without it, and refuses a value that is not a boolean", async () => {
     const v = await makeVenue({ settings: { waitlistEnabled: false } });
-    expect((await (await putOnline(v.id, v.admin, { waitlistEnabled: true })).json()).waitlistEnabled).toBe(true);
+    expect((await json<OnlineBooking>(await putOnline(v.id, v.admin, { waitlistEnabled: true }))).waitlistEnabled).toBe(true);
     expect(await readSetting(v)).toBe(true);
     expect((await putOnline(v.id, v.admin, { maxPartySize: 6 })).status).toBe(200);
     expect(await readSetting(v)).toBe(true);
@@ -145,7 +161,7 @@ describe("C68 public waitlist setting and config", () => {
       expect(res.status, JSON.stringify(bad)).toBe(400);
     }
     expect(await readSetting(v)).toBe(true);
-    expect((await (await putOnline(v.id, v.admin, { waitlistEnabled: false })).json()).waitlistEnabled).toBe(false);
+    expect((await json<OnlineBooking>(await putOnline(v.id, v.admin, { waitlistEnabled: false }))).waitlistEnabled).toBe(false);
     expect(await readSetting(v)).toBe(false);
   });
 
@@ -188,7 +204,7 @@ describe("C68 public waitlist setting and config", () => {
     await expectUnavailable(await join(v.key, joinBody(v)));
     expect(await footprint(v.id)).toEqual(before);
     expect((await readEntry(first.token)).status).toBe(200);
-    expect((await staffList(v, ahead(10))).body.entries).toHaveLength(1);
+    expect(await staffEntries(v, ahead(10))).toHaveLength(1);
 
     // Email off: the same answer, and the link still works, also after online booking is off and the key rotates.
     const w = await makeVenue();
@@ -214,7 +230,7 @@ describe("C69 public waitlist join", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("set-cookie")).toBeNull();
-    const answer = await res.json();
+    const answer = await json<JoinAnswer>(res);
     expect(Object.keys(answer).sort()).toEqual(["entry", "waitlistToken"]);
     expect(answer.waitlistToken).toMatch(TOKEN);
     const [maybeLink] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.id, answer.waitlistToken.split(".")[0]));
@@ -228,8 +244,7 @@ describe("C69 public waitlist join", () => {
       guest: { contact: `${contact[0]}***@example.com` },
       linkExpiresAt: link.expiresAt.toISOString(),
     });
-    const list = await staffList(v, ahead(10));
-    expect(list.body.entries).toEqual([
+    expect(await staffEntries(v, ahead(10))).toEqual([
       {
         id: link.entryId,
         venueId: v.id,
@@ -266,15 +281,15 @@ describe("C69 public waitlist join", () => {
     const seen = new Set<string>();
     for (const partySize of [2, 6]) {
       const res = await app.request(`/v1/public/${v.key}/days?from=${addDays(start, -1)}&days=13&partySize=${partySize}`);
-      const { days } = await res.json();
-      for (const day of days as { date: string; status: string }[]) {
+      const { days } = await json<PublicDaysBody>(res);
+      for (const day of days) {
         seen.add(day.status);
         const answer = await join(v.key, joinBody(v, { date: day.date, partySize }));
         if (day.status === "available" || day.status === "full") {
           expect(answer.status, `${day.date} ${partySize} ${day.status}`).toBe(200);
         } else {
           expect(answer.status, `${day.date} ${partySize} ${day.status}`).toBe(409);
-          expect((await answer.json()).code).toBe("waitlist_unavailable");
+          expect((await json(answer)).code).toBe("waitlist_unavailable");
         }
       }
     }
@@ -389,7 +404,8 @@ describe("C69 public waitlist join", () => {
     const bad = joinBody(v, { emailConsent: false });
     const plain = await snapshot(await join(v.key, bad));
     expect(plain.headers).toContainEqual(["cache-control", "no-store"]);
-    for (const headers of [{ apikey: v.admin }, { cookie: "better-auth.session_token=abc" }]) {
+    const callers: Record<string, string>[] = [{ apikey: v.admin }, { cookie: "better-auth.session_token=abc" }];
+    for (const headers of callers) {
       expect(await snapshot(await join(v.key, bad, crypto.randomUUID(), headers))).toEqual(plain);
     }
     const ok = await join(v.key, joinBody(v), crypto.randomUUID(), { apikey: v.admin });
@@ -412,7 +428,7 @@ describe("C69 public waitlist join", () => {
     const res = await join(v.key, joinBody(v), crypto.randomUUID(), { cookie, apikey: v.admin });
     expect(res.status).toBe(200);
     expect(res.headers.get("set-cookie")).toBeNull();
-    const { waitlistToken } = await res.json();
+    const { waitlistToken } = await json<JoinAnswer>(res);
     expect(await snapshot(await readEntry(waitlistToken, { cookie }))).toEqual(await snapshot(await readEntry(waitlistToken)));
     const key = crypto.randomUUID();
     const left = await snapshot(await leave(waitlistToken, key, { cookie, apikey: v.admin }));
@@ -479,7 +495,7 @@ describe("C70 consent, contact and the join email", () => {
     expect(await db.select().from(guests).where(eq(guests.venueId, v.id))).toEqual([]);
     const booked = await staff(v, "POST", "/reservations", { date: ahead(10), time: "20:00", partySize: 2, guest: { name: "Ana", contact } });
     expect(booked.status).toBe(200);
-    expect((await booked.json()).guest.consent).toBe("unknown");
+    expect((await json<ReservationBody>(booked)).guest.consent).toBe("unknown");
   });
 
   it("sends one email after the commit with the venue, date, window, party and leave link, and no guest name", async () => {
@@ -682,7 +698,7 @@ describe("C72 guest blocklist on the public join", () => {
     const body = joinBody(v, { guest: { name: "Ana", contact } });
     const res = await join(v.key, body, key);
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ code: "booking_declined", message: "booking_declined", retryable: false });
+    expect(await json(res)).toEqual({ code: "booking_declined", message: "booking_declined", retryable: false });
     await settle();
     expect(await footprint(v.id)).toEqual(before);
     expect(mailTo(contact)).toHaveLength(0);
@@ -706,7 +722,7 @@ describe("C72 guest blocklist on the public join", () => {
     const made = [await joined(v, { date: ahead(3), guest }), await joined(v, { date: ahead(4), guest })];
     await blockContact(v, contact);
     // Entries already made are not changed.
-    for (const m of made) expect((await (await readEntry(m.token)).json()).status).toBe("waiting");
+    for (const m of made) expect((await json<WaitlistGuestViewBody>(await readEntry(m.token))).status).toBe("waiting");
     await expectUnavailable(await join(v.key, joinBody(v, { date: ahead(5), guest })));
     await expectUnavailable(await join(v.key, joinBody(v, { date: addDays(today(), -1), guest })));
     await expectInvalid(await join(v.key, joinBody(v, { guest, emailConsent: false })));
@@ -748,21 +764,21 @@ describe("C73 public waitlist idempotency", () => {
     // The challenge is spent, and then too old: the repeat still replays.
     const again = await join(v.key, first.body, first.key);
     expect(again.status).toBe(200);
-    expect(await again.json()).toEqual({ entry: first.answer.entry, waitlistToken: null });
+    expect(await json<PublicWaitlistJoinedBody>(again)).toEqual({ entry: first.answer.entry, waitlistToken: null });
     const old = challengeFor(v.key, Date.now() - 40 * 60_000);
     const late = await join(v.key, { ...first.body, challenge: old, solution: "0" }, first.key.toUpperCase());
     expect(late.status).toBe(200);
-    expect((await late.json()).waitlistToken).toBeNull();
+    expect((await json<PublicWaitlistJoinedBody>(late)).waitlistToken).toBeNull();
     // A different body returns the first entry.
     const different = await join(v.key, joinBody(v, { date: ahead(20), partySize: 4 }), first.key);
-    expect((await different.json()).entry).toEqual(first.answer.entry);
+    expect((await json<PublicWaitlistJoinedBody>(different)).entry).toEqual(first.answer.entry);
     await settle();
     expect(await footprint(v.id)).toEqual(before);
     expect(mailTo(contact)).toHaveLength(1);
     expect((await readEntry(first.token)).status).toBe(200);
     // The replay shows the entry as the guest now sees it.
     await staff(v, "POST", `/waitlist/${first.entryId}/cancel`);
-    expect((await (await join(v.key, first.body, first.key)).json()).entry.status).toBe("cancelled");
+    expect((await json<PublicWaitlistJoinedBody>(await join(v.key, first.body, first.key))).entry.status).toBe("cancelled");
   });
 
   it("makes one entry for concurrent joins with one key", async () => {
@@ -771,7 +787,7 @@ describe("C73 public waitlist idempotency", () => {
     const key = crypto.randomUUID();
     const answers = await Promise.all(Array.from({ length: 6 }, () => join(v.key, body, key)));
     expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
-    const bodies = await Promise.all(answers.map((r) => r.json()));
+    const bodies = await Promise.all(answers.map((r) => json<PublicWaitlistJoinedBody>(r)));
     expect(new Set(bodies.map((b) => JSON.stringify(b.entry))).size).toBe(1);
     expect(bodies.filter((b) => b.waitlistToken !== null)).toHaveLength(1);
     expect((await footprint(v.id)).waitlist).toBe(1);
@@ -799,7 +815,7 @@ describe("C73 public waitlist idempotency", () => {
       });
     const created = await create(createKey);
     expect(created.status).toBe(200);
-    const booking = (await created.json()).selfServiceToken as string;
+    const booking = must((await json<PublicCreatedBody>(created)).selfServiceToken, "selfServiceToken");
     const before = await footprint(v.id);
     await expectInvalid(await join(v.key, joinBody(v), createKey));
     expect(await footprint(v.id)).toEqual(before);
@@ -818,7 +834,7 @@ describe("C73 public waitlist idempotency", () => {
     });
     await expectInvalid(cancel);
     await expectInvalid(await leave(first.token, first.key));
-    expect((await (await readEntry(first.token)).json()).status).toBe("waiting");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(first.token))).status).toBe("waiting");
 
     const second = await joined(v);
     const leaveKey = crypto.randomUUID();

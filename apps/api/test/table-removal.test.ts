@@ -24,6 +24,7 @@ import {
 import { applySeatingPlan } from "../src/lib/seating-plan";
 import { addDays, localDateTime } from "../src/lib/time";
 import { PARK, dropParkTrigger, holdPark, installParkTrigger, parked, waitUntil } from "./event-park";
+import { json } from "./json";
 import { must } from "./must";
 
 // C81, ADR-0030: a table that a reservation still holds cannot be removed.
@@ -66,12 +67,12 @@ async function adminCookie(venueId: string, role: "admin" | "write" = "admin") {
     body: { name: "Staff", email: `tr-${++keyCount}@example.com`, password: "password123" },
     asResponse: true,
   });
-  const { user } = (await res.clone().json()) as { user: { id: string } };
+  const { user } = await json<{ user: { id: string } }>(res.clone());
   await addMembership(db, user.id, venueId, role);
-  return res.headers.get("set-cookie") as string;
+  return must(res.headers.get("set-cookie"), "the session cookie");
 }
 
-function request(venueId: string, path: string, who: Record<string, string>, method = "GET", body?: unknown) {
+function request(venueId: string, path: string, who: Record<string, string | undefined>, method = "GET", body?: unknown) {
   return app.request(`/v1/venues/${venueId}${path}`, {
     method,
     headers: { "content-type": "application/json", origin: "http://localhost:3000", "Idempotency-Key": key(), ...who },
@@ -201,7 +202,7 @@ describe("removing a table over HTTP (C81)", () => {
         details: { reservations: 2, nextDate: addDays(TODAY, 2) },
       });
     }
-    const list = (await (await request(v, "/tables", { cookie })).json()) as { tables: { id: string }[] };
+    const list = await json<{ tables: { id: string }[] }>(await request(v, "/tables", { cookie }));
     expect(list.tables.map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
   });
 
@@ -209,7 +210,7 @@ describe("removing a table over HTTP (C81)", () => {
     const v = await seedVenue();
     await book(v, TOMORROW);
     const res = await request(v, "/tables/t1", { cookie: await adminCookie(v) }, "DELETE");
-    expect(((await res.json()) as { message: string }).message).toBe(
+    expect((await json(res)).message).toBe(
       `1 reservation still holds this table. It is on ${TOMORROW}.`,
     );
   });
@@ -218,7 +219,7 @@ describe("removing a table over HTTP (C81)", () => {
     const v = await seedVenue();
     const res = await request(v, "/tables/t3", { cookie: await adminCookie(v) }, "DELETE");
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { tables: { id: string }[] }).tables.map((t) => t.id)).toEqual(["t1", "t2"]);
+    expect((await json<{ tables: { id: string }[] }>(res)).tables.map((t) => t.id)).toEqual(["t1", "t2"]);
   });
 
   it("is still for admins only, and says nothing of a held table to anyone else", async () => {
@@ -398,7 +399,7 @@ describe("a reservation left on a table that no longer exists", () => {
     expect((await getTableAvailability(db, v, TOMORROW, "12:00", 2)).map((t) => [t.id, t.available])).toEqual([["t2", true], ["t3", true]]);
     const slots = (await getAvailability(db, v, TOMORROW, 2))["all day"] ?? [];
     expect(slots.find((s) => s.time === "12:00")?.available).toBe(true);
-    expect((await explainSlot(db, v, { date: TOMORROW, time: "12:00", partySize: 2 })).available).toBe(true);
+    expect(must(await explainSlot(db, v, { date: TOMORROW, time: "12:00", partySize: 2 }), "an explanation").available).toBe(true);
     expect((await getPacing(db, v, TOMORROW))[0].slots.find((s) => s.time === "12:00")).toEqual({ time: "12:00", capacity: 6, covers: 2 });
 
     const cookie = await adminCookie(v);

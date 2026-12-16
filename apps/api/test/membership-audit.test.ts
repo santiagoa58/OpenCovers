@@ -8,6 +8,8 @@ import { auth } from "../src/lib/auth";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { runRetention } from "../src/lib/retention";
 import { createVenue } from "../src/lib/venue";
+import type { InvitationCreatedBody, SignUpAnswerBody } from "./api-body";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -44,7 +46,7 @@ async function signUp(headers?: Record<string, string>): Promise<Account> {
     headers: new Headers(headers),
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<SignUpAnswerBody>(res);
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
   const cookie = res.headers.get("set-cookie");
   if (!cookie) throw new Error("sign-up did not set a session cookie");
@@ -72,7 +74,7 @@ async function invite(
 ) {
   const res = await call(admin, "POST", `/v1/venues/${venueId}/invitations`, body);
   expect(res.status).toBe(201);
-  return (await res.json()).invitation as { id: string; token: string };
+  return (await json<InvitationCreatedBody>(res)).invitation;
 }
 
 const redeem = (who: Account, token: string) =>
@@ -172,7 +174,7 @@ describe("a change that does not happen writes no row", () => {
     const writer = await signUp();
     await addMembership(db, writer.id, "v1", "write");
     const stranger = await signUp();
-    expect((await (await remove(admin, "v1", admin.id)).json()).code).toBe("last_admin");
+    expect((await json(await remove(admin, "v1", admin.id))).code).toBe("last_admin");
     expect((await remove(admin, "v1", stranger.id)).status).toBe(404);
     expect((await remove(writer, "v1", admin.id)).status).toBe(403);
     expect(await rows()).toHaveLength(0);

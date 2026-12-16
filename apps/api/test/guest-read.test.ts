@@ -5,6 +5,9 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { guests, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { GuestDetailBody, GuestListBody, ReservationBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 let requestCounter = 0;
 let nextTable = 0;
@@ -39,13 +42,14 @@ async function book(venueId: string, date: string, name: string, contact: string
     body: { date, time, partySize: 2, tables: [String(nextTable)], guest: { name, contact } },
   });
   expect(res.status).toBe(200);
-  return (await res.json()) as { id: string; status: string; guest: { guestId: string } };
+  const reservation = await json<ReservationBody>(res);
+  return { ...reservation, guestId: must(reservation.guest.guestId, "the guest of the booking") };
 }
 
 async function listAll(venueId: string, query = "") {
   const res = await request(venueId, `/guests${query}`);
   expect(res.status).toBe(200);
-  return (await res.json()) as { guests: { id: string; name: string; email: string | null; phone: string | null; lastVisitAt: string }[]; nextCursor: string | null };
+  return json<GuestListBody>(res);
 }
 
 beforeAll(async () => {
@@ -69,11 +73,11 @@ describe("guest list and read", () => {
     expect(page.guests[0]).toMatchObject({ email: "eva@example.com", phone: null });
     expect(page.guests[1]).toMatchObject({ email: null, phone: "+34600123456" });
 
-    const res = await request(venueId, `/guests/${first.guest.guestId}`);
+    const res = await request(venueId, `/guests/${first.guestId}`);
     expect(res.status).toBe(200);
-    const guest = await res.json();
+    const guest = await json<GuestDetailBody>(res);
     expect(guest).toMatchObject({
-      id: first.guest.guestId,
+      id: first.guestId,
       name: "Eva",
       email: "eva@example.com",
       visitCount: 2,
@@ -83,7 +87,7 @@ describe("guest list and read", () => {
       ],
       mergedGuests: [],
     });
-    expect(new Date(guest.firstVisitAt) < new Date(guest.lastVisitAt)).toBe(true);
+    expect(new Date(must(guest.firstVisitAt, "the first visit")) < new Date(guest.lastVisitAt)).toBe(true);
   });
 
   it("filters by normalized contact and by name prefix", async () => {
@@ -133,9 +137,9 @@ describe("guest list and read", () => {
     for (let i = 0; i < 3; i++) await book(venueId, `2026-10-0${i + 1}`, `G${i}`, `g${i}@example.com`);
     const { nextCursor } = await listAll(venueId, "?limit=1");
     expect(nextCursor).not.toBeNull();
-    const foreign = await request("gr-cursor-other", `/guests?cursor=${encodeURIComponent(nextCursor as string)}`);
+    const foreign = await request("gr-cursor-other", `/guests?cursor=${encodeURIComponent(must(nextCursor, "a next cursor"))}`);
     expect(foreign.status).toBe(400);
-    expect((await foreign.json()).code).toBe("invalid_request");
+    expect((await json(foreign)).code).toBe("invalid_request");
     expect((await request(venueId, "/guests?limit=0")).status).toBe(400);
     expect((await request(venueId, "/guests?limit=abc")).status).toBe(400);
     expect((await request(venueId, `/guests?cursor=${venueId}:x:y`)).status).toBe(400);
@@ -147,9 +151,9 @@ describe("guest list and read", () => {
     const a = await book("gr-iso-a", "2026-10-01", "Lia", "lia@example.com");
     await book("gr-iso-b", "2026-10-01", "Max", "max@example.com");
 
-    const foreign = await request("gr-iso-b", `/guests/${a.guest.guestId}`);
+    const foreign = await request("gr-iso-b", `/guests/${a.guestId}`);
     expect(foreign.status).toBe(404);
-    expect((await foreign.json()).code).toBe("guest_not_found");
+    expect((await json(foreign)).code).toBe("guest_not_found");
     expect((await listAll("gr-iso-b", "?contact=lia@example.com")).guests).toEqual([]);
     expect((await listAll("gr-iso-b")).guests.map((g) => g.email)).toEqual(["max@example.com"]);
     expect((await request("gr-iso-a", "/guests", { key: "read-gr-iso-b" })).status).toBe(404);
@@ -161,11 +165,11 @@ describe("guest list and read", () => {
     const kept = await book(venueId, "2026-10-01", "Kept", "kept@example.com");
     const absorbed = await book(venueId, "2026-10-02", "Absorbed", "absorbed@example.com");
     const cleared = await book(venueId, "2026-10-03", "Cleared", "cleared@example.com");
-    await db.update(guests).set({ mergedInto: kept.guest.guestId }).where(eq(guests.id, absorbed.guest.guestId));
-    await db.update(guests).set({ email: null, phone: null, name: "" }).where(eq(guests.id, cleared.guest.guestId));
+    await db.update(guests).set({ mergedInto: kept.guestId }).where(eq(guests.id, absorbed.guestId));
+    await db.update(guests).set({ email: null, phone: null, name: "" }).where(eq(guests.id, cleared.guestId));
 
-    expect((await listAll(venueId)).guests.map((g) => g.id)).toEqual([kept.guest.guestId]);
-    expect((await request(venueId, `/guests/${absorbed.guest.guestId}`)).status).toBe(404);
-    expect((await request(venueId, `/guests/${cleared.guest.guestId}`)).status).toBe(404);
+    expect((await listAll(venueId)).guests.map((g) => g.id)).toEqual([kept.guestId]);
+    expect((await request(venueId, `/guests/${absorbed.guestId}`)).status).toBe(404);
+    expect((await request(venueId, `/guests/${cleared.guestId}`)).status).toBe(404);
   });
 });

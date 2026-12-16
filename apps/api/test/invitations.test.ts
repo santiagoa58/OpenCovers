@@ -10,7 +10,9 @@ import { auth } from "../src/lib/auth";
 import { addMembership, getMembership, type Role } from "../src/lib/memberships";
 import { runRetention } from "../src/lib/retention";
 import { createVenue } from "../src/lib/venue";
+import type { InvitationCreatedBody, InvitationListBody, InvitationRevokedBody, SignUpAnswerBody, VenueListBody } from "./api-body";
 import { credentialsOf } from "./credentials";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -42,7 +44,7 @@ async function signUp(headers?: Record<string, string>): Promise<Account> {
     headers: new Headers(headers),
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<SignUpAnswerBody>(res);
   if (!res.ok) {
     throw Object.assign(new Error("sign-up refused"), {
       status: res.status === 403 ? "FORBIDDEN" : String(res.status),
@@ -87,7 +89,7 @@ async function invite(
 ) {
   const res = await call(admin, "POST", `/v1/venues/${venueId}/invitations`, body);
   expect(res.status).toBe(201);
-  return (await res.json()).invitation as { id: string; token: string } & Record<string, unknown>;
+  return (await json<InvitationCreatedBody>(res)).invitation;
 }
 
 function redeem(who: Account | null, token: string) {
@@ -112,7 +114,7 @@ describe("create", () => {
       email: "Maria@Example.com",
     });
     expect(res.status).toBe(201);
-    const { invitation } = await res.json();
+    const { invitation } = await json<InvitationCreatedBody>(res);
     expect(invitation).toMatchObject({
       role: "write",
       email: "maria@example.com",
@@ -161,7 +163,7 @@ describe("create", () => {
     const admin = await adminOf("v1");
     const res = await call(admin, "POST", "/v1/venues/v1/invitations", body);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     expect(await db.select().from(invitations)).toHaveLength(0);
   });
 });
@@ -183,10 +185,8 @@ describe("list", () => {
 
     const res = await call(admin, "GET", "/v1/venues/v1/invitations");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    const status = Object.fromEntries(
-      body.invitations.map((i: { id: string; status: string }) => [i.id, i.status]),
-    );
+    const body = await json<InvitationListBody>(res);
+    const status = Object.fromEntries(body.invitations.map((i) => [i.id, i.status]));
     expect(status).toEqual({
       [pending.id]: "pending",
       [revoked.id]: "revoked",
@@ -198,7 +198,7 @@ describe("list", () => {
       expect(text).not.toContain(t.token.split(".")[1]);
     }
     expect(text).not.toMatch(/token|hash/i);
-    const created = body.invitations.map((i: { createdAt: string }) => i.createdAt);
+    const created = body.invitations.map((i) => i.createdAt);
     expect([...created].sort().reverse()).toEqual(created);
   });
 });
@@ -209,13 +209,13 @@ describe("revoke", () => {
     const created = await invite(admin, "v1");
     const first = await call(admin, "DELETE", `/v1/venues/v1/invitations/${created.id}`);
     expect(first.status).toBe(200);
-    expect((await first.json()).invitation.status).toBe("revoked");
+    expect((await json<InvitationRevokedBody>(first)).invitation.status).toBe("revoked");
     const again = await call(admin, "DELETE", `/v1/venues/v1/invitations/${created.id}`);
     expect(again.status).toBe(200);
     const guest = await signUp();
     const res = await redeem(guest, created.token);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_invitation");
+    expect((await json(res)).code).toBe("invalid_invitation");
     expect(await getMembership(db, guest.id, "v1")).toBeNull();
   });
 
@@ -226,7 +226,7 @@ describe("revoke", () => {
     expect((await redeem(guest, created.token)).status).toBe(200);
     const res = await call(admin, "DELETE", `/v1/venues/v1/invitations/${created.id}`);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("invitation_redeemed");
+    expect((await json(res)).code).toBe("invitation_redeemed");
     expect((await getMembership(db, guest.id, "v1"))?.role).toBe("write");
   });
 
@@ -234,7 +234,7 @@ describe("revoke", () => {
     const admin = await adminOf("v1");
     const res = await call(admin, "DELETE", "/v1/venues/v1/invitations/nope");
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("invitation_not_found");
+    expect((await json(res)).code).toBe("invitation_not_found");
   });
 
   it("refuses a revoke that races a redemption, never both", async () => {
@@ -285,7 +285,7 @@ describe("redeem for an existing account", () => {
     const other = await signUp();
     const reuse = await redeem(other, created.token);
     expect(reuse.status).toBe(400);
-    expect((await reuse.json()).code).toBe("invalid_invitation");
+    expect((await json(reuse)).code).toBe("invalid_invitation");
     expect(await getMembership(db, other.id, "v1")).toBeNull();
     const row = (await db.select().from(invitations))[0];
     expect(row.redeemedBy).toBe(guest.id);
@@ -319,7 +319,7 @@ describe("redeem for an existing account", () => {
     const guest = await signUp();
     const res = await call(guest, "POST", "/v1/invitations/redeem", body);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
   });
 
   it("refuses an expired invitation", async () => {
@@ -332,7 +332,7 @@ describe("redeem for an existing account", () => {
     const guest = await signUp();
     const res = await redeem(guest, created.token);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_invitation");
+    expect((await json(res)).code).toBe("invalid_invitation");
     expect(await getMembership(db, guest.id, "v1")).toBeNull();
   });
 
@@ -357,7 +357,7 @@ describe("redeem for an existing account", () => {
     });
     const refused = await redeem(intruder, created.token);
     expect(refused.status).toBe(400);
-    expect((await refused.json()).code).toBe("invalid_invitation");
+    expect((await json(refused)).code).toBe("invalid_invitation");
     expect(await getMembership(db, intruder.id, "v1")).toBeNull();
     expect((await redeem(target, created.token)).status).toBe(200);
   });
@@ -405,7 +405,7 @@ describe("redeem by signing up", () => {
     expect(stored.redeemedBy).toBe(guest.id);
 
     const list = await call(guest, "GET", "/v1/venues");
-    expect((await list.json()).venues).toHaveLength(1);
+    expect((await json<VenueListBody>(list)).venues).toHaveLength(1);
   });
 
   it("still refuses sign-up without an invitation when closed", async () => {
@@ -440,7 +440,7 @@ describe("redeem by signing up", () => {
       body: JSON.stringify({ name: "New", email: "new@example.com", password: "password123" }),
     });
     expect(res.status).toBe(200);
-    const { user: created2 } = await res.json();
+    const { user: created2 } = await json<SignUpAnswerBody>(res);
     expect((await getMembership(db, created2.id, "v1"))?.role).toBe("admin");
   });
 
@@ -499,7 +499,7 @@ describe("redeem by signing up", () => {
       asResponse: true,
     });
     expect(res.status).toBe(200);
-    const { user: maria } = await res.json();
+    const { user: maria } = await json<SignUpAnswerBody>(res);
     expect((await getMembership(db, maria.id, "v1"))?.role).toBe("read");
   });
 
@@ -531,7 +531,7 @@ describe("who can invite", () => {
       const revoke = await call(staff, "DELETE", `/v1/venues/v1/invitations/${existing.id}`);
       for (const res of [create, list, revoke]) {
         expect(res.status).toBe(403);
-        expect((await res.json()).code).toBe("forbidden");
+        expect((await json(res)).code).toBe("forbidden");
       }
     }
     const rows = await db.select().from(invitations);
@@ -603,17 +603,17 @@ describe("venue isolation", () => {
     const adminB = await adminOf("vb");
     const forA = await invite(adminA, "va", { role: "write", email: "a@example.com" });
 
-    const listB = await (await call(adminB, "GET", "/v1/venues/vb/invitations")).json();
+    const listB = await json<InvitationListBody>(await call(adminB, "GET", "/v1/venues/vb/invitations"));
     expect(listB.invitations).toEqual([]);
 
     const revoke = await call(adminB, "DELETE", `/v1/venues/vb/invitations/${forA.id}`);
     expect(revoke.status).toBe(404);
-    expect((await revoke.json()).code).toBe("invitation_not_found");
+    expect((await json(revoke)).code).toBe("invitation_not_found");
     expect((await db.select().from(invitations))[0].revokedAt).toBeNull();
 
     const intoB = await call(adminA, "POST", "/v1/venues/vb/invitations", { role: "read" });
     expect(intoB.status).toBe(404);
-    expect((await intoB.json()).code).toBe("venue_not_found");
+    expect((await json(intoB)).code).toBe("venue_not_found");
     expect(await db.select().from(invitations)).toHaveLength(1);
   });
 
@@ -748,7 +748,7 @@ describe("check", () => {
     for (const token of [undefined, "", 7, null]) {
       const res = await check(token);
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
   });
 

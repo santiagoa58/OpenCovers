@@ -180,11 +180,11 @@ describe("reservations", () => {
     await seedVenue("status");
     const created = await createReservation(db, "status", input, "k1");
     if (!created.ok) throw new Error("create failed");
-    const seated = await setStatus(db, "status", created.id, "seated", "k2");
+    const seated = await setStatus(db, "status", created.id, "seated", "k2", null);
     expect(seated).toEqual({ ok: true, id: created.id, version: 2 });
-    const attended = await setStatus(db, "status", created.id, "attended", "k3");
+    const attended = await setStatus(db, "status", created.id, "attended", "k3", null);
     expect(attended).toEqual({ ok: true, id: created.id, version: 3 });
-    const invalid = await setStatus(db, "status", created.id, "no_show", "k4");
+    const invalid = await setStatus(db, "status", created.id, "no_show", "k4", null);
     expect(invalid).toEqual({ ok: false, code: "invalid_transition" });
   });
 
@@ -220,9 +220,9 @@ describe("reservations", () => {
     await seedVenue("cancel");
     const created = await createReservation(db, "cancel", input, "k1");
     if (!created.ok) throw new Error("create failed");
-    const cancel = await cancelReservation(db, "cancel", created.id, "k2");
+    const cancel = await cancelReservation(db, "cancel", created.id, "k2", null);
     expect(cancel.ok).toBe(true);
-    const again = await cancelReservation(db, "cancel", created.id, "k3");
+    const again = await cancelReservation(db, "cancel", created.id, "k3", null);
     expect(again).toEqual({ ok: false, code: "already_cancelled" });
   });
 
@@ -274,7 +274,7 @@ describe("reservations", () => {
     const reserved = (await getFloorPlan(db, "floor-state", "2026-11-12", "19:30")).find((t) => t.id === "1");
     expect(reserved).toMatchObject({ state: "reserved", occupied: true, guestName: "Ana", time: "19:00", until: "21:00", next: { guestName: "Ben", time: "21:00" } });
 
-    expect((await setStatus(db, "floor-state", first.id, "seated", "k3")).ok).toBe(true);
+    expect((await setStatus(db, "floor-state", first.id, "seated", "k3", null)).ok).toBe(true);
     const seated = (await getFloorPlan(db, "floor-state", "2026-11-12", "19:30")).find((t) => t.id === "1");
     expect(seated).toMatchObject({ state: "seated", occupied: true, reservationId: first.id, until: "21:00" });
     expect(seated?.overdue).toBeUndefined();
@@ -290,8 +290,8 @@ describe("reservations", () => {
     const second = await createReservation(db, "floor-live", { ...input, time: "21:00", tableIds: ["1"], guestName: "Ben" }, "k2");
     const early = await createReservation(db, "floor-live", { ...input, time: "21:00", tableIds: ["2"], guestName: "Cleo" }, "k3");
     if (!first.ok || !second.ok || !early.ok) throw new Error("create failed");
-    expect((await setStatus(db, "floor-live", first.id, "seated", "k4")).ok).toBe(true);
-    expect((await setStatus(db, "floor-live", early.id, "seated", "k5")).ok).toBe(true);
+    expect((await setStatus(db, "floor-live", first.id, "seated", "k4", null)).ok).toBe(true);
+    expect((await setStatus(db, "floor-live", early.id, "seated", "k5", null)).ok).toBe(true);
     // 21:10 in Madrid (UTC+1 in November): Ana's table time ended at 21:00 and Ben's has begun.
     const now = new Date("2026-11-12T20:10:00Z");
 
@@ -313,7 +313,7 @@ describe("reservations", () => {
       .toMatchObject({ state: "free", next: { reservationId: early.id } });
 
     // Ending the visit frees the table for the party that is waiting.
-    expect((await setStatus(db, "floor-live", first.id, "attended", "k6")).ok).toBe(true);
+    expect((await setStatus(db, "floor-live", first.id, "attended", "k6", null)).ok).toBe(true);
     expect((await getFloorPlan(db, "floor-live", undefined, undefined, { now })).find((t) => t.id === "1"))
       .toMatchObject({ state: "reserved", reservationId: second.id });
   });

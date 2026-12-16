@@ -8,6 +8,7 @@ import {
   rulesFor,
   type RateLimitOptions,
 } from "../src/lib/rate-limit";
+import { json } from "./json";
 
 type Env = Record<string, string | undefined>;
 
@@ -25,10 +26,10 @@ interface Call {
   headers?: Record<string, string>;
 }
 
-function call(app: Hono, method: string, path: string, opts: Call = {}) {
+async function call(app: Hono, method: string, path: string, opts: Call = {}) {
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.ip) headers["x-forwarded-for"] = opts.ip;
-  return app.request(path, { method, headers }, {
+  return await app.request(path, { method, headers }, {
     incoming: { socket: { remoteAddress: opts.socket ?? "10.0.0.1" } },
   });
 }
@@ -298,7 +299,7 @@ describe("keys", () => {
     const refused = await call(app, "POST", SIGN_IN, { ip: "203.0.113.50" });
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe("55");
-    expect((await refused.json()).code).toBe("rate_limited");
+    expect((await json(refused)).code).toBe("rate_limited");
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/auth/));
     expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.1" })).status).toBe(200);
     now = 60_000;
@@ -438,7 +439,7 @@ describe("what is limited", () => {
     expect((await call(app, "POST", "/v1/venues", { ip: "203.0.113.51" })).status).toBe(200);
     const res = await call(app, "POST", "/v1/venues", { ip: "203.0.113.50" });
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect((await res.json()).code).toBe("rate_limited");
+    expect((await json(res)).code).toBe("rate_limited");
   });
 
   it("does not limit reads of venues or other venue routes", async () => {

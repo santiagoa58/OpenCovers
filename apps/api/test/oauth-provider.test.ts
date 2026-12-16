@@ -16,6 +16,7 @@ import { migrateDb } from "../src/db/migrate";
 import { oauthAccessToken, oauthClient, oauthRefreshToken, user } from "../src/db/schema";
 import { auth, createAuth, metadataFetcher } from "../src/lib/auth";
 import { MCP_SCOPES } from "../src/lib/mcp-remote";
+import { json } from "./json";
 import { must } from "./must";
 
 const ORIGIN = "http://localhost:3000";
@@ -121,7 +122,7 @@ async function approve(handler: Handler, cookie: string, consentLocation: string
       body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
     }),
   );
-  const body = await res.json();
+  const body = await json<{ url: string }>(res);
   if (!res.ok) throw new Error(`consent refused: ${JSON.stringify(body)}`);
   return new URL(body.url);
 }
@@ -135,6 +136,17 @@ interface TokenBody {
   error: string;
 }
 
+/** The authorization server metadata, as far as these tests read it. */
+interface AuthServerMetadata {
+  issuer: string;
+  code_challenge_methods_supported: string[];
+  authorization_response_iss_parameter_supported: boolean;
+  client_id_metadata_document_supported: boolean;
+  registration_endpoint?: string;
+  scopes_supported: string[];
+  grant_types_supported: string[];
+}
+
 async function token(handler: Handler, form: Record<string, string>): Promise<{ status: number; body: TokenBody }> {
   const res = await handler(
     new Request(`${ORIGIN}/api/auth/oauth2/token`, {
@@ -143,7 +155,7 @@ async function token(handler: Handler, form: Record<string, string>): Promise<{ 
       body: new URLSearchParams(form),
     }),
   );
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: await json<TokenBody>(res) };
 }
 
 async function codeFor(handler: Handler, cookie: string, clientId: string, scope: string, challenge: string) {
@@ -181,7 +193,7 @@ describe("authorization server metadata", () => {
   it("advertises S256 only, iss in the response, client metadata documents, no registration, two scopes", async () => {
     const res = await app.request("/.well-known/oauth-authorization-server/api/auth");
     expect(res.status).toBe(200);
-    const meta = await res.json();
+    const meta = await json<AuthServerMetadata>(res);
     expect(meta.issuer).toBe(ISSUER);
     expect(meta.code_challenge_methods_supported).toEqual(["S256"]);
     expect(meta.authorization_response_iss_parameter_supported).toBe(true);

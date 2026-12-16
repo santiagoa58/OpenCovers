@@ -9,6 +9,7 @@ import { auth } from "../src/lib/auth";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
 import { credentialsOf } from "./credentials";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -41,7 +42,7 @@ async function signUp(): Promise<Account> {
     },
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<{ user: { id: string } }>(res);
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
   const cookie = res.headers.get("set-cookie");
   if (!cookie) throw new Error("sign-up did not set a session cookie");
@@ -88,7 +89,9 @@ async function rolesOf(venueId: string): Promise<Record<string, string>> {
 const adminCount = async (venueId: string) =>
   Object.values(await rolesOf(venueId)).filter((r) => r === "admin").length;
 
-const auditOf = (venueId: string, action: string) =>
+type AuditAction = (typeof membershipAudit.$inferSelect)["action"];
+
+const auditOf = (venueId: string, action: AuditAction) =>
   db
     .select()
     .from(membershipAudit)
@@ -104,7 +107,7 @@ describe("role change", () => {
 
     const up = await setRole(admin, "v1", member.id, "admin");
     expect(up.status).toBe(200);
-    expect(await up.json()).toEqual({ member: { userId: member.id, role: "admin" } });
+    expect(await json(up)).toEqual({ member: { userId: member.id, role: "admin" } });
     expect((await call(member, "GET", "/v1/venues/v1/members")).status).toBe(200);
 
     const down = await setRole(admin, "v1", member.id, "read");
@@ -120,7 +123,7 @@ describe("role change", () => {
     expect((await setRole(admin, "v1", member.id, "write")).status).toBe(200);
     const again = await setRole(admin, "v1", member.id, "write");
     expect(again.status).toBe(200);
-    expect(await again.json()).toEqual({ member: { userId: member.id, role: "write" } });
+    expect(await json(again)).toEqual({ member: { userId: member.id, role: "write" } });
 
     const rows = await auditOf("v1", "role_changed");
     expect(rows).toHaveLength(1);
@@ -138,7 +141,7 @@ describe("role change", () => {
     for (const role of ["owner", "", 1, undefined]) {
       const res = await setRole(admin, "v1", member.id, role);
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     expect((await rolesOf("v1"))[member.id]).toBe("read");
   });
@@ -152,7 +155,7 @@ describe("role change", () => {
     for (const who of [writer, { apikey: KEY }]) {
       const res = await setRole(who, "v1", member.id, "admin");
       expect(res.status).toBe(403);
-      expect((await res.json()).code).toBe("forbidden");
+      expect((await json(res)).code).toBe("forbidden");
     }
     expect((await setRole(null, "v1", member.id, "admin")).status).toBe(401);
     expect((await rolesOf("v1"))[member.id]).toBe("read");
@@ -167,15 +170,15 @@ describe("role change", () => {
 
     const outsider = await setRole(otherAdmin, "v1", inV1.id, "admin");
     expect(outsider.status).toBe(404);
-    expect((await outsider.json()).code).toBe("venue_not_found");
+    expect((await json(outsider)).code).toBe("venue_not_found");
 
     const foreign = await setRole(admin, "v1", inV2.id, "admin");
     expect(foreign.status).toBe(404);
-    expect((await foreign.json()).code).toBe("member_not_found");
+    expect((await json(foreign)).code).toBe("member_not_found");
     expect((await rolesOf("v2"))[inV2.id]).toBe("read");
 
     const unknown = await setRole(admin, "v1", "nobody", "admin");
-    expect((await unknown.json()).code).toBe("member_not_found");
+    expect((await json(unknown)).code).toBe("member_not_found");
   });
 
   it("never leaves a venue without an admin", async () => {
@@ -184,7 +187,7 @@ describe("role change", () => {
 
     const res = await setRole(admin, "v1", admin.id, "read");
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("last_admin");
+    expect((await json(res)).code).toBe("last_admin");
     expect((await rolesOf("v1"))[admin.id]).toBe("admin");
     expect(await auditOf("v1", "role_changed")).toHaveLength(0);
   });
@@ -244,7 +247,7 @@ describe("creator transfer", () => {
 
     const res = await transfer(o, target.id);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ creator: { userId: target.id } });
+    expect(await json(res)).toEqual({ creator: { userId: target.id } });
     expect(await creators()).toEqual([target.id]);
 
     process.env.SIGNUP = "first-user";
@@ -261,9 +264,9 @@ describe("creator transfer", () => {
     await createVenue(db, o.id, { id: "v1", name: "v1" });
     const other = await memberOf("v1", "admin");
     const mine = await call(o, "GET", "/v1/account");
-    expect(await mine.json()).toEqual({ account: { userId: o.id, isCreator: true } });
+    expect(await json(mine)).toEqual({ account: { userId: o.id, isCreator: true } });
     const theirs = await call(other, "GET", "/v1/account");
-    expect((await theirs.json()).account.isCreator).toBe(false);
+    expect((await json<{ account: { isCreator: boolean } }>(theirs)).account.isCreator).toBe(false);
     expect((await call(null, "GET", "/v1/account")).status).toBe(401);
   });
 
@@ -283,7 +286,7 @@ describe("creator transfer", () => {
     const reader = await memberOf("v1", "read");
     const res = await transfer(admin, reader.id);
     expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("forbidden");
+    expect((await json(res)).code).toBe("forbidden");
     expect(await creators()).toEqual([o.id]);
   });
 
@@ -305,7 +308,7 @@ describe("creator transfer", () => {
     for (const userId of [stranger.id, elsewhere.id, "nobody"]) {
       const res = await transfer(o, userId);
       expect(res.status).toBe(404);
-      expect((await res.json()).code).toBe("member_not_found");
+      expect((await json(res)).code).toBe("member_not_found");
     }
     expect(await creators()).toEqual([o.id]);
   });

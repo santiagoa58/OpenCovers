@@ -5,6 +5,9 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { VenueConfig } from "../src/lib/venue";
+import type { ReservationBody } from "./api-body";
+import { json } from "./json";
 
 const NOON_MADRID = new Date("2026-11-10T12:00:00Z");
 const TODAY = "2026-11-10";
@@ -154,7 +157,7 @@ describe("the config", () => {
     ]) {
       const response = await setConfig(venueId, body);
       expect(response.status, JSON.stringify(body)).toBe(400);
-      expect((await response.json()).code).toBe("invalid_request");
+      expect((await json(response)).code).toBe("invalid_request");
     }
     expect(await getConfig(venueId)).toMatchObject({
       leadTimeMinutes: 15,
@@ -201,7 +204,7 @@ describe("the config", () => {
         "2026-12-30",
       ],
     });
-    expect((await res.json()).blockedDates).toEqual([
+    expect((await json<VenueConfig>(res)).blockedDates).toEqual([
       { from: "2026-12-20", to: "2026-12-25" },
       { from: "2026-12-30", to: "2026-12-30" },
     ]);
@@ -247,7 +250,7 @@ describe("the config", () => {
     for (const body of bad) {
       const res = await setConfig(venueId, body);
       expect(res.status, JSON.stringify(body).slice(0, 80)).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     expect(await getConfig(venueId)).toMatchObject({
       maxAdvanceDays: 30,
@@ -354,7 +357,7 @@ describe("blocked dates", () => {
 
   it("leaves a booking made before the block alone, and lets other fields change", async () => {
     const venueId = await seedVenue();
-    const id = (await (await book(venueId, "2026-12-25", { partySize: 2 })).json()).id as string;
+    const id = (await json<ReservationBody>(await book(venueId, "2026-12-25", { partySize: 2 }))).id;
     await setConfig(venueId, { blockedDates: ["2026-12-25"] });
     const res = await call(venueId, `/reservations/${id}/modify`, { method: "POST", body: { partySize: 3, commentary: "window" } });
     expect(res.status).toBe(200);
@@ -388,12 +391,12 @@ describe("the per-guest daily cap", () => {
 
   it("does not count cancelled bookings, and counts a seated one", async () => {
     const venueId = await seedVenue({ maxActivePerGuestPerDay: 1 });
-    const id = (await (await bookFor(venueId, "2026-11-12")).json()).id as string;
+    const id = (await json<ReservationBody>(await bookFor(venueId, "2026-11-12"))).id;
     await expectRefused(await bookFor(venueId, "2026-11-12", GUEST, "19:00"), 409, "guest_booking_limit");
     expect((await call(venueId, `/reservations/${id}/cancel`, { method: "POST" })).status).toBe(200);
     const again = await bookFor(venueId, "2026-11-12", GUEST, "19:00");
     expect(again.status).toBe(200);
-    const next = (await again.json()).id as string;
+    const next = (await json<ReservationBody>(again)).id;
     expect((await call(venueId, `/reservations/${next}/status`, { method: "POST", body: { status: "seated" } })).status).toBe(200);
     await expectRefused(await bookFor(venueId, "2026-11-12", GUEST, "22:00"), 409, "guest_booking_limit");
   });
@@ -451,17 +454,17 @@ describe("the per-guest daily cap", () => {
         headers: { apikey: `write-${venueId}`, "content-type": "application/json", "Idempotency-Key": "bp-replay" },
         body: JSON.stringify({ date: "2026-11-12", time: "21:00", partySize: 2, guest: { contact: GUEST } }),
       });
-    const first = await (await send()).json();
+    const first = await json<ReservationBody>(await send());
     const second = await send();
     expect(second.status).toBe(200);
-    expect((await second.json()).id).toBe(first.id);
+    expect((await json<ReservationBody>(second)).id).toBe(first.id);
   });
 
   it("never exceeds the cap under concurrent creates by one guest", async () => {
     const venueId = await seedVenue({ maxActivePerGuestPerDay: 2 });
     const times = ["19:00", "19:15", "19:30", "19:45", "20:00", "20:15", "20:30", "20:45"];
     const results = await Promise.all(times.map((time) => bookFor(venueId, "2026-11-12", GUEST, time)));
-    const bodies = await Promise.all(results.map(async (r) => ({ status: r.status, code: (await r.json()).code })));
+    const bodies = await Promise.all(results.map(async (r) => ({ status: r.status, code: (await json(r)).code })));
     expect(bodies.filter((b) => b.status === 200)).toHaveLength(2);
     expect(bodies.filter((b) => b.code === "guest_booking_limit")).toHaveLength(6);
     const rows = await db.select().from(reservations).where(eq(reservations.venueId, venueId));
@@ -487,7 +490,7 @@ describe("create, availability and the explanation agree", () => {
         const created = res.status === 200;
         expect(answer.available, `${date} ${time} explain`).toBe(created);
         expect(free, `${date} ${time} availability`).toBe(created);
-        if (!created) expect((await res.json()).code, `${date} ${time} code`).toBe(answer.reasons[0].code);
+        if (!created) expect((await json(res)).code, `${date} ${time} code`).toBe(answer.reasons[0].code);
         outcomes.add(created ? "created" : answer.reasons[0].code);
       }
     }

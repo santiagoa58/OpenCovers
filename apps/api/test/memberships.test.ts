@@ -11,6 +11,8 @@ import {
   listVenuesForUser,
 } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import type { VenueCreatedBody, VenueListBody } from "./api-body";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -71,14 +73,14 @@ describe("session auth over HTTP", () => {
       body: JSON.stringify({ name: "Casa Lola", timezone: "Europe/Madrid" }),
     });
     expect(create.status).toBe(201);
-    const { venue } = await create.json();
+    const { venue } = await json<VenueCreatedBody>(create);
     expect(venue.name).toBe("Casa Lola");
 
     const list = await app.request("/v1/venues", {
       headers: { Cookie: cookie },
     });
     expect(list.status).toBe(200);
-    const { venues } = await list.json();
+    const { venues } = await json<VenueListBody>(list);
     expect(venues).toHaveLength(1);
     expect(venues[0].id).toBe(venue.id);
     expect(venues[0].role).toBe("admin");
@@ -96,7 +98,7 @@ describe("session auth over HTTP", () => {
       headers: { Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify({ name: "Readonly" }),
     });
-    const { venue } = await create.json();
+    const { venue } = await json<VenueCreatedBody>(create);
 
     const agenda = await app.request(
       `/v1/venues/${venue.id}/agenda?date=2026-11-12`,

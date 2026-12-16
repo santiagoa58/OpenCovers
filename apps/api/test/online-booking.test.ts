@@ -7,8 +7,19 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, venueOnlineBooking, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-import { DEFAULT_BACKGROUND, DEFAULT_DARK_BACKGROUND, DEFAULT_DARK_TEXT, DEFAULT_TEXT } from "../src/lib/online-booking";
+import {
+  DEFAULT_BACKGROUND,
+  DEFAULT_DARK_BACKGROUND,
+  DEFAULT_DARK_TEXT,
+  DEFAULT_TEXT,
+  type OnlineBooking,
+  type Warning,
+} from "../src/lib/online-booking";
+import { json } from "./json";
 import { must } from "./must";
+
+/** What a save answers: the settings as stored, and the warnings of the save. */
+type SavedOnlineBooking = OnlineBooking & { warnings: Warning[] };
 
 const KEY = /^pk_[A-Za-z0-9_-]{22}$/;
 
@@ -36,16 +47,16 @@ beforeAll(async () => {
 });
 
 const url = (venue: string) => `/v1/venues/${venue}/online-booking`;
-const get = (venue: string, key: string) => app.request(url(venue), { headers: { apikey: key } });
-const put = (venue: string, key: string, body: unknown) =>
+const get = async (venue: string, key: string) => app.request(url(venue), { headers: { apikey: key } });
+const put = async (venue: string, key: string, body: unknown) =>
   app.request(url(venue), {
     method: "PUT",
     headers: { apikey: key, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-const rotate = (venue: string, key: string) =>
+const rotate = async (venue: string, key: string) =>
   app.request(`${url(venue)}/rotate-key`, { method: "POST", headers: { apikey: key } });
-const read = async (venue = "oa", key = "oa-admin") => (await get(venue, key)).json();
+const read = async (venue = "oa", key = "oa-admin") => json<OnlineBooking>(await get(venue, key));
 
 const contract = readFileSync(path.resolve(import.meta.dirname, "../../../docs/contract/openapi.yaml"), "utf8");
 function schemaBlock(name: string): string {
@@ -60,7 +71,7 @@ describe("online booking settings", () => {
     for (const key of ["oa-admin", "oa-write", "oa-read"]) {
       const res = await get("oa", key);
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({
+      expect(await json<OnlineBooking>(res)).toEqual({
         enabled: false,
         bookingKey: null,
         allowedOrigins: [],
@@ -95,7 +106,7 @@ describe("online booking settings", () => {
       .sort();
     const body = await read();
     expect(Object.keys(body).sort()).toEqual(required);
-    const saved = await (await put("oa", "oa-admin", { locale: "es" })).json();
+    const saved = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { locale: "es" }));
     expect(Object.keys(saved).sort()).toEqual([...required, "warnings"].sort());
     expect(saved.warnings).toEqual([]);
     const updateProps = schemaBlock("OnlineBookingUpdate");
@@ -131,7 +142,7 @@ describe("online booking settings", () => {
     };
     const res = await put("oa", "oa-admin", full);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ...full, bookingKey: null, warnings: [] });
+    expect(await json<SavedOnlineBooking>(res)).toEqual({ ...full, bookingKey: null, warnings: [] });
     expect(await read()).toEqual({ ...full, bookingKey: null });
     await put("oa", "oa-admin", { maxPartySize: 10 });
     expect(await read()).toEqual({ ...full, maxPartySize: 10, bookingKey: null });
@@ -163,7 +174,7 @@ describe("online booking settings", () => {
     const res = await put("oa", "oa-admin", {
       allowedOrigins: ["https://WWW.Example.com", "https://www.example.com", "https://a.example.com:8443"],
     });
-    expect((await res.json()).allowedOrigins).toEqual(["https://www.example.com", "https://a.example.com:8443"]);
+    expect((await json<SavedOnlineBooking>(res)).allowedOrigins).toEqual(["https://www.example.com", "https://a.example.com:8443"]);
     await put("oa", "oa-admin", { allowedOrigins: [] });
     expect((await read()).allowedOrigins).toEqual([]);
   });
@@ -291,7 +302,7 @@ describe("online booking settings", () => {
     for (const body of bad) {
       const res = await put("oa", "oa-admin", body);
       expect(res.status, JSON.stringify(body)).toBe(400);
-      expect((await res.json()).code, JSON.stringify(body)).toBe("invalid_request");
+      expect((await json(res)).code, JSON.stringify(body)).toBe("invalid_request");
     }
     const malformed = await app.request(url("oa"), {
       method: "PUT",
@@ -313,7 +324,7 @@ describe("online booking settings", () => {
       theme: { radius: 24 },
     });
     expect(res.status).toBe(200);
-    expect((await res.json()).bookingKey).toBeNull();
+    expect((await json<SavedOnlineBooking>(res)).bookingKey).toBeNull();
     await put("oa", "oa-admin", {
       minPartySize: 1,
       maxPartySize: 8,
@@ -328,13 +339,13 @@ describe("online booking settings", () => {
   it("warns without refusing when the text contrast is below 4.5:1", async () => {
     const res = await put("oa", "oa-admin", { theme: { colors: { text: "#777777", background: "#888888" } } });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<SavedOnlineBooking>(res);
     expect(body.warnings).toHaveLength(1);
     expect(body.warnings[0]).toMatchObject({ code: "low_contrast" });
-    expect(body.warnings[0].ratio).toBeLessThan(4.5);
-    expect((await read()).theme.colors.text).toBe("#777777");
+    expect(must(body.warnings[0]).ratio).toBeLessThan(4.5);
+    expect((await read()).theme.colors?.text).toBe("#777777");
     const ok = await put("oa", "oa-admin", { theme: { colors: { text: "#000000", background: "#ffffff" } } });
-    expect((await ok.json()).warnings).toEqual([]);
+    expect((await json<SavedOnlineBooking>(ok)).warnings).toEqual([]);
     await put("oa", "oa-admin", { theme: null });
   });
 
@@ -343,50 +354,46 @@ describe("online booking settings", () => {
       theme: { colors: { primary: "#AA0000" }, darkColors: { background: "#101010", text: "#F0F0F0", primary: "#FF8877" } },
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<SavedOnlineBooking>(res);
     expect(body.theme).toEqual({
       colors: { primary: "#aa0000" },
       darkColors: { background: "#101010", text: "#f0f0f0", primary: "#ff8877" },
     });
     expect(body.warnings).toEqual([]);
     expect((await read()).theme).toEqual(body.theme);
-    const empty = await (await put("oa", "oa-admin", { theme: { darkColors: {} } })).json();
+    const empty = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { darkColors: {} } }));
     expect(empty.theme).toEqual({ darkColors: {} });
     expect(empty.warnings).toEqual([]);
-    expect((await (await put("oa", "oa-admin", { theme: { radius: 4 } })).json()).theme).toEqual({ radius: 4 });
+    expect((await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { radius: 4 } }))).theme).toEqual({ radius: 4 });
     await put("oa", "oa-admin", { theme: null });
   });
 
   it("saves a dark radius and a dark font on their own and reads them back", async () => {
     const res = await put("oa", "oa-admin", { theme: { radius: 4, font: "serif", darkRadius: 16, darkFont: "rounded" } });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<SavedOnlineBooking>(res);
     expect(body.theme).toEqual({ radius: 4, font: "serif", darkRadius: 16, darkFont: "rounded" });
     expect(body.warnings).toEqual([]);
     expect((await read()).theme).toEqual(body.theme);
-    const alone = await (await put("oa", "oa-admin", { theme: { darkRadius: 0 } })).json();
+    const alone = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { darkRadius: 0 } }));
     expect(alone.theme).toEqual({ darkRadius: 0 });
-    expect((await (await put("oa", "oa-admin", { theme: { darkFont: "serif" } })).json()).theme).toEqual({ darkFont: "serif" });
+    expect((await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { darkFont: "serif" } }))).theme).toEqual({ darkFont: "serif" });
     await put("oa", "oa-admin", { theme: null });
   });
 
   it("warns about the dark pair on its own, against the widget's dark built-in colors", async () => {
-    const light = await (await put("oa", "oa-admin", { theme: { colors: { background: "#222222" } } })).json();
+    const light = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { colors: { background: "#222222" } } }));
     expect(light.warnings).toEqual([expect.objectContaining({ code: "low_contrast", palette: "light" })]);
-    const bright = await (await put("oa", "oa-admin", { theme: { darkColors: { background: "#eeeeee" } } })).json();
+    const bright = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { darkColors: { background: "#eeeeee" } } }));
     expect(bright.warnings).toEqual([expect.objectContaining({ code: "low_contrast", palette: "dark" })]);
     expect(bright.warnings[0].message).toMatch(/^The dark text color/);
-    const dim = await (await put("oa", "oa-admin", { theme: { darkColors: { text: "#555555" } } })).json();
+    const dim = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { darkColors: { text: "#555555" } } }));
     expect(dim.warnings).toEqual([expect.objectContaining({ palette: "dark" })]);
-    const both = await (
-      await put("oa", "oa-admin", {
+    const both = await json<SavedOnlineBooking>(await put("oa", "oa-admin", {
         theme: { colors: { text: "#777777", background: "#888888" }, darkColors: { text: "#555555" } },
-      })
-    ).json();
+      }));
     expect(both.warnings.map((w: { palette: string }) => w.palette)).toEqual(["light", "dark"]);
-    const fine = await (
-      await put("oa", "oa-admin", { theme: { darkColors: { text: "#ffffff", background: "#000000" } } })
-    ).json();
+    const fine = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { darkColors: { text: "#ffffff", background: "#000000" } } }));
     expect(fine.warnings).toEqual([]);
     await put("oa", "oa-admin", { theme: null });
   });
@@ -394,16 +401,16 @@ describe("online booking settings", () => {
   it("checks a color the theme leaves out against the widget's built-in one", async () => {
     const dark = await put("oa", "oa-admin", { theme: { colors: { background: "#222222" } } });
     expect(dark.status).toBe(200);
-    expect((await dark.json()).warnings).toEqual([expect.objectContaining({ code: "low_contrast" })]);
-    const pale = await (await put("oa", "oa-admin", { theme: { colors: { text: "#eeeeee" } } })).json();
+    expect((await json<SavedOnlineBooking>(dark)).warnings).toEqual([expect.objectContaining({ code: "low_contrast" })]);
+    const pale = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { colors: { text: "#eeeeee" } } }));
     expect(pale.warnings).toEqual([expect.objectContaining({ code: "low_contrast" })]);
     expect(pale.theme).toEqual({ colors: { text: "#eeeeee" } });
-    const edge = await (await put("oa", "oa-admin", { theme: { colors: { text: "#767676" } } })).json();
+    const edge = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { colors: { text: "#767676" } } }));
     expect(edge.warnings).toEqual([]);
-    const below = await (await put("oa", "oa-admin", { theme: { colors: { text: "#777777" } } })).json();
+    const below = await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { colors: { text: "#777777" } } }));
     expect(below.warnings[0].ratio).toBe(4.48);
-    expect((await (await put("oa", "oa-admin", { theme: { radius: 4 } })).json()).warnings).toEqual([]);
-    expect((await (await put("oa", "oa-admin", { theme: null })).json()).warnings).toEqual([]);
+    expect((await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: { radius: 4 } }))).warnings).toEqual([]);
+    expect((await json<SavedOnlineBooking>(await put("oa", "oa-admin", { theme: null }))).warnings).toEqual([]);
   });
 
   it("keeps the built-in contrast colors equal to the widget's stylesheet", () => {
@@ -425,7 +432,7 @@ describe("enabling and the booking key", () => {
     ] as const) {
       const res = await put(venue, "oa-admin", body);
       expect(res.status, JSON.stringify(body)).toBe(409);
-      expect((await res.json()).code).toBe("online_booking_incomplete");
+      expect((await json(res)).code).toBe("online_booking_incomplete");
     }
     const after = await read("oa");
     expect(after.enabled).toBe(false);
@@ -442,14 +449,14 @@ describe("enabling and the booking key", () => {
   it("creates the key on the first enable, keeps it across off and on, and never shares it", async () => {
     const on = await put("oa", "oa-admin", { enabled: true, services: ["dinner"], weekdays: [5] });
     expect(on.status).toBe(200);
-    const key = (await on.json()).bookingKey;
+    const key = (await json<SavedOnlineBooking>(on)).bookingKey;
     expect(key).toMatch(KEY);
     const off = await put("oa", "oa-admin", { enabled: false });
-    expect((await off.json()).bookingKey).toBe(key);
+    expect((await json<SavedOnlineBooking>(off)).bookingKey).toBe(key);
     const again = await put("oa", "oa-admin", { enabled: true });
-    expect((await again.json()).bookingKey).toBe(key);
+    expect((await json<SavedOnlineBooking>(again)).bookingKey).toBe(key);
     const other = await put("ob", "ob-admin", { enabled: true });
-    const otherKey = (await other.json()).bookingKey;
+    const otherKey = (await json<SavedOnlineBooking>(other)).bookingKey;
     expect(otherKey).toMatch(KEY);
     expect(otherKey).not.toBe(key);
   });
@@ -457,7 +464,7 @@ describe("enabling and the booking key", () => {
   it("a settings change on an enabled venue that leaves nothing bookable is refused", async () => {
     const res = await put("oa", "oa-admin", { weekdays: [1, 2] });
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("online_booking_incomplete");
+    expect((await json(res)).code).toBe("online_booking_incomplete");
     expect((await read()).weekdays).toEqual([5]);
   });
 
@@ -477,31 +484,31 @@ describe("enabling and the booking key", () => {
 
 describe("key rotation", () => {
   it("returns a new key and the old one no longer is the venue's", async () => {
-    const before = (await read()).bookingKey;
+    const before = must((await read()).bookingKey, "bookingKey");
     const res = await rotate("oa", "oa-admin");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<SavedOnlineBooking>(res);
     expect(body.bookingKey).toMatch(KEY);
     expect(body.bookingKey).not.toBe(before);
     expect(body.enabled).toBe(true);
     expect((await read()).bookingKey).toBe(body.bookingKey);
     const rows = await db.select().from(venueOnlineBooking).where(eq(venueOnlineBooking.bookingKey, before));
     expect(rows).toHaveLength(0);
-    const second = await (await rotate("oa", "oa-admin")).json();
+    const second = await json<OnlineBooking>(await rotate("oa", "oa-admin"));
     expect(second.bookingKey).not.toBe(body.bookingKey);
     expect(Object.keys(second).sort()).toEqual(Object.keys(await read()).sort());
   });
 
   it("works while online booking is off and keeps it off", async () => {
     await put("oa", "oa-admin", { enabled: false });
-    const body = await (await rotate("oa", "oa-admin")).json();
+    const body = await json<OnlineBooking>(await rotate("oa", "oa-admin"));
     expect(body.enabled).toBe(false);
     expect(body.bookingKey).toMatch(KEY);
   });
 
   it("gives a venue that never had a key its first one, leaving it off", async () => {
     expect((await read("od")).bookingKey).toBeNull();
-    const body = await (await rotate("od", "oa-admin")).json();
+    const body = await json<OnlineBooking>(await rotate("od", "oa-admin"));
     expect(body.bookingKey).toMatch(KEY);
     expect(body.enabled).toBe(false);
     expect((await read("od")).bookingKey).toBe(body.bookingKey);
@@ -509,15 +516,15 @@ describe("key rotation", () => {
 
   it("takes no Idempotency-Key: a repeated call rotates again", async () => {
     const h = { apikey: "oa-admin", "Idempotency-Key": "same" };
-    const a = await (await app.request(`${url("oa")}/rotate-key`, { method: "POST", headers: h })).json();
-    const b = await (await app.request(`${url("oa")}/rotate-key`, { method: "POST", headers: h })).json();
+    const a = await json<OnlineBooking>(await app.request(`${url("oa")}/rotate-key`, { method: "POST", headers: h }));
+    const b = await json<OnlineBooking>(await app.request(`${url("oa")}/rotate-key`, { method: "POST", headers: h }));
     expect(a.bookingKey).not.toBe(b.bookingKey);
   });
 
   it("rotation keeps every other setting", async () => {
     await put("oa", "oa-admin", { locale: "en", askConsent: true });
     const before = await read();
-    const after = await (await rotate("oa", "oa-admin")).json();
+    const after = await json<OnlineBooking>(await rotate("oa", "oa-admin"));
     expect({ ...after, bookingKey: null }).toEqual({ ...before, bookingKey: null });
   });
 });
@@ -528,10 +535,10 @@ describe("access", () => {
     for (const key of ["oa-write", "oa-read"]) {
       const p = await put("oa", key, { locale: "en", enabled: false });
       expect(p.status).toBe(403);
-      expect((await p.json()).code).toBe("forbidden");
+      expect((await json(p)).code).toBe("forbidden");
       const r = await rotate("oa", key);
       expect(r.status).toBe(403);
-      expect((await r.json()).code).toBe("forbidden");
+      expect((await json(r)).code).toBe("forbidden");
     }
     expect(await read()).toEqual(before);
   });
@@ -544,7 +551,7 @@ describe("access", () => {
       await get("no-such-venue", "oa-admin"),
     ]) {
       expect(res.status).toBe(404);
-      expect((await res.json()).code).toBe("venue_not_found");
+      expect((await json(res)).code).toBe("venue_not_found");
     }
     expect((await read("ob", "ob-admin")).locale).toBe("es");
   });
@@ -562,7 +569,7 @@ describe("access", () => {
   });
 
   it("leaks no secret of the venue", async () => {
-    const all = JSON.stringify([await read(), await (await rotate("oa", "oa-admin")).json()]);
+    const all = JSON.stringify([await read(), await json<OnlineBooking>(await rotate("oa", "oa-admin"))]);
     for (const s of ["re_secret_key", "owner@example.com", "oa-admin"]) expect(all).not.toContain(s);
   });
 

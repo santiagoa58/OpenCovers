@@ -5,6 +5,7 @@ import { migrateDb } from "../src/db/migrate";
 import { user, venueMemberships } from "../src/db/schema";
 import { auth } from "../src/lib/auth";
 import { createVenue } from "../src/lib/venue";
+import { json } from "./json";
 
 process.env.RATE_LIMIT = "on";
 process.env.TRUST_PROXY = "true";
@@ -67,7 +68,7 @@ async function adminCookie(venueId: string): Promise<string> {
     body: { name: "Admin", email: `admin-${venueId}@example.com`, password: "password123" },
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<{ user: { id: string } }>(res);
   await createVenue(db, body.user.id, { id: venueId, name: venueId });
   const cookie = res.headers.get("set-cookie");
   if (!cookie) throw new Error("sign-up did not set a session cookie");
@@ -81,7 +82,7 @@ async function invite(cookie: string, venueId: string): Promise<string> {
     body: JSON.stringify({ role: "write" }),
   });
   expect(res.status).toBe(201);
-  return (await res.json()).invitation.token;
+  return (await json<{ invitation: { token: string } }>(res)).invitation.token;
 }
 
 describe("rate limiting on the real app", () => {
@@ -269,11 +270,11 @@ describe("rate limiting on the real app", () => {
       expect((await create(ip, undefined, { name: "x" })).status).toBe(401);
       const refused = await create(ip, cookie, { name: "x" });
       expect(refused.status).toBe(403);
-      expect((await refused.json()).code).toBe("venue_creation_closed");
+      expect((await json(refused)).code).toBe("venue_creation_closed");
       expect((await create(ip, cookie, { name: "x" })).status).toBe(403);
       const limited = await create(ip, cookie, { name: "x" });
       expect(limited.status).toBe(429);
-      expect((await limited.json()).code).toBe("rate_limited");
+      expect((await json(limited)).code).toBe("rate_limited");
     });
 
     it("counts a replay of the same request: the route takes no Idempotency-Key, so every call spends budget", async () => {

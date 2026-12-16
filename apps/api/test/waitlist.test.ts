@@ -55,7 +55,7 @@ describe("waitlist", () => {
     const added = await addWaitlist(db, "wl-seat", { partySize: 2, guestName: "Carlos" });
     if (!added.ok) throw new Error("add failed");
 
-    const seated = await seatWaitlist(db, "wl-seat", added.id, "seat-k1");
+    const seated = await seatWaitlist(db, "wl-seat", added.id, "seat-k1", null);
     if (!seated.ok) throw new Error("seat failed");
 
     const res = await getReservation(db, "wl-seat", seated.reservationId);
@@ -69,8 +69,8 @@ describe("waitlist", () => {
     await seedVenue("wl-double");
     const added = await addWaitlist(db, "wl-double", { partySize: 2 });
     if (!added.ok) throw new Error("add failed");
-    await seatWaitlist(db, "wl-double", added.id, "k1");
-    const again = await seatWaitlist(db, "wl-double", added.id, "k2");
+    await seatWaitlist(db, "wl-double", added.id, "k1", null);
+    const again = await seatWaitlist(db, "wl-double", added.id, "k2", null);
     expect(again).toEqual({ ok: false, code: "invalid_transition" });
   });
 
@@ -86,7 +86,7 @@ describe("waitlist", () => {
 
   it("returns not found for an unknown entry", async () => {
     await seedVenue("wl-missing");
-    expect(await seatWaitlist(db, "wl-missing", "nope", "k1")).toEqual({
+    expect(await seatWaitlist(db, "wl-missing", "nope", "k1", null)).toEqual({
       ok: false,
       code: "waitlist_entry_not_found",
     });

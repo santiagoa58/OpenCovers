@@ -6,9 +6,12 @@ import { migrateDb } from "../src/db/migrate";
 import { invitations, user, venueMemberships } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
+import type { MemberView } from "../src/lib/members";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import type { SignUpAnswerBody, VenueListBody } from "./api-body";
 import { credentialsOf } from "./credentials";
+import { json } from "./json";
 import { must } from "./must";
 
 beforeAll(async () => {
@@ -26,6 +29,10 @@ afterEach(() => {
   delete process.env.SIGNUP;
 });
 
+interface MembersBody {
+  members: MemberView[];
+}
+
 let n = 0;
 interface Account {
   id: string;
@@ -41,7 +48,7 @@ async function signUp(name = "Staff"): Promise<Account> {
     body: { name, email, password: "password123" },
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<SignUpAnswerBody>(res);
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
   const cookie = res.headers.get("set-cookie");
   if (!cookie) throw new Error("sign-up did not set a session cookie");
@@ -116,7 +123,7 @@ describe("list", () => {
     const reader = await memberOf("v1", "read", "Rae Reader");
     const res = await list(admin, "v1");
     expect(res.status).toBe(200);
-    const { members } = await res.json();
+    const { members } = await json<MembersBody>(res);
     const expected = [admin, writer, reader]
       .map((a, i) => ({
         userId: a.id,
@@ -130,15 +137,15 @@ describe("list", () => {
 
   it("returns nothing beyond the four fields", async () => {
     const admin = await adminOf("v1");
-    const { members } = await (await list(admin, "v1")).json();
+    const { members } = await json<MembersBody>(await list(admin, "v1"));
     expect(Object.keys(members[0]).sort()).toEqual(["email", "name", "role", "userId"]);
   });
 
   it("shows only the venue's own members", async () => {
     const a = await adminOf("v1");
     const b = await adminOf("v2");
-    const { members } = await (await list(a, "v1")).json();
-    expect(members.map((m: { userId: string }) => m.userId)).toEqual([a.id]);
+    const { members } = await json<MembersBody>(await list(a, "v1"));
+    expect(members.map((m) => m.userId)).toEqual([a.id]);
     expect(JSON.stringify(members)).not.toContain(b.email);
   });
 
@@ -147,7 +154,7 @@ describe("list", () => {
     const outsider = await adminOf("v2");
     const res = await list(outsider, "v1");
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("venue_not_found");
+    expect((await json(res)).code).toBe("venue_not_found");
   });
 
   it("needs credentials", async () => {
@@ -164,10 +171,10 @@ describe("roles", () => {
       const staff = await memberOf("v1", role);
       const listed = await list(staff, "v1");
       expect(listed.status).toBe(403);
-      expect((await listed.json()).code).toBe("forbidden");
+      expect((await json(listed)).code).toBe("forbidden");
       const removed = await remove(staff, "v1", victim.id);
       expect(removed.status).toBe(403);
-      expect((await removed.json()).code).toBe("forbidden");
+      expect((await json(removed)).code).toBe("forbidden");
     }
     expect((await rolesOf("v1"))[victim.id]).toBe("read");
     expect((await rolesOf("v1"))[admin.id]).toBe("admin");
@@ -180,10 +187,10 @@ describe("roles", () => {
       const key = await keyFor("v1", role);
       const listed = await list(key, "v1");
       expect(listed.status).toBe(403);
-      expect((await listed.json()).code).toBe("forbidden");
+      expect((await json(listed)).code).toBe("forbidden");
       const removed = await remove(key, "v1", victim.id);
       expect(removed.status).toBe(403);
-      expect((await removed.json()).code).toBe("forbidden");
+      expect((await json(removed)).code).toBe("forbidden");
     }
     expect((await rolesOf("v1"))[victim.id]).toBe("write");
   });
@@ -206,8 +213,8 @@ describe("remove", () => {
       member: { userId: victim.id, role: "write" },
       revoked: { keys: 0, sessions: 1, webhooksFlagged: 0 },
     });
-    const { members } = await (await list(admin, "v1")).json();
-    expect(members.map((m: { userId: string }) => m.userId)).toEqual([admin.id]);
+    const { members } = await json<MembersBody>(await list(admin, "v1"));
+    expect(members.map((m) => m.userId)).toEqual([admin.id]);
   });
 
   it("ends the person's access to that venue on their next request", async () => {
@@ -221,13 +228,13 @@ describe("remove", () => {
 
     const read = await call(victim, "GET", `/v1/venues/v1/agenda?date=${date}`);
     expect(read.status).toBe(404);
-    expect((await read.json()).code).toBe("venue_not_found");
+    expect((await json(read)).code).toBe("venue_not_found");
     const write = await call(victim, "PUT", "/v1/venues/v1/config", {
       enabled: true,
       noticeAddress: "x@example.com",
     });
     expect(write.status).toBe(404);
-    expect((await write.json()).code).toBe("venue_not_found");
+    expect((await json(write)).code).toBe("venue_not_found");
   });
 
   it("leaves the account and the person's other venues alone", async () => {
@@ -237,8 +244,8 @@ describe("remove", () => {
     await addMembership(db, victim.id, "v2", "write");
     expect((await remove(admin, "v1", victim.id)).status).toBe(200);
     expect(await db.select().from(user).where(eq(user.id, victim.id))).toHaveLength(1);
-    const venues = await (await call(victim, "GET", "/v1/venues")).json();
-    expect(venues.venues.map((v: { id: string }) => v.id)).toEqual(["v2"]);
+    const venues = await json<VenueListBody>(await call(victim, "GET", "/v1/venues"));
+    expect(venues.venues.map((v) => v.id)).toEqual(["v2"]);
     expect((await rolesOf("v2"))[victim.id]).toBe("write");
     expect((await rolesOf("v2"))[other.id]).toBe("admin");
   });
@@ -264,7 +271,7 @@ describe("remove", () => {
     const admin = await adminOf("v1");
     const res = await remove(admin, "v1", "nobody");
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("member_not_found");
+    expect((await json(res)).code).toBe("member_not_found");
   });
 
   it("answers not found, and changes nothing, for a member of another venue", async () => {
@@ -272,11 +279,11 @@ describe("remove", () => {
     const foreign = await adminOf("v2");
     const res = await remove(admin, "v1", foreign.id);
     expect(res.status).toBe(404);
-    const foreignBody = await res.json();
+    const foreignBody = await json(res);
     expect(foreignBody.code).toBe("member_not_found");
     expect((await rolesOf("v2"))[foreign.id]).toBe("admin");
     const unknown = await remove(admin, "v1", "nobody");
-    expect(await unknown.json()).toEqual(foreignBody);
+    expect(await json(unknown)).toEqual(foreignBody);
   });
 
   it("is not repeatable: the second removal is not found", async () => {
@@ -296,7 +303,7 @@ describe("remove", () => {
   it("leaves the invitation that created the membership redeemed", async () => {
     const admin = await adminOf("v1");
     const created = await call(admin, "POST", "/v1/venues/v1/invitations", { role: "read" });
-    const token = (await created.json()).invitation.token as string;
+    const token = (await json<{ invitation: { token: string } }>(created)).invitation.token;
     const guest = await signUp();
     expect((await call(guest, "POST", "/v1/invitations/redeem", { token })).status).toBe(200);
     expect((await remove(admin, "v1", guest.id)).status).toBe(200);
@@ -305,7 +312,7 @@ describe("remove", () => {
     expect(rows[0].redeemedBy).toBe(guest.id);
     const again = await call(await signInAgain(guest), "POST", "/v1/invitations/redeem", { token });
     expect(again.status).toBe(400);
-    expect((await again.json()).code).toBe("invalid_invitation");
+    expect((await json(again)).code).toBe("invalid_invitation");
     expect((await rolesOf("v1"))[guest.id]).toBeUndefined();
   });
 
@@ -314,7 +321,7 @@ describe("remove", () => {
     const person = await memberOf("v1", "admin");
     expect((await remove(admin, "v1", person.id)).status).toBe(200);
     const created = await call(admin, "POST", "/v1/venues/v1/invitations", { role: "write" });
-    const token = (await created.json()).invitation.token as string;
+    const token = (await json<{ invitation: { token: string } }>(created)).invitation.token;
     const back = await signInAgain(person);
     const redeemed = await call(back, "POST", "/v1/invitations/redeem", { token });
     expect(redeemed.status).toBe(200);
@@ -328,7 +335,7 @@ describe("last admin", () => {
     const admin = await adminOf("v1");
     const res = await remove(admin, "v1", admin.id);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("last_admin");
+    expect((await json(res)).code).toBe("last_admin");
     expect((await rolesOf("v1"))[admin.id]).toBe("admin");
     expect((await list(admin, "v1")).status).toBe(200);
   });
@@ -348,7 +355,7 @@ describe("last admin", () => {
     expect((await remove(first, "v1", second.id)).status).toBe(200);
     const res = await remove(first, "v1", first.id);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("last_admin");
+    expect((await json(res)).code).toBe("last_admin");
     expect(await adminCount("v1")).toBe(1);
   });
 
@@ -381,7 +388,7 @@ describe("last admin", () => {
       expect(statuses.filter((s) => s === 200)).toHaveLength(1);
       const loser = must(results.find((r) => r.status !== 200));
       expect([404, 409]).toContain(loser.status);
-      expect(["venue_not_found", "last_admin"]).toContain((await loser.json()).code);
+      expect(["venue_not_found", "last_admin"]).toContain((await json(loser)).code);
     }
   });
 

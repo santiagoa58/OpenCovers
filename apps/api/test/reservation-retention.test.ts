@@ -117,7 +117,7 @@ describe("unlinked reservation retention", () => {
     const future = await book("rr-live", "2027-03-01", "Dani", "not a contact");
     const seated = await book("rr-live", "2026-11-13", "Eloy", "not a contact");
     const booked = await book("rr-live", "2026-11-13", "Fran", "not a contact");
-    expect((await setStatus(db, "rr-live", seated, "seated", `rres-${++keyCounter}`)).ok).toBe(true);
+    expect((await setStatus(db, "rr-live", seated, "seated", `rres-${++keyCounter}`, null)).ok).toBe(true);
 
     await runRetention(db, NOW);
 

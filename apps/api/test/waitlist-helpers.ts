@@ -6,7 +6,9 @@ import { db } from "../src/db/client";
 import { services, tables, venues, waitlist, waitlistLinks } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve, type FormChallenge } from "../src/lib/public-challenge";
+import type { waitlistGuestView } from "../src/lib/public-waitlist";
 import { addDays, localDateTime } from "../src/lib/time";
+import { json } from "./json";
 import { must } from "./must";
 
 export const TZ = "Europe/Madrid";
@@ -23,6 +25,12 @@ export interface Venue {
   admin: string;
   write: string;
   read: string;
+}
+
+/** What a first join answers: the guest view of the entry and the token of its link. */
+export interface JoinAnswer {
+  entry: NonNullable<Awaited<ReturnType<typeof waitlistGuestView>>>;
+  waitlistToken: string;
 }
 
 export const MAILING = { notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.com" } as const;
@@ -65,7 +73,7 @@ export async function makeVenue(options: VenueOptions = {}): Promise<Venue> {
     ...options.settings,
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, name, key: (await res.json()).bookingKey, ...keys };
+  return { id, name, key: must((await json<{ bookingKey: string | null }>(res)).bookingKey), ...keys };
 }
 
 export function putOnline(venueId: string, apikey: string, body: unknown) {
@@ -106,8 +114,8 @@ export async function joined(v: Venue, over: Record<string, unknown> = {}, key =
   const body = joinBody(v, over);
   const res = await join(v.key, body, key);
   if (res.status !== 200) throw new Error(`join failed: ${res.status} ${await res.text()}`);
-  const answer = await res.json();
-  return { answer, token: answer.waitlistToken as string, key, body, entryId: await entryOf(answer.waitlistToken) };
+  const answer = await json<JoinAnswer>(res);
+  return { answer, token: answer.waitlistToken, key, body, entryId: await entryOf(answer.waitlistToken) };
 }
 
 export async function entryOf(token: string): Promise<string> {

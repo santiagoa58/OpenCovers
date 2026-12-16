@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { migrateDb } from "../src/db/migrate";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -10,11 +11,11 @@ const KB = 1024;
 
 /** Valid JSON of exactly `size` bytes: the object padded with trailing spaces. */
 function padded(value: unknown, size: number): string {
-  const json = JSON.stringify(value);
-  return json + " ".repeat(size - json.length);
+  const text = JSON.stringify(value);
+  return text + " ".repeat(size - text.length);
 }
 
-function post(path: string, body: BodyInit, headers: Record<string, string> = {}) {
+function post(path: string, body: NonNullable<RequestInit["body"]>, headers: Record<string, string> = {}) {
   return app.request(path, {
     method: "POST",
     headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), ...headers },
@@ -45,7 +46,7 @@ describe("request body size", () => {
 
   it("reads a public body up to 16 KB and refuses a larger one with invalid_request", async () => {
     const fits = await post(modify, padded(change, 16 * KB));
-    expect((await fits.json()).code).toBe("self_service_link_invalid");
+    expect((await json(fits)).code).toBe("self_service_link_invalid");
 
     const over = await post(modify, padded(change, 16 * KB + 1));
     expect(over.status).toBe(400);
@@ -57,7 +58,7 @@ describe("request body size", () => {
     const body = endless(KB, 300 * KB * KB);
     const res = await post(modify, body.stream);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     expect(body.sent()).toBeLessThan(64 * KB);
   });
 
@@ -71,7 +72,7 @@ describe("request body size", () => {
   it("limits the public create the same way", async () => {
     const res = await post("/v1/public/pk_AAAAAAAAAAAAAAAAAAAAAA/reservations", padded({}, 16 * KB + 1));
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
   });
 
   it("reads a staff body up to 256 KB and refuses a larger one before authentication", async () => {
@@ -80,7 +81,7 @@ describe("request body size", () => {
 
     const over = await post("/v1/venues", padded({ name: "Casa" }, 256 * KB + 1));
     expect(over.status).toBe(400);
-    expect((await over.json()).code).toBe("invalid_request");
+    expect((await json(over)).code).toBe("invalid_request");
 
     const body = endless(16 * KB, 300 * KB * KB);
     const streamed = await post("/v1/venues", body.stream);
@@ -93,6 +94,6 @@ describe("request body size", () => {
       origin: "http://localhost:3000",
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
   });
 });

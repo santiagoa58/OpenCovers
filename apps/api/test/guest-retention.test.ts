@@ -137,7 +137,7 @@ describe("guest retention", () => {
     await seedVenue("ret-stale");
     const future = await book("ret-stale", "2027-03-01", "Ona", "ona@example.com");
     const seated = await book("ret-stale", "2026-11-13", "Bo", "bo@example.com");
-    expect((await setStatus(db, "ret-stale", seated, "seated", `ret-${++keyCounter}`)).ok).toBe(true);
+    expect((await setStatus(db, "ret-stale", seated, "seated", `ret-${++keyCounter}`, null)).ok).toBe(true);
     await db
       .update(guests)
       .set({ lastVisitAt: new Date("2024-01-10T20:00:00Z") })
@@ -153,7 +153,7 @@ describe("guest retention", () => {
     await seedVenue("ret-seated");
     const old = await book("ret-seated", "2024-01-10", "Noa", "noa@example.com");
     const today = await book("ret-seated", "2026-11-13", "Noa", "noa@example.com");
-    expect((await setStatus(db, "ret-seated", today, "seated", `ret-${++keyCounter}`)).ok).toBe(true);
+    expect((await setStatus(db, "ret-seated", today, "seated", `ret-${++keyCounter}`, null)).ok).toBe(true);
 
     await runRetention(db, NOW);
 

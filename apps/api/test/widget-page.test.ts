@@ -9,7 +9,9 @@ import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { widgetOrigin, widgetServingFromEnv, servesWidgetOn } from "../src/lib/widget-page";
+import { json } from "./json";
 import { must } from "./must";
 
 const POLICY =
@@ -55,7 +57,7 @@ async function makeVenue(settings: Record<string, unknown> = {}, name?: string):
   await db.insert(tables).values({ id: `${id}-t0`, venueId: id, name: "T0", seats: 4 });
   await addKey(db, admin, `admin-${id}`, [id], "admin");
   const res = await putSettings({ id, admin, key: "" }, { enabled: true, ...settings });
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: must((await json<OnlineBooking>(res)).bookingKey, "booking key") };
 }
 
 function putSettings(v: Venue, settings: Record<string, unknown>) {
@@ -66,7 +68,7 @@ function putSettings(v: Venue, settings: Record<string, unknown>) {
   });
 }
 
-const page = (bookingKey: string, init: RequestInit = {}) => app.request(`/w/${bookingKey}`, init);
+const page = async (bookingKey: string, init: RequestInit = {}) => app.request(`/w/${bookingKey}`, init);
 const headersOf = (res: Response) => Object.fromEntries(res.headers.entries());
 
 describe("GET /w/{bookingKey} (C41)", () => {
@@ -134,7 +136,7 @@ describe("GET /w/{bookingKey} (C41)", () => {
       for (const other of others) expect(other).toEqual(one);
       expect(one.body).toContain(`<html lang="${query.slice(6)}">`);
     }
-    const withHeader = (key: string) => app.request(`/w/${key}`, { headers: { "accept-language": "de-DE,de;q=0.9" } }).then(read);
+    const withHeader = async (key: string) => read(await app.request(`/w/${key}`, { headers: { "accept-language": "de-DE,de;q=0.9" } }));
     const [de, ...deOthers] = await Promise.all(keys.map(withHeader));
     for (const other of deOthers) expect(other).toEqual(de);
     expect(de.body).toContain('<html lang="de">');
@@ -145,8 +147,8 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect(en.body).not.toBe(first.body);
 
     expect((await page(rotated.key.replace(/.$/, "x"))).status).toBe(404);
-    const fresh = (await (await app.request(`/v1/venues/${rotated.id}/online-booking`, { headers: { apikey: rotated.admin } })).json())
-      .bookingKey;
+    const settings = await app.request(`/v1/venues/${rotated.id}/online-booking`, { headers: { apikey: rotated.admin } });
+    const fresh = must((await json<OnlineBooking>(settings)).bookingKey, "booking key");
     expect((await page(fresh)).status).toBe(200);
   });
 

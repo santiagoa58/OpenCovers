@@ -9,6 +9,7 @@ import { auth } from "../src/lib/auth";
 import { formatTime, isValidTimeZone, localDateTime, toTimestamp } from "../src/lib/time";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import { json } from "./json";
 import { must } from "./must";
 
 beforeAll(async () => {
@@ -45,7 +46,7 @@ async function signUp(headers?: Record<string, string>): Promise<Account> {
     headers: new Headers(headers),
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<{ user: { id: string } }>(res);
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
   const cookie = res.headers.get("set-cookie");
   if (!cookie) throw new Error("sign-up did not set a session cookie");
@@ -82,13 +83,13 @@ async function ownerWithVenue(venueId = "owner-venue"): Promise<Account> {
 async function invitedAccount(owner: Account, venueId: string, role: Role): Promise<Account> {
   const res = await call(owner, "POST", `/v1/venues/${venueId}/invitations`, { role });
   expect(res.status).toBe(201);
-  const { token } = (await res.json()).invitation as { token: string };
+  const { token } = (await json<{ invitation: { token: string } }>(res)).invitation;
   return signUp({ "x-invitation-token": token });
 }
 
 async function expectRefused(res: Response) {
   expect(res.status).toBe(403);
-  expect(await res.json()).toEqual({
+  expect(await json(res)).toEqual({
     code: "venue_creation_closed",
     message: "venue_creation_closed",
     retryable: false,
@@ -108,7 +109,7 @@ describe("POST /v1/venues input", () => {
     const a = await signUp();
     const res = await call(a, "POST", "/v1/venues", { id: "fresh-looking", name: "X" });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     expect(await venueCount()).toBe(0);
   });
 
@@ -125,8 +126,8 @@ describe("POST /v1/venues input", () => {
 
   it("generates the id when none is sent, and lets two creates share a name", async () => {
     const a = await signUp();
-    const first = (await (await postVenue(a, "Same")).json()).venue.id as string;
-    const second = (await (await postVenue(a, "Same")).json()).venue.id as string;
+    const first = (await json<{ venue: { id: string } }>(await postVenue(a, "Same"))).venue.id;
+    const second = (await json<{ venue: { id: string } }>(await postVenue(a, "Same"))).venue.id;
     expect(first).toMatch(/^[0-9a-f-]{36}$/);
     expect(second).not.toBe(first);
     expect(await venueCount()).toBe(2);
@@ -136,7 +137,7 @@ describe("POST /v1/venues input", () => {
     const a = await signUp();
     const res = await rawPost(a, raw);
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     expect(await venueCount()).toBe(0);
   });
 
@@ -144,7 +145,7 @@ describe("POST /v1/venues input", () => {
     const a = await signUp();
     const res = await call(a, "POST", "/v1/venues", { name: "Z", timezone: "Europe/Madird" });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     expect(await venueCount()).toBe(0);
     expect(await db.select().from(venueMemberships)).toHaveLength(0);
   });
@@ -155,7 +156,7 @@ describe("POST /v1/venues input", () => {
       const a = await signUp();
       const res = await call(a, "POST", "/v1/venues", { name: "Z", timezone });
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
       expect(await venueCount()).toBe(0);
     },
   );
@@ -260,7 +261,7 @@ describe("SIGNUP=first-user", () => {
 
     const list = await call(invited, "GET", "/v1/venues");
     expect(list.status).toBe(200);
-    expect((await list.json()).venues).toEqual([
+    expect((await json<{ venues: { id: string; role: string }[] }>(list)).venues).toEqual([
       expect.objectContaining({ id: "owner-venue", role: "admin" }),
     ]);
     expect((await call(invited, "GET", "/v1/venues/owner-venue/config")).status).toBe(200);
@@ -270,7 +271,7 @@ describe("SIGNUP=first-user", () => {
     const owner = await ownerWithVenue();
     await postVenue(owner, "Second");
     const list = await call(owner, "GET", "/v1/venues");
-    expect((await list.json()).venues).toHaveLength(2);
+    expect((await json<{ venues: { id: string; role: string }[] }>(list)).venues).toHaveLength(2);
   });
 
   it("keeps the owner able to create venues across requests", async () => {

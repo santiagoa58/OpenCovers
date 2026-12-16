@@ -19,14 +19,24 @@ import { nameMatches } from "../src/lib/assistant/views";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
 import { addDays } from "../src/lib/time";
+import type { ReservationBody, ReservationListBody, ServiceListBody, SignUpAnswerBody, TableListBody, VenueCreatedBody, WaitlistListBody } from "./api-body";
 import { chat, decide, scripted, send, sentToModel, toolParts, usage, userMessage, type Turn } from "./assistant-helpers";
 import { saturdayAhead } from "./dates";
+import { json } from "./json";
+import { must } from "./must";
 
 const DATE = saturdayAhead();
 const PHONE = "+34600111222";
 const EMAIL = "ana.contact@example.com";
 
 const STANDARD = ASSISTANT_MODELS[0];
+
+/** What the model list route answers. */
+interface ModelCatalogBody {
+  models: { id: string; name: string; documents: boolean }[];
+  defaultModel: string | null;
+  maxAttachmentBytes: number;
+}
 
 interface Account {
   id: string;
@@ -38,14 +48,14 @@ async function signUp(): Promise<Account> {
     body: { name: "Staff", email: `staff-${crypto.randomUUID()}@example.com`, password: "password123" },
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<SignUpAnswerBody>(res);
   return { id: body.user.id, cookie: res.headers.get("set-cookie") ?? "" };
 }
 
 async function makeVenue(owner: Account, name: string): Promise<string> {
   const made = await send(owner, "POST", "/v1/venues", { name, timezone: "Europe/Madrid" });
   expect(made.status).toBe(201);
-  const venueId = (await made.json()).venue.id as string;
+  const venueId = (await json<VenueCreatedBody>(made)).venue.id;
   await db.insert(services).values([{ venueId, name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
   await db.insert(tables).values([
     { id: "t1", venueId, name: "T1", seats: 4 },
@@ -64,7 +74,7 @@ async function book(who: Account, venueId: string, guest: { name: string; contac
     { "Idempotency-Key": `assistant-test-${++keys}` },
   );
   expect(res.status).toBe(200);
-  return (await res.json()).id as string;
+  return (await json<ReservationBody>(res)).id;
 }
 
 type FilePart = Extract<UIMessage["parts"][number], { type: "file" }>;
@@ -157,14 +167,14 @@ describe("assistant catalog and attachments", () => {
     setAssistantModel(scripted({ text: "Hi" }));
     const asked: string[] = [];
     const original = globalThis.fetch;
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       asked.push(String(input));
       return original(input, init);
     });
     try {
       const listed = await send(owner, "GET", `/v1/venues/${venueId}/assistant/models`);
       expect(listed.status).toBe(200);
-      expect((await listed.json()).models).toEqual(ASSISTANT_MODELS.map(({ id, name, documents }) => ({ id, name, documents })));
+      expect((await json<ModelCatalogBody>(listed)).models).toEqual(ASSISTANT_MODELS.map(({ id, name, documents }) => ({ id, name, documents })));
       expect(asked.filter((url) => url.includes("ai-gateway.vercel.sh"))).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
@@ -175,12 +185,12 @@ describe("assistant catalog and attachments", () => {
     setAssistantModel(scripted({ text: "Hi" }));
     const catalogResponse = await send(owner, "GET", `/v1/venues/${venueId}/assistant/models`);
     expect(catalogResponse.status).toBe(200);
-    const catalog = await catalogResponse.json();
+    const catalog = await json<ModelCatalogBody>(catalogResponse);
     expect(catalog.defaultModel).toBe(STANDARD.id);
     expect(catalog.models[0]).toEqual({ id: STANDARD.id, name: STANDARD.name, documents: true });
     const rejected = await send(owner, "POST", `/v1/venues/${venueId}/assistant/chat`, { model: "openai/blocked", messages: [userMessage("hi")] });
     expect(rejected.status).toBe(409);
-    expect((await rejected.json()).code).toBe("assistant_model_unavailable");
+    expect((await json(rejected)).code).toBe("assistant_model_unavailable");
   });
 
   it("passes an inline image through without rewriting its format and rejects a remote URL", async () => {
@@ -198,7 +208,7 @@ describe("assistant catalog and attachments", () => {
       messages: [{ ...message, parts: [{ ...file, url: "https://example.invalid/schedule.webp" }] }],
     });
     expect(remote.status).toBe(400);
-    expect((await remote.json()).code).toBe("assistant_attachment_invalid");
+    expect((await json(remote)).code).toBe("assistant_attachment_invalid");
     expect(model.doStreamCalls).toHaveLength(1);
   });
 
@@ -388,7 +398,7 @@ describe("who may use the assistant", () => {
     ] as const) {
       const res = await send(null, method, path, body);
       expect(res.status, path).toBe(401);
-      expect((await res.json()).code).toBe("unauthorized");
+      expect((await json(res)).code).toBe("unauthorized");
     }
   });
 
@@ -446,7 +456,7 @@ describe("the chat body", () => {
     for (const body of bodies) {
       const res = await send(owner, "POST", `/v1/venues/${venueId}/assistant/chat`, body);
       expect(res.status, JSON.stringify(body).slice(0, 80)).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
   });
 
@@ -588,7 +598,7 @@ describe("write tools", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ guestName: "Sam", partySize: 4, status: "booked" });
     // The write went through the staff route, so it is attributed to the person, as a booking from the app is.
-    const agenda = await (await send(owner, "GET", `/v1/venues/${venueId}/agenda?date=${DATE}`)).json();
+    const agenda = await json<ReservationListBody>(await send(owner, "GET", `/v1/venues/${venueId}/agenda?date=${DATE}`));
     expect(agenda.reservations[0].bookedVia).toMatch(/^staff-.*@example\.com$/);
   });
 
@@ -720,38 +730,38 @@ describe("write tools", () => {
 
     const output = toolParts(done.assistant)[0]?.output as { ok: boolean; waiting: number; entry: { id: string; guestName: string; partySize: number } };
     expect(output).toMatchObject({ ok: true, waiting: 2, entry: { guestName: "Rosa", partySize: 3 } });
-    const queue = await (await send(owner, "GET", `/v1/venues/${venueId}/waitlist`)).json();
-    expect(queue.entries.find((entry: { guestName: string }) => entry.guestName === "Rosa").id).toBe(output.entry.id);
+    const queue = await json<WaitlistListBody>(await send(owner, "GET", `/v1/venues/${venueId}/waitlist`));
+    expect(must(queue.entries.find((entry) => entry.guestName === "Rosa"), "Rosa on the waitlist").id).toBe(output.entry.id);
 
     // The same approved call sent again adds nothing and still names the same entry.
     setAssistantModel(scripted({ text: "Added." }));
     const again = await chat(owner, venueId, decide(asked.messages, true));
     expect(toolParts(again.assistant)[0]?.output).toMatchObject({ entry: { id: output.entry.id } });
-    expect((await (await send(owner, "GET", `/v1/venues/${venueId}/waitlist`)).json()).entries).toHaveLength(2);
+    expect((await json<WaitlistListBody>(await send(owner, "GET", `/v1/venues/${venueId}/waitlist`))).entries).toHaveLength(2);
 
     // Undo in the app is the staff API's own removal of that entry.
     const removed = await send(owner, "POST", `/v1/venues/${venueId}/waitlist/${output.entry.id}/cancel`);
     expect(removed.status).toBe(200);
-    expect((await removed.json()).entries.map((entry: { guestName: string }) => entry.guestName)).toEqual(["Earlier"]);
+    expect((await json<WaitlistListBody>(removed)).entries.map((entry) => entry.guestName)).toEqual(["Earlier"]);
   });
 
   it("seat a waiting party once approved, and the app's Undo puts the party back in its place", async () => {
     // Seating happens at the venue's current time, so this venue is open all day: the test must not depend on the clock.
     await db.insert(services).values([{ venueId, name: "all day", openStart: "00:00", openEnd: "24:00" }]);
-    const first = await (await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "First" } })).json();
+    const first = await json<WaitlistListBody>(await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "First" } }));
     await send(owner, "POST", `/v1/venues/${venueId}/waitlist`, { partySize: 2, guest: { name: "Second" } });
-    const entryId = first.entries[0].id as string;
+    const entryId = must(first.entries[0], "the first party").id;
     setAssistantModel(scripted([{ tool: "seatFromWaitlist", input: { entryId }, id: "call-seat-wait" }], { text: "Seated." }));
     const asked = await chat(owner, venueId, [userMessage("seat the first party waiting")]);
     const done = await chat(owner, venueId, decide(asked.messages, true));
 
     expect(toolParts(done.assistant)[0]?.output).toMatchObject({ ok: true, reservation: { status: "seated", guestName: "First" } });
-    const seated = await (await send(owner, "GET", `/v1/venues/${venueId}/waitlist`)).json();
-    expect(seated.entries.map((entry: { guestName: string }) => entry.guestName)).toEqual(["Second"]);
+    const seated = await json<WaitlistListBody>(await send(owner, "GET", `/v1/venues/${venueId}/waitlist`));
+    expect(seated.entries.map((entry) => entry.guestName)).toEqual(["Second"]);
 
     const undo = await send(owner, "POST", `/v1/venues/${venueId}/waitlist/${entryId}/unseat`, undefined, { "Idempotency-Key": crypto.randomUUID() });
     expect(undo.status).toBe(200);
-    expect((await undo.json()).entries.map((entry: { guestName: string }) => entry.guestName)).toEqual(["First", "Second"]);
+    expect((await json<WaitlistListBody>(undo)).entries.map((entry) => entry.guestName)).toEqual(["First", "Second"]);
   });
 
   it("cannot reach another venue's reservation", async () => {
@@ -860,7 +870,7 @@ describe("reading a list of parties", () => {
     });
   }
   const read = (who: Account | null, files: unknown[], more: object = {}) => send(who, "POST", `/v1/venues/${venueId}/assistant/guest-list`, { files, ...more });
-  const codeOf = async (res: Response) => ({ status: res.status, code: (await res.json()).code });
+  const codeOf = async (res: Response) => ({ status: res.status, code: (await json(res)).code });
 
   it("answers what the model read, writes nothing, and asks only providers that keep nothing", async () => {
     const model = reader(LIST);
@@ -976,7 +986,7 @@ describe("finding reservations without being told where", () => {
 
   it("says it could not tell when the opening hours cannot be read", async () => {
     const api: VenueApi = { ...NO_API, get: async (path) => (path === "/services" ? { ok: false, code: "transient" } : { ok: true, data: {} }) };
-    const { findReservations } = assistantTools({ api, today: DATE });
+    const { findReservations } = assistantTools({ api, today: DATE, layouts: layoutProposals({ api, timezone: "Europe/Madrid" }) });
     const answer = await findReservations.execute?.({ onlyRemovedHours: true }, { toolCallId: "x", messages: [], context: {} });
     expect(answer).toEqual({ ok: false, code: "transient" });
   });
@@ -1041,8 +1051,8 @@ describe("the setup, by role", () => {
     const done = toolParts(asked.assistant)[0]?.state === "approval-requested" ? await chat(who, venueId, decide(asked.messages, true)) : asked;
     return { asked, done, output: toolParts(done.assistant)[0]?.output as Record<string, unknown> };
   };
-  const hoursOf = async () => (await (await send(owner, "GET", `/v1/venues/${venueId}/services`)).json()).services as Record<string, unknown>[];
-  const tablesOf = async () => (await (await send(owner, "GET", `/v1/venues/${venueId}/tables`)).json()).tables as Record<string, unknown>[];
+  const hoursOf = async () => (await json<ServiceListBody>(await send(owner, "GET", `/v1/venues/${venueId}/services`))).services;
+  const tablesOf = async () => (await json<TableListBody>(await send(owner, "GET", `/v1/venues/${venueId}/tables`))).tables;
 
   it("offers the admin tools to an admin only, and the route refuses anyone else who gets one through", async () => {
     const waiter = await signUp();

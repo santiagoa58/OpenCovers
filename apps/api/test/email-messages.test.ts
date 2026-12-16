@@ -267,7 +267,7 @@ describe("html", () => {
         expect(html).toContain(message(locale, `${kind}.heading`));
         expect(html).toContain(message(locale, "footer"));
       }
-      const link = buildLinkEmail([{ date: "2026-12-24", time: "21:00", partySize: 2, url: "https://x.test/r#t" }], locale, "Casa");
+      const link = buildLinkEmail([{ date: "2026-12-24", time: "21:00", partySize: 2, url: "https://x.test/r#t" }], locale, c.venue);
       expect(link.html).toContain(`<html lang="${locale}"`);
       expect(link.html).toContain(message(locale, "link.button"));
     }

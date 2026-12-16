@@ -140,7 +140,7 @@ describe("the guest's stored locale in emails (ADR-0024, C67)", () => {
 
     const cancelled = await cancelReservation(db, "ntf-en-guest", res.id, "k2", null);
     if (!cancelled.ok) throw new Error("cancel failed");
-    await notifyReservation(db, "ntf-en-guest", res.id, cancelled.version, "cancellation");
+    await notifyReservation(db, "ntf-en-guest", res.id, res.version + 1, "cancellation");
     expect(sentTo(GUEST)).toHaveLength(2);
     expect(sentTo(GUEST)[1].subject).toBe("Reservation cancelled: Thu, Nov 12, 21:00");
     expect(sentTo(GUEST)[1].text).toContain("Your reservation is cancelled");

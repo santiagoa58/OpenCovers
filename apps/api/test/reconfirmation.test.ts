@@ -6,6 +6,9 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, sentEmails, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { runRetention } from "../src/lib/retention";
+import type { EventFeedBody, ReservationBody, ReservationListBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 const VENUE = "reconfirmation";
 const headers = { apikey: "reconfirmation-key", "content-type": "application/json" };
@@ -19,9 +22,9 @@ function post(path: string, body: unknown, key = "reconfirmation-key", venue = V
   });
 }
 
-async function get(path: string) {
+async function get<T>(path: string) {
   const res = await app.request(`/v1/venues/${VENUE}${path}`, { headers });
-  return res.json();
+  return json<T>(res);
 }
 
 let nextTable = 0;
@@ -37,7 +40,7 @@ function booking(extra: Record<string, unknown> = {}) {
 }
 
 async function events(): Promise<{ type: string; reservationId: string; version: number }[]> {
-  return (await get("/events")).events;
+  return (await get<EventFeedBody>("/events")).events;
 }
 
 beforeAll(async () => {
@@ -66,18 +69,18 @@ describe("per-reservation reconfirmation", () => {
   it("reads none and no time when nothing was recorded", async () => {
     const res = await post("/reservations", booking());
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<ReservationBody>(res);
     expect(body.reconfirmation).toBe("none");
     expect(body.reconfirmationRecordedAt).toBeNull();
   });
 
   it("records each value with a time on create, and none records no time", async () => {
     for (const value of ["requested", "confirmed", "declined", "no_answer"]) {
-      const body = await (await post("/reservations", booking({ reconfirmation: value }))).json();
+      const body = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: value })));
       expect(body.reconfirmation).toBe(value);
-      expect(Number.isNaN(Date.parse(body.reconfirmationRecordedAt))).toBe(false);
+      expect(Number.isNaN(Date.parse(body.reconfirmationRecordedAt ?? ""))).toBe(false);
     }
-    const none = await (await post("/reservations", booking({ reconfirmation: "none" }))).json();
+    const none = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: "none" })));
     expect(none.reconfirmation).toBe("none");
     expect(none.reconfirmationRecordedAt).toBeNull();
   });
@@ -86,14 +89,14 @@ describe("per-reservation reconfirmation", () => {
     for (const reconfirmation of ["maybe", "CONFIRMED", "", 1, null, true, ["confirmed"]]) {
       const res = await post("/reservations", booking({ reconfirmation }));
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
-    const created = await (await post("/reservations", booking())).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking()));
     for (const reconfirmation of ["maybe", 1, null]) {
       const res = await post(`/reservations/${created.id}/modify`, { reconfirmation });
       expect(res.status).toBe(400);
     }
-    expect((await get(`/reservations/${created.id}`)).reconfirmation).toBe("none");
+    expect((await get<ReservationBody>(`/reservations/${created.id}`)).reconfirmation).toBe("none");
   });
 
   it("refuses a walk-in that carries it", async () => {
@@ -105,23 +108,23 @@ describe("per-reservation reconfirmation", () => {
       reconfirmation: "confirmed",
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
     const plain = await post("/reservations/walk-in", {
       partySize: 2,
       date: "2026-11-12",
       time: "20:00",
       tables: ["60"],
     });
-    expect((await plain.json()).reconfirmation).toBe("none");
+    expect((await json<ReservationBody>(plain)).reconfirmation).toBe("none");
   });
 
   it("sets a value on modify with one version bump and one modified event", async () => {
-    const created = await (await post("/reservations", booking())).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking()));
     const before = (await events()).filter((e) => e.reservationId === created.id);
 
     const res = await post(`/reservations/${created.id}/modify`, { reconfirmation: "requested" });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<ReservationBody>(res);
     expect(body.reconfirmation).toBe("requested");
     expect(body.reconfirmationRecordedAt).not.toBeNull();
     expect(body.version).toBe(created.version + 1);
@@ -132,112 +135,108 @@ describe("per-reservation reconfirmation", () => {
   });
 
   it("follows requested to confirmed with a bump each time", async () => {
-    const created = await (await post("/reservations", booking({ reconfirmation: "requested" }))).json();
-    const body = await (await post(`/reservations/${created.id}/modify`, { reconfirmation: "confirmed" })).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: "requested" })));
+    const body = await json<ReservationBody>(await post(`/reservations/${created.id}/modify`, { reconfirmation: "confirmed" }));
     expect(body.reconfirmation).toBe("confirmed");
     expect(body.version).toBe(created.version + 1);
   });
 
   it("does not bump the version when modify sets the same value", async () => {
-    const created = await (await post("/reservations", booking({ reconfirmation: "confirmed" }))).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: "confirmed" })));
     const before = (await events()).filter((e) => e.reservationId === created.id).length;
 
-    const body = await (await post(`/reservations/${created.id}/modify`, { reconfirmation: "confirmed" })).json();
+    const body = await json<ReservationBody>(await post(`/reservations/${created.id}/modify`, { reconfirmation: "confirmed" }));
     expect(body.version).toBe(created.version);
     expect(body.reconfirmationRecordedAt).toBe(created.reconfirmationRecordedAt);
     expect((await events()).filter((e) => e.reservationId === created.id).length).toBe(before);
   });
 
   it("clears the value and its time with none", async () => {
-    const created = await (await post("/reservations", booking({ reconfirmation: "declined" }))).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: "declined" })));
     const res = await post(`/reservations/${created.id}/modify`, { reconfirmation: "none" });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json<ReservationBody>(res);
     expect(body.reconfirmation).toBe("none");
     expect(body.reconfirmationRecordedAt).toBeNull();
     expect(body.version).toBe(created.version + 1);
   });
 
   it("keeps a declined booking booked with its tables", async () => {
-    const created = await (await post("/reservations", booking())).json();
-    const body = await (await post(`/reservations/${created.id}/modify`, { reconfirmation: "declined" })).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking()));
+    const body = await json<ReservationBody>(await post(`/reservations/${created.id}/modify`, { reconfirmation: "declined" }));
     expect(body.status).toBe("booked");
     expect(body.tables).toEqual(created.tables);
   });
 
   it("refuses a read-only key", async () => {
-    const created = await (await post("/reservations", booking())).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking()));
     const res = await post(`/reservations/${created.id}/modify`, { reconfirmation: "confirmed" }, "reconfirmation-read-key");
     expect(res.status).toBe(403);
-    expect((await get(`/reservations/${created.id}`)).reconfirmation).toBe("none");
+    expect((await get<ReservationBody>(`/reservations/${created.id}`)).reconfirmation).toBe("none");
   });
 
   it("survives a read through get, list, search and agenda", async () => {
-    const created = await (await post("/reservations", booking({ reconfirmation: "no_answer" }))).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: "no_answer" })));
     const lists = [
-      (await get("/reservations")).reservations,
-      (await get("/reservations/search?dateStart=2026-11-12&dateEnd=2026-11-13")).reservations,
-      (await get("/agenda?date=2026-11-12")).reservations,
+      (await get<ReservationListBody>("/reservations")).reservations,
+      (await get<ReservationListBody>("/reservations/search?dateStart=2026-11-12&dateEnd=2026-11-13")).reservations,
+      (await get<ReservationListBody>("/agenda?date=2026-11-12")).reservations,
     ];
     for (const list of lists) {
-      const found = list.find((r: { id: string }) => r.id === created.id);
+      const found = must(list.find((r) => r.id === created.id), "the reservation");
       expect(found.reconfirmation).toBe("no_answer");
       expect(found.reconfirmationRecordedAt).toBe(created.reconfirmationRecordedAt);
     }
-    expect((await get(`/reservations/${created.id}`)).reconfirmation).toBe("no_answer");
+    expect((await get<ReservationBody>(`/reservations/${created.id}`)).reconfirmation).toBe("no_answer");
   });
 
   it("resets the value on erasure and keeps the counts", async () => {
-    const created = await (
-      await post(
+    const created = await json<ReservationBody>(await post(
         "/reservations",
         booking({ guest: { name: "Eva", contact: "eva-reconf@example.com" }, reconfirmation: "confirmed" }),
-      )
-    ).json();
+      ));
 
     const res = await post("/erasure", { guestId: "eva-reconf@example.com" }, "reconfirmation-admin-key");
-    expect(await res.json()).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
+    expect(await json(res)).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
 
-    const after = await get(`/reservations/${created.id}`);
+    const after = await get<ReservationBody>(`/reservations/${created.id}`);
     expect(after.reconfirmation).toBe("none");
     expect(after.reconfirmationRecordedAt).toBeNull();
   });
 
   it("refuses to record a value on an erased reservation", async () => {
-    const created = await (
-      await post("/reservations", booking({ guest: { contact: "fer-reconf@example.com" } }))
-    ).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ guest: { contact: "fer-reconf@example.com" } })));
     await post("/erasure", { guestId: "fer-reconf@example.com" }, "reconfirmation-admin-key");
     const res = await post(`/reservations/${created.id}/modify`, { reconfirmation: "confirmed" });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await json(res)).code).toBe("invalid_request");
   });
 });
 
 describe("reconfirmation by status", () => {
   it("is allowed on a booked reservation only", async () => {
-    const seated = await (await post("/reservations", booking())).json();
+    const seated = await json<ReservationBody>(await post("/reservations", booking()));
     await post(`/reservations/${seated.id}/status`, { status: "seated" });
-    const attended = await (await post("/reservations", booking())).json();
+    const attended = await json<ReservationBody>(await post("/reservations", booking()));
     await post(`/reservations/${attended.id}/status`, { status: "seated" });
     await post(`/reservations/${attended.id}/status`, { status: "attended" });
-    const cancelled = await (await post("/reservations", booking())).json();
+    const cancelled = await json<ReservationBody>(await post("/reservations", booking()));
     await post(`/reservations/${cancelled.id}/cancel`, {});
-    const noShow = await (await post("/reservations", booking())).json();
+    const noShow = await json<ReservationBody>(await post("/reservations", booking()));
     await post(`/reservations/${noShow.id}/status`, { status: "no_show" });
 
     for (const id of [seated.id, attended.id, cancelled.id, noShow.id]) {
       const res = await post(`/reservations/${id}/modify`, { reconfirmation: "confirmed" });
       expect(res.status).toBe(409);
-      expect((await res.json()).code).toBe("invalid_transition");
-      expect((await get(`/reservations/${id}`)).reconfirmation).toBe("none");
+      expect((await json(res)).code).toBe("invalid_transition");
+      expect((await get<ReservationBody>(`/reservations/${id}`)).reconfirmation).toBe("none");
     }
   });
 
   it("keeps a recorded value when the reservation is seated", async () => {
-    const created = await (await post("/reservations", booking({ reconfirmation: "confirmed" }))).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ reconfirmation: "confirmed" })));
     await post(`/reservations/${created.id}/status`, { status: "seated" });
-    expect((await get(`/reservations/${created.id}`)).reconfirmation).toBe("confirmed");
+    expect((await get<ReservationBody>(`/reservations/${created.id}`)).reconfirmation).toBe("confirmed");
   });
 });
 
@@ -263,7 +262,7 @@ describe("reconfirmation retention", () => {
       "reconfirmation-old",
     );
     expect(res.status).toBe(200);
-    const created = await res.json();
+    const created = await json<ReservationBody>(res);
 
     await runRetention(db, new Date("2026-11-13T12:00:00Z"));
 
@@ -294,15 +293,13 @@ describe("reconfirmation emails", () => {
   }
 
   it("sends no email for a reconfirmation only modify and one for a party size change", async () => {
-    const created = await (
-      await post("/reservations", booking({ guest: { name: "Eva", contact: "eva-reconf-mail@example.com" } }))
-    ).json();
+    const created = await json<ReservationBody>(await post("/reservations", booking({ guest: { name: "Eva", contact: "eva-reconf-mail@example.com" } })));
     await settled(created.id, created.version);
 
-    const asked = await (await post(`/reservations/${created.id}/modify`, { reconfirmation: "requested" })).json();
+    const asked = await json<ReservationBody>(await post(`/reservations/${created.id}/modify`, { reconfirmation: "requested" }));
     expect(asked.version).toBe(created.version + 1);
 
-    const resized = await (await post(`/reservations/${created.id}/modify`, { partySize: 3 })).json();
+    const resized = await json<ReservationBody>(await post(`/reservations/${created.id}/modify`, { partySize: 3 }));
     await settled(created.id, resized.version);
 
     expect(await confirmationVersions(created.id)).toEqual([created.version, resized.version]);

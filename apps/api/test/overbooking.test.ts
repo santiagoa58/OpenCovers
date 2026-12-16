@@ -5,9 +5,28 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { ReservationBody } from "./api-body";
+import { json } from "./json";
 import { must } from "./must";
 
 const DATE = "2026-11-12";
+
+interface ConfigBody {
+  overbookingCeiling: number;
+}
+
+interface ExplainBody {
+  available: boolean;
+  reasons: { code: string }[];
+}
+
+interface ListBody {
+  reservations: ReservationBody[];
+}
+
+interface AvailabilityListBody {
+  availability: Record<string, { time: string; available: boolean }[]>;
+}
 let requestCounter = 0;
 let venueCounter = 0;
 
@@ -61,12 +80,12 @@ async function setCeiling(venueId: string, overbookingCeiling: unknown) {
 async function explain(venueId: string, time: string, partySize: number) {
   const res = await call(venueId, `/availability/explain?date=${DATE}&time=${time}&partySize=${partySize}`);
   expect(res.status).toBe(200);
-  return (await res.json()) as { available: boolean; reasons: { code: string }[] };
+  return json<ExplainBody>(res);
 }
 
 async function listed(venueId: string, time: string, partySize: number) {
   const res = await call(venueId, `/availability?date=${DATE}&partySize=${partySize}`);
-  const body = (await res.json()) as { availability: Record<string, { time: string; available: boolean }[]> };
+  const body = await json<AvailabilityListBody>(res);
   return Object.values(body.availability)
     .flat()
     .find((s) => s.time === time)?.available;
@@ -86,17 +105,17 @@ beforeAll(async () => {
 describe("overbooking ceiling setting", () => {
   it("defaults to 0 and reads back after a change", async () => {
     const venueId = await seedVenue();
-    expect((await (await call(venueId, "/config")).json()).overbookingCeiling).toBe(0);
+    expect((await json<ConfigBody>(await call(venueId, "/config"))).overbookingCeiling).toBe(0);
     const res = await setCeiling(venueId, 6);
     expect(res.status).toBe(200);
-    expect((await res.json()).overbookingCeiling).toBe(6);
-    expect((await (await call(venueId, "/config")).json()).overbookingCeiling).toBe(6);
+    expect((await json<ConfigBody>(res)).overbookingCeiling).toBe(6);
+    expect((await json<ConfigBody>(await call(venueId, "/config"))).overbookingCeiling).toBe(6);
   });
 
   it("keeps the value when another setting changes", async () => {
     const venueId = await seedVenue(5);
     const res = await call(venueId, "/config", { method: "PUT", key: `admin-${venueId}`, body: { leadTimeMinutes: 10 } });
-    expect((await res.json()).overbookingCeiling).toBe(5);
+    expect((await json<ConfigBody>(res)).overbookingCeiling).toBe(5);
   });
 
   it("rejects values that are not integers from 0 to 1000 and changes nothing", async () => {
@@ -104,16 +123,16 @@ describe("overbooking ceiling setting", () => {
     for (const bad of [-1, 1.5, "4", null, 1001, true]) {
       const res = await setCeiling(venueId, bad);
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
-    expect((await (await call(venueId, "/config")).json()).overbookingCeiling).toBe(3);
+    expect((await json<ConfigBody>(await call(venueId, "/config"))).overbookingCeiling).toBe(3);
   });
 
   it("needs an admin key", async () => {
     const venueId = await seedVenue();
     const res = await call(venueId, "/config", { method: "PUT", body: { overbookingCeiling: 9 } });
     expect(res.status).toBe(403);
-    expect((await (await call(venueId, "/config")).json()).overbookingCeiling).toBe(0);
+    expect((await json<ConfigBody>(await call(venueId, "/config"))).overbookingCeiling).toBe(0);
   });
 
   it("keeps the database bound when the application is bypassed", async () => {
@@ -129,17 +148,17 @@ describe("overbooking at the default ceiling of 0", () => {
     await fill(venueId);
     const res = await book(venueId);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("no_suitable_table");
+    expect((await json(res)).code).toBe("no_suitable_table");
     expect(await listed(venueId, "21:00", 2)).toBe(false);
     expect((await explain(venueId, "21:00", 2)).reasons.map((r) => r.code)).toEqual(["no_suitable_table"]);
   });
 
   it("refuses a modify that would leave a booking without tables", async () => {
     const venueId = await seedVenue();
-    const created = await (await book(venueId)).json();
+    const created = await json<ReservationBody>(await book(venueId));
     expect(created.tables).toHaveLength(1);
     const res = await modify(venueId, created.id, { tables: [] });
-    expect((await res.json()).code).toBe("no_suitable_table");
+    expect((await json(res)).code).toBe("no_suitable_table");
     expect(await held(created.id)).toEqual(created.tables);
   });
 });
@@ -151,13 +170,13 @@ describe("overbooking with a ceiling", () => {
 
     const first = await book(venueId, { partySize: 3 });
     expect(first.status).toBe(200);
-    const over = await first.json();
+    const over = await json<ReservationBody>(first);
     expect(over).toMatchObject({ status: "booked", partySize: 3, tables: [], version: 1 });
     expect(await held(over.id)).toEqual([]);
 
     const tooMany = await book(venueId, { partySize: 2 });
     expect(tooMany.status).toBe(409);
-    expect((await tooMany.json()).code).toBe("no_suitable_table");
+    expect((await json(tooMany)).code).toBe("no_suitable_table");
 
     const last = await book(venueId, { partySize: 1 });
     expect(last.status).toBe(200);
@@ -167,15 +186,15 @@ describe("overbooking with a ceiling", () => {
   it("reads the overbooked booking back with no tables on every read", async () => {
     const venueId = await seedVenue(2);
     await fill(venueId);
-    const over = await (await book(venueId)).json();
+    const over = await json<ReservationBody>(await book(venueId));
     const lists = [
-      (await (await call(venueId, "/reservations")).json()).reservations,
-      (await (await call(venueId, `/agenda?date=${DATE}`)).json()).reservations,
+      (await json<ListBody>(await call(venueId, "/reservations"))).reservations,
+      (await json<ListBody>(await call(venueId, `/agenda?date=${DATE}`))).reservations,
     ];
     for (const list of lists) {
-      expect(list.find((r: { id: string }) => r.id === over.id).tables).toEqual([]);
+      expect(list.find((r) => r.id === over.id)?.tables).toEqual([]);
     }
-    expect((await (await call(venueId, `/reservations/${over.id}`)).json()).tables).toEqual([]);
+    expect((await json<ReservationBody>(await call(venueId, `/reservations/${over.id}`))).tables).toEqual([]);
   });
 
   it("makes availability and the explanation agree with create", async () => {
@@ -203,10 +222,10 @@ describe("overbooking with a ceiling", () => {
   it("frees the ceiling when the overbooked booking is cancelled or over", async () => {
     const venueId = await seedVenue(2);
     await fill(venueId);
-    const first = await (await book(venueId)).json();
+    const first = await json<ReservationBody>(await book(venueId));
     expect((await book(venueId)).status).toBe(409);
     expect((await call(venueId, `/reservations/${first.id}/cancel`, { method: "POST", body: {} })).status).toBe(200);
-    const second = await (await book(venueId)).json();
+    const second = await json<ReservationBody>(await book(venueId));
     expect((await call(venueId, `/reservations/${second.id}/status`, { method: "POST", body: { status: "no_show" } })).status).toBe(200);
     expect((await book(venueId)).status).toBe(200);
   });
@@ -215,7 +234,7 @@ describe("overbooking with a ceiling", () => {
     const venueId = await seedVenue(50);
     const res = await book(venueId, { partySize: 9 });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("party_size_too_large");
+    expect((await json(res)).code).toBe("party_size_too_large");
   });
 
   it("keeps naming a taken table a conflict", async () => {
@@ -223,7 +242,7 @@ describe("overbooking with a ceiling", () => {
     await fill(venueId);
     const res = await book(venueId, { tables: ["1"] });
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("slot_taken");
+    expect((await json(res)).code).toBe("slot_taken");
   });
 
   it("never overbooks a walk-in", async () => {
@@ -234,7 +253,7 @@ describe("overbooking with a ceiling", () => {
       body: { date: DATE, time: "21:00", partySize: 2 },
     });
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("no_suitable_table");
+    expect((await json(res)).code).toBe("no_suitable_table");
   });
 
   it("keeps one venue's ceiling out of another", async () => {
@@ -252,7 +271,7 @@ describe("overbooking with a ceiling", () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => book(venueId)));
     const statuses = results.map((r) => r.status).sort();
     expect(statuses).toEqual([200, 200, 409, 409, 409, 409, 409, 409]);
-    const list = (await (await call(venueId, "/reservations")).json()).reservations as { tables: string[]; partySize: number }[];
+    const list = (await json<ListBody>(await call(venueId, "/reservations"))).reservations;
     const unseated = list.filter((r) => r.tables.length === 0).reduce((sum, r) => sum + r.partySize, 0);
     expect(unseated).toBe(4);
   });
@@ -266,8 +285,8 @@ describe("overbooking with a ceiling", () => {
         headers: { apikey: `write-${venueId}`, "content-type": "application/json", "Idempotency-Key": "replay-1" },
         body: JSON.stringify({ date: DATE, time: "21:00", partySize: 2 }),
       });
-    const first = await (await send()).json();
-    const second = await (await send()).json();
+    const first = await json<ReservationBody>(await send());
+    const second = await json<ReservationBody>(await send());
     expect(second.id).toBe(first.id);
   });
 });
@@ -276,27 +295,27 @@ describe("overbooked bookings and the tables", () => {
   it("assigns a table through modify only where the database allows it", async () => {
     const venueId = await seedVenue(2);
     await fill(venueId);
-    const over = await (await book(venueId)).json();
+    const over = await json<ReservationBody>(await book(venueId));
 
     const taken = await modify(venueId, over.id, { tables: ["1"] });
     expect(taken.status).toBe(409);
-    expect((await taken.json()).code).toBe("slot_taken");
+    expect((await json(taken)).code).toBe("slot_taken");
     expect(await held(over.id)).toEqual([]);
 
-    const all = (await (await call(venueId, "/reservations")).json()).reservations as { id: string; tables: string[] }[];
+    const all = (await json<ListBody>(await call(venueId, "/reservations"))).reservations;
     const holder = must(all.find((r) => r.tables.includes("1")));
     expect((await call(venueId, `/reservations/${holder.id}/cancel`, { method: "POST", body: {} })).status).toBe(200);
 
     const assigned = await modify(venueId, over.id, { tables: ["1"] });
     expect(assigned.status).toBe(200);
-    expect((await assigned.json())).toMatchObject({ tables: ["1"], version: 2 });
+    expect(await json<ReservationBody>(assigned)).toMatchObject({ tables: ["1"], version: 2 });
     expect(await held(over.id)).toEqual(["1"]);
   });
 
   it("keeps the exclusion constraint in force for a held table", async () => {
     const venueId = await seedVenue(2);
     await fill(venueId);
-    const over = await (await book(venueId)).json();
+    const over = await json<ReservationBody>(await book(venueId));
     await expect(
       db.insert(tableAllocations).values({
         reservationId: over.id,
@@ -311,35 +330,35 @@ describe("overbooked bookings and the tables", () => {
   it("limits a party size increase on a booking without tables", async () => {
     const venueId = await seedVenue(3);
     await fill(venueId);
-    const over = await (await book(venueId)).json();
+    const over = await json<ReservationBody>(await book(venueId));
     const tooBig = await modify(venueId, over.id, { partySize: 4 });
-    expect((await tooBig.json()).code).toBe("no_suitable_table");
+    expect((await json(tooBig)).code).toBe("no_suitable_table");
     const ok = await modify(venueId, over.id, { partySize: 3 });
     expect(ok.status).toBe(200);
-    expect((await ok.json()).partySize).toBe(3);
+    expect((await json<ReservationBody>(ok)).partySize).toBe(3);
     expect((await modify(venueId, over.id, { partySize: 1 })).status).toBe(200);
   });
 
   it("lets a booking give up its tables within the ceiling and not beyond it", async () => {
     const venueId = await seedVenue(3);
-    const created = await (await book(venueId)).json();
+    const created = await json<ReservationBody>(await book(venueId));
     const released = await modify(venueId, created.id, { tables: [] });
     expect(released.status).toBe(200);
-    expect(await released.json()).toMatchObject({ tables: [], version: 2 });
+    expect(await json<ReservationBody>(released)).toMatchObject({ tables: [], version: 2 });
 
-    const second = await (await book(venueId, { partySize: 2 })).json();
+    const second = await json<ReservationBody>(await book(venueId, { partySize: 2 }));
     const refused = await modify(venueId, second.id, { tables: [] });
-    expect((await refused.json()).code).toBe("no_suitable_table");
+    expect((await json(refused)).code).toBe("no_suitable_table");
     expect(await held(second.id)).toEqual(second.tables);
   });
 
   it("refuses to seat a booking that has no table", async () => {
     const venueId = await seedVenue(2);
     await fill(venueId);
-    const over = await (await book(venueId)).json();
+    const over = await json<ReservationBody>(await book(venueId));
     const res = await call(venueId, `/reservations/${over.id}/status`, { method: "POST", body: { status: "seated" } });
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("table_required");
+    expect((await json(res)).code).toBe("table_required");
     expect((await book(venueId)).status).toBe(409);
   });
 });

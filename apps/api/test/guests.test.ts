@@ -9,6 +9,8 @@ import { backfillGuests } from "../src/lib/guests";
 import { createReservation } from "../src/lib/reservations";
 import { erase } from "../src/lib/venue";
 import { addWaitlist } from "../src/lib/waitlist";
+import type { ReservationBody } from "./api-body";
+import { json } from "./json";
 
 const headers = { apikey: "guests-key", "content-type": "application/json" };
 let requestCounter = 0;
@@ -49,7 +51,7 @@ async function book(venueId: string, guest?: { name?: string; contact?: unknown 
     guest,
   });
   expect(res.status).toBe(200);
-  return (await res.json()) as { id: string; guest: { guestId?: string; contact?: string } };
+  return json<ReservationBody>(res);
 }
 
 async function guestsOf(venueId: string) {
@@ -112,7 +114,7 @@ describe("guest linking on booking", () => {
     await seedVenue("g-france");
     const set = await call("g-france", "/config", { phoneCountry: "FR" }, "PUT");
     expect(set.status).toBe(200);
-    expect((await set.json()).phoneCountry).toBe("FR");
+    expect((await json<{ phoneCountry: string | null }>(set)).phoneCountry).toBe("FR");
 
     await book("g-france", { contact: "06 12 34 56 78" });
 
@@ -141,7 +143,7 @@ describe("guest linking on booking", () => {
     expect(noGuest.guest.guestId).toBeUndefined();
     expect(nameOnly.guest.guestId).toBeUndefined();
     expect(walkIn.status).toBe(200);
-    expect((await walkIn.json()).guest.guestId).toBeUndefined();
+    expect((await json<ReservationBody>(walkIn)).guest.guestId).toBeUndefined();
     expect(await guestsOf("g-none")).toEqual([]);
   });
 
@@ -163,7 +165,7 @@ describe("guest linking on booking", () => {
       guest: { contact: 600123456 },
     });
     expect(invalid.status).toBe(400);
-    expect((await invalid.json()).code).toBe("invalid_request");
+    expect((await json(invalid)).code).toBe("invalid_request");
     const text = await book("g-number", { contact: "600 123 456" });
     expect(text.guest.guestId).toBeDefined();
   });
@@ -189,9 +191,9 @@ describe("guest linking on booking", () => {
     const seated = await call("g-walk", `/waitlist/${joined.id}/seat`, {});
 
     expect(walkIn.status).toBe(200);
-    expect((await walkIn.json()).guest.guestId).toBe(booked.guest.guestId);
+    expect((await json<ReservationBody>(walkIn)).guest.guestId).toBe(booked.guest.guestId);
     expect(seated.status).toBe(200);
-    expect((await seated.json()).guest.guestId).toBe(booked.guest.guestId);
+    expect((await json<ReservationBody>(seated)).guest.guestId).toBe(booked.guest.guestId);
     expect(await guestsOf("g-walk")).toHaveLength(1);
   });
 
@@ -216,7 +218,7 @@ describe("guest linking on booking", () => {
       guest: { contact: "zoe@example.com", consent: "granted" },
       rating: 5,
     });
-    const b = await res.json();
+    const b = await json<ReservationBody>(res);
 
     expect(b.guest.guestId).toBe(a.guest.guestId);
     expect(b.guest.consent).toBe("granted");
@@ -264,7 +266,7 @@ describe("guest linking on booking", () => {
     expect(bad.status).toBe(400);
     expect(lower.status).toBe(400);
     expect(cleared.status).toBe(200);
-    expect((await cleared.json()).phoneCountry).toBeNull();
+    expect((await json<{ phoneCountry: string | null }>(cleared)).phoneCountry).toBeNull();
   });
 });
 
@@ -478,7 +480,7 @@ describe("guest erasure", () => {
       }),
     });
     expect(theirsRes.status).toBe(200);
-    const theirs = (await theirsRes.json()) as { id: string; guest: { guestId?: string } };
+    const theirs = await json<ReservationBody>(theirsRes);
     expect(theirs.guest.guestId).toBe(mine.guest.guestId);
 
     const res = await erase(db, "g-erase-shared", undefined, "guests-principal", "guests-principal");

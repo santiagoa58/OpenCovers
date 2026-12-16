@@ -9,9 +9,11 @@ import { auth } from "../src/lib/auth";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { removeMember } from "../src/lib/members";
 import { createVenue } from "../src/lib/venue";
-import { createWebhook, listWebhooks } from "../src/lib/webhooks";
+import { createWebhook, listWebhooks, type WebhookSummary } from "../src/lib/webhooks";
 import { sha256Hex } from "../src/lib/reservations";
+import type { InvitationCreatedBody, MemberRemovedBody, MembershipAuditPageBody, SignUpAnswerBody, VenueListBody } from "./api-body";
 import { credentialsOf } from "./credentials";
+import { json } from "./json";
 import { must } from "./must";
 
 beforeAll(async () => {
@@ -47,7 +49,7 @@ async function signUp(): Promise<Account> {
     body: { name: "Staff", email, password: "password123" },
     asResponse: true,
   });
-  const body = await res.json();
+  const body = await json<SignUpAnswerBody>(res);
   if (!res.ok) throw new Error(`sign-up refused: ${JSON.stringify(body)}`);
   return { id: body.user.id, email, name: "Staff", cookie: must(res.headers.get("set-cookie")) };
 }
@@ -127,7 +129,7 @@ describe("sessions", () => {
     expect(await sessionCount(victim.id)).toBe(2);
     const res = await remove(admin, "v1", victim.id);
     expect(res.status).toBe(200);
-    expect((await res.json()).revoked.sessions).toBe(2);
+    expect((await json<MemberRemovedBody>(res)).revoked.sessions).toBe(2);
     expect(await sessionCount(victim.id)).toBe(0);
     expect((await call(victim, "GET", "/v1/venues")).status).toBe(401);
     expect(await sessionCount(admin.id)).toBe(1);
@@ -139,10 +141,10 @@ describe("sessions", () => {
     const victim = await memberOf("v1", "write");
     await addMembership(db, victim.id, "v2", "read");
     const res = await remove(admin, "v1", victim.id);
-    expect((await res.json()).revoked.sessions).toBe(0);
+    expect((await json<MemberRemovedBody>(res)).revoked.sessions).toBe(0);
     expect(await sessionCount(victim.id)).toBe(1);
-    const venues = await (await call(victim, "GET", "/v1/venues")).json();
-    expect(venues.venues.map((v: { id: string }) => v.id)).toEqual(["v2"]);
+    const venues = await json<VenueListBody>(await call(victim, "GET", "/v1/venues"));
+    expect(venues.venues.map((v) => v.id)).toEqual(["v2"]);
     expect((await auditRows("v1")).map((r) => r.action)).toEqual(["member_removed"]);
   });
 });
@@ -164,7 +166,7 @@ describe("keys", () => {
     await addKey(db, shared, "shared", ["v1", "v2"], "read", victim.id);
 
     const res = await remove(admin, "v1", victim.id);
-    expect((await res.json()).revoked.keys).toBe(2);
+    expect((await json<MemberRemovedBody>(res)).revoked.keys).toBe(2);
 
     expect((await authenticate(db, victimV1, "v1")).ok).toBe(false);
     expect((await authenticate(db, shared, "v1")).ok).toBe(false);
@@ -189,10 +191,10 @@ describe("webhooks", () => {
     const elsewhere = await hook("v2", "https://d.example/hook", victim.id);
 
     const res = await remove(admin, "v1", victim.id);
-    expect((await res.json()).revoked.webhooksFlagged).toBe(1);
+    expect((await json<MemberRemovedBody>(res)).revoked.webhooksFlagged).toBe(1);
 
-    const listed = await (await call(admin, "GET", "/v1/venues/v1/webhooks")).json();
-    const byId = Object.fromEntries(listed.webhooks.map((w: { id: string }) => [w.id, w]));
+    const listed = await json<{ webhooks: WebhookSummary[] }>(await call(admin, "GET", "/v1/venues/v1/webhooks"));
+    const byId = Object.fromEntries(listed.webhooks.map((w) => [w.id, w]));
     expect(byId[mine.id].creatorDepartedAt).toMatch(/^\d{4}-/);
     expect(byId[mine.id].enabled).toBe(true);
     expect(byId[theirs.id].creatorDepartedAt).toBeNull();
@@ -248,7 +250,7 @@ describe("atomicity and the last admin", () => {
     await signInAgain(admin);
     const res = await remove(admin, "v1", admin.id);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("last_admin");
+    expect((await json(res)).code).toBe("last_admin");
     expect(await sessionCount(admin.id)).toBe(2);
     expect((await authenticate(db, key, "v1")).ok).toBe(true);
     expect((await listWebhooks(db, "v1"))[0].creatorDepartedAt).toBeNull();
@@ -269,15 +271,15 @@ describe("audit rows", () => {
     const victim = await memberOf("v1", "admin");
     const apikey = await mintKey(victim, "v1");
     const wh = await hook("v1", "https://a.example/hook", victim.id);
-    const { invitation } = await (
+    const { invitation } = await json<InvitationCreatedBody>(
       await call(admin, "POST", "/v1/venues/v1/invitations", {
         role: "write",
         email: "bound.person@example.com",
-      })
-    ).json();
+      }),
+    );
     const [id, secret] = invitation.token.split(".");
     const res = await remove(admin, "v1", victim.id);
-    expect((await res.json()).revoked).toEqual({ keys: 1, sessions: 1, webhooksFlagged: 1 });
+    expect((await json<MemberRemovedBody>(res)).revoked).toEqual({ keys: 1, sessions: 1, webhooksFlagged: 1 });
 
     const rows = await auditRows("v1");
     expect(rows.map((r) => r.action)).toEqual(["invited", "member_removed"]);
@@ -309,14 +311,14 @@ describe("GET /audit", () => {
     await call(admin, "POST", "/v1/venues/v1/invitations", { role: "read" });
     const ok = await audit(admin, "v1");
     expect(ok.status).toBe(200);
-    expect((await ok.json()).entries).toHaveLength(1);
+    expect((await json<MembershipAuditPageBody>(ok)).entries).toHaveLength(1);
     expect((await audit(await keyFor("v1", "admin"), "v1")).status).toBe(200);
 
     for (const role of ["read", "write"] as const) {
       const staff = await memberOf("v1", role);
       const res = await audit(staff, "v1");
       expect(res.status).toBe(403);
-      expect((await res.json()).code).toBe("forbidden");
+      expect((await json(res)).code).toBe("forbidden");
       expect((await audit(await keyFor("v1", role), "v1")).status).toBe(403);
     }
     expect((await audit(null, "v1")).status).toBe(401);
@@ -329,10 +331,10 @@ describe("GET /audit", () => {
     await call(b, "POST", "/v1/venues/v2/invitations", { role: "write" });
     const res = await audit(b, "v1");
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("venue_not_found");
+    expect((await json(res)).code).toBe("venue_not_found");
     const key = await keyFor("v2", "admin");
     expect((await audit(key, "v1")).status).toBe(404);
-    const mine = (await (await audit(a, "v1")).json()).entries;
+    const mine = (await json<MembershipAuditPageBody>(await audit(a, "v1"))).entries;
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ action: "invited", actorUserId: a.id });
     expect(JSON.stringify(mine)).not.toContain(b.id);
@@ -348,9 +350,9 @@ describe("GET /audit", () => {
     let pages = 0;
     do {
       const q: string = `?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-      const body = await (await audit(admin, "v1", q)).json();
+      const body = await json<MembershipAuditPageBody>(await audit(admin, "v1", q));
       expect(body.entries.length).toBeLessThanOrEqual(2);
-      seen.push(...body.entries.map((e: { id: string }) => e.id));
+      seen.push(...body.entries.map((e) => e.id));
       cursor = body.nextCursor;
       pages += 1;
     } while (cursor);
@@ -359,7 +361,7 @@ describe("GET /audit", () => {
     expect(new Set(seen).size).toBe(5);
     expect(seen.map(Number)).toEqual([...seen.map(Number)].sort((x, y) => y - x));
 
-    const exact = await (await audit(admin, "v1", "?limit=5")).json();
+    const exact = await json<MembershipAuditPageBody>(await audit(admin, "v1", "?limit=5"));
     expect(exact.nextCursor).toBeNull();
   });
 
@@ -369,12 +371,12 @@ describe("GET /audit", () => {
     for (let i = 0; i < 3; i += 1) {
       await call(b, "POST", "/v1/venues/v2/invitations", { role: "read" });
     }
-    const foreign = (await (await audit(b, "v2", "?limit=1")).json()).nextCursor as string;
+    const foreign = must((await json<MembershipAuditPageBody>(await audit(b, "v2", "?limit=1"))).nextCursor);
     expect(foreign).toBeTruthy();
     for (const q of ["?limit=0", "?limit=201", "?limit=x", "?cursor=junk", `?cursor=${encodeURIComponent(foreign)}`]) {
       const res = await audit(a, "v1", q);
       expect(res.status, q).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
   });
 });
