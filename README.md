@@ -42,7 +42,7 @@ A GiST exclusion constraint in PostgreSQL rejects overlapping table allocations.
 
 ### 🔑 Humans and machines, both first-class
 
-Staff sign in with Better Auth and get a per-venue role. Platforms and AI agents use scoped API keys (`read`/`write`) that a venue admin mints and revokes from the staff app.
+Staff sign in with Better Auth and get a per-venue role. Platforms and AI agents use scoped API keys (`read`/`write`) that a venue admin mints and revokes from the staff app. A key can add reservations only while the venue's **Let outside apps book** switch is on (Settings → Extras); it is off for a new venue.
 
 ### 🎛️ Control of the room and the book
 
