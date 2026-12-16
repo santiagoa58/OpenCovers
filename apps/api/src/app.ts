@@ -21,6 +21,7 @@ import {
 } from "./lib/membership-audit";
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { getReservationTrace } from "./lib/reservation-trace";
+import { checkSeatingPlan, seatingCheckSchema } from "./lib/seating-check";
 import { applySeatingPlan, seatingPlanSchema } from "./lib/seating-plan";
 import { registerAssistantRoutes } from "./http/assistant-routes";
 import { registerRoomRoutes } from "./http/room-routes";
@@ -974,12 +975,33 @@ app.post("/v1/venues/:venueId/seating-plan", async (c) => {
   const key = c.req.header("Idempotency-Key");
   const parsed = seatingPlanSchema.safeParse(await c.req.json().catch(() => null));
   if (!key || !parsed.success) return error(c, "invalid_request");
-  const result = await applySeatingPlan(db, venueId, parsed.data.changes, key, c.get("origin"));
+  const result = await applySeatingPlan(db, venueId, parsed.data, key, {
+    principal: c.get("principal") as string,
+    origin: c.get("origin"),
+  });
   if (!result.ok) return error(c, result.code);
   for (const change of result.changed) {
-    void notifyReservation(db, venueId, change.id, change.version, "confirmation");
+    if (change.guestDetailsChanged) void notifyReservation(db, venueId, change.id, change.version, "confirmation");
   }
-  return c.json({ applied: true });
+  for (const party of result.created) {
+    void notifyReservation(db, venueId, party.id, party.version, "confirmation");
+    void notifyReservation(db, venueId, party.id, party.version, "notice");
+  }
+  for (const party of result.cancelled) void notifyReservation(db, venueId, party.id, party.version, "cancellation");
+  return c.json({
+    applied: true,
+    changed: result.changed.map(({ id, version }) => ({ id, version })),
+    created: result.created,
+    cancelled: result.cancelled,
+  });
+});
+
+// Reads only, although it is a POST: the plan is too long for a query string (C83).
+app.post("/v1/venues/:venueId/seating-plan/check", async (c) => {
+  const parsed = seatingCheckSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return error(c, "invalid_request");
+  const result = await checkSeatingPlan(db, c.req.param("venueId"), parsed.data);
+  return result.ok ? c.json(result.answer) : error(c, result.code);
 });
 
 app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
@@ -1000,7 +1022,8 @@ app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
     { date: body.date, time: body.time, guestName: body.guest?.name, partySize: body.partySize, tableIds: body.tables, consent: body.guest?.consent, rating: body.rating, commentary: body.commentary, reconfirmation: body.reconfirmation, origin: c.get("origin") },
     key,
   );
-  if (result.ok && (body.date !== undefined || body.time !== undefined || body.partySize !== undefined || body.tables !== undefined)) {
+  // A guest is told when the date, time or party size changed. Another table is the restaurant's own matter (C85).
+  if (result.ok && result.guestDetailsChanged) {
     void notifyReservation(db, venueId, result.id, result.version, "confirmation");
   }
   return writeResponse(c, result, venueId);

@@ -424,8 +424,8 @@ paths:
         Party size and tables can change on `booked` and `seated` reservations.
         A modify that changes only `guest.consent` and/or `rating` is also
         accepted on `attended`. `cancelled` and `no_show` reject every modify
-        with `invalid_transition`. A body with only consent or rating sends no
-        email to the guest. A modify that would leave a `seated` reservation
+        with `invalid_transition`. The guest is emailed only when the date, the
+        time or the party size changed (C85). A modify that would leave a `seated` reservation
         without tables fails with `table_required`. A table that another
         booking holds fails with `slot_taken`. A table id that is not a table
         of the venue, or a repeated id, fails with `invalid_request`, as on
@@ -602,6 +602,72 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Reservation" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/seating-plan/check:
+    post:
+      operationId: seatingPlan.check
+      summary: Check a seating plan for one day, and suggest tables
+      description: |
+        Reads only (C83, docs/adr/0031-seating-plan.md). It takes the edits of
+        one day and answers with what stops the plan from being applied and
+        what would settle each problem. Every `booked` or `seated` reservation
+        of the date that is not listed counts as it is stored. With `mode`
+        `suggest` each party's `tables` is where the engine would seat it.
+
+        It needs no `Idempotency-Key`. It is refused for the `read` role,
+        because only someone who can apply a plan has a use for it.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeatingPlanCheck" }
+      responses:
+        "200":
+          description: The day as the plan leaves it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatingPlanAnswer" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/seating-plan:
+    post:
+      operationId: seatingPlan.apply
+      summary: Apply a seating plan, all of it or none
+      description: |
+        Changes, adds and cancels reservations of one day in one transaction
+        (C84, docs/adr/0031-seating-plan.md). Tables are cleared before any is
+        given, so two parties can swap.
+
+        `date` is required when a party is added or a time is set. With it,
+        every listed reservation must be of that date. A repeat of the key
+        with the same body writes nothing and returns the first answer. The
+        key with another body fails with `invalid_request`.
+
+        Refusals: `reservation_changed` (a version is not the current one),
+        `reservation_not_found`, `invalid_transition` (not `booked` or
+        `seated`), `slot_taken`, `no_suitable_table` (a party without a table
+        beyond the overbooking ceiling), `table_required` (a `seated` party
+        without a table), `party_size_too_large`, and for a new party or a new
+        time every refusal of `reservation.create`.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeatingPlanApply" }
+      responses:
+        "200":
+          description: What was written, with the version each reservation has now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatingPlanApplied" }
         default:
           $ref: "#/components/responses/Error"
 
@@ -3349,6 +3415,197 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    SeatingPlanStay:
+      type: integer
+      minimum: 15
+      maximum: 480
+      description: Minutes the party keeps its table. Without it a stored party keeps its stay and a new one gets the venue's usual length for its size.
+    SeatingPlanCheck:
+      type: object
+      additionalProperties: false
+      required: [date, parties]
+      properties:
+        date: { type: string, format: date }
+        mode: { type: string, enum: [check, suggest], default: check }
+        seatFirst:
+          type: string
+          enum: [biggest_groups, most_guests, most_parties]
+          default: biggest_groups
+          description: Who gets a table when not everyone fits. Used by `suggest`.
+        parties:
+          type: array
+          maxItems: 500
+          description: Only the edits. Names and contacts are not sent.
+          items:
+            oneOf:
+              - type: object
+                additionalProperties: false
+                required: [id, expectedVersion]
+                properties:
+                  id: { type: string }
+                  expectedVersion: { type: integer, minimum: 1 }
+                  tables: { type: array, uniqueItems: true, items: { type: string } }
+                  partySize: { type: integer, minimum: 1 }
+                  time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+                  durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
+                  pinned: { type: boolean, description: A suggestion does not move it. }
+              - type: object
+                additionalProperties: false
+                required: [clientId, time, partySize]
+                properties:
+                  clientId: { type: string, maxLength: 100, description: The caller's own name for a party that does not exist yet. }
+                  time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+                  partySize: { type: integer, minimum: 1 }
+                  durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
+                  tables: { type: array, uniqueItems: true, items: { type: string } }
+                  pinned: { type: boolean }
+                  zone: { type: string }
+    SeatingPlanParty:
+      type: object
+      description: A party of the plan, by `id` for a reservation and by `clientId` for a new one.
+      properties:
+        id: { type: string }
+        clientId: { type: string }
+    SeatingPlanAnswer:
+      type: object
+      required: [parties, problems, summary, suggestion]
+      properties:
+        parties:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/SeatingPlanParty"
+              - type: object
+                required: [time, partySize, durationMinutes, tables, moved, overbooking]
+                properties:
+                  time: { type: string }
+                  partySize: { type: integer }
+                  durationMinutes: { type: integer }
+                  tables: { type: array, items: { type: string } }
+                  moved: { type: boolean, description: "In a suggestion: the tables differ from the plan as sent." }
+                  overbooking:
+                    type: [object, "null"]
+                    description: Set on a party without a table that is within the overbooking ceiling.
+                    properties:
+                      guests: { type: integer, description: Guests without a table at the same time, this party included. }
+                      ceiling: { type: integer }
+        problems:
+          type: array
+          description: Earliest arrival first.
+          items:
+            type: object
+            required: [kind, parties, fixes]
+            properties:
+              kind:
+                type: string
+                enum: [no_table, not_enough_seats, table_clash, table_held, table_too_small, table_removed, not_bookable, reservation_changed]
+              parties: { type: array, items: { $ref: "#/components/schemas/SeatingPlanParty" } }
+              tables: { type: array, items: { type: string } }
+              from: { type: string, description: When the clash starts. }
+              to: { type: string }
+              time: { type: string, description: "`not_enough_seats`: the fullest moment of the party's stay." }
+              guests: { type: integer }
+              seats: { type: integer }
+              reason: { type: object, description: "`not_bookable`: the reason, as `availability.explain` gives it." }
+              fixes:
+                type: array
+                description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time."
+                items:
+                  type: object
+                  required: [kind, edits]
+                  properties:
+                    kind: { type: string, enum: [table, join, move, stay, time] }
+                    edits:
+                      type: array
+                      items:
+                        allOf:
+                          - $ref: "#/components/schemas/SeatingPlanParty"
+                          - type: object
+                            properties:
+                              tables: { type: array, items: { type: string } }
+                              time: { type: string }
+                              durationMinutes: { type: integer }
+        summary:
+          type: object
+          required: [parties, guests, busiest]
+          properties:
+            parties: { type: integer }
+            guests: { type: integer }
+            busiest:
+              type: [object, "null"]
+              properties:
+                time: { type: string }
+                guests: { type: integer }
+                seats: { type: integer }
+        suggestion:
+          type: [object, "null"]
+          properties:
+            complete: { type: boolean, description: False when the search stopped at its bound, so the answer is the best found. }
+    SeatingPlanApply:
+      type: object
+      additionalProperties: false
+      description: At least one change, new party or cancellation.
+      properties:
+        date: { type: string, format: date }
+        changes:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, expectedVersion]
+            properties:
+              id: { type: string }
+              expectedVersion: { type: integer, minimum: 1 }
+              partySize: { type: integer, minimum: 1 }
+              tables: { type: array, uniqueItems: true, items: { type: string } }
+              time: { type: string }
+              durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
+        create:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [clientId, time, partySize, tables]
+            properties:
+              clientId: { type: string, maxLength: 100 }
+              time: { type: string }
+              partySize: { type: integer, minimum: 1 }
+              durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
+              tables: { type: array, uniqueItems: true, items: { type: string } }
+              zone: { type: string }
+              guest:
+                type: object
+                additionalProperties: false
+                properties:
+                  name: { type: string, maxLength: 200 }
+                  contact: { type: string, maxLength: 320 }
+              commentary: { type: string }
+        cancel:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, expectedVersion]
+            properties:
+              id: { type: string }
+              expectedVersion: { type: integer, minimum: 1 }
+    SeatingPlanApplied:
+      type: object
+      required: [applied, changed, created, cancelled]
+      properties:
+        applied: { type: boolean, const: true }
+        changed:
+          type: array
+          items: { type: object, required: [id, version], properties: { id: { type: string }, version: { type: integer } } }
+        created:
+          type: array
+          items: { type: object, required: [id, clientId, version], properties: { id: { type: string }, clientId: { type: string }, version: { type: integer } } }
+        cancelled:
+          type: array
+          items: { type: object, required: [id, version], properties: { id: { type: string }, version: { type: integer } } }
     ReservationStatus:
       type: string
       enum: [booked, seated, attended, no_show, cancelled]

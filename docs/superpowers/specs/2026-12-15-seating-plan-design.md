@@ -237,7 +237,9 @@ time, the count is shown once at the top, and "Show first" jumps to the earliest
 
 ### Suggest tables
 
-One button. The engine returns a placement for every party that is free to move; the worksheet shows it as
+One button, with **Seat first** beside it: Biggest groups, Most guests or Most parties. It is set where the
+work happens, not in Settings, is kept with the draft, and changing it changes nothing until tables are
+suggested again. The engine returns a placement for every party that is free to move; the worksheet shows it as
 a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a table" with the list, and
 **Use this** or **Not now**. Using it is one undoable step. Nothing is applied to real reservations.
 
@@ -344,6 +346,7 @@ idempotency key.
 **Request**
 
 - `date`. The check always covers the whole date.
+- `seatFirst`: `biggest_groups` (default), `most_guests` or `most_parties`. Used by `suggest` only.
 - `mode`: `check` (report problems and fixes for the plan as given) or `suggest` (also propose tables).
 - `parties`: the edits. An existing party is `{ id, expectedVersion }` plus only what the plan changes:
   `tables`, `partySize`, `time`, `durationMinutes`, `pinned`. A new party is
@@ -370,7 +373,12 @@ Making room by un-seating someone is a person's decision, made by hand in the wo
 
 Within that rule, the answer is the best placement under these aims, compared strictly in this order:
 
-1. The most guests have a table; then the most parties.
+1. Who gets a table when not everyone fits, by the plan's **Seat first** choice (the owner, 2026-12-16:
+   "it should prioritize parties with big groups, but this should be easy to configure while doing this
+   kind of work"):
+   - **Biggest groups** (the default): a larger party is never left out so that smaller ones fit.
+   - **Most guests**: the most guests have a table; then the most parties.
+   - **Most parties**: the most parties have a table; then the most guests.
 2. The fewest parties change table, measured against the plan as sent (so a table the staff member or an
    accepted fix chose is kept when it can be). `moved` in the response means "differs from the plan as
    sent". The worksheet's "changed" mark still compares with the stored reservation.
@@ -483,7 +491,8 @@ the default (ADR-0027, amended 2026-12-16). The list is plain code and is not re
 5. The assistant edits the draft without a per-step approval; only Apply needs the person.
 6. The ordinary modify route stops emailing on a table-only change, to match the plan.
 7. The timeline is part of the first version on tablet and desktop, and a second tab on phones.
-8. When not everyone fits, the suggestion seats the most guests, then the most parties.
+8. When not everyone fits, the suggestion follows Seat first: the biggest groups, unless the person chose
+   most guests or most parties. (Decided by the owner, 2026-12-16.)
 9. A table picked by hand, or named for a new party, pins that party by itself.
 10. With an overbooking allowance set, parties without a table are allowed up to it and do not block Apply.
 11. Undo after Apply asks once more when it would email a guest again; emails are not held back to wait

@@ -389,3 +389,25 @@ The venue's `enabled` (C6) decides whether a request made with an API key may ad
 A staff session is never refused by it: with the switch off staff create, take walk-ins and seat the waitlist as before. The venue's own booking page (`/v1/public/{bookingKey}`) is never refused by it either, because that page has its own switch (C39). With the switch off a key still reads availability and reservations, and still modifies, changes the status of and cancels the reservations the venue has, and adds a party to the waitlist: the switch stops new reservations and nothing else.
 
 The switch binds the first attempt only. A repeat of a create that succeeded while the switch was on returns that reservation after the switch is turned off, and writes nothing (C58). The switch is each venue's own: a key granted two venues adds reservations where it is on and is refused where it is off, and a key with no grant on a venue still gets `venue_not_found`.
+
+## C83. Checking a seating plan
+
+`POST /v1/venues/{venueId}/seating-plan/check` takes the edits of one day and writes nothing ([ADR-0031](../adr/0031-seating-plan.md)): no reservation, event, key or email. Every `booked` or `seated` reservation of the date that the request does not list counts as it is stored, and a reservation of another day counts where it still holds a table, such as one from the night before that runs past midnight. The `read` role is refused with `forbidden`.
+
+Each problem names its parties and carries its fixes in this order: another table, joined tables, moving one other party, a shorter stay, another time. A kind that does not help is left out. Making the edits of any one fix removes that problem. A fix never moves a `seated` party and never moves a pinned one for the sake of another. A party without a table is a problem only when the overbooking ceiling (C24) does not cover it, and a stored party that already had no table and that the plan does not touch is never one. A listed reservation whose version is no longer `expectedVersion`, or that is no longer `booked` or `seated` on that date, is reported as `reservation_changed`.
+
+A plan the check finds no problem with is applied by C84 as it stands, unless something is written in between.
+
+With `mode` `suggest` the answer seats every party that is neither `seated` nor pinned. Who is left without a table when not everyone fits follows `seatFirst`: with `biggest_groups`, the default, a larger party is never left out so that smaller ones fit. Then the fewest parties move, the fewest tables are joined and the fewest seats are spare. A party with a valid table in the plan as sent always has one in the answer. Times, stays and sizes never change. The same plan gives the same answer whatever the order of its parties and however often it is sent. `suggestion.complete` is false when the search stopped before it could show that no better answer exists.
+
+## C84. Applying a seating plan
+
+`POST /v1/venues/{venueId}/seating-plan` with an `Idempotency-Key` changes, adds and cancels reservations of one day in one transaction ([ADR-0031](../adr/0031-seating-plan.md)). All of it is written or none: a refusal leaves every reservation, table, event and key as it was. Two parties can swap tables. Each changed reservation takes its next version and one `modified` event, each new one starts at version 1 with a `created` event, and each cancelled one takes its next version, a tombstone and a `cancelled` event. A listed change that changes nothing writes nothing and is not in the answer.
+
+A new party, and a party whose time changes, meet the rules of an ordinary staff booking: hours, notice, the booking horizon, blocked dates, the service's party sizes, and for a new party the limit per guest (which counts the other new parties of the plan), the blocklist and the venue's `enabled` switch when the request is made with a key (C82). A party without a table passes only under the overbooking ceiling, counting every party of the plan where the plan puts it. A `seated` party cannot be left without a table (`table_required`).
+
+A repeat of the key with the same body returns the first answer, the ids of the created reservations included, and writes nothing. The key with another body fails with `invalid_request`.
+
+## C85. What a guest is told about a change
+
+A staff change emails the guest only when the date, the time or the party size is different afterwards. A change of table, of stay, of name, note, consent or rating emails nobody, also when the request repeats the stored time or size. This holds for `reservation.modify` and for a seating plan. A party a plan adds gets the usual confirmation, and one it cancels the usual cancellation. Emails go out after the transaction, once per reservation and version, so a repeated request sends none again.

@@ -23,6 +23,7 @@
 
 - **Picking tables** moves to `lib/table-pick.ts` (fewest tables, fewest spare seats, then names) and replaces `pickCombination`, whose search is exponential when the free seats cannot cover the party.
 - **Suggestion:** a repair pass finds a good answer, then branch and bound proves or improves it inside a fixed step budget (a count of steps, never of time). `complete` is true only when the search finished.
+- **Seat first** (the owner, 2026-12-16): `biggest_groups` by default, `most_guests` or `most_parties`, chosen in the worksheet, sent with each suggestion and kept in the draft.
 - **Overbooking:** check and apply use one rule: a party without a table fits when its guests plus those of every overlapping party without a table are within the ceiling.
 - **Created ids** derive from venue, key and `clientId`, so a repeat of the same request can name what the first one created.
 - **`venue_not_enabled`** (ADR-0030) holds for parties a plan creates with an API key.
@@ -40,11 +41,11 @@
 
 ### 1. Contract
 Files: `docs/adr/0031-seating-plan.md`, `docs/contract/{openapi.yaml,conformance.md,conformance-status.md}`.
-- [ ] ADR-0031; both routes in OpenAPI; C84 (check and suggestion), C85 (apply), C86 (who is emailed).
+- [ ] ADR-0031; both routes in OpenAPI; C83 (check and suggestion), C84 (apply), C85 (who is emailed).
 
 ### 2. Table picking and the check
 Files: `apps/api/src/lib/{table-pick,seating-check,seating-fixes,seating-suggest}.ts`, route in `app.ts`, tests beside `apps/api/test/`.
-Produces: `pickTables(free, size): string[] | null`; `checkSeatingPlan(db, venueId, input): Promise<CheckResult>`; `suggestTables(day): { tables: Map<string, string[]>; complete: boolean }`.
+Produces: `pickTables(free, size): string[] | null`; `checkSeatingPlan(db, venueId, input): Promise<CheckResult>`; `suggestTables(parties, tables, taken, seatFirst): { tables: Map<string, string[]>; complete: boolean }`.
 - [ ] `pickTables` agrees with the old search on random rooms; a room of 60 tables that cannot seat the party answers at once.
 - [ ] Every problem kind, every fix kind and their order; every fix, once applied, removes its problem.
 - [ ] The suggestion equals brute force on small random days; request order never changes it; pinned and seated parties never move; a party with a valid table keeps one; 60 tables and 300 parties answer in under one second.

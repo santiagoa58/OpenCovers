@@ -24,6 +24,7 @@ import { ratingColumns, type Rating } from "./rating";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, revokeForCancel, rotateLink } from "./self-service";
 import { lockPlanner, tablesExist } from "./table-locks";
+import { pickTables } from "./table-pick";
 import {
   addDays,
   formatTime,
@@ -283,7 +284,14 @@ export type WriteErrorCode =
 
 /** `selfServiceToken` is set only by a public create: the new link, or null on a repeat for a booking no longer `booked`. */
 export type WriteResult =
-  | { ok: true; id: string; version: number; selfServiceToken?: string | null }
+  | {
+      ok: true;
+      id: string;
+      version: number;
+      selfServiceToken?: string | null;
+      /** Set by a modify: the date, time or party size is different now, which is what a guest is told about (C85). */
+      guestDetailsChanged?: boolean;
+    }
   | { ok: false; code: WriteErrorCode };
 
 export type CancelResult =
@@ -299,7 +307,7 @@ export type CancelResult =
         | "self_service_closed";
     };
 
-const ACTIVE_STATUSES = ["booked", "seated"];
+export const ACTIVE_STATUSES = ["booked", "seated"];
 const MODIFIABLE_STATUSES = [...ACTIVE_STATUSES, "attended"];
 const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
   // Staff may correct an accidental status change. A completed/cancelled booking is not reopened.
@@ -309,13 +317,13 @@ const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
   no_show: ["booked"],
 };
 
-class ReservationError extends Error {
+export class ReservationError extends Error {
   constructor(readonly code: WriteErrorCode) {
     super(code);
   }
 }
 
-function isExclusionViolation(error: unknown): boolean {
+export function isExclusionViolation(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   const e = error as { code?: string; constraint?: string; cause?: unknown };
   if (e.code === "23P01" || e.constraint === "table_allocations_no_overlap") {
@@ -383,7 +391,7 @@ export function applyChannel(
   };
 }
 
-interface SlotRequest {
+export interface SlotRequest {
   date: string;
   time: string;
   partySize: number;
@@ -423,7 +431,7 @@ function servesDate(service: ServiceRow, date: string): boolean {
   return service.days.includes(isoWeekday(date));
 }
 
-function timeReasons(
+export function timeReasons(
   venue: ChannelVenue,
   serviceRows: ServiceRow[],
   request: SlotRequest,
@@ -532,7 +540,7 @@ function timeReasons(
   return { service, reasons };
 }
 
-function serviceReasons(service: ServiceRow | null, request: SlotRequest): Reason[] {
+export function serviceReasons(service: ServiceRow | null, request: SlotRequest): Reason[] {
   if (!service || request.walkIn) return [];
   const { partySize } = request;
   if (service.minPartySize !== null && partySize < service.minPartySize) {
@@ -566,7 +574,7 @@ async function tableReasons(
   exceptId?: string,
 ): Promise<{ ok: true; tableIds: string[] } | { ok: false; reason: Reason }> {
   const allTables = await exec
-    .select({ id: tables.id, seats: tables.seats })
+    .select({ id: tables.id, name: tables.name, seats: tables.seats })
     .from(tables)
     .where(zone ? and(eq(tables.venueId, venueId), eq(tables.zone, zone)) : eq(tables.venueId, venueId));
   const zoneDetail = zone ? { zone } : {};
@@ -595,7 +603,7 @@ async function tableReasons(
     );
   const busyIds = new Set(busy.map((b) => b.tableId));
   const free = allTables.filter((t) => !busyIds.has(t.id));
-  const picked = pickCombination(free, partySize);
+  const picked = pickTables(free, partySize);
   if (picked !== null) return { ok: true, tableIds: picked };
   return {
     ok: false,
@@ -635,7 +643,7 @@ async function evaluateSlot(
   return [...reasons, fit.reason];
 }
 
-async function hasOverbookRoom(
+export async function hasOverbookRoom(
   exec: Db | DbTx,
   venue: VenueRow,
   startsAt: Date,
@@ -667,43 +675,6 @@ async function hasOverbookRoom(
     );
   const used = unseated.reduce((sum, r) => sum + r.partySize, 0);
   return used + covers <= venue.overbookingCeiling;
-}
-
-function pickCombination(
-  free: { id: string; seats: number }[],
-  partySize: number,
-): string[] | null {
-  const sorted = [...free].sort((a, b) => a.seats - b.seats);
-  const state: { best: { id: string; seats: number }[] | null; seats: number } = {
-    best: null,
-    seats: Number.POSITIVE_INFINITY,
-  };
-
-  (function search(
-    start: number,
-    chosen: { id: string; seats: number }[],
-    total: number,
-  ) {
-    if (state.best && chosen.length > state.best.length) return;
-    if (total >= partySize) {
-      if (
-        state.best === null ||
-        chosen.length < state.best.length ||
-        (chosen.length === state.best.length && total < state.seats)
-      ) {
-        state.best = chosen.slice();
-        state.seats = total;
-      }
-      return;
-    }
-    for (let i = start; i < sorted.length; i++) {
-      chosen.push(sorted[i]);
-      search(i + 1, chosen, total + sorted[i].seats);
-      chosen.pop();
-    }
-  })(0, [], 0);
-
-  return state.best ? state.best.map((t) => t.id) : null;
 }
 
 function toReservation(
@@ -767,7 +738,105 @@ async function isErased(tx: DbTx, venueId: string, id: string): Promise<boolean>
   return row?.erased ?? true;
 }
 
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const contactKeyOf = (venue: VenueRow, input: CreateReservationInput) =>
+  input.guestContact != null ? normalizeContact(String(input.guestContact), venueCountry(venue)) : null;
+
+/** The guest record of a new reservation, once the limits on one guest's bookings allow another. Null without a contact. */
+export async function claimGuest(
+  tx: DbTx,
+  venue: VenueRow,
+  input: CreateReservationInput,
+  { startsAt, walkIn, openCap }: { startsAt: Date; walkIn: boolean; openCap: number | null },
+): Promise<{ id: string } | null> {
+  const contactKey = contactKeyOf(venue, input);
+  if (!contactKey) return null;
+  const cap = walkIn ? null : venue.maxActivePerGuestPerDay;
+  // linkGuest also row-locks the guest, but only as a side effect. This lock keeps count-then-insert serial on its own.
+  if (cap !== null) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`guest-day:${venue.id}:${contactKey.kind}:${contactKey.value}:${input.date}`}, 0))`,
+    );
+  }
+  if (openCap !== null) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`online-open:${venue.id}:${contactKey.kind}:${contactKey.value}`}, 0))`,
+    );
+  }
+  const guest = await linkGuest(tx, venue.id, contactKey, input.guestName ?? "", startsAt, input.ownerPrincipal ?? "");
+  if (cap !== null) {
+    const [{ held }] = await tx
+      .select({ held: count() })
+      .from(reservations)
+      .where(
+        and(
+          eq(reservations.venueId, venue.id),
+          eq(reservations.guestId, guest.id),
+          eq(reservations.date, input.date),
+          inArray(reservations.status, ACTIVE_STATUSES),
+        ),
+      );
+    if (held >= cap) throw new ReservationError("guest_booking_limit");
+  }
+  if (openCap !== null) {
+    const [{ held }] = await tx
+      .select({ held: count() })
+      .from(reservations)
+      .where(
+        and(
+          eq(reservations.venueId, venue.id),
+          eq(reservations.guestId, guest.id),
+          eq(reservations.bookedVia, "widget"),
+          eq(reservations.status, "booked"),
+          gt(reservations.startsAt, sql`now()`),
+        ),
+      );
+    if (held >= openCap) throw new ReservationError("online_booking_limit");
+  }
+  return guest;
+}
+
+/** Writes a new reservation and the tables it holds. The caller has checked the time, the tables and the guest. */
+export async function insertReservation(
+  tx: DbTx,
+  venue: VenueRow,
+  input: CreateReservationInput,
+  placed: { id: string; service: string; startsAt: Date; endsAt: Date; guestId: string | null; tableIds: string[]; walkIn: boolean },
+): Promise<void> {
+  const { id, startsAt, endsAt, tableIds } = placed;
+  await tx.insert(reservations).values({
+    id,
+    venueId: venue.id,
+    date: input.date,
+    service: placed.service,
+    zone: input.zone ?? "",
+    startsAt,
+    endsAt,
+    partySize: input.partySize,
+    status: input.initialStatus ?? "booked",
+    version: 1,
+    bookedVia: input.bookedVia ?? "",
+    basis: input.basis ?? "",
+    ownerPrincipal: input.ownerPrincipal ?? "",
+    guestLocale: input.guestLocale ?? null,
+    guestName: input.guestName ?? "",
+    guestContact: input.guestContact ?? "",
+    guestId: placed.guestId,
+    ...consentColumns(input.consent ?? "unknown"),
+    ...ratingColumns(input.rating ?? null),
+    commentary: normalizeCommentary(input.commentary ?? ""),
+    ...reconfirmationColumns(input.reconfirmation ?? "none"),
+  });
+  for (const tableId of tableIds) {
+    await tx.insert(tableAllocations).values({ reservationId: id, venueId: venue.id, tableId, startsAt, endsAt });
+  }
+  // ADR-0018: last, after the allocations, so a closed, full or taken time fails as it would for anyone.
+  const contactKey = contactKeyOf(venue, input);
+  if (!placed.walkIn && contactKey && (await countBlocklistEntries(tx, venue.id, [contactKey])) > 0) {
+    throw new ReservationError("booking_declined");
+  }
+}
 
 export async function createReservation(
   db: Db,
@@ -823,7 +892,6 @@ export async function createReservation(
     }
   }
   const id = crypto.randomUUID();
-  const contactKey = input.guestContact != null ? normalizeContact(String(input.guestContact), venueCountry(venue)) : null;
   try {
     const result = await replanOnConflict(autoAssign, () => db.transaction(async (tx) => {
       const existing = await claimKey(tx, venueId, key);
@@ -837,50 +905,7 @@ export async function createReservation(
         return { id: existing.reservationId, version: existing.version, selfServiceToken: link && link.token };
       }
       if (refusal || !service) throw new ReservationError(refusal ?? "outside_hours");
-      const cap = request.walkIn ? null : venue.maxActivePerGuestPerDay;
-      // linkGuest also row-locks the guest, but only as a side effect. This lock keeps count-then-insert serial on its own.
-      if (cap !== null && contactKey) {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`guest-day:${venueId}:${contactKey.kind}:${contactKey.value}:${input.date}`}, 0))`,
-        );
-      }
-      if (openCap !== null && contactKey) {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`online-open:${venueId}:${contactKey.kind}:${contactKey.value}`}, 0))`,
-        );
-      }
-      const guest = contactKey
-        ? await linkGuest(tx, venueId, contactKey, input.guestName ?? "", startsAt, input.ownerPrincipal ?? "")
-        : null;
-      if (cap !== null && guest) {
-        const [{ held }] = await tx
-          .select({ held: count() })
-          .from(reservations)
-          .where(
-            and(
-              eq(reservations.venueId, venueId),
-              eq(reservations.guestId, guest.id),
-              eq(reservations.date, input.date),
-              inArray(reservations.status, ACTIVE_STATUSES),
-            ),
-          );
-        if (held >= cap) throw new ReservationError("guest_booking_limit");
-      }
-      if (openCap !== null && guest) {
-        const [{ held }] = await tx
-          .select({ held: count() })
-          .from(reservations)
-          .where(
-            and(
-              eq(reservations.venueId, venueId),
-              eq(reservations.guestId, guest.id),
-              eq(reservations.bookedVia, "widget"),
-              eq(reservations.status, "booked"),
-              gt(reservations.startsAt, sql`now()`),
-            ),
-          );
-        if (held >= openCap) throw new ReservationError("online_booking_limit");
-      }
+      const guest = await claimGuest(tx, venue, input, { startsAt, walkIn: request.walkIn, openCap });
       let tableIds = input.tableIds ?? [];
       // The check above ran outside the transaction. This one holds the rows, so a table removed since is refused.
       if (!autoAssign && !(await tablesExist(tx, venueId, tableIds))) throw new ReservationError("invalid_request");
@@ -905,42 +930,9 @@ export async function createReservation(
           throw new ReservationError(fit.reason.code);
         }
       }
-      await tx.insert(reservations).values({
-        id,
-        venueId,
-        date: input.date,
-        service: service.name,
-        zone,
-        startsAt,
-        endsAt,
-        partySize: input.partySize,
-        status: input.initialStatus ?? "booked",
-        version: 1,
-        bookedVia: input.bookedVia ?? "",
-        basis: input.basis ?? "",
-        ownerPrincipal: input.ownerPrincipal ?? "",
-        guestLocale: input.guestLocale ?? null,
-        guestName: input.guestName ?? "",
-        guestContact: input.guestContact ?? "",
-        guestId: guest?.id ?? null,
-        ...consentColumns(input.consent ?? "unknown"),
-        ...ratingColumns(input.rating ?? null),
-        commentary: normalizeCommentary(input.commentary ?? ""),
-        ...reconfirmationColumns(input.reconfirmation ?? "none"),
+      await insertReservation(tx, venue, input, {
+        id, service: service.name, startsAt, endsAt, guestId: guest?.id ?? null, tableIds, walkIn: request.walkIn,
       });
-      for (const tableId of tableIds) {
-        await tx.insert(tableAllocations).values({
-          reservationId: id,
-          venueId,
-          tableId,
-          startsAt,
-          endsAt,
-        });
-      }
-      // ADR-0018: last, after the allocations, so a closed, full or taken time fails as it would for anyone.
-      if (!request.walkIn && contactKey && (await countBlocklistEntries(tx, venueId, [contactKey])) > 0) {
-        throw new ReservationError("booking_declined");
-      }
       const link = channel.kind === "public" ? await mintLink(tx, venueId, id, endsAt) : undefined;
       await tx.insert(idempotencyKeys).values({
         key,
@@ -1051,14 +1043,18 @@ export async function modifyReservation(
   // Guest self-service links cannot change a person's identity or move their booking.
   if (guest && (input.date !== undefined || input.time !== undefined || input.guestName !== undefined)) return { ok: false, code: "invalid_request" };
   try {
-    const version = await replanOnConflict(guest !== undefined, () => db.transaction(async (tx) => {
+    const written = await replanOnConflict(guest !== undefined, () => db.transaction(async (tx) => {
       const existing = await claimKey(tx, venueId, key);
       if (guest) await lockForGuest(tx, venueId, id, guest.linkId);
       if (existing) {
         if (existing.kind !== "modify" || existing.reservationId !== id) {
           throw new ReservationError("invalid_request");
         }
-        return existing.version;
+        // What the first attempt changed is not stored, so a repeat goes by what it asked for. Emails are sent once per version.
+        return {
+          version: existing.version,
+          guestDetailsChanged: input.date !== undefined || input.time !== undefined || input.partySize !== undefined,
+        };
       }
       const current = (
         await tx
@@ -1186,7 +1182,7 @@ export async function modifyReservation(
         !commentaryChanged &&
         !reconfirmationChanged
       ) {
-        return current.version;
+        return { version: current.version, guestDetailsChanged: false };
       }
 
       const nextVersion = current.version + 1;
@@ -1220,9 +1216,9 @@ export async function modifyReservation(
       }
       await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "modify", version: nextVersion });
       await appendEvents(tx, venueId, [{ type: "modified", reservationId: id, version: nextVersion, origin: input.origin }]);
-      return nextVersion;
+      return { version: nextVersion, guestDetailsChanged: partyChanged || scheduleChanged };
     }));
-    return { ok: true, id, version };
+    return { ok: true, id, ...written };
   } catch (error) {
     // A guest's party never uses the ceiling, so a table taken by a concurrent write leaves no fitting table.
     if (isExclusionViolation(error)) return { ok: false, code: guest ? "no_suitable_table" : "slot_taken" };
