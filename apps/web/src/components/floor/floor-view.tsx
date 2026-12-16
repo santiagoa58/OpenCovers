@@ -210,7 +210,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="floor-filter-bar">
           <DayNav date={date} onChange={setDate} showToday={false} />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <TimeField label={t("floor.mapTime")} value={time} onChange={setTime} step={15} className="w-32 shrink-0 bg-background sm:w-28" />
+            <TimeField label={t("floor.mapTime")} value={time} onChange={setTime} step={15} className="w-auto shrink-0 bg-background" />
             {live ? (
               <span
                 role="status"
