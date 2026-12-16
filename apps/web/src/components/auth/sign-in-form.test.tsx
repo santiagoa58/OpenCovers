@@ -57,6 +57,7 @@ describe("SignInForm", () => {
 
   it("says the server cannot be reached when the client throws for a network failure", async () => {
     // A thenable, not a rejected promise: vitest's own tracking of a mock's promises would report the rejection.
+    // biome-ignore lint/suspicious/noThenProperty: the mock must be a thenable, as the comment above explains.
     signInEmail.mockImplementation(() => ({ then: (_: unknown, reject: (e: unknown) => void) => reject(new TypeError("Failed to fetch")) }));
     const user = userEvent.setup();
     render(<SignInForm />);

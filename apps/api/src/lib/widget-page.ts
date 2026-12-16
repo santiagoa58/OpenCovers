@@ -102,7 +102,7 @@ export function selfServiceHeaders(): Record<string, string> {
 
 export const SELF_SERVICE_TITLES: Record<string, string> = {
   es: "Tu reserva",
-  en: "Your booking",
+  en: "Your reservation",
   ca: "La teva reserva",
   fr: "Votre réservation",
   de: "Deine Reservierung",
@@ -227,12 +227,12 @@ export function widgetHtml(opts: { lang: string; title: string; assets: WidgetAs
 // machine-translated and wait for native review, like the widget catalogs (ADR-0024).
 const NOT_FOUND_TEXT: Record<string, { title: string; body: string }> = {
   es: {
-    title: "Esta dirección de reservas no existe",
-    body: "No existe o ya no está activa. Reserva desde la web del restaurante o llámalo directamente.",
+    title: "Esta página de reservas no existe",
+    body: "Puede que ya no esté activa. Reserva desde la web del restaurante o llámalo directamente.",
   },
   en: {
-    title: "This booking address does not exist",
-    body: "It does not exist or is no longer active. Book from the restaurant's website or call them directly.",
+    title: "This booking page doesn't exist",
+    body: "It may no longer be active. Book on the restaurant's website or call them directly.",
   },
   ca: {
     title: "Aquesta adreça de reserves no existeix",

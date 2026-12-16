@@ -6,7 +6,7 @@ describe("the widget not-found page", () => {
     const html = notFoundHtml();
     expect(html).toContain("<style>");
     expect(html).toContain('<html lang="es">');
-    expect(html).toContain("<h1>Esta dirección de reservas no existe</h1>");
+    expect(html).toContain("<h1>Esta página de reservas no existe</h1>");
     expect(html).toMatch(/llámalo directamente/);
     expect(html).toContain('lang="en"');
   });

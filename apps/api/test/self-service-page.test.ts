@@ -87,7 +87,7 @@ describe("GET /r, the self-service page (ADR-0017 stage 6)", () => {
     }
     const en = await (await page("?lang=en")).text();
     expect(en).toContain('<html lang="en">');
-    expect(en).toContain("<title>Your booking</title>");
+    expect(en).toContain("<title>Your reservation</title>");
   });
 
   it("answers 503, framed by no one, when the widget is not built", async () => {
