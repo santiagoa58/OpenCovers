@@ -25,7 +25,8 @@ The owner's own words for the priorities:
 
 ## Goals
 
-1. Add parties to a day's plan, one at a time or many at once from a pasted list.
+1. Add parties to a day's plan, one at a time or many at once: from a pasted list, or from an uploaded
+   file or photo that the assistant reads.
 2. The arrival time is fixed by default. The table is what moves. A new time is the last fix offered.
 3. Pin a party to a table ("keep at T5"). A pinned party never moves when tables are suggested.
 4. Give one party a longer or shorter stay than the venue's usual length, and see what that does to the day.
@@ -148,10 +149,13 @@ Spanish wording is written with the catalog, not translated word by word.
 
 ```
 Seating plan · Sat, Dec 19                       [Close]
-Dinner ▾      12 parties · 46 guests · 2 problems
+21 parties · 78 guests · 2 problems
+[All day] [Lunch 9] [Dinner 12]
 ────────────────────────────────────────────────
 ⚠ 2 problems                         [Show first]
 ────────────────────────────────────────────────
+LUNCH · 13:00 to 16:00                   9 parties ▸
+DINNER · 19:30 to 23:30                 12 parties ▾
 19:30
   Okafor · 6        T6        Stay 2 h      📌
   Ruiz · 4          No table yet            ⚠
@@ -162,11 +166,17 @@ Dinner ▾      12 parties · 46 guests · 2 problems
   Lee · 2           T5 → T2   Stay 1 h 30   changed
   …
 ────────────────────────────────────────────────
-[+ Add party] [Paste a list] [Suggest tables]   [Review and apply]
+[+ Add party] [Add a list ▾] [Suggest tables]   [Review and apply]
 ```
 
-- **One service at a time.** The plan is worked per service (lunch, dinner), with a switch at the top.
-  Bookings of the neighbouring service still count as occupied tables.
+- **One plan is one calendar day**, for example Saturday the 19th. Friday is a different plan.
+- **The whole day is on one screen**, under one heading per service. A service is a meal period the venue
+  set up in Settings, such as Lunch 13:00 to 16:00 and Dinner 19:30 to 23:30. A heading can be folded.
+- **The chips at the top only narrow what is shown** (All day, Lunch, Dinner). They appear only when the day
+  has more than one service. They never change what is checked: the check, the problems and "Suggest tables"
+  always look at the whole day, so a lunch that runs long into dinner is caught.
+- **What decides a clash is each party's own time at the table**: from its arrival to the end of its stay.
+  Ruiz at 20:30 with a stay of 2 h holds the table from 20:30 to 22:30.
 - **Each row is one party**: name, guests, table, stay, and marks for pinned, changed and problem.
   Parties are grouped by arrival time.
 - **Tap a party** for a bottom sheet with, in this order: Table (the app's existing table picker, showing
@@ -231,14 +241,62 @@ a preview: "Suggested: 4 parties move, 2 new parties seated, 1 still without a t
 
 - **Add party**: name, guests, arrival time, and optionally a table, a stay and a note. The same controls as
   the new-reservation form.
-- **Paste a list**: one party per line, read forgivingly, for example `Ruiz 4 20:30`, `20:30 Ruiz x4 T5`,
-  `García, 6, 21:00, 2h, window`. The app shows what it read as an editable table (name, guests, time,
-  table, stay, note) with unclear rows marked, before anything joins the plan. No assistant is needed.
+- **Add a list** opens two choices, **Paste text** and **Upload a file or photo**. Both end in the same
+  review table (below). Nothing joins the plan until the person confirms that table.
+- **Paste text**: one party per line, read forgivingly, for example `Ruiz 4 20:30`, `20:30 Ruiz x4 T5`,
+  `García, 6, 21:00, 2h, window`. The app reads it itself. No assistant is needed.
+- **Upload a file or photo**: see "A list from a file or a photo".
 - A new party may be added with no table and with a table that is already taken. Both are allowed in the
   plan and shown as problems.
 - **A table chosen by a person is kept.** When someone picks a table by hand for a party, or names one for a
   new party (in the form or in a pasted line, `Ruiz x4 T5`), "Keep at this table" turns on by itself and can
   be turned off. A table that came from "Suggest tables" or from a fix is not pinned.
+
+### A list from a file or a photo
+
+The staff member picks a file or takes a photo with the phone's camera: a photographed sheet of paper, a
+screenshot of a message, a PDF from an event organiser, a spreadsheet export.
+
+| File | Who reads it | Needs the assistant |
+| --- | --- | --- |
+| Photo or image | The assistant's model | Yes |
+| PDF | The assistant's model (only models that take PDFs, as today) | Yes |
+| CSV or plain text | The app itself, with the same reader as pasted text | No |
+
+Excel files are not read in the first version. The picker says so and suggests a CSV export or a photo.
+
+**How the assistant reads it.** The app sends the file with a fixed instruction, using the model chosen in
+the assistant's picker and the existing attachment limit (8 MB). The model does not answer in prose and does
+not decide what happens next. It can only hand back what it read through one tool the app gives it,
+`reportGuestList`, whose shape the server checks:
+
+- `rows`: for each party, `name`, `guests` (a whole number), `time` (24-hour `HH:MM`), and when the list says
+  so `tableName`, `stayMinutes` and `note`; plus `asWritten`, the line as it appears on the page, and
+  `unsure`, the fields the model could not read with confidence.
+- `date`, when the page states one.
+- `skipped`: lines that are not parties (headings, totals), as written.
+
+The tool has no field for a phone number or an email address, so contact details on the page never enter
+the plan this way. The app, not the model, matches each `tableName` to a real table; a name that matches
+none is marked as unclear. The app, not the model, checks every time and number again. A reply that is not
+this tool call counts as a failed read.
+
+**The review table.** One row per party with editable cells (name, guests, time, table, stay, note), the
+line as written shown beside it for comparison, unsure cells marked, a tick box per row, and the skipped
+lines listed underneath. A date on the page that differs from the plan's date is called out before
+anything else. The button says how many: "Add 12 parties to the plan". After that the parties are ordinary
+plan entries: checked by the engine, shown with problems and fixes, and real only after Apply.
+
+**When it cannot be read.** With the assistant off, out of credits or not answering, photos and PDFs show
+"Reading a photo needs the assistant" with the reason, and offer Paste text and Add party instead. CSV and
+text files still work. A page the model cannot read gives "Could not read this list" with Try again and the
+same two ways out. Nothing is added by half.
+
+**What the person is told.** Under the upload button: "The file is sent to the AI provider to be read." This
+is the assistant's existing rule for attachments (ADR-0027); here it is said where the choice is made.
+
+Reading a photo is the one step of the seating plan that is not the same every time. That is why it ends
+in a table a person confirms, and why everything after it is the engine's.
 
 ### Review and apply
 
@@ -267,7 +325,7 @@ idempotency key.
 
 **Request**
 
-- `date`, and optionally `service` to limit the work to one service.
+- `date`. The check always covers the whole date.
 - `mode`: `check` (report problems and fixes for the plan as given) or `suggest` (also propose tables).
 - `parties`: the edits. An existing party is `{ id, expectedVersion }` plus only what the plan changes:
   `tables`, `partySize`, `time`, `durationMinutes`, `pinned`. A new party is
@@ -286,8 +344,7 @@ Every booked or seated reservation of that date that is not listed counts as it 
 
 **Rules of the suggestion (`mode: suggest`)**
 
-Never moved: a seated party, a pinned party, and any party of another date or of a service outside the
-request. Free to move: every other booked party of the date, including ones the plan did not touch.
+Never moved: a seated party, a pinned party, and any party of another date. Free to move: every other booked party of the date, including ones the plan did not touch.
 
 One hard rule comes first: **a party that has a valid table in the plan as sent keeps a table.** It may be
 given a different one, but the suggestion never takes a seated-somewhere party's place away to fit others.
@@ -363,7 +420,7 @@ The plan lives in the browser, and the assistant's tools run on the server, so t
 **client tools**: the server declares them without running them, and the staff app answers them from the
 open worksheet.
 
-- `openSeatingPlan(date, service?)`, `readSeatingPlan()`: counts, parties (names, guests, times, tables,
+- `openSeatingPlan(date)`, `readSeatingPlan()`: counts, parties (names, guests, times, tables,
   stays, pins; no contact details, as with every assistant tool), problems and their fixes.
 - `editSeatingPlan(edits)`: add parties, set a table, pin, set a stay, set a time, remove a new party.
 - `suggestSeatingPlan()`: runs the engine's suggestion and returns its summary.
@@ -373,27 +430,35 @@ worksheet that Undo takes back. Applying the plan is never a tool: the person pr
 The assistant's instructions say: change tables before times, never state a placement that did not come from
 the engine, and when the plan has problems, say how many and offer the first fix.
 
-A pasted or photographed guest list in the chat becomes `editSeatingPlan` with one party per row, replacing
-today's "one reservation card per row" for lists longer than a few rows.
+- `reportGuestList(rows, date?, skipped)`: what the model read from an uploaded file or photo, in the shape
+  described under "A list from a file or a photo". The app answers it by opening the review table.
+
+A guest list dropped into the chat ("add these to Saturday") goes the same way: the model calls
+`reportGuestList`, the worksheet opens on that day with the review table, and the person confirms. This
+replaces today's "one reservation card per row" for lists longer than a few rows.
+
+The model is the one chosen in the assistant's picker. The picker offers a fixed list with GPT-6.1 Terra as
+the default (ADR-0027, amended 2026-12-16).
 
 ## Left to the builder
 
 - The search method of the suggestion, within the aims, the bound and the determinism rule.
-- Request size limits (proposed: 500 parties per check, 200 new parties per apply).
+- Request size limits (proposed: 500 parties per check, 200 new parties per apply, 200 rows per uploaded
+  list).
 - The exact Spanish wording, the timeline's drawing, the animation of moves.
 - Whether the existing in-app conflict helpers are kept for instant marks while a check is in flight; the
   engine's answer is the one shown once it arrives.
 - The order of delivery. Proposed, one pull request each: (1) contract, ADR-0030 and conformance cases for
   check, extended apply and the email rule; (2) the check route and the suggestion; (3) extended apply and
-  the email rule; (4) the worksheet with the device draft, problems and fixes; (5) the timeline and the
-  entry points; (6) the assistant's client tools.
+  the email rule; (4) the worksheet with the device draft, problems and fixes, with Add party and Paste
+  text; (5) the timeline and the entry points; (6) the assistant's client tools; (7) Upload a file or photo.
 
 ## Calls made here that the owner has not seen
 
 1. "Suggest tables" may move any booked party of the day that is not pinned or seated, not only the ones
    added in the plan, because guests are not told their table. Fewest moves is the second aim.
    It never leaves a party that had a valid table without one.
-2. The plan is worked one service at a time.
+2. The worksheet shows the whole day under service headings; the service chips only narrow the view.
 3. A stay-only change sends no email.
 4. Drafts are deleted after 7 days without an edit, when their date passes, and at sign-out.
 5. The assistant edits the draft without a per-step approval; only Apply needs the person.
@@ -405,3 +470,7 @@ today's "one reservation card per row" for lists longer than a few rows.
 11. Undo after Apply asks once more when it would email a guest again; emails are not held back to wait
     for a possible Undo.
 12. A party with no zone may be given joined tables from different rooms, as an ordinary booking can today.
+13. From a file, the model may only hand back rows through `reportGuestList`; the app matches table names
+    and re-checks times and numbers itself.
+14. CSV and text files are read without the assistant. Excel files wait for a later version.
+15. Contact details on an uploaded list are not taken into the plan.
