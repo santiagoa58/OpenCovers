@@ -8,12 +8,16 @@ const css = readFileSync(path.resolve(import.meta.dirname, "../index.css"), "utf
 const token = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
 
 describe("motion tokens", () => {
-  it.each(Object.entries(DURATION))("%s lasts as long in CSS as in Motion", (name, seconds) => {
-    expect(token(`transition-duration-${name}`)).toBe(`${Math.round(seconds * 1000)}ms`);
+  it("lasts as long in CSS as in Motion, for every duration", () => {
+    for (const [name, seconds] of Object.entries(DURATION)) {
+      expect(token(`transition-duration-${name}`), name).toBe(`${Math.round(seconds * 1000)}ms`);
+    }
   });
 
-  it.each(Object.entries(EASE))("the %s curve is the same in CSS as in Motion", (name, points) => {
-    expect(token(`ease-${name}`)).toBe(`cubic-bezier(${points.join(", ")})`);
+  it("has every curve the same in CSS as in Motion", () => {
+    for (const [name, points] of Object.entries(EASE)) {
+      expect(token(`ease-${name}`), name).toBe(`cubic-bezier(${points.join(", ")})`);
+    }
   });
 
   it("a row rises as far in CSS as in Motion", () => {

@@ -16,12 +16,16 @@ describe("errorMessage", () => {
     expect(documented.length).toBeGreaterThan(30);
   });
 
-  it.each(documented)("has a friendly message for %s", (code) => {
-    const text = errorMessage(new ApiError(code, 400), "fallback");
-    expect(text).not.toBe("fallback");
-    expect(text.trim().length).toBeGreaterThan(0);
-    expect(text).not.toBe(code);
-    expect(text).not.toContain("_");
+  it("has a friendly message for every documented code", () => {
+    const problems: string[] = [];
+    for (const code of documented) {
+      const text = errorMessage(new ApiError(code, 400), "fallback");
+      if (text === "fallback") problems.push(`${code}: falls back`);
+      if (text.trim().length === 0) problems.push(`${code}: is empty`);
+      if (text === code) problems.push(`${code}: is the code itself`);
+      if (text.includes("_")) problems.push(`${code}: shows an underscore: ${text}`);
+    }
+    expect(problems).toEqual([]);
   });
 
   it("only maps codes the contract documents", () => {
