@@ -1,5 +1,6 @@
 import { CopyIcon, ExternalLinkIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
 import { embedSnippet, scriptSnippet, widgetOrigin } from "@/lib/online-booking";
+import { ANCHOR } from "./form-parts";
+import { FieldMessage } from "@/components/form-parts";
 
 /** A translated sentence with `{name}` spots filled by elements (the `<code>` words that stay as they are). */
 function withCode(text: string, parts: Record<string, string>) {
@@ -36,6 +39,7 @@ export function OnlineBookingEmbed({
   enabled,
   host,
   followDark,
+  locale,
   onHostChange,
   onFollowDarkChange,
   onRotate,
@@ -44,6 +48,8 @@ export function OnlineBookingEmbed({
   enabled: boolean;
   host: string;
   followDark: boolean;
+  /** The language guests get the booking page in, as it is saved. */
+  locale: string;
   onHostChange: (host: string) => void;
   onFollowDarkChange: (checked: boolean) => void;
   onRotate: () => void;
@@ -53,10 +59,10 @@ export function OnlineBookingEmbed({
   const hostOk = origin !== null;
   // The page guests book on, whole: staff open it to see it and send it to guests, without building it from parts.
   const link = enabled && bookingKey && origin ? `${origin}/w/${bookingKey}` : null;
-  const snippet = bookingKey ? embedSnippet(host, bookingKey, followDark) : "";
-  const script = bookingKey ? scriptSnippet(host, bookingKey, followDark) : "";
+  const snippet = bookingKey ? embedSnippet(host, bookingKey, followDark, locale) : "";
+  const script = bookingKey ? scriptSnippet(host, bookingKey, followDark, locale) : "";
   return (
-            <div className="space-y-4 border-t pt-6">
+            <div id="settings-online-embed" className={cn("space-y-4 border-t pt-6", ANCHOR)}>
               <h3 className="font-display text-lg">{t("onlinebooking.embed.title")}</h3>
               {link && (
                 <div className="space-y-3 rounded-lg border bg-muted/40 p-4" data-testid="booking-link">
@@ -130,9 +136,9 @@ export function OnlineBookingEmbed({
                     {withCode(t("onlinebooking.host.help"), { path: `/w/${bookingKey}` })}
                   </p>
                   {!hostOk && (
-                    <p className="text-sm text-destructive" role="alert">
+                    <FieldMessage>
                       {t("onlinebooking.host.invalid")}
-                    </p>
+                    </FieldMessage>
                   )}
 
                   <div className="flex items-start justify-between gap-4 rounded-lg border p-3">

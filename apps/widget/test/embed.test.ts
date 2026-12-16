@@ -147,9 +147,36 @@ describe("embed.js", () => {
     expect(page.inserted[0].node.src).toBe(`${WIDGET}/w/${KEY}?scheme=auto&lang=en`);
   });
 
-  it("takes the title from data-title", () => {
-    run(scriptTag({ "data-key": KEY, "data-title": "Book a table" }));
+  it("takes the title from data-title, whatever the language", () => {
+    run(scriptTag({ "data-key": KEY, "data-title": "Mesa en Casa Paco", "data-lang": "fr" }));
+    expect(page.inserted[0].node.title).toBe("Mesa en Casa Paco");
+  });
+
+  it("names the iframe in the language it asks the widget for", () => {
+    const titles: Record<string, string> = {
+      es: "Reserva una mesa",
+      en: "Book a table",
+      ca: "Reserva una taula",
+      fr: "Réserver une table",
+      de: "Tisch reservieren",
+      it: "Prenota un tavolo",
+      pt: "Reservar uma mesa",
+    };
+    for (const [lang, title] of Object.entries(titles)) {
+      page = { inserted: [], listeners: [], warnings: [] };
+      run(scriptTag({ "data-key": KEY, "data-lang": lang }));
+      expect(page.inserted[0].node.title, lang).toBe(title);
+    }
+    page = { inserted: [], listeners: [], warnings: [] };
+    run(scriptTag({ "data-key": KEY }), "de-AT");
+    expect(page.inserted[0].node.title).toBe("Tisch reservieren");
+    page = { inserted: [], listeners: [], warnings: [] };
+    run(scriptTag({ "data-key": KEY }), "ja");
     expect(page.inserted[0].node.title).toBe("Book a table");
+  });
+
+  it("stays plain ASCII, so a host page in another charset reads the same text", () => {
+    expect([...source].filter((ch) => ch.charCodeAt(0) > 127)).toEqual([]);
   });
 
   it("adds nothing for a missing or malformed data-key", () => {

@@ -58,11 +58,11 @@ describe("PrintReservationsDialog", () => {
     expect(printable()).toHaveTextContent("Window 1");
     expect(printable()).toHaveTextContent("7:00 PM");
 
-    await user.click(screen.getByRole("radio", { name: "One service" }));
-    expect(screen.getByRole("combobox", { name: "Choose service" })).toHaveValue("Dinner");
+    await user.click(screen.getByRole("radio", { name: "One set of hours" }));
+    expect(screen.getByRole("combobox", { name: "Opening hours" })).toHaveValue("Dinner");
     expect(printable()).toHaveTextContent("Ana");
     expect(printable()).not.toHaveTextContent("Bob");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Choose service" }), "Lunch");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Opening hours" }), "Lunch");
     expect(printable()).toHaveTextContent("Bob");
     expect(printable()).not.toHaveTextContent("Ana");
 
@@ -135,7 +135,7 @@ describe("PrintReservationsDialog", () => {
       />,
     );
     const user = userEvent.setup();
-    expect(await screen.findByText("Could not load reservation details")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the reservations.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print list" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "Full day" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Print list" })).toBeEnabled());

@@ -42,14 +42,14 @@ describe("PreShiftView in Spanish", () => {
     renderWithApp(<PreShiftView venueId="v1" date={todayIso()} time="20:30" floorTables={[]} />);
 
     expect(await screen.findByText("Ana")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Detalles de las reservas" })).toBeInTheDocument();
-    expect(screen.getByText("Mesas reservadas y llegadas en la franja horaria seleccionada.")).toBeInTheDocument();
-    expect(screen.getByText("Grupos grandes (6+)")).toBeInTheDocument();
-    expect(screen.queryByText("Concedido")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reservas a esta hora" })).toBeInTheDocument();
+    expect(screen.getByText("Quién tiene mesa o llega a la hora que se muestra arriba.")).toBeInTheDocument();
+    expect(screen.getByText("Grupos de 6 o más")).toBeInTheDocument();
+    expect(screen.queryByText("Aceptado")).not.toBeInTheDocument();
     expect(screen.queryByText("Sin preguntar")).not.toBeInTheDocument();
     expect(screen.queryByText("Lista de espera ahora (1)")).not.toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Pre-shift" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Granted")).not.toBeInTheDocument();
+    expect(screen.queryByText("Agreed")).not.toBeInTheDocument();
   });
 });

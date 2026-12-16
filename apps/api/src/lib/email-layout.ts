@@ -293,6 +293,8 @@ ${layout.blocks.map((b) => renderBlock(b, a)).join("\n")}
 export function renderEmailText(layout: EmailLayout): string {
   const brand = layout.brand.kind === "venue" ? layout.brand.name : "OpenCovers";
   const parts: string[] = [`${brand}\n\n${layout.heading}`];
+  // French puts a space before the colon.
+  const colon = layout.lang.startsWith("fr") ? " : " : ": ";
   for (const block of layout.blocks) {
     switch (block.kind) {
       case "paragraph":
@@ -300,11 +302,11 @@ export function renderEmailText(layout: EmailLayout): string {
         parts.push(block.text);
         break;
       case "summary":
-        parts.push(block.rows.map((r) => `${r.label}: ${r.value}`).join("\n"));
+        parts.push(block.rows.map((r) => `${r.label}${colon}${r.value}`).join("\n"));
         break;
       case "button": {
         const href = normalizedUrl(block.url);
-        if (href) parts.push(`${block.label}: ${href}`);
+        if (href) parts.push(`${block.label}${colon}${href}`);
         break;
       }
     }

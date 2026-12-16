@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderWithApp } from "@/test/mock-api";
@@ -20,8 +20,11 @@ describe("Time format preference", () => {
     renderWithApp(<><TimeFormatSettings /><SampleClock /></>);
     expect(screen.getByTestId("sample-time")).toHaveTextContent("16:45");
 
-    await user.click(screen.getByRole("combobox", { name: "Time format" }));
-    await user.click(screen.getByRole("option", { name: "12-hour (4:15 PM)" }));
+    // Both choices are in view, each with an example of a time written that way.
+    const choices = within(screen.getByRole("radiogroup", { name: "Time format" }));
+    expect(choices.getByRole("radio", { name: "24-hour 16:15" })).toBeChecked();
+    await user.click(choices.getByRole("radio", { name: "12-hour 4:15 PM" }));
+    expect(choices.getByRole("radio", { name: "12-hour 4:15 PM" })).toBeChecked();
     expect(screen.getByTestId("sample-time")).toHaveTextContent("4:45 PM");
     expect(useUiStore.getState().timeFormat).toBe("12h");
   });

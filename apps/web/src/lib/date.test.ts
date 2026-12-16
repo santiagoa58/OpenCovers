@@ -1,5 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { elapsed, shiftIso } from "./date";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { elapsed, nowTime, setVenueTimezone, shiftIso, todayIso, toIsoDate } from "./date";
+
+describe("the venue's clock", () => {
+  afterEach(() => {
+    setVenueTimezone(undefined);
+    vi.useRealTimers();
+  });
+
+  it("reads today and now in the venue's time zone once it is known", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Noon in UTC: already the 17th on Kiritimati (UTC+14), still the small hours of the 16th in Pago Pago (UTC-11).
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    setVenueTimezone("Pacific/Kiritimati");
+    expect(todayIso()).toBe("2026-12-17");
+    expect(nowTime()).toBe("02:00");
+    setVenueTimezone("Pacific/Pago_Pago");
+    expect(todayIso()).toBe("2026-12-16");
+    expect(nowTime()).toBe("01:00");
+  });
+
+  it("falls back to the device's own day without a venue", () => {
+    expect(todayIso()).toBe(toIsoDate(new Date()));
+  });
+});
 
 describe("shiftIso", () => {
   it("crosses month and year boundaries", () => {
@@ -13,11 +36,11 @@ describe("elapsed", () => {
   it("shortens a wait to minutes, hours or days", () => {
     const now = Date.parse("2026-11-18T12:00:00Z");
     const ago = (min: number) => new Date(now - min * 60000).toISOString();
-    expect(elapsed(ago(0), now)).toBe("<1m");
-    expect(elapsed(ago(12), now)).toBe("12m");
-    expect(elapsed(ago(65), now)).toBe("1h 5m");
-    expect(elapsed(ago(120), now)).toBe("2h");
-    expect(elapsed(ago(60 * 49), now)).toBe("2d");
-    expect(elapsed(ago(-5), now)).toBe("<1m");
+    expect(elapsed(ago(0), now)).toBe("under 1 min");
+    expect(elapsed(ago(12), now)).toBe("12 min");
+    expect(elapsed(ago(65), now)).toBe("1 h 5 min");
+    expect(elapsed(ago(120), now)).toBe("2 h");
+    expect(elapsed(ago(60 * 49), now)).toBe("2 d");
+    expect(elapsed(ago(-5), now)).toBe("under 1 min");
   });
 });

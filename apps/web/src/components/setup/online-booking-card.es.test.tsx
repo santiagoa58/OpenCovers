@@ -54,7 +54,7 @@ describe("OnlineBookingCard in Spanish", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(screen.getByText("Reserva en línea")).toBeInTheDocument();
+    expect(screen.getByText("Reservas en línea")).toBeInTheDocument();
     expect(screen.getByLabelText("Aceptar reservas en línea")).toBeChecked();
     expect(screen.getByRole("button", { name: "Berenjena" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Suaves" })).toHaveAttribute("aria-pressed", "true");
@@ -64,10 +64,11 @@ describe("OnlineBookingCard in Spanish", () => {
     expect(screen.getByLabelText("Lun")).toBeInTheDocument();
     expect(screen.getByText("Reserva una mesa")).toBeInTheDocument();
     expect(screen.getByText("Página de reservas y código para incrustar")).toBeInTheDocument();
+    // The frame is named for the guest who hears it, in the language of the booking page.
     expect((screen.getByLabelText("Código para incrustar con altura fija") as HTMLTextAreaElement).value).toContain(
-      'title="Book a table"',
+      'title="Reserva una mesa"',
     );
-    expect(screen.getByText(/Úsalo cuando el editor de tu web elimina los scripts/)).toBeInTheDocument();
+    expect(screen.getByText(/Úsalo si el editor de tu sitio web elimina los scripts/)).toBeInTheDocument();
     expect(screen.getAllByText("frame-src")[0].tagName).toBe("CODE");
     expect(screen.queryByText("Online booking")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Largest party")).not.toBeInTheDocument();
@@ -82,10 +83,10 @@ describe("OnlineBookingCard in Spanish", () => {
     const max = screen.getByLabelText("Grupo más grande");
     await user.clear(max);
     await user.type(max, "500");
-    await user.click(screen.getByRole("button", { name: "Guardar reserva en línea" }));
+    await user.click(screen.getByRole("button", { name: "Guardar reservas en línea" }));
 
-    expect(await screen.findByText("Un número entero de 1 a 100.")).toBeInTheDocument();
-    expect(screen.queryByText("Whole number from 1 to 100.")).not.toBeInTheDocument();
+    expect(await screen.findByText("Escribe un número entero del 1 al 100.")).toBeInTheDocument();
+    expect(screen.queryByText("Enter a whole number from 1 to 100.")).not.toBeInTheDocument();
   });
 
   it("shows the contrast warning in Spanish", async () => {
@@ -95,12 +96,12 @@ describe("OnlineBookingCard in Spanish", () => {
     await loaded();
 
     await user.click(screen.getByLabelText("Lun"));
-    await user.click(screen.getByRole("button", { name: "Guardar reserva en línea" }));
+    await user.click(screen.getByRole("button", { name: "Guardar reservas en línea" }));
 
     await waitFor(() =>
-      expect(screen.getByText(/Guardado, pero el color del texto tiene un contraste de 2.5:1 con el fondo/)).toBeInTheDocument(),
+      expect(screen.getByText(/A algunos clientes les puede costar leer la página de reservas\. Elige un color arriba/)).toBeInTheDocument(),
     );
-    expect(screen.queryByText(/Saved, but/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Some guests may find/)).not.toBeInTheDocument();
   });
 
   it("shows the zones and service names fields and their errors in Spanish", async () => {
@@ -122,9 +123,9 @@ describe("OnlineBookingCard in Spanish", () => {
     await loaded();
 
     expect(screen.getByText("Zonas que el cliente puede elegir")).toBeInTheDocument();
-    expect(screen.getByLabelText("Mostrar los nombres de los servicios")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mostrar los nombres de tus horarios")).toBeInTheDocument();
     await user.click(await screen.findByLabelText("terraza"));
-    await user.click(screen.getByRole("button", { name: "Guardar reserva en línea" }));
+    await user.click(screen.getByRole("button", { name: "Guardar reservas en línea" }));
     expect(await screen.findByText("Elige al menos dos zonas, o ninguna.")).toBeInTheDocument();
     expect(screen.queryByText(/Pick at least two areas/)).not.toBeInTheDocument();
   });

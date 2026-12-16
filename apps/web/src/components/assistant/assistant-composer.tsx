@@ -1,18 +1,29 @@
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { attachmentAccept, attachmentKind, type AttachmentKind } from "@/lib/assistant-files";
 import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
+import { FieldMessage } from "@/components/form-parts";
 
 const MAX_TEXT = 4000;
 
-export function AssistantComposer({ working, blocked, draft, maxBytes, pdf, onSend, onStop }: {
+const KIND_ICONS: Record<AttachmentKind, typeof ImageIcon> = { image: ImageIcon, sheet: FileSpreadsheetIcon, document: FileTextIcon };
+
+/** The mark of an attached file: what kind of thing it is, next to its name. */
+function AttachmentIcon({ mediaType, className }: { mediaType: string; className?: string }) {
+  const Icon = KIND_ICONS[attachmentKind(mediaType)];
+  return <Icon aria-hidden="true" className={cn("size-4 shrink-0", className)} />;
+}
+
+export function AssistantComposer({ working, blocked, draft, maxBytes, documents, onSend, onStop }: {
   working: boolean;
   blocked: boolean;
   draft: AssistantDraft;
   maxBytes: number;
-  pdf: boolean;
+  /** Whether the model in use reads documents; every model reads images. */
+  documents: boolean;
   onSend: (message: AssistantSubmission) => void;
   onStop: () => void;
 }) {
@@ -39,18 +50,22 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, pdf, onSe
   return (
     <form onSubmit={submit} className="border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {draft.attachments.length > 0 && (
-        <ul aria-label={t("assistant.attachment.attached")} className="mb-2 flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-          {draft.attachments.map(({ id, part }) => (
-            <li key={id} className="inline-flex min-w-0 items-center gap-1 rounded-lg border bg-card pl-2 text-xs">
-              <span className="max-w-44 truncate" title={part.filename}>{part.filename}</span>
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={t("assistant.attachment.remove", { name: part.filename ?? "" })} onClick={() => draft.remove(id)}>
-                <XIcon />
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul aria-label={t("assistant.attachment.attached")} className="mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+            {draft.attachments.map(({ id, part }) => (
+              <li key={id} className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border bg-card pl-2 text-xs">
+                <AttachmentIcon mediaType={part.mediaType} className="text-muted-foreground" />
+                <span className="max-w-44 min-w-0 truncate" title={part.filename}>{part.filename}</span>
+                <Button type="button" size="icon" variant="ghost" aria-label={t("assistant.attachment.remove", { name: part.filename ?? "" })} onClick={() => draft.remove(id)}>
+                  <XIcon />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="mb-2 text-xs text-muted-foreground">{t("assistant.attachment.privacy")}</p>
+        </>
       )}
-      {draft.error && <p role="alert" className="mb-2 text-xs text-destructive">{draft.error}</p>}
+      {draft.error && <FieldMessage className="mb-2 text-xs">{draft.error}</FieldMessage>}
       <div className="rounded-xl border border-input bg-card shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
         <textarea
           ref={field}
@@ -65,11 +80,11 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, pdf, onSe
           className="block field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
         />
         <div className="flex items-center gap-2 px-2 pb-2">
-          <input ref={fileInput} type="file" accept={pdf ? "image/*,application/pdf" : "image/*"} multiple hidden
+          <input ref={fileInput} type="file" accept={attachmentAccept(documents)} multiple hidden
             onChange={(event) => {
               const files = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = "";
-              void draft.add(files, maxBytes, pdf);
+              void draft.add(files, maxBytes, documents);
             }} />
           <Button type="button" variant="ghost" size="icon" aria-label={t("assistant.attachment.add")}
             className="size-11" disabled={!maxBytes || draft.reading} onClick={() => fileInput.current?.click()}>
@@ -79,11 +94,11 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, pdf, onSe
             {blocked ? t("assistant.input.decideFirst") : t("assistant.input.hint")}
           </p>
           {working ? (
-            <Button type="button" variant="secondary" size="icon-sm" className="ml-auto rounded-full" aria-label={t("assistant.stop")} onClick={onStop}>
+            <Button type="button" variant="secondary" size="icon" className="ml-auto rounded-full sm:size-8" aria-label={t("assistant.stop")} onClick={onStop}>
               <SquareIcon className="size-3 fill-current" />
             </Button>
           ) : (
-            <Button type="submit" size="icon-sm" className="ml-auto rounded-full" aria-label={t("assistant.send")} disabled={!ready}>
+            <Button type="submit" size="icon" className="ml-auto rounded-full sm:size-8" aria-label={t("assistant.send")} disabled={!ready}>
               <ArrowUpIcon />
             </Button>
           )}

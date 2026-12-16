@@ -11,10 +11,10 @@ describe("booking policy validation in Spanish", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors.maxAdvanceDays).toBe(
-      "Los días de antelación deben ser un número entero de 0 a 1000, o vacío para desactivar la regla.",
+      "Escribe un número entero de días, de 0 a 1000, o déjalo vacío.",
     );
-    expect(result.errors.maxActivePerGuestPerDay).toContain("Las reservas por cliente y día");
-    expect(result.errors.blockedDates).toContain("no es una fecha válida");
+    expect(result.errors.maxActivePerGuestPerDay).toContain("Escribe un número entero de 1 a");
+    expect(result.errors.blockedDates).toContain("no es una fecha real");
     expect(result.errors.blockedDates).not.toContain("is not");
   });
 });

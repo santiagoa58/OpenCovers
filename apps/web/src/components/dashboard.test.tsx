@@ -15,7 +15,24 @@ vi.mock("@/lib/auth-client", () => ({
 // The screens are not what is tested here, only the page around them.
 vi.mock("./agenda/agenda-view", () => ({ AgendaView: () => <p>AgendaView</p> }));
 vi.mock("./preshift/pre-shift-view", () => ({ PreShiftView: () => <p>PreShiftView</p> }));
-vi.mock("./floor/floor-view", () => ({ FloorView: () => <p>FloorView</p> }));
+// The floor stand-in keeps something typed and reads its restaurant, to show what a change of restaurant does to both.
+const opened = vi.hoisted(() => ({ floors: [] as string[] }));
+vi.mock("./floor/floor-view", async () => {
+  const { useQuery } = await import("@tanstack/react-query");
+  return {
+    FloorView: ({ venueId }: { venueId: string }) => {
+      opened.floors.push(venueId);
+      useQuery({ queryKey: ["floor", venueId, "live"], queryFn: () => ({ of: venueId }) });
+      return (
+        <>
+          <p>FloorView</p>
+          <p>floor of {venueId}</p>
+          <input aria-label="Find a guest" />
+        </>
+      );
+    },
+  };
+});
 vi.mock("./availability/availability-view", () => ({ AvailabilityView: () => <p>AvailabilityView</p> }));
 vi.mock("./waitlist/waitlist-view", () => ({ WaitlistView: () => <p>WaitlistView</p> }));
 vi.mock("./pacing/pacing-view", () => ({ PacingView: () => <p>PacingView</p> }));
@@ -23,6 +40,8 @@ vi.mock("./setup/setup-view", () => ({ SetupView: () => <p>SetupView</p> }));
 vi.mock("./team/team-view", () => ({ TeamView: () => <p>TeamView</p> }));
 
 import { Dashboard } from "./dashboard";
+import { authClient } from "@/lib/auth-client";
+import { defer, setUndoWindow } from "@/lib/deferred";
 
 const VENUES = { venues: [{ id: "v1", name: "La Taberna", timezone: "Europe/Madrid", role: "admin" }] };
 
@@ -44,7 +63,7 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    await waitFor(() => expect(document.title).toBe("Floor plan · La Taberna · OpenCovers"));
+    await waitFor(() => expect(document.title).toBe("Floor · La Taberna · OpenCovers"));
 
     await user.click(screen.getAllByRole("button", { name: "Waitlist" })[0]);
     await waitFor(() => expect(document.title).toBe("Waitlist · La Taberna · OpenCovers"));
@@ -101,9 +120,9 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    expect(await screen.findByText("Could not load your venues")).toBeInTheDocument();
-    expect(screen.queryByText("No venues yet")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Create your first venue/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load your restaurants.")).toBeInTheDocument();
+    expect(screen.queryByText("No restaurants yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add your restaurant/ })).not.toBeInTheDocument();
   });
   it("restores each dashboard tab directly from the URL after loading", async () => {
     const screens = [
@@ -136,8 +155,70 @@ describe("Dashboard accessibility", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(await screen.findByText("AvailabilityView")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Availability" })[0]).toHaveAttribute("aria-current", "page");
   });
 
+  it("keeps the free times at their address, titled for what they are, though no menu lists them", async () => {
+    window.history.replaceState(null, "", "/?view=availability&date=2026-11-20&party=3");
+    renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    expect(await screen.findByText("AvailabilityView")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Free times · La Taberna · OpenCovers"));
+
+    // Neither the sidebar nor the bar along the bottom names the screen, and neither lights another one for it.
+    expect(screen.queryByRole("button", { name: "Availability" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Free times" })).not.toBeInTheDocument();
+    for (const item of screen.getAllByRole("button")) expect(item).not.toHaveAttribute("aria-current");
+  });
 });
 
+describe("Dashboard and the restaurant that is open", () => {
+  const TWO = {
+    venues: [
+      { id: "v1", name: "La Taberna", timezone: "Europe/Madrid", role: "admin" },
+      { id: "v2", name: "Casa Lola", timezone: "Europe/Madrid", role: "admin" },
+    ],
+  };
+
+  it("starts every screen again for another restaurant and drops what was read of the one before", async () => {
+    mockApi({ "GET /v1/venues": { body: TWO } });
+    const user = userEvent.setup();
+    const { queryClient } = renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    expect(await screen.findByText("floor of v1")).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Find a guest" }), "Maya");
+    await waitFor(() => expect(queryClient.getQueryData(["floor", "v1", "live"])).toEqual({ of: "v1" }));
+
+    act(() => useUiStore.getState().setVenue("v2"));
+
+    expect(await screen.findByText("floor of v2")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Find a guest" })).toHaveValue("");
+    await waitFor(() => expect(queryClient.getQueryData(["floor", "v2", "live"])).toEqual({ of: "v2" }));
+    expect(queryClient.getQueryCache().find({ queryKey: ["floor", "v1", "live"] })).toBeUndefined();
+    expect(queryClient.getQueryData(["venues"])).toEqual(TWO);
+  });
+
+  it("signs out from the account menu, after sending the change that still waited for Undo", async () => {
+    const previous = setUndoWindow(0);
+    const order: string[] = [];
+    vi.mocked(authClient.signOut).mockImplementation((async () => void order.push("sign out")) as never);
+    const user = userEvent.setup();
+    renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    await screen.findByText("floor of v1");
+    act(() => defer({ id: "cancel:r1", kind: "cancel", target: "r1", message: "Reservation cancelled", send: async () => void order.push("cancel sent") }));
+
+    await user.click(screen.getByRole("button", { name: "Account menu AN" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+
+    await waitFor(() => expect(order).toEqual(["cancel sent", "sign out"]));
+    setUndoWindow(previous);
+  });
+
+  it("opens no screen on a restaurant this browser remembers but the person does not have", async () => {
+    useUiStore.setState({ venueId: "someone-elses" });
+    opened.floors = [];
+    const api = mockApi({ "GET /v1/venues": { body: VENUES } });
+    renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    expect(await screen.findByText("floor of v1")).toBeInTheDocument();
+    expect(opened.floors).not.toContain("someone-elses");
+    expect(useUiStore.getState().venueId).toBe("v1");
+    expect(api.requests.every((request) => !request.path.includes("someone-elses"))).toBe(true);
+  });
+});

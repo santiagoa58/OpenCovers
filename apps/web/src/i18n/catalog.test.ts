@@ -44,6 +44,16 @@ describe("the catalog", () => {
     }
   });
 
+  it("gives each language its own examples: no Spanish street or name in English, no English one in Spanish", () => {
+    const texts = (m: Message) => (typeof m === "string" ? [m] : [m.one, m.other]);
+    const spanish = /Calle|Madrid|\+34|García|tu-restaurante|\/reservas|mi-agente|\btu@/;
+    const english = /Jane|\bDoe\b|Main Street|New York|\+1 212|your-restaurant|my-agent|\byou@/;
+    for (const key of Object.keys(CATALOG.en) as MessageKey[]) {
+      for (const text of texts(CATALOG.en[key])) expect(text, key).not.toMatch(spanish);
+      for (const text of texts(CATALOG.es[key])) expect(text, key).not.toMatch(english);
+    }
+  });
+
   it("does not leave most of the Spanish identical to the English", () => {
     const same = (Object.keys(CATALOG.en) as MessageKey[]).filter((key) => {
       const en = CATALOG.en[key];
@@ -65,9 +75,9 @@ describe("translateIn", () => {
   it("picks the plural form of the language", () => {
     expect(translateIn("en", "common.guests", { count: 1 })).toBe("1 guest");
     expect(translateIn("en", "common.guests", { count: 3 })).toBe("3 guests");
-    expect(translateIn("es", "common.guests", { count: 1 })).toBe("1 comensal");
-    expect(translateIn("es", "common.guests", { count: 0 })).toBe("0 comensales");
-    expect(translateIn("es", "common.guests", { count: 2 })).toBe("2 comensales");
+    expect(translateIn("es", "common.guests", { count: 1 })).toBe("1 persona");
+    expect(translateIn("es", "common.guests", { count: 0 })).toBe("0 personas");
+    expect(translateIn("es", "common.guests", { count: 2 })).toBe("2 personas");
   });
 
   it("falls back to English and then to the key, so a gap shows and does not crash", () => {

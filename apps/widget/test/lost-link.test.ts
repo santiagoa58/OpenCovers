@@ -26,7 +26,7 @@ describe("what the guest reads after asking for a lost link", () => {
 
   it("says in every locale that a link went out only if a booking exists", () => {
     expect(CATALOGS.es["lost.sent"]).toMatch(/^Si hay una reserva/);
-    expect(CATALOGS.en["lost.sent"]).toMatch(/^If there is a booking/);
+    expect(CATALOGS.en["lost.sent"]).toMatch(/^If there's a reservation/);
   });
 });
 

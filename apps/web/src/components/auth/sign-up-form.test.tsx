@@ -27,7 +27,7 @@ describe("SignUpForm and a server that does not answer", () => {
     const onSuccess = vi.fn();
     render(<SignUpForm onSuccess={onSuccess} />);
     await fill(user);
-    expect(await screen.findByText("Can't reach the server. Check your connection and try again in a moment.")).toBeInTheDocument();
+    expect(await screen.findByText("Can't connect to OpenCovers. Check your connection.")).toBeInTheDocument();
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
@@ -36,7 +36,7 @@ describe("SignUpForm and a server that does not answer", () => {
     const user = userEvent.setup();
     render(<SignUpForm />);
     await fill(user);
-    expect(await screen.findByText("The server is not responding right now. Try again in a moment.")).toBeInTheDocument();
+    expect(await screen.findByText("OpenCovers isn't responding. Try again in a moment.")).toBeInTheDocument();
   });
 
   it("still calls onSuccess when the account was created", async () => {

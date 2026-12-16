@@ -93,7 +93,7 @@ describe("useReservationActions", () => {
 
     await user.click(screen.getByRole("button", { name: "cancel" }));
     expect(screen.getByText("Jane Doe: cancelled")).toBeInTheDocument();
-    expect(await screen.findByText("Cancelled Jane Doe's reservation")).toBeInTheDocument();
+    expect(await screen.findByText("Jane Doe's reservation cancelled")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
     expect(api.calls("POST", CANCEL)).toHaveLength(0);
 
@@ -113,7 +113,7 @@ describe("useReservationActions", () => {
     expect(screen.getByText("Jane Doe: cancelled")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Jane Doe: booked")).toBeInTheDocument();
-    expect(await screen.findByText("Jane Doe's reservation is kept")).toBeInTheDocument();
+    expect(await screen.findByText("Jane Doe's reservation kept")).toBeInTheDocument();
     await flushDeferred();
     expect(api.writes()).toHaveLength(0);
   });
@@ -143,7 +143,7 @@ describe("useReservationActions", () => {
     await user.click(screen.getByRole("button", { name: "cancel" }));
     await flushDeferred();
     expect(await screen.findByText("Jane Doe: booked")).toBeInTheDocument();
-    expect(await screen.findByText(/Jane Doe's reservation could not be cancelled/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't cancel Jane Doe's reservation/)).toBeInTheDocument();
   });
 
   it("sends a waiting cancel before another change to the same reservation", async () => {
@@ -199,7 +199,7 @@ describe("useReservationActions", () => {
     expect(await screen.findByText("Reservation created")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.calls("POST", CANCEL)).toHaveLength(1));
-    expect(await screen.findByText("Booking undone. It is cancelled.")).toBeInTheDocument();
+    expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
   });
 
   it("undoes an edit by writing the previous values back", async () => {

@@ -10,6 +10,8 @@ export const ERRORS = {
   unauthorized: { status: 401, retryable: false },
   forbidden: { status: 403, retryable: false },
   venue_creation_closed: { status: 403, retryable: false },
+  // ADR-0030: the venue's `enabled` is off, so a key cannot add a reservation. Staff and the booking page still can.
+  venue_not_enabled: { status: 403, retryable: false },
   reservation_not_found: { status: 404, retryable: false },
   waitlist_entry_not_found: { status: 404, retryable: false },
   venue_not_found: { status: 404, retryable: false },
@@ -20,6 +22,8 @@ export const ERRORS = {
   slot_taken: { status: 409, retryable: false },
   no_suitable_table: { status: 409, retryable: false },
   table_required: { status: 409, retryable: false },
+  // ADR-0030: a table that a booked or seated reservation still holds, from today on, is not removed.
+  table_in_use: { status: 409, retryable: false },
   invalid_transition: { status: 409, retryable: false },
   already_cancelled: { status: 409, retryable: false },
   notice_address_required: { status: 409, retryable: false },
@@ -63,6 +67,12 @@ export const ERRORS = {
 
 export type ErrorCode = keyof typeof ERRORS;
 
-export function errorBody(code: ErrorCode) {
-  return { code, message: code, retryable: ERRORS[code].retryable };
+/** `extra` is for the few codes whose answer says more than the code: a readable `message`, and `details` to act on. */
+export function errorBody(code: ErrorCode, extra: { message?: string; details?: Record<string, unknown> } = {}) {
+  return {
+    code,
+    message: extra.message ?? code,
+    retryable: ERRORS[code].retryable,
+    ...(extra.details ? { details: extra.details } : {}),
+  };
 }

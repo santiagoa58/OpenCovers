@@ -5,6 +5,7 @@ import { DayNav } from "@/components/day-nav";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
@@ -15,6 +16,7 @@ import { ReservationTraceDialog } from "@/components/reservation/reservation-tra
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { AsyncContent } from "@/components/async-content";
 import { useNavigation } from "@/components/layout/navigation";
 import { useAgenda } from "@/hooks/use-agenda";
@@ -64,6 +66,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const [query, setQuery] = useState("");
   const [showGone, setShowGone] = useState(false);
   const readOnly = useNavigation()?.role === "read";
+  const noHours = useNoOpeningHours(venueId);
   const actions = useReservationActions(venueId);
   const { data, isPending, isError, error, isRefetching, refetch } = useAgenda(venueId, date);
   const reservations = data?.reservations ?? [];
@@ -150,47 +153,35 @@ export function AgendaView({ venueId }: { venueId: string }) {
           </div>
         }
         emptyContent={
-          <EmptyState
-            icon={CalendarPlusIcon}
-            title={t("agenda.empty.title")}
-            description={t("agenda.empty.description")}
-          />
+          // An empty day in a venue with no opening hours is not "nothing booked yet": nothing can be.
+          noHours ? (
+            <NoOpeningHours venueId={venueId} />
+          ) : (
+            <EmptyState
+              icon={CalendarPlusIcon}
+              title={t("agenda.empty.title")}
+              description={t("agenda.empty.description")}
+            />
+          )
         }
       >
           <div className="space-y-3">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               {/* The day's counts are also its filters: one tap narrows the list to who is still to arrive or seated. */}
-              <fieldset
-                aria-label={t("agenda.filter.label")}
+              <FilterChips
+                label={t("agenda.filter.label")}
                 data-testid="agenda-filters"
-                className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
-              >
-                {FILTERS.filter(({ id }) => id !== "needsTable" || needTable > 0).map(({ id, labelKey }) => {
-                  const on = filter === id;
-                  const danger = id === "needsTable";
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setFilter(on ? "all" : id)}
-                      className={cn(
-                        "inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-[background-color,color,border-color,transform] duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:h-9",
-                        on
-                          ? danger
-                            ? "border-destructive-solid bg-destructive-solid text-white"
-                            : "border-primary bg-primary text-primary-foreground"
-                          : danger
-                            ? "border-transparent bg-danger-soft text-destructive hover:brightness-95"
-                            : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
-                      )}
-                    >
-                      <span>{t(labelKey)}</span>
-                      <span className={cn("tabular-nums", on ? "opacity-80" : danger ? "" : "text-muted-foreground")}>{counts[id]}</span>
-                    </button>
-                  );
-                })}
-              </fieldset>
+                className="-mx-4 px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+                value={filter}
+                // A second tap on the filter that is on goes back to the whole day.
+                onChange={(id) => setFilter(id === filter ? "all" : id)}
+                options={FILTERS.filter(({ id }) => id !== "needsTable" || needTable > 0).map(({ id, labelKey }) => ({
+                  value: id,
+                  label: t(labelKey),
+                  count: counts[id],
+                  tone: id === "needsTable" ? "danger" : undefined,
+                }))}
+              />
               <div className="relative md:w-72">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input

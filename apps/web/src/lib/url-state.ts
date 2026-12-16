@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { nowTime, todayIso, toIsoDate, venueNow } from "@/lib/date";
+import { nowTime, todayIso, venueNow } from "@/lib/date";
 
 const EVENT = "opencovers:url-change";
 export type HistoryMode = "push" | "replace";
@@ -86,7 +86,7 @@ export function useFloorMoment(timezone?: string): FloorMoment {
   const dateParam = useUrlParam("date");
   const timeParam = useUrlParam("time");
   const now = useNow();
-  const clock = timezone ? venueNow(timezone, now) : { date: toIsoDate(now), time: nowTime() };
+  const clock = timezone ? venueNow(timezone, now) : { date: todayIso(), time: nowTime() };
   const date = validDate(dateParam) ? dateParam : clock.date;
   const pinned = validTime(timeParam);
   return {

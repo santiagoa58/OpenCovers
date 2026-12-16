@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FieldMessage } from "@/components/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useTables } from "@/hooks/use-tables";
 import { t as say, useT } from "@/i18n";
@@ -34,7 +36,7 @@ async function undoAdd(queryClient: QueryClient, venueId: string, entry: Waitlis
     queryClient.setQueryData(["waitlist", venueId], answer);
     toast.success(entry.guestName ? say("waitlist.add.undoneNamed", { name: entry.guestName }) : say("waitlist.add.undone"));
   } catch (err) {
-    toast.error(errorMessage(err, say("waitlist.add.undoFailed")));
+    toast.error(errorMessage(err, say("waitlist.add.undoFailed"), { complete: true }));
   } finally {
     void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
   }
@@ -58,9 +60,11 @@ export function AddWaitlistDialog({
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setFailure(null);
     setPartySize(2);
     setZone("");
     setName("");
@@ -74,6 +78,7 @@ export function AddWaitlistDialog({
     event.preventDefault();
     if (submitting || !validParty) return;
     setSubmitting(true);
+    setFailure(null);
     const known = new Set((queryClient.getQueryData<{ entries: WaitlistEntry[] }>(["waitlist", venueId])?.entries ?? []).map((e) => e.id));
     try {
       const answer = await api.addWaitlist(venueId, {
@@ -94,7 +99,8 @@ export function AddWaitlistDialog({
       );
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorMessage(err, t("waitlist.add.failed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setFailure(errorMessage(err, t("waitlist.add.failed")));
     } finally {
       setSubmitting(false);
     }
@@ -114,7 +120,7 @@ export function AddWaitlistDialog({
             <p className="text-sm font-medium">{t("waitlist.add.partySize")}</p>
             <PartySizeField id="wl-party" label={t("waitlist.add.partySize")} value={partySize} invalid={!validParty} onChange={setPartySize} />
             {!validParty && (
-              <p role="alert" className="text-sm text-destructive">{t("waitlist.add.partyRange", { max: MAX_PARTY })}</p>
+              <FieldMessage>{t("waitlist.add.partyRange", { max: MAX_PARTY })}</FieldMessage>
             )}
           </div>
 
@@ -153,6 +159,8 @@ export function AddWaitlistDialog({
               {t("waitlist.add.contactHint")}
             </p>
           </div>
+
+          {failure && <InlineAlert reveal>{failure}</InlineAlert>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

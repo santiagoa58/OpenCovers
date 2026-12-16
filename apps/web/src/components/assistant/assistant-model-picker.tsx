@@ -1,22 +1,29 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/i18n";
+import { NativeSelect } from "@/components/ui/native-select";
+import { useT, type MessageKey } from "@/i18n";
 import type { AssistantCatalogModel } from "@/lib/assistant-api";
-import { useUiStore } from "@/stores/ui-store";
 
-export function AssistantModelPicker({ models, model, disabled, failed, needsPdf, onChange, onRetry }: {
+// One line on what each offered model is for. A model the app has no line for is shown by its name alone.
+const HINTS: Record<string, MessageKey> = {
+  "openai/gpt-6.1-terra": "assistant.model.hint.balanced",
+  "openai/gpt-6-luna": "assistant.model.hint.quick",
+  "openai/gpt-6.2-sol": "assistant.model.hint.thorough",
+};
+
+export function AssistantModelPicker({ models, model, disabled, failed, needsDocuments, onChange, onRetry }: {
   models: AssistantCatalogModel[];
   model: AssistantCatalogModel | undefined;
   disabled: boolean;
   failed: boolean;
-  needsPdf: boolean;
+  /** The conversation holds a file that is not an image, so only a model that reads documents can go on with it. */
+  needsDocuments: boolean;
   onChange: (id: string) => void;
   onRetry: () => void;
 }) {
   const t = useT();
-  const locale = useUiStore((state) => state.locale);
   const id = useId();
-  const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+  const hint = model ? HINTS[model.id] : undefined;
   if (failed) return (
     <div role="status" className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
       <span>{t("assistant.model.failed")}</span>
@@ -27,13 +34,12 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsPdf
     <div className="border-b px-3 py-2 text-xs">
       <div className="flex items-center gap-2">
         <label htmlFor={id} className="shrink-0 font-medium">{t("assistant.model.label")}</label>
-        <select id={id} value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}
-          className="h-9 min-w-0 flex-1 truncate rounded-md border bg-card px-2 text-sm disabled:opacity-70">
-          {!model && <option value="">{t(models.length ? "assistant.model.pdfNeeded" : "assistant.model.none")}</option>}
-          {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsPdf && !entry.pdf}>{entry.name}</option>)}
-        </select>
+        <NativeSelect id={id} size="sm" className="flex-1" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
+          {!model && <option value="">{t(models.length ? "assistant.model.documentNeeded" : "assistant.model.none")}</option>}
+          {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsDocuments && !entry.documents}>{entry.name}</option>)}
+        </NativeSelect>
       </div>
-      {model && <p className="mt-1 text-right text-muted-foreground">{t("assistant.model.price", { input: money.format(model.input), output: money.format(model.output) })}</p>}
+      {hint && <p className="mt-1 text-right text-muted-foreground">{t(hint)}</p>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import app from "./app";
 import { db } from "./db/client";
+import { assistantAuth } from "./lib/assistant/model";
 import { mcpRemote } from "./lib/auth";
 import { blocklistKeys } from "./lib/blocklist";
 import { runRetention } from "./lib/retention";
@@ -18,6 +19,9 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(`opencovers api listening on port ${info.port} (sign-up: ${signup}, trust proxy: ${rateLimit.trustProxy}, remote MCP: ${mcpRemote ? "on" : "off"})`);
   console.log(describeRateLimit(rateLimit));
   console.log(describeWidgetServing(widgetServingFromEnv()));
+  // The staff app only says the assistant is not available: the reason is for whoever reads this log.
+  const assistant = assistantAuth();
+  console.log(assistant ? `assistant: on (${assistant})` : "assistant: off. Set AI_GATEWAY_API_KEY to turn it on (docs/deploy.md, Assistant).");
   console.log(challenge.line);
   for (const warning of challenge.warnings) console.warn(warning);
   console.log(`blocklist key: ${blocklistKeys.current.id}${blocklistKeys.previous ? `, previous: ${blocklistKeys.previous.id}` : ""}`);

@@ -1,6 +1,7 @@
 import { TableTags } from "@/components/table-tags";
 import { cn } from "cn";
-import { ArmchairIcon, CheckCheckIcon, UsersIcon } from "lucide-react";
+import { ArmchairIcon, CheckCheckIcon } from "lucide-react";
+import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -25,7 +26,7 @@ export function shownInService(reservations: Reservation[], time: string): numbe
 }
 
 /** When the table is due back: the arrival time plus the minutes the engine holds it. */
-export function dueBack(reservation: Reservation): string | null {
+function dueBack(reservation: Reservation): string | null {
   return reservation.durationMinutes ? clock(minutes(reservation.time) + reservation.durationMinutes) : null;
 }
 
@@ -199,11 +200,7 @@ function Row({
           </button>
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <UsersIcon className="size-3.5" aria-hidden="true" />
-            <span className="sr-only">{t("common.partyOf", { count: r.partySize })}</span>
-            <span aria-hidden="true">{r.partySize}</span>
-          </span>
+          <PartySize count={r.partySize} />
           {tables.length > 0 ? (
             <TableTags names={tables.map((id) => tableNames.get(id) ?? id)} />
           ) : (

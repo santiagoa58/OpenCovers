@@ -70,7 +70,7 @@ A plain `<iframe>` keeps the height it is given. A venue that can paste a script
 <script src="https://book.example.com/w/embed.js" data-key="BOOKING_KEY" async></script>
 ```
 
-The script adds the iframe right after its own tag, loads `https://book.example.com/w/BOOKING_KEY` (the origin the script came from), and sets the iframe's height as the widget's content changes. `data-title` sets the iframe's accessible title (default `Book a table`). A `data-key` that is not a booking key (`pk_...`) adds nothing and logs a warning. Several tags on one page each get their own iframe.
+The script adds the iframe right after its own tag, loads `https://book.example.com/w/BOOKING_KEY` (the origin the script came from), and sets the iframe's height as the widget's content changes. `data-title` sets the iframe's accessible title (default `Book a table`, written in the widget's language when the page's `lang` or `data-lang` sets one). A `data-key` that is not a booking key (`pk_...`) adds nothing and logs a warning. Several tags on one page each get their own iframe.
 
 Language: the script reads the `lang` of the host page's `<html>` element, keeps the part before the first `-` or `_` (`en-GB` reads as `en`) and passes it as `?lang=` when it is one of the widget's languages (`es`, `en`, `ca`, `fr`, `de`, `it`, `pt`). `data-lang="fr"` on the tag overrides the page and forces that language. When neither gives a supported code, no `lang` is sent and the venue's `locale` applies. Only a fixed code from the script's own list reaches the URL, never the page's text. A plain `<iframe>` can add `?lang=xx` to the booking page address to do the same.
 
@@ -219,10 +219,17 @@ The credential is one of two:
 
 The key wins when both are present. Vercel issues the OIDC token to its own deployments only, so there is no keyless setup for the Compose stack or Cloud Run.
 
-- With a credential set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. Reservation tools omit guest email and phone. Uploaded images and PDFs are sent as supplied. Decide whether that fits what your venues tell their guests before you turn it on.
-- The model picker uses the current Vercel AI Gateway catalog and offers OpenAI streaming models that support image input, structured outputs and tools, with standard input and output prices below $1 per million tokens each. `ASSISTANT_MODEL` can prefer an eligible default. Otherwise the app uses the lowest combined input and output price.
+This repository's own Cloud Run deployment keeps the key in Google Secret Manager, like the database URL, and Cloud Run mounts it into the API container. It is never a plain environment variable and never a GitHub secret.
+
+- Store it once, in the Google Cloud console under Secret Manager: create a secret named `opencovers-ai-gateway-key` whose value is the key. On the secret's Permissions tab, grant `opencovers-runtime@<project>.iam.gserviceaccount.com` the role Secret Manager Secret Accessor (the running API reads the key), and grant `opencovers-deployer@<project>.iam.gserviceaccount.com` the role Secret Manager Viewer (the deploy checks that the key exists and cannot read it). To replace the key, add a new version to the secret, then deploy again.
+- The deploy job in `.github/workflows/ci.yml` refuses to deploy without it: it stops before anything is built or migrated and says what is missing. `deploy/cloudrun/deploy.sh` run by hand without the secret deploys with the assistant off and says so.
+
+Staff are never shown this setting. When the API has no credential, the staff app says the assistant isn't available, and the API's start-up log says why (`assistant: off. Set AI_GATEWAY_API_KEY…`).
+
+- With a credential set, the assistant sends the model the venue's name and time zone, what the staff type, and the reservations it looks up: guest names, party sizes, dates and times, tables, statuses and notes. Reservation tools omit guest email and phone. Files the staff attach (photos, PDFs, spreadsheets, documents) are sent as supplied. Decide whether that fits what your venues tell their guests before you turn it on.
+- The model picker offers a fixed list of OpenAI models (`ASSISTANT_MODELS` in `apps/api/src/lib/assistant/catalog.ts`): GPT-6.1 Terra, GPT-6 Luna and GPT-6.2 Sol. The list is plain code and is not checked against the Vercel AI Gateway: when the gateway retires one of these models, replace it in that file. The first of the list is the default, which is GPT-6.1 Terra. `ASSISTANT_MODEL` can prefer another model of the list. The picker shows no prices and nothing caps the cost, so set a spending limit on the gateway key.
 - Every change the assistant proposes waits for the person's approval and is then made through the staff API as that person, so it has their role, the same validation and the same events as a change made by hand.
-- The API stores no conversation and logs no message. Model calls are billed to the gateway account of the key, or to the Vercel team of the project with OIDC. Set a spending limit there: the chat route has no rate limit of its own.
+- The API stores no conversation and logs no message. Model calls are billed to the gateway account of the key, or to the Vercel team of the project with OIDC. Set a spending limit there: the chat route has no rate limit of its own, by choice.
 
 ## Environment
 
@@ -246,5 +253,5 @@ The API reads these variables regardless of host:
 | `WIDGET_ADDRESS` | no | The booking widget's host, such as `book.example.com`. Caddy and the API both read it. Unset, a production API serves no widget page. It must not share the staff app's host name. See Booking widget. |
 | `WIDGET_DIST` | no | The widget build the API serves. Default: `apps/widget/dist` in the repository, which the image fills. |
 | `AI_GATEWAY_API_KEY` | no | A Vercel AI Gateway key. Set, the staff app has an assistant ([ADR-0027](adr/0027-in-app-assistant.md)). Unset, it has none and nothing is sent to a model provider. See Assistant. |
-| `ASSISTANT_MODEL` | no | Preferred eligible gateway model ID. The cheapest eligible model is the default when unset. |
+| `ASSISTANT_MODEL` | no | Preferred model ID, one of the assistant's fixed list. GPT-6.1 Terra is the default when unset. |
 | `VERCEL_OIDC_TOKEN` | no | Instead of the key, for local development only: the short-lived token `vercel env pull` writes. An API that Vercel runs needs neither. |

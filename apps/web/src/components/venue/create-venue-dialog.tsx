@@ -2,7 +2,8 @@ import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +26,7 @@ import {
 import { api } from "@/lib/api";
 import { useT } from "@/i18n";
 import { browserTimeZone, TIMEZONES } from "@/lib/timezones";
+import { FieldMessage } from "@/components/form-parts";
 
 interface CreateVenueValues {
   name: string;
@@ -40,6 +42,7 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<CreateVenueValues>({
     defaultValues: { name: "", timezone: browserTimeZone() },
@@ -61,7 +64,8 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
       setOpen(false);
       toast.success(t("venue.create.created"));
     } catch (err) {
-      toast.error(errorMessage(err, t("venue.create.failed")));
+      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
+      setError("root", { message: errorMessage(err, t("venue.create.failed")) }); // i18n-ok
     }
   }
 
@@ -82,11 +86,11 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
             <Label htmlFor="venue-name">{t("venue.create.name")}</Label>
             <Input
               id="venue-name"
-              placeholder="Casa Lola" // i18n-ok
+              placeholder={t("venue.create.namePlaceholder")}
               {...register("name", { required: t("venue.create.nameRequired") })}
             />
             {errors.name && (
-              <p className="text-sm text-destructive">{errors.name.message}</p>
+              <FieldMessage>{errors.name.message}</FieldMessage>
             )}
           </div>
 
@@ -111,6 +115,8 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
               )}
             />
           </div>
+
+          {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

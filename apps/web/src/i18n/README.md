@@ -71,24 +71,24 @@ shown on its own (a test, a story) then follows the language too.
 
 ## Spanish style
 
-Natural, plain Spanish from Spain, addressing the person as **tú** (as the booking widget does). Sentence case, like the
+Natural, plain Spanish that reads well in Spain and Latin America, addressing the person as **tú** (as the booking widget does). Sentence case, like the
 English. Short. Do not translate word for word. Use these terms everywhere:
 
 | English | Spanish |
 | --- | --- |
-| venue | local |
-| reservation, booking | reserva |
-| guest (a person with a booking) | cliente, or *comensal* when counting people at a table (`2 comensales`) |
+| restaurant (never "venue") | restaurante |
+| reservation (the record; "book" is the verb) | reserva |
+| guest (a person with a reservation) | cliente; `2 personas` when counting people |
 | party of 4 | grupo de 4 |
 | table | mesa |
-| seat (a place at a table) | plaza |
-| walk-in (a guest with no booking) | cliente sin reserva |
+| seats 4 (a table's size) | para 4 (as a noun: asientos) |
+| walk-in (a guest with no reservation) | sin reserva |
 | waitlist | lista de espera |
 | pre-shift | previo al servicio |
 | floor plan | plano de sala |
 | availability | disponibilidad |
 | pacing | ritmo |
-| service (lunch, dinner) | servicio |
+| opening hours (all of them); the Dinner hours (one) | horarios; horario |
 | settings | ajustes |
 | team, member | equipo, miembro |
 | invitation | invitación |

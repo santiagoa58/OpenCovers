@@ -45,7 +45,7 @@ describe("TableFormDialog", () => {
 
     await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/tables")).toHaveLength(1));
     await user.type(screen.getByLabelText("Name"), "Window");
-    expect(screen.getByLabelText("ID")).toHaveValue("window");
+    expect(screen.getByLabelText("Table code")).toHaveValue("window");
     await user.click(screen.getByRole("button", { name: "Add table" }));
 
     await waitFor(() => expect(api.calls("PATCH", "/v1/venues/v1/tables/window")).toHaveLength(1));
@@ -62,9 +62,9 @@ describe("TableFormDialog", () => {
     renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} />);
     const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText("ID"), "b7");
+    await user.type(screen.getByLabelText("Table code"), "b7");
     await user.type(screen.getByLabelText("Name"), "Bar 7");
-    expect(screen.getByLabelText("ID")).toHaveValue("b7");
+    expect(screen.getByLabelText("Table code")).toHaveValue("b7");
     await user.click(screen.getByRole("button", { name: "Add table" }));
     await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(1));
     expect(api.calls("POST", "/v1/venues/v1/tables")[0].body).toMatchObject({ id: "b7", name: "Bar 7" });
@@ -75,7 +75,7 @@ describe("TableFormDialog", () => {
     renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} initial={table("t1", 200, 80)} />);
     const user = userEvent.setup();
 
-    expect(screen.getByLabelText("ID")).toBeDisabled();
+    expect(screen.getByLabelText("Table code")).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(1));
     expect(api.writes()).toHaveLength(1);

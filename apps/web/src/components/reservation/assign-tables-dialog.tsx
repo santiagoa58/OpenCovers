@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { InlineAlert } from "@/components/inline-alert";
+import { FormSection, StickyFooter } from "@/components/form-parts";
 import { TablePicker, seatsOf } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,8 +28,11 @@ export function AssignTablesDialog({
   const tables = data?.tables ?? [];
   const [selected, setSelected] = useState<string[]>([]);
 
+  const [failure, setFailure] = useState<string | null>(null);
+
   useEffect(() => {
     setSelected(reservation?.tables ?? []);
+    setFailure(null);
   }, [reservation]);
 
   // Who holds each table during this party's visit, so a table that is taken says so before it is chosen.
@@ -43,7 +47,8 @@ export function AssignTablesDialog({
 
   async function onSave() {
     if (!reservation || selected.length === 0 || tooSmall) return;
-    if (await actions.setTables(reservation, selected)) onOpenChange(false);
+    setFailure(null);
+    if (await actions.setTables(reservation, selected, { onError: setFailure })) onOpenChange(false);
   }
 
   return (
@@ -75,7 +80,10 @@ export function AssignTablesDialog({
           <TablePicker
             tables={tables}
             selected={selected}
-            onChange={setSelected}
+            onChange={(next) => {
+              setSelected(next);
+              setFailure(null);
+            }}
             partySize={partySize}
             availability={availability.data?.tables}
             ownTables={reservation?.tables ?? []}
@@ -83,6 +91,8 @@ export function AssignTablesDialog({
             disabled={actions.pending}
           />
         </FormSection>
+
+        {failure && <InlineAlert reveal>{failure}</InlineAlert>}
 
         <StickyFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

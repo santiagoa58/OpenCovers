@@ -40,7 +40,7 @@ function setup(audit: Parameters<typeof mockApi>[0][string]) {
 }
 
 async function auditCard() {
-  const heading = await screen.findByText("Audit log");
+  const heading = await screen.findByText("Activity log");
   return heading.closest("[data-slot='card']") as HTMLElement;
 }
 
@@ -62,7 +62,7 @@ describe("AuditLog", () => {
     expect(within(removed).getByText("Ana")).toBeInTheDocument();
     expect(within(removed).getByText("gone-use…")).toBeInTheDocument();
     expect(within(removed).getByText("former member")).toBeInTheDocument();
-    const redeemed = within(card).getByText("Invitation redeemed").closest("tr") as HTMLElement;
+    const redeemed = within(card).getByText("Invitation used").closest("tr") as HTMLElement;
     expect(within(redeemed).getByText("Bo")).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
@@ -75,7 +75,7 @@ describe("AuditLog", () => {
     );
     const card = await auditCard();
     await user.click(await within(card).findByRole("button", { name: "Load more" }));
-    expect(await within(card).findByText("Invitation revoked")).toBeInTheDocument();
+    expect(await within(card).findByText("Invitation cancelled")).toBeInTheDocument();
     expect(within(card).getByText("Invitation created")).toBeInTheDocument();
     expect(api.requests.at(-1)?.path).toContain("cursor=c1");
     await waitFor(() =>
@@ -110,7 +110,7 @@ describe("AuditLog", () => {
     expect(within(changed).getByText("Admin")).toBeInTheDocument();
     expect(within(changed).getByText("Bo")).toBeInTheDocument();
     const transferred = within(card)
-      .getByText("Venue creator transferred")
+      .getByText("Adding restaurants handed over")
       .closest("tr") as HTMLElement;
     expect(within(transferred).getByText("Ana")).toBeInTheDocument();
     expect(within(transferred).getByText("Bo")).toBeInTheDocument();
@@ -148,12 +148,12 @@ describe("AuditLog", () => {
 
   it("shows an empty state", async () => {
     setup({ body: { entries: [], nextCursor: null } });
-    expect(await screen.findByText("No changes recorded yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No activity yet")).toBeInTheDocument();
   });
 
   it("shows a friendly error", async () => {
     setup({ status: 403, body: { code: "forbidden" } });
-    expect(await screen.findByText("Only an admin can do this.")).toBeInTheDocument();
+    expect(await screen.findByText("You don't have permission to do this. Ask an admin.")).toBeInTheDocument();
   });
 
   it("shows the revoked counts when a member is removed", async () => {
@@ -164,7 +164,7 @@ describe("AuditLog", () => {
     );
     expect(
       await screen.findByText(
-        "Member removed. 2 API keys revoked, 1 session ended, 1 webhook flagged for review.",
+        "Member removed. 2 API keys deleted, 1 device signed out, 1 webhook they created is still in place.",
       ),
     ).toBeInTheDocument();
   });

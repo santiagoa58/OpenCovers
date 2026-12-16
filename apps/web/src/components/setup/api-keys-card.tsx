@@ -3,17 +3,11 @@ import { useT } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Pill, type PillTone } from "@/components/pill";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SettingsCard } from "./form-parts";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useVenueKeys } from "@/hooks/use-venue-keys";
@@ -23,7 +17,7 @@ import { CreateKeyDialog } from "./create-key-dialog";
 const ROLE_TONE: Record<Role, PillTone> = { admin: "warning", write: "info", read: "muted" };
 const ROLE_KEY = { admin: "common.role.admin", write: "common.role.write", read: "common.role.read" } as const;
 
-export function ApiKeysCard({ venueId }: { venueId: string }) {
+export function ApiKeysCard({ venueId, embedded }: { venueId: string; /** Inside a row of Extras, which shows the title. */ embedded?: boolean }) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useVenueKeys(venueId);
@@ -42,17 +36,17 @@ export function ApiKeysCard({ venueId }: { venueId: string }) {
   });
 
   return (
-    <Card>
-      <CardHeader className="flex items-center justify-between gap-4 max-xs:flex-col max-xs:items-start">
-        <div>
-          <CardTitle>{t("setup.keys.title")}</CardTitle>
-          <CardDescription>{t("setup.keys.description")}</CardDescription>
-        </div>
+    <SettingsCard
+      title={t("setup.keys.title")}
+      description={t("setup.keys.description")}
+      embedded={embedded}
+      action={
         <Button size="sm" onClick={() => setOpen(true)}>
           <PlusIcon className="size-4" /> {t("setup.keys.new")}
         </Button>
-      </CardHeader>
-      <CardContent>
+      }
+    >
+      <div>
         {isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : isError && !data ? (
@@ -89,7 +83,7 @@ export function ApiKeysCard({ venueId }: { venueId: string }) {
             ))}
           </ul>
         )}
-      </CardContent>
+      </div>
       <ConfirmDialog
         open={revoking !== null}
         title={revoking ? t("setup.keys.confirmTitle", { name: revoking.principal }) : t("setup.keys.confirmTitleFallback")}
@@ -101,6 +95,6 @@ export function ApiKeysCard({ venueId }: { venueId: string }) {
         onClose={() => setRevoking(null)}
       />
       <CreateKeyDialog venueId={venueId} open={open} onOpenChange={setOpen} />
-    </Card>
+    </SettingsCard>
   );
 }

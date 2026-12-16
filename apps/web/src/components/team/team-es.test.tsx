@@ -52,24 +52,24 @@ describe("Team in Spanish", () => {
 
     expect(await screen.findByRole("heading", { name: "Equipo" })).toBeInTheDocument();
     expect(await screen.findByRole("combobox", { name: "Rol de bo@example.com" })).toHaveDisplayValue("Puede editar");
-    expect(await screen.findByText("Registro de auditoría")).toBeInTheDocument();
+    expect(await screen.findByText("Registro de actividad")).toBeInTheDocument();
     expect(await screen.findByText("Miembro quitado")).toBeInTheDocument();
-    expect(screen.getByText("pendiente")).toBeInTheDocument();
-    expect(screen.queryByText("Audit log")).not.toBeInTheDocument();
+    expect(screen.getByText("Pendiente")).toBeInTheDocument();
+    expect(screen.queryByText("Activity log")).not.toBeInTheDocument();
     expect(screen.queryByText("Members")).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Quitar a bo@example.com" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Quitar" }));
     expect(
       await screen.findByText(
-        "Miembro quitado. 2 claves de API revocadas, 1 sesión cerrada, 1 webhook marcado para revisión.",
+        "Miembro quitado. 2 claves de API eliminadas, 1 sesión cerrada, 1 webhook que creó se mantiene.",
       ),
     ).toBeInTheDocument();
   });
 
   it("builds the removal message as a whole sentence", () => {
     expect(removalMessage({ keys: 0, sessions: 0, webhooksFlagged: 0 })).toBe(
-      "Miembro quitado. No había nada más que revocar.",
+      "Miembro quitado",
     );
     expect(removalMessage(undefined)).toBe("Miembro quitado");
   });

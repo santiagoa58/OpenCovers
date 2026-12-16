@@ -29,7 +29,10 @@ function reservation(overrides: Partial<Reservation> = {}): Reservation {
   } as Reservation;
 }
 
-function setup(current: Reservation, props: { readOnly?: boolean; onMoveOnFloor?: (r: Reservation) => void } = {}) {
+function setup(
+  current: Reservation,
+  props: { readOnly?: boolean; onMoveOnFloor?: (r: Reservation) => void; routes?: Parameters<typeof mockApi>[0] } = {},
+) {
   const onClose = vi.fn();
   const api = mockApi({
     [`GET ${BASE}`]: { body: current },
@@ -40,6 +43,7 @@ function setup(current: Reservation, props: { readOnly?: boolean; onMoveOnFloor?
     [`POST ${BASE}/status`]: (req) => ({ body: { ...current, status: (req.body as { status: string }).status } }),
     [`POST ${BASE}/modify`]: (req) => ({ body: { ...current, tables: (req.body as { tables: string[] }).tables } }),
     [`POST ${BASE}/cancel`]: { body: { ...current, status: "cancelled" } },
+    ...props.routes,
   });
   renderWithApp(<ReservationPanel venueId="v1" reservationId="r1" onClose={onClose} readOnly={props.readOnly ?? false} onMoveOnFloor={props.onMoveOnFloor} />);
   // The panel stays open here (onClose is a spy), and the bare test toaster is not clickable over a modal.
@@ -60,7 +64,7 @@ describe("ReservationPanel", () => {
     expect(api.calls("POST", `${BASE}/status`)[0].body).toEqual({ status: "seated" });
     expect(api.calls("POST", `${BASE}/status`)[0].headers["Idempotency-Key"]).toBeTruthy();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(await screen.findByText("Ana Pérez is seated")).toBeInTheDocument();
+    expect(await screen.findByText("Ana Pérez seated")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.calls("POST", `${BASE}/status`)).toHaveLength(2));
     expect(api.calls("POST", `${BASE}/status`)[1].body).toEqual({ status: "booked" });
@@ -71,7 +75,7 @@ describe("ReservationPanel", () => {
     const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
     const seat = await within(panel).findByRole("button", { name: "Seat" });
     expect(seat).toBeDisabled();
-    expect(within(panel).getByText("Choose a table below to seat this party.")).toBeInTheDocument();
+    expect(within(panel).getByText("Pick a table below to seat this party.")).toBeInTheDocument();
     await user.click(await within(panel).findByRole("button", { name: /^Table 2/ }));
     await user.click(within(panel).getByRole("button", { name: "Seat at Table 2" }));
     await waitFor(() => expect(api.calls("POST", `${BASE}/status`)).toHaveLength(1));
@@ -102,15 +106,43 @@ describe("ReservationPanel", () => {
     expect(api.calls("POST", `${BASE}/status`)).toHaveLength(0);
   });
 
+  it("says inside the panel why a table change was refused, and keeps the choice", async () => {
+    const { onClose, user } = setup(reservation(), { routes: { [`POST ${BASE}/modify`]: { status: 409, body: { code: "slot_taken" } } } });
+    const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
+    await user.click(await within(panel).findByRole("button", { name: /^Table 1/ }));
+    await user.click(within(panel).getByRole("button", { name: /^Table 2/ }));
+    await user.click(within(panel).getByRole("button", { name: "Save tables" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert).toHaveTextContent("One of those tables is already taken at that time. Pick another table.");
+    // Said once, where the host is looking: no passing notice repeats it outside the panel.
+    expect(screen.getAllByText("One of those tables is already taken at that time. Pick another table.")).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(panel).getByRole("button", { name: "Save tables" })).toBeEnabled();
+    // Choosing again takes the old answer away.
+    await user.click(within(panel).getByRole("button", { name: "Reset" }));
+    expect(within(panel).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says inside the panel why a party could not be seated, and stays open", async () => {
+    const { onClose, user } = setup(reservation(), { routes: { [`POST ${BASE}/status`]: { status: 409, body: { code: "slot_taken" } } } });
+    const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
+    await user.click(await within(panel).findByRole("button", { name: "Seat" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert).toHaveTextContent("One of those tables is already taken at that time. Pick another table.");
+    expect(within(within(panel).getByRole("region", { name: /actions/i })).getByRole("alert")).toBe(alert);
+    expect(screen.getAllByText("One of those tables is already taken at that time. Pick another table.")).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("ends the visit of a seated party, which frees the table", async () => {
     const { api, onClose, user } = setup(reservation({ status: "seated" }));
     const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
-    expect(await within(panel).findByText("Ending the visit frees the table for the next party.")).toBeInTheDocument();
+    expect(await within(panel).findByText("Frees the table for the next party.")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "End visit" }));
     await waitFor(() => expect(api.calls("POST", `${BASE}/status`)).toHaveLength(1));
     expect(api.calls("POST", `${BASE}/status`)[0].body).toEqual({ status: "attended" });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(await screen.findByText("Ana Pérez: visit ended. The table is free.")).toBeInTheDocument();
+    expect(await screen.findByText("Visit ended for Ana Pérez")).toBeInTheDocument();
   });
 
   it("asks before cancelling, because a cancellation is final once it is sent", async () => {
@@ -135,7 +167,7 @@ describe("ReservationPanel", () => {
     const onMoveOnFloor = vi.fn();
     const { user } = setup(reservation(), { onMoveOnFloor });
     const panel = await screen.findByRole("dialog", { name: "Ana Pérez" });
-    await user.click(await within(panel).findByRole("button", { name: "Pick on the plan" }));
+    await user.click(await within(panel).findByRole("button", { name: "Pick on floor plan" }));
     expect(onMoveOnFloor).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }));
   });
 

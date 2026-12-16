@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { CheckIcon, PipetteIcon } from "lucide-react";
 import { cn } from "cn";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
-import { ACCENTS, CORNERS, FONT_ORDER, accentOf, fitAccent, nearestCorner, themePatchFor, type AccentId, type CornerId } from "@/lib/booking-look";
+import { ACCENTS, CORNERS, FONT_ORDER, accentOf, darkPaletteOf, fitAccent, nearestCorner, themePatchFor, type AccentId, type CornerId } from "@/lib/booking-look";
+import { setSectionParam } from "@/lib/settings-section";
+import { ANCHOR } from "./form-parts";
 import { FONT_STACKS, type Font, type FormErrors, type ThemeForm } from "@/lib/online-booking";
 import { ThemePreview } from "./online-booking-theme-preview";
+import { FieldMessage } from "@/components/form-parts";
 
 const ACCENT_NAMES: Record<AccentId, MessageKey> = {
   aubergine: "onlinebooking.accent.aubergine",
@@ -53,7 +57,8 @@ function Choice({ pressed, onClick, sample, children }: { pressed: boolean; onCl
 }
 
 /**
- * The look of the booking page: one color, a corner style and a lettering. Everything else (text, panels, borders,
+ * The color of the page guests book on: one color, a corner style and a lettering. It is named for the guest page
+ * everywhere, because the staff app has colors of its own (Settings, Appearance) and the two were taken for each other. Everything else (text, panels, borders,
  * the dark mode) is matched to the color in `lib/booking-look`, so there is no combination that reads badly. It has
  * no API access or saved state of its own.
  */
@@ -74,6 +79,7 @@ export function OnlineBookingThemeEditor({
   const accent = accentOf(theme);
   const preset = ACCENTS.find((a) => a.hex === accent);
   const custom = accent !== null && !preset;
+  const dark = darkPaletteOf(theme);
   // The color as it came out of the picker, kept to say when it had to be made darker.
   const [picked, setPicked] = useState<string | null>(null);
   const adjusted = custom && picked !== null && fitAccent(picked) === accent && picked.toLowerCase() !== accent;
@@ -93,10 +99,20 @@ export function OnlineBookingThemeEditor({
   const pick = (hex: string) => onThemeChange({ ...themePatchFor(hex), radius: String((corner ?? nearestCorner(Number(theme.radius))).radius) });
 
   return (
-    <fieldset className="min-w-0 space-y-4">
+    <fieldset id="settings-online-color" aria-labelledby="ob-look-title" className={cn("min-w-0 space-y-4", ANCHOR)}>
       <div className="space-y-1">
-        <legend className="font-display text-lg">{t("onlinebooking.look.legend")}</legend>
+        <h3 id="ob-look-title" className="font-display text-lg">{t("onlinebooking.look.legend")}</h3>
         <p className="text-sm text-muted-foreground">{t("onlinebooking.look.help")}</p>
+        <p className="text-sm text-muted-foreground">
+          {t("onlinebooking.look.notApp")}{" "}
+          <button
+            type="button"
+            onClick={() => setSectionParam("appearance", "push")}
+            className="rounded-sm text-left font-medium text-tint underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {t("onlinebooking.look.goToAppearance")}
+          </button>
+        </p>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] md:gap-8">
@@ -117,7 +133,7 @@ export function OnlineBookingThemeEditor({
                     pick(option.hex);
                   }}
                   className={cn(
-                    "grid size-11 place-items-center rounded-full text-white transition-transform outline-none hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:size-10",
+                    "grid size-11 place-items-center rounded-full border border-foreground/15 text-white transition-transform outline-none hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 sm:size-10",
                     accent === option.hex && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
                   )}
                   style={{ background: option.hex }}
@@ -153,6 +169,17 @@ export function OnlineBookingThemeEditor({
               {accent === null && t("onlinebooking.look.byHandColor")}
               {adjusted && <span className="block">{t("onlinebooking.accent.adjusted")}</span>}
             </p>
+            {/* A dark page shows a lighter shade of the color (black becomes light grey), which looked like a
+                mistake when nothing said so. Both shades are shown side by side with the reason. */}
+            {accent !== null && (
+              <p data-testid="look-dark-note" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded-full border border-foreground/20">
+                  <span className="size-4" style={{ background: accent }} />
+                  <span className="size-4" style={{ background: dark.primary }} />
+                </span>
+                <span className="min-w-0 flex-1 basis-48">{t("onlinebooking.look.darkNote")}</span>
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -205,7 +232,7 @@ export function OnlineBookingThemeEditor({
           )}
 
           {problems.map((problem) => (
-            <p key={problem} role="alert" className="text-sm text-destructive">{problem}</p>
+            <FieldMessage key={problem}>{problem}</FieldMessage>
           ))}
         </div>
 
@@ -215,14 +242,10 @@ export function OnlineBookingThemeEditor({
       </div>
 
       {lowContrast !== null && (
-        <div role="alert" className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm">
-          {t("onlinebooking.contrast.light", { ratio: lowContrast })}
-        </div>
+        <InlineAlert tone="warning">{t("onlinebooking.contrast.light", { ratio: lowContrast })}</InlineAlert>
       )}
       {lowContrastDark !== null && (
-        <div role="alert" className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm">
-          {t("onlinebooking.contrast.dark", { ratio: lowContrastDark })}
-        </div>
+        <InlineAlert tone="warning">{t("onlinebooking.contrast.dark", { ratio: lowContrastDark })}</InlineAlert>
       )}
     </fieldset>
   );

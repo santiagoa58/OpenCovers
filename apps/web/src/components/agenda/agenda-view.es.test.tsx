@@ -36,17 +36,17 @@ describe("AgendaView in Spanish", () => {
 
     expect(await screen.findByText("Jane Doe")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Agenda" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cliente sin reserva" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sentar sin reserva" })).toBeInTheDocument();
     expect(screen.getByText("Reservada")).toBeInTheDocument();
-    expect(screen.getByText("1 reserva · 3 comensales")).toBeInTheDocument();
+    expect(screen.getByText("1 reserva · 3 personas")).toBeInTheDocument();
     expect(screen.getByText(longDate(todayIso()))).toBeInTheDocument();
     expect(longDate(todayIso())).toContain(" de ");
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Acciones de la reserva de las 20:30, Jane Doe" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Más acciones para Jane Doe, a las 20:30" }));
     expect(await screen.findByRole("menuitem", { name: "Sentar" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Asignar mesas" })).toBeInTheDocument();
 
-    expect(screen.queryByText("Walk-in")).not.toBeInTheDocument();
+    expect(screen.queryByText("Seat walk-in")).not.toBeInTheDocument();
     expect(screen.queryByText("Booked")).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Seat" })).not.toBeInTheDocument();
   });

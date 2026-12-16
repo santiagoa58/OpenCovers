@@ -30,8 +30,8 @@ describe("BookingPolicyCard in Spanish", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByLabelText("Con cuántos días de antelación se puede reservar")).toBeInTheDocument();
-    expect(screen.getByText("Política de reservas")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Guardar política de reservas" })).toBeInTheDocument();
-    expect(screen.queryByText("Booking policy")).not.toBeInTheDocument();
+    expect(screen.getByText("Días cerrados y límites de reserva")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+    expect(screen.queryByText("Closed dates and booking limits")).not.toBeInTheDocument();
   });
 });

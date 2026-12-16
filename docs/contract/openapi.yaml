@@ -307,6 +307,18 @@ paths:
         before the entry was added returns that booking. A booking without a
         usable contact, a walk-in and a seat from the waitlist are not
         checked. Availability and the explanation never consult the list.
+
+        A request made with an API key, the MCP server included, adds a
+        reservation only while the venue's `enabled` is on (C82, ADR-0030).
+        While it is off the create, the walk-in and the seat of a waitlist
+        entry fail with `venue_not_enabled` (403) for a key of any role,
+        before any other check of a well-formed request, and write nothing:
+        no reservation, guest record, idempotency key, event or email. A
+        staff session is never refused by it, and neither is the venue's own
+        booking page, which has its own switch (`venue.setOnlineBooking`).
+        A key still reads, modifies, changes the status of and cancels the
+        reservations the venue has, and a repeat of a create that succeeded
+        returns that reservation.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/idempotencyKey"
@@ -576,6 +588,10 @@ paths:
         Seating is still a walk-in now (C59, C77). For a future date staff
         book with the staff create and then remove the entry with
         `waitlist.cancel`; there is no `booked` status (ADR-0021, Q8).
+
+        With an API key it needs the venue's `enabled` on, like the create:
+        off, it fails with `venue_not_enabled` and the entry stays `waiting`
+        (C82).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/entryId"
@@ -674,6 +690,10 @@ paths:
       operationId: venue.setConfig
       summary: Update the venue configuration
       description: |
+        `enabled` lets requests made with an API key add reservations: off,
+        the default, their create, walk-in and waitlist seat fail with
+        `venue_not_enabled` (C82). It changes nothing for staff sessions or
+        for the venue's own booking page.
         Enabling the venue without a notice address fails with
         `notice_address_required`. Clearing the notice address while the
         venue is enabled fails the same way. A `phoneCountry` that is not a
@@ -861,6 +881,127 @@ paths:
                   services:
                     type: array
                     items: { $ref: "#/components/schemas/Service" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/tables:
+    get:
+      operationId: venue.listTables
+      summary: List the venue's tables
+      description: Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: The tables, by name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: venue.upsertTable
+      summary: Create or update a table by id
+      description: |
+        The id is the caller's and stays the table's for good: a call with an
+        id the venue has updates that table's name, seats, zone and shape and
+        keeps its place on the floor plan, and a call with a new id adds a
+        table. Putting a removed table back with its id makes the reservations
+        that named it name it again. `seats` is an integer of at least 1. An
+        unknown field fails with `invalid_request`. Admin only. Any other role
+        fails with `forbidden`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name, seats]
+              properties:
+                id: { type: string, minLength: 1 }
+                name: { type: string }
+                seats: { type: integer, minimum: 1 }
+                zone: { type: string, description: "Empty when left out." }
+                shape: { type: string, description: "`round` when left out." }
+      responses:
+        "200":
+          description: The venue's tables after the update
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/tables/{tableId}:
+    parameters:
+      - $ref: "#/components/parameters/venueId"
+      - name: tableId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: venue.placeTable
+      summary: Move a table on the floor plan
+      description: |
+        Changes the table's place or rotation and nothing else. A body with
+        none of the three fields, or with an unknown one, fails with
+        `invalid_request`. An unknown table changes nothing. Admin only. Not
+        exposed through MCP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                x: { type: number }
+                y: { type: number }
+                rotation: { type: number }
+      responses:
+        "200":
+          description: The venue's tables after the update
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: venue.removeTable
+      summary: Remove a table
+      description: |
+        Removes the table, unless a reservation still holds it (C81,
+        ADR-0030). A reservation holds a table while it is `booked` or
+        `seated` and its table time ends today or later, by the venue's
+        clock. Then the answer is `409` with `table_in_use`, nothing changes,
+        and `details` says how many reservations hold the table and the date
+        of the first: move them to another table or cancel them, then remove
+        the table. The check and the removal are one transaction with the
+        writes that give a reservation a table, so a booking made at the same
+        moment either is counted or finds the table gone and fails with
+        `invalid_request`.
+
+        Reservations that are `attended`, `no_show` or `cancelled`, and
+        `booked` or `seated` ones whose table time ended before today, do not
+        hold the table. They keep the table's id in `tables` after it is
+        removed. An unknown table, one already removed included, answers `200`
+        and changes nothing. Admin only. Any other role fails with
+        `forbidden`. Not exposed through MCP.
+      responses:
+        "200":
+          description: The venue's tables after the removal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TableList" }
+        "409":
+          description: |
+            A reservation still holds the table. The code is `table_in_use`
+            and `details` is a `TableInUseDetails`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         default:
           $ref: "#/components/responses/Error"
 
@@ -1964,16 +2105,18 @@ paths:
       operationId: assistant.models
       summary: Models available to the in-app assistant
       description: |
-        Returns eligible Vercel AI Gateway models for a staff session. They are
-        OpenAI streaming chat models with vision, tools and structured output
-        and standard input and output prices each below $1 per million tokens.
-        The server refreshes this catalog at most once per minute. An instance
-        without a gateway credential returns `assistant_unavailable` (503).
+        Returns the models the assistant offers to a staff session, in the
+        order to show them. They are a fixed list kept in the server: OpenAI
+        streaming chat models with vision, tools and structured output. The
+        server asks nothing of the Vercel AI Gateway to answer. `defaultModel`
+        is the first of the list, unless the instance prefers another one of
+        the list. An instance without a gateway credential returns
+        `assistant_unavailable` (503).
       parameters:
         - $ref: "#/components/parameters/venueId"
       responses:
         "200":
-          description: The eligible models, default model and attachment limit
+          description: The offered models, default model and attachment limit
           content:
             application/json:
               schema:
@@ -1984,13 +2127,16 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, input, output, pdf]
+                      required: [id, name, documents]
                       properties:
                         id: { type: string }
                         name: { type: string }
-                        input: { type: number, description: Maximum standard USD price per million input tokens }
-                        output: { type: number, description: Maximum standard USD price per million output tokens }
-                        pdf: { type: boolean }
+                        documents:
+                          type: boolean
+                          description: |
+                            Whether the model reads documents as attachments
+                            (PDF, spreadsheets, text documents), besides the
+                            images every offered model reads.
                   defaultModel: { type: [string, "null"] }
                   maxAttachmentBytes: { type: integer }
         default:
@@ -2030,15 +2176,26 @@ paths:
         The body is strict. `messages` are UI messages of the Vercel AI SDK
         (`id`, `role` of `user` or `assistant`, and `parts`), at most 60. A
         staff message holds up to 4000 characters of text and may include inline
-        image or model-supported PDF `file` parts. The conversation allows 8 MB
-        of decoded attachments and a 12 MB request body. External file URLs are
-        refused. A `system` message, an unknown field or a malformed part fails
-        with `invalid_request`. The body takes no venue id.
+        `file` parts: an image of any `image/*` type and, when the selected
+        model reads documents, a PDF, a Word, Excel or PowerPoint file, an
+        OpenDocument text, RTF, JSON or any `text/*` type such as CSV. A file
+        of any other type, or one whose `mediaType` differs from the type in
+        its data URL, fails with `assistant_attachment_invalid`. The
+        conversation allows 8 MB of decoded attachments and a 12 MB request
+        body. External file URLs are refused. The server parses no file: a
+        UTF-8 text file of up to 256 KB reaches the model as the text it holds,
+        and every other file as the file supplied. A `system` message, an
+        unknown field or a malformed part fails with `invalid_request`. The
+        body takes no venue id.
 
         The answer is a UI message stream of the Vercel AI SDK: server-sent
         events of JSON chunks, with the header
         `x-vercel-ai-ui-message-stream: v1`. Its chunks are that protocol's
-        and are not specified further here.
+        and are not specified further here, except the text of its `error`
+        chunk when the model call fails: `assistant_file_refused` when the
+        provider turned the request down, the message being answered carries
+        a file and no model call of the answer had ended, and
+        `assistant_error` otherwise.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -4077,6 +4234,12 @@ components:
       properties:
         enabled:
           type: boolean
+          description: |
+            Whether a request made with an API key, the MCP server included,
+            may add a reservation (create, walk-in, seat of a waitlist
+            entry). Off, the default, those fail with `venue_not_enabled`.
+            Staff sessions and the venue's own booking page are not held to
+            it (C82).
         noticeAddress:
           type: string
           description: Required to enable the venue and cannot be cleared while enabled.
@@ -4178,6 +4341,41 @@ components:
       items: { type: integer, minimum: 1, maximum: 7 }
       description: ISO weekdays the service opens on, 1 (Monday) to 7 (Sunday). All seven when not set.
       example: [4, 5, 6]
+
+    Table:
+      type: object
+      required: [id, name, seats, zone, shape, posX, posY, rotation]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        seats: { type: integer, minimum: 1 }
+        zone: { type: string, description: "The area the table is in. Empty when it has none." }
+        shape: { type: string, example: round }
+        posX: { type: integer, description: "Place on the floor plan." }
+        posY: { type: integer }
+        rotation: { type: integer }
+
+    TableList:
+      type: object
+      required: [tables]
+      properties:
+        tables:
+          type: array
+          items: { $ref: "#/components/schemas/Table" }
+
+    TableInUseDetails:
+      type: object
+      description: The `details` of a `table_in_use` error.
+      required: [reservations, nextDate]
+      properties:
+        reservations:
+          type: integer
+          minimum: 1
+          description: How many reservations hold the table.
+        nextDate:
+          type: string
+          format: date
+          description: The venue-local date of the first of them.
 
     Service:
       type: object
@@ -5118,6 +5316,12 @@ components:
           description: |
             True when repeating the same request, unchanged, may succeed
             later. False when the caller must change something first.
+        details:
+          type: object
+          description: |
+            What the caller needs to act on the error, for the few codes that
+            carry it. Absent on every other code. `table_in_use` carries a
+            `TableInUseDetails`.
 
     ErrorCode:
       type: string
@@ -5137,6 +5341,7 @@ components:
         - party_size_too_small
         - no_suitable_table
         - table_required
+        - table_in_use
         - outside_hours
         - lead_time_violation
         - beyond_booking_horizon
@@ -5165,6 +5370,7 @@ components:
         - invitation_not_found
         - invitation_redeemed
         - venue_creation_closed
+        - venue_not_enabled
         - member_not_found
         - last_admin
         - online_booking_incomplete

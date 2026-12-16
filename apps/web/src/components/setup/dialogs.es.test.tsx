@@ -29,8 +29,8 @@ describe("setup dialogs in Spanish", () => {
     }
     expect(screen.queryByRole("option", { name: "Round" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Añadir mesa" }));
-    expect(await screen.findByText("El ID es obligatorio.")).toBeInTheDocument();
-    expect(screen.queryByText("ID is required.")).not.toBeInTheDocument();
+    expect(await screen.findByText("Escribe un código para la mesa.")).toBeInTheDocument();
+    expect(screen.queryByText("Enter a table code.")).not.toBeInTheDocument();
   });
 
   it("starts a new table on its name, not on the technical id", async () => {
@@ -40,7 +40,7 @@ describe("setup dialogs in Spanish", () => {
 
   it("shows the service dialog with Spanish weekday names", () => {
     renderWith(<ServiceFormDialog venueId="v1" open onOpenChange={() => {}} initial={null} />);
-    expect(screen.getByRole("heading", { name: "Añadir servicio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Añadir horario" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Lunes" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Monday" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();

@@ -8,6 +8,9 @@
   /* Tells the browser which palette to use for what it draws itself: scrollbars, date and time pickers, form controls. */
   color-scheme: light;
   --radius: 0.75rem;
+  /* How tall a bottom sheet may grow on a phone. It always leaves the strip under the status bar free, where the
+     notices show (components/ui/sonner.tsx), so a notice never sits on a sheet's close button. */
+  --sheet-max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 5.5rem));
   /*
    * The signal colours (error, success, warning, note) and what a table is doing (blue reserved, amber late, green
    * seated, red over time) come from the theme: themes.css. Their meaning never changes, only the shade.
