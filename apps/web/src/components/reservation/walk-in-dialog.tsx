@@ -228,7 +228,7 @@ export function WalkInDialog({
                 <Input
                   id="walkin-contact"
                   autoComplete="off"
-                  placeholder="jane@example.com" // i18n-ok
+                  placeholder={t("reservation.contactPlaceholder")}
                   {...register("contact")}
                 />
               </div>

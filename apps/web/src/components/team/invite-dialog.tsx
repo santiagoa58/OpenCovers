@@ -155,7 +155,7 @@ export function InviteDialog({
               <Input
                 id="invite-email"
                 type="email"
-                placeholder="name@example.com" // i18n-ok
+                placeholder={t("team.invite.emailPlaceholder")}
                 {...register("email")}
               />
               <p className="text-sm text-muted-foreground">

@@ -28,9 +28,7 @@ describe("errorMessage", () => {
     const mapped = Object.keys(CATALOG.en)
       .filter((key) => key.startsWith("errors.api."))
       .map((key) => key.slice("errors.api.".length));
-    // Codes only the hosted demo answers sit outside docs/contract.
-    const demoOnly = ["demo_limit_reached"];
-    for (const code of mapped) if (!demoOnly.includes(code)) expect(documented).toContain(code);
+    for (const code of mapped) expect(documented).toContain(code);
   });
 
   it("shows a retry-later message for any 429", () => {
@@ -72,9 +70,21 @@ describe("authErrorMessage", () => {
     );
   });
 
-  it("explains a demo sandbox at its limit", () => {
-    expect(errorMessage(new ApiError("demo_limit_reached", 409), "f")).toMatch(/reached its limit.*to keep going/);
-    expect(CATALOG.es["errors.api.demo_limit_reached" as keyof typeof CATALOG.es]).toMatch(/límite/);
+  it("has no words left for what only the removed hosted demo answered", () => {
+    const gone = Object.keys(CATALOG.en).filter((key) => /demo|DEMO_|CHALLENGE_|DISPOSABLE/.test(key));
+    expect(gone).toEqual([]);
+    expect(errorMessage(new ApiError("demo_limit_reached", 409), "Couldn't save.")).toBe("Couldn't save. Try again in a moment.");
+  });
+
+  it("says in the app's own words, in both languages, that new accounts are closed", () => {
+    const closed = { status: 403, code: "SIGNUP_CLOSED", message: "Sign-up is closed on this instance." };
+    expect(authErrorMessage(closed, "f")).toBe("New accounts aren't open here. Ask an admin for an invitation.");
+    useUiStore.setState({ locale: "es" });
+    try {
+      expect(authErrorMessage(closed, "f")).toBe("Aquí no se pueden crear cuentas nuevas. Pide una invitación a un admin.");
+    } finally {
+      useUiStore.setState({ locale: "en" });
+    }
   });
 
   it("keeps the caller's own words in Spanish when the sign-in service only has an English message", () => {

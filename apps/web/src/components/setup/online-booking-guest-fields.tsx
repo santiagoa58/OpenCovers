@@ -94,7 +94,7 @@ export function OnlineBookingGuestFields({
                 <Input
                   id="ob-privacy-url"
                   inputMode="url"
-                  placeholder="https://example.com/privacy" // i18n-ok
+                  placeholder={t("onlinebooking.privacy.placeholder")}
                   value={form.privacyNoticeUrl}
                   aria-invalid={errors.privacyNoticeUrl ? true : undefined}
                   aria-describedby={

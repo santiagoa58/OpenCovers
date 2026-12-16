@@ -125,11 +125,16 @@ export function undoDeferred(id: string): boolean {
   return true;
 }
 
-/** Drop everything without sending or undoing. Tests only. */
-export function resetDeferred(): void {
+/**
+ * Drop everything without sending or undoing, and say how many changes that was. For when the person who made them
+ * is no longer signed in (the server would refuse them, or take them in someone else's name), and for tests.
+ */
+export function resetDeferred(): number {
+  const dropped = waiting.size;
   for (const change of waiting.values()) if (change.timer) clearTimeout(change.timer);
   waiting.clear();
   changed();
+  return dropped;
 }
 
 export function isDeferred(id: string): boolean {

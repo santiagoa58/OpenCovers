@@ -44,6 +44,16 @@ describe("the catalog", () => {
     }
   });
 
+  it("gives each language its own examples: no Spanish street or name in English, no English one in Spanish", () => {
+    const texts = (m: Message) => (typeof m === "string" ? [m] : [m.one, m.other]);
+    const spanish = /Calle|Madrid|\+34|García|tu-restaurante|\/reservas|mi-agente|\btu@/;
+    const english = /Jane|\bDoe\b|Main Street|New York|\+1 212|your-restaurant|my-agent|\byou@/;
+    for (const key of Object.keys(CATALOG.en) as MessageKey[]) {
+      for (const text of texts(CATALOG.en[key])) expect(text, key).not.toMatch(spanish);
+      for (const text of texts(CATALOG.es[key])) expect(text, key).not.toMatch(english);
+    }
+  });
+
   it("does not leave most of the Spanish identical to the English", () => {
     const same = (Object.keys(CATALOG.en) as MessageKey[]).filter((key) => {
       const en = CATALOG.en[key];
