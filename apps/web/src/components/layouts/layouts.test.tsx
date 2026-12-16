@@ -1,0 +1,226 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NavigationProvider } from "@/components/layout/navigation";
+import type { Layouts, Role } from "@/lib/api";
+import { NO_CHANGES } from "@/lib/layouts";
+import { mockApi, type MockResponse, type RecordedRequest, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { LayoutBar } from "./layout-bar";
+import { LayoutList } from "./layout-list";
+import { NeedTableNotice } from "./need-table";
+
+const table = (id: string, posX = 0) => ({ id, name: id.toUpperCase(), seats: 2, zone: "Terrace", shape: "round", posX, posY: 0, rotation: 0 });
+const TABLES = [table("t1"), table("t2", 100), table("t3", 200)];
+const RAIN = { id: "rain", name: "Rain", changes: { ...NO_CHANGES, closed: ["t1", "t2"] } };
+const NORMAL: Layouts["on"] = { layoutId: null, changes: NO_CHANGES, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null, otherwise: null };
+const VIEW: Layouts = { version: 3, layouts: [RAIN], schedules: [], extraTables: [], choices: [], on: NORMAL, needTable: [], undo: null };
+const PARTY = { id: "r1", time: "20:00", guestName: "Ana", partySize: 2, tables: ["t1"] };
+
+const PUT = "PUT /v1/venues/v1/layouts";
+const CHOOSE = "POST /v1/venues/v1/layouts/choices";
+
+type Handler = MockResponse | ((req: RecordedRequest) => MockResponse);
+
+function open(ui: React.ReactElement, { role = "write" as Role, routes = {} as Record<string, Handler>, view = VIEW } = {}) {
+  const api = mockApi({
+    "GET /v1/venues/v1/layouts": { body: view },
+    "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+    "GET /v1/venues/v1/floor-items": { body: { items: [] } },
+    ...routes,
+  });
+  const goTo = vi.fn();
+  renderWithApp(<NavigationProvider value={{ goTo, role }}>{ui}</NavigationProvider>);
+  return { api, goTo, user: userEvent.setup() };
+}
+
+const until = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+const real = (api: ReturnType<typeof mockApi>) => api.writes().filter((req) => !(req.body as { dryRun?: boolean } | undefined)?.dryRun);
+
+afterEach(() => resetApiMocks());
+
+describe("choosing a layout", () => {
+  it("says who needs a table before it is on, then what is on, with Undo", async () => {
+    const on = { ...VIEW, version: 4, on: { ...NORMAL, layoutId: "rain", reason: "choice" as const, choiceId: "c1", by: "Sam", until: until(2) }, needTable: [{ date: "2026-12-16", parties: [PARTY] }] };
+    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} date={null} />, {
+      routes: { [CHOOSE]: { body: on }, "POST /v1/venues/v1/layouts/undo": { body: { ...VIEW, version: 5 } } },
+    });
+    await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
+    await user.click(screen.getByRole("button", { name: /^Rain/ }));
+    expect(await screen.findByText("1 party needs a new table")).toBeInTheDocument();
+    expect(screen.getByText(/Ana/)).toBeInTheDocument();
+    expect(real(api)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Use Rain" }));
+    expect(await screen.findByText(/^Rain is on until /)).toBeInTheDocument();
+    expect(real(api)[0].body).toEqual({ expectedVersion: 3, layoutId: "rain", when: { now: true, until: "today" } });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/layouts/undo")[0].body).toEqual({ expectedVersion: 4 }));
+    expect(await screen.findByText("Undone. Normal is on.")).toBeInTheDocument();
+  });
+
+  it("says who changed the layouts meanwhile, and keeps the choice", async () => {
+    const { user } = open(<LayoutBar venueId="v1" view={VIEW} date={null} />, {
+      routes: {
+        [CHOOSE]: (req) => ((req.body as { dryRun?: boolean }).dryRun ? { body: VIEW } : { status: 409, body: { code: "layouts_changed", message: "x", details: { by: "Sam" } } }),
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
+    await user.click(screen.getByRole("button", { name: /^Rain/ }));
+    await user.click(await screen.findByRole("button", { name: "Use Rain" }));
+    expect(await screen.findByText(/Sam just changed the layouts/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use Rain" })).toBeEnabled();
+  });
+
+  it("ends the choice that is on, with nothing more to ask, to go back to what would be on anyway", async () => {
+    const choice = { id: "c1", layoutId: "rain", changes: null, startsAt: until(-1), endsAt: until(2), by: "Sam" };
+    const view = { ...VIEW, choices: [choice], on: { ...NORMAL, layoutId: "rain", reason: "choice" as const, choiceId: "c1", by: "Sam", until: choice.endsAt, otherwise: { layoutId: null, changed: false } } };
+    const { api, user } = open(<LayoutBar venueId="v1" view={view} date={null} />, { routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: { ...VIEW, version: 4 } } } });
+    expect(screen.getByText(/set by Sam/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Layout: Rain" }));
+    await user.click(screen.getByRole("button", { name: /^Normal/ }));
+    expect(await screen.findByText("Normal is on.")).toBeInTheDocument();
+    expect(real(api)).toHaveLength(1);
+  });
+
+  it("plans a layout for the day on the screen", async () => {
+    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} date="2030-06-01" />, { routes: { [CHOOSE]: { body: VIEW } } });
+    await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
+    await user.click(screen.getByRole("button", { name: /^Rain/ }));
+    await user.click(screen.getByRole("radio", { name: "Some hours" }));
+    await user.click(screen.getByRole("button", { name: "Use Rain" }));
+    expect(await screen.findByText(/^Rain is set for /)).toBeInTheDocument();
+    expect(real(api)[0].body).toMatchObject({ when: { date: "2030-06-01", start: "18:00", end: "23:00" } });
+  });
+
+  it("is only read by someone who can view", () => {
+    open(<LayoutBar venueId="v1" view={{ ...VIEW, on: { ...NORMAL, layoutId: "rain", reason: "schedule" } }} date={null} />, { role: "read" });
+    expect(screen.getByText("Layout: Rain")).toBeInTheDocument();
+    expect(screen.getByText("On schedule")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("changing the tables of a layout", () => {
+  const newLayout = async (tables = TABLES) => {
+    const made = open(<LayoutList venueId="v1" readOnly={false} />, { routes: { "GET /v1/venues/v1/tables": { body: { tables } }, [PUT]: { body: { ...VIEW, version: 4 } } } });
+    await made.user.click(await screen.findByRole("button", { name: "New layout" }));
+    return { ...made, dialog: within(await screen.findByRole("dialog")) };
+  };
+
+  it("closes, joins and adds tables, undoes a step, and saves them together", async () => {
+    const { api, user, dialog } = await newLayout();
+    expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await user.click(await dialog.findByRole("button", { name: "T1, 2 seats" }));
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    expect(dialog.getByRole("button", { name: "T1, 2 seats, closed" })).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "T2, 2 seats" }));
+    await user.click(dialog.getByRole("button", { name: "T3, 2 seats" }));
+    await user.click(dialog.getByRole("button", { name: "Join" }));
+    expect(dialog.getByRole("button", { name: "T2, joined with T3" })).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "More seats" }));
+    await user.click(dialog.getByRole("button", { name: "More seats" }));
+    await user.click(dialog.getByRole("button", { name: "Separate" }));
+    await user.click(dialog.getByRole("button", { name: "Undo last change" }));
+    // Tapped again, the two are let go, which brings back what can be done with nothing picked.
+    await user.click(dialog.getByRole("button", { name: "T2, joined with T3" }));
+    await user.click(dialog.getByRole("button", { name: "T2, joined with T3" }));
+
+    await user.click(dialog.getByRole("button", { name: "Add a table" }));
+    await user.click(screen.getByRole("button", { name: "Add table" }));
+    expect(await dialog.findByRole("button", { name: "Extra 1, 4 seats" })).toBeInTheDocument();
+
+    await user.click(dialog.getByRole("button", { name: "Save changes" }));
+    expect(dialog.getByText("Give the layout a name.")).toBeInTheDocument();
+    expect(api.writes()).toEqual([]);
+    await user.type(dialog.getByLabelText("Name"), "Snow");
+    await user.click(dialog.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Snow is saved. It isn't on yet.")).toBeInTheDocument();
+    expect(api.writes()[0].body).toMatchObject({
+      expectedVersion: 3,
+      layouts: [RAIN, { name: "Snow", changes: { closed: ["t1"], joins: [{ tables: ["t2", "t3"], seats: 6 }], extra: ["extra-1"], moved: [] } }],
+      extraTables: [{ id: "extra-1", name: "Extra 1", seats: 4 }],
+    });
+  });
+
+  it("closes a whole area at once, and opens it again", async () => {
+    const { user, dialog } = await newLayout([{ ...table("t1"), zone: "Main" }, table("t2", 100), table("t3", 200)]);
+    await user.click(await dialog.findByRole("button", { name: "All of Terrace" }));
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    expect(dialog.getAllByRole("button", { name: /closed$/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["T2, 2 seats, closed", "T3, 2 seats, closed"]);
+    await user.click(dialog.getByRole("button", { name: "Open" }));
+    expect(dialog.queryByRole("button", { name: /closed$/ })).not.toBeInTheDocument();
+  });
+
+  it("moves a table with buttons, as one step to undo", async () => {
+    const { user, dialog } = await newLayout();
+    await user.click(await dialog.findByRole("button", { name: "T1, 2 seats" }));
+    await user.click(dialog.getByRole("button", { name: "Move" }));
+    for (let step = 0; step < 3; step += 1) await user.click(dialog.getByRole("button", { name: "Move right" }));
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    expect(dialog.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    await user.click(dialog.getByRole("button", { name: "Undo last change" }));
+    expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("asks before work that is not saved is left", async () => {
+    const { user, dialog } = await newLayout();
+    await user.click(await dialog.findByRole("button", { name: "T1, 2 seats" }));
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(dialog.getByRole("button", { name: "T1, 2 seats, closed" })).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("takes changes just for now on to how long they last", async () => {
+    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} date={null} />, { routes: { [CHOOSE]: { body: VIEW } } });
+    await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
+    await user.click(screen.getByRole("button", { name: /^Change tables just for now/ }));
+    await user.click(await screen.findByRole("button", { name: "T3, 2 seats" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Use Normal, with changes" }));
+    await waitFor(() => expect(real(api)).toHaveLength(1));
+    expect(real(api)[0].body).toMatchObject({ layoutId: null, changes: { closed: ["t3"] }, extraTables: [], when: { now: true, until: "today" } });
+  });
+});
+
+describe("the layouts in Settings", () => {
+  it("sets when a layout is on by itself, first in the list, and says which it comes before", async () => {
+    const winter = { id: "winter", name: "Winter", changes: { ...NO_CHANGES, closed: ["t3"] } };
+    const always = { id: "s1", layoutId: "winter", from: null, until: null, days: [1, 2, 3, 4, 5, 6, 7], start: null, end: null };
+    const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, { view: { ...VIEW, layouts: [RAIN, winter], schedules: [always] }, routes: { [PUT]: { body: VIEW } } });
+    await user.click(await screen.findByRole("button", { name: "More for Rain" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Set when it's on" }));
+    expect(await screen.findByText("When both apply, Rain is used instead of Winter (Every day).")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Some hours" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/^Rain will come on by itself: Every day · /)).toBeInTheDocument();
+    expect(real(api)[0].body).toMatchObject({ schedules: [{ layoutId: "rain", start: "18:00", end: "23:00" }, always] });
+  });
+
+  it("deletes a layout with its schedules, and says when an extra table is still reserved", async () => {
+    const { user } = open(<LayoutList venueId="v1" readOnly={false} />, {
+      routes: { [PUT]: { status: 409, body: { code: "table_in_use", message: "x", details: { reservations: 1, nextDate: "2026-12-20" } } } },
+    });
+    await user.click(await screen.findByRole("button", { name: "More for Rain" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(await screen.findByText(/An extra table still has 1 reservation/)).toBeInTheDocument();
+    expect(screen.getByText("Rain")).toBeInTheDocument();
+  });
+
+  it("offers nothing to change to someone who can only view", async () => {
+    open(<LayoutList venueId="v1" readOnly />, { role: "read" });
+    expect(await screen.findByText("Rain")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("parties without a table", () => {
+  it.each([["write", 1], ["read", 0]] as const)("leads someone with the role %s to the seating plan %i times", (role, buttons) => {
+    open(<NeedTableNotice days={[{ date: "2030-06-01", parties: [PARTY] }]} />, { role });
+    expect(screen.getByText("1 party needs a new table")).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Find tables" })).toHaveLength(buttons);
+  });
+});

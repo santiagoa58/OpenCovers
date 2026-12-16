@@ -20,6 +20,7 @@ import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours
 import { AsyncContent } from "@/components/async-content";
 import { useNavigation } from "@/components/layout/navigation";
 import { useAgenda } from "@/hooks/use-agenda";
+import { useLayouts } from "@/hooks/use-layouts";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
 import { useVenues } from "@/hooks/use-venues";
@@ -74,10 +75,13 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const { data: tablesData } = useTables(venueId);
   const tableNames = new Map((tablesData?.tables ?? []).map((table) => [table.id, table.name]));
 
+  // Booked parties whose table the floor layout on at their time does not offer.
+  const displaced = new Set((useLayouts(venueId).data?.needTable ?? []).flatMap((day) => day.parties.map((party) => party.id)));
+  const withoutTable = (r: Reservation) => ["booked", "seated"].includes(r.status) && (r.tables ?? []).length === 0;
+  const isDisplaced = (r: Reservation) => r.status === "booked" && displaced.has(r.id);
+
   const active = reservations.filter((r) => ["booked", "seated", "attended"].includes(r.status));
-  const needTable = active.filter(
-    (r) => ["booked", "seated"].includes(r.status) && (r.tables ?? []).length === 0,
-  ).length;
+  const needTable = active.filter((r) => withoutTable(r) || isDisplaced(r)).length;
   const counts: Record<FilterId, number> = {
     all: active.length,
     arriving: reservations.filter((r) => r.status === "booked").length,
@@ -90,7 +94,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
     if (filter === "arriving" && r.status !== "booked") return false;
     if (filter === "seated" && r.status !== "seated") return false;
     if (filter === "finished" && r.status !== "attended") return false;
-    if (filter === "needsTable" && !(["booked", "seated"].includes(r.status) && (r.tables ?? []).length === 0)) return false;
+    if (filter === "needsTable" && !withoutTable(r) && !isDisplaced(r)) return false;
     if (!words) return true;
     const haystack = [r.guest.name, r.guest.contact, ...(r.tables ?? []).map((id) => tableNames.get(id) ?? "")];
     return haystack.some((text) => text?.toLocaleLowerCase().includes(words));
@@ -183,7 +187,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
                   value: id,
                   label: t(labelKey),
                   count: counts[id],
-                  tone: id === "needsTable" ? "danger" : undefined,
+                  tone: id !== "needsTable" ? undefined : active.some(withoutTable) ? "danger" : "warning",
                 }))}
               />
               <div className="relative md:w-72">
@@ -243,6 +247,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
                     onEdit={() => setEditing(r)}
                     onTrace={() => setTracing(r)}
                     onOpen={() => setOpenId(r.id)}
+                    needsNewTable={isDisplaced(r)}
                     readOnly={readOnly}
                   />
                 ))}

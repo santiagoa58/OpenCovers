@@ -109,6 +109,7 @@ export function AddPartyDialog({
             {picking && time ? (
               <TakesFocus>
                 <PlanTablePicker
+                  venueId={venueId}
                   row={draft}
                   rows={state.rows}
                   nearby={state.nearby}

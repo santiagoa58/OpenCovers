@@ -1,6 +1,6 @@
 import { TableTags } from "@/components/table-tags";
 import { cn } from "cn";
-import { ArmchairIcon, CheckCheckIcon, MoreHorizontalIcon } from "lucide-react";
+import { ArmchairIcon, CheckCheckIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import { PartySize } from "@/components/form-parts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Pill } from "@/components/pill";
@@ -54,6 +54,7 @@ export function ReservationRow({
   onEdit,
   onTrace,
   onOpen,
+  needsNewTable = false,
   readOnly = false,
 }: {
   reservation: Reservation;
@@ -65,6 +66,8 @@ export function ReservationRow({
   onTrace: () => void;
   /** Opens the reservation panel: the whole row is its target. */
   onOpen: () => void;
+  /** The floor layout on at its time does not offer its tables. */
+  needsNewTable?: boolean;
   readOnly?: boolean;
 }) {
   const t = useT();
@@ -171,8 +174,22 @@ export function ReservationRow({
       </div>
       <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents">
         <PartySize count={reservation.partySize} className="gap-1.5 text-sm text-muted-foreground" />
-        <span className="text-sm">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <ReservationTables tableIds={tableIds} tableNames={tableNames} canAssign={canAssign} />
+          {needsNewTable &&
+            (readOnly ? (
+              <Pill tone="warning">{t("agenda.needsNewTable")}</Pill>
+            ) : (
+              <button
+                type="button"
+                aria-label={t("agenda.changeTablesNamed", { name: guestLabel })}
+                onClick={onAssign}
+                className="relative z-[1] inline-flex min-h-11 items-center gap-1 rounded-lg border border-warning/50 bg-warning-soft px-2.5 text-left text-xs font-semibold text-warning outline-none hover:border-warning focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-8"
+              >
+                {t("agenda.needsNewTable")}
+                <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              </button>
+            ))}
         </span>
         <StatusBadge status={reservation.status} />
       </div>

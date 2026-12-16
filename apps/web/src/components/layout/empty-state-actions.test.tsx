@@ -16,7 +16,9 @@ function emptyVenue() {
     "fetch",
     vi.fn(async (url: string) => {
       const u = String(url);
-      const body = u.includes("/floor-items")
+      const body = u.includes("/layouts")
+        ? { version: 0, layouts: [], schedules: [], extraTables: [], choices: [], on: { layoutId: null, changed: false, reason: "normal", until: null }, needTable: [], undo: null }
+        : u.includes("/floor-items")
         ? { items: [] }
         : u.includes("/floor")
           ? { tables: [] }

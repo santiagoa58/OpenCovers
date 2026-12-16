@@ -2,13 +2,14 @@ import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { InlineAlert } from "@/components/inline-alert";
 import { FormSection, StickyFooter } from "@/components/form-parts";
-import { TablePicker, seatsOf } from "@/components/reservation/table-picker";
+import { TablePicker } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
+import { seatsOf, tableChoices, unavailableChosen } from "@/lib/table-choices";
 import { useTimeDisplay } from "@/lib/time-format";
 
 export function AssignTablesDialog({
@@ -43,10 +44,15 @@ export function AssignTablesDialog({
   });
 
   const partySize = reservation?.partySize ?? 0;
-  const tooSmall = selected.length > 0 && partySize > seatsOf(tables, selected);
+  const own = reservation?.tables ?? [];
+  const keeps = reservation?.status === "seated" ? own : [];
+  const choices = tableChoices(tables, availability.data?.tables, selected, keeps);
+  const blocked = unavailableChosen(choices, selected, keeps).length > 0;
+  const tooSmall = selected.length > 0 && partySize > seatsOf(choices, selected);
+  const ready = selected.length > 0 && !tooSmall && !blocked;
 
   async function onSave() {
-    if (!reservation || selected.length === 0 || tooSmall) return;
+    if (!reservation || !ready) return;
     setFailure(null);
     if (await actions.setTables(reservation, selected, { onError: setFailure })) onOpenChange(false);
   }
@@ -86,7 +92,8 @@ export function AssignTablesDialog({
             }}
             partySize={partySize}
             availability={availability.data?.tables}
-            ownTables={reservation?.tables ?? []}
+            ownTables={own}
+            keeps={keeps}
             labelledBy={labelId}
             disabled={actions.pending}
           />
@@ -98,7 +105,7 @@ export function AssignTablesDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.close")}
           </Button>
-          <Button type="button" className="sm:min-w-36" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void onSave()}>
+          <Button type="button" className="sm:min-w-36" disabled={actions.pending || !ready} onClick={() => void onSave()}>
             {actions.pending ? t("common.saving") : t("reservation.assign.save")}
           </Button>
         </StickyFooter>

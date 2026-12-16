@@ -553,4 +553,31 @@ describe("NewReservationDialog", () => {
     expect(screen.getByTestId("reservation-conflict-summary")).toHaveTextContent("1 hour 30 minutes");
     expect(api.writes()).toHaveLength(0);
   });
+
+  it("stops at a table the floor layout closes and says until when, before it is sent", async () => {
+    const { api, user } = setup(
+      { "GET /v1/venues/v1/tables/availability": { body: { tables: [
+        { id: "t1", available: false, unavailable: { reason: "closed", until: "23:30" } },
+        { id: "t2", available: true },
+      ] } } },
+      TABLES, 2, "t1",
+    );
+    expect(await screen.findByRole("button", { name: "Table 1, 2 seats, Closed until 23:30" })).toBeInTheDocument();
+    await submit(user);
+    expect(await refused()).toHaveTextContent("Table 1 is closed until 23:30.");
+    expect(api.calls("POST", CREATE_PATH)).toHaveLength(0);
+  });
+
+  it("books every table of a join", async () => {
+    const joined = { tables: ["t1", "t2"], seats: 6 };
+    const { api, user } = setup({
+      "GET /v1/venues/v1/tables/availability": { body: { tables: ["t1", "t2"].map((id) => ({ id, available: true, joined })) } },
+    }, TABLES, 6);
+    await user.click(await screen.findByRole("radio", { name: "Pick tables" }));
+    const join = await screen.findByRole("button", { name: /^Table 1 \+ Table 2, 6 seats, / });
+    if (join.getAttribute("aria-pressed") === "false") await user.click(join);
+    await submit(user);
+    await waitFor(() => expect(api.calls("POST", CREATE_PATH)).toHaveLength(1));
+    expect(api.calls("POST", CREATE_PATH)[0].body).toMatchObject({ partySize: 6, tables: ["t1", "t2"] });
+  });
 });

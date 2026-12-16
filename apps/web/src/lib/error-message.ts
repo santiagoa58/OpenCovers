@@ -1,5 +1,9 @@
 import { ApiError } from "@/lib/api";
 import { isServerUnreachable } from "@/lib/server-status";
+import { shiftIso, todayIso, venueMoment } from "@/lib/date";
+import { shortDate } from "@/lib/layout-words";
+import { formatClockTime } from "@/lib/time-format";
+import { useUiStore } from "@/stores/ui-store";
 import { currentLocale, t, type MessageKey } from "@/i18n";
 import { CATALOG } from "@/i18n/catalog";
 
@@ -10,6 +14,59 @@ const has = (key: MessageKey) => Object.hasOwn(CATALOG.en, key);
 /** The message for one of the API's documented error codes (docs/contract/errors.md), or null for a code this app does not know. */
 export function apiErrorText(code: string): string | null {
   return has(apiKey(code)) ? t(apiKey(code)) : null;
+}
+
+/** A table that a floor layout does not offer at some time. `until` is ready to be shown: a time, a date or both. */
+export interface UnavailableTable {
+  id: string;
+  name: string;
+  reason: "closed" | "joined";
+  /** The names of the tables it is one table with. */
+  with?: string[];
+  until: string | null;
+  /** The last day of it, when that is not today. */
+  untilDate?: string;
+}
+
+const list = (names: string[]) => new Intl.ListFormat(currentLocale(), { type: "conjunction" }).format(names);
+
+/** "T4 and T5 are closed until 23:30. T1 is joined with T2." Tables with the same reason and the same end share a sentence. */
+export function unavailableText(tables: UnavailableTable[]): string {
+  const groups = new Map<string, UnavailableTable[]>();
+  for (const table of tables) {
+    const key = JSON.stringify([table.reason, table.with, table.until, table.untilDate]);
+    groups.set(key, [...(groups.get(key) ?? []), table]);
+  }
+  return [...groups.values()]
+    .map((group) => {
+      const [{ reason, with: others, until, untilDate }] = group;
+      const end = until && untilDate ? "Moment" : until ? "Time" : untilDate ? "Date" : "";
+      return t(`errors.table.${reason}${end}`, {
+        count: group.length,
+        tables: list(group.map((table) => table.name)),
+        others: others?.length ? list(others) : t("errors.table.another"),
+        time: until ?? "",
+        date: untilDate ?? "",
+      });
+    })
+    .join(" ");
+}
+
+/** When a layout ends, with its day when that is not today. One that ends at midnight is over with the day before. */
+function endOf(iso: string): Pick<UnavailableTable, "until" | "untilDate"> {
+  const { date, time } = venueMoment(iso);
+  const midnight = time === "00:00";
+  const last = midnight ? shiftIso(date, -1) : date;
+  const until = formatClockTime(time, useUiStore.getState().timeFormat);
+  if (last === todayIso()) return { until };
+  return { until: midnight ? null : until, untilDate: shortDate(last) };
+}
+
+/** Which tables a write was refused for because of the floor layout, and why. Null for any other failure. */
+export function tableUnavailableText(err: unknown): string | null {
+  if (!isApiError(err, "table_unavailable")) return null;
+  const tables = (err as ApiError).details?.tables as UnavailableTable[] | undefined;
+  return tables?.length ? unavailableText(tables.map((table) => ({ ...table, ...(table.until ? endOf(table.until) : {}) }))) : null;
 }
 
 /**
@@ -29,6 +86,8 @@ export function errorRetryHint(err: unknown): string {
 export function errorMessage(err: unknown, fallback: string, opts: { complete?: boolean } = {}): string {
   if (err instanceof ApiError) {
     if (err.status === 429) return t("errors.api.rate_limited");
+    const unavailable = tableUnavailableText(err);
+    if (unavailable) return `${unavailable} ${t("errors.table.pickAnother")}`;
     const known = apiErrorText(err.code);
     if (known) return known;
   }

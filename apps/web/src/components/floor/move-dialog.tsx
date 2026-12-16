@@ -8,12 +8,14 @@ import {
 } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import type { FloorTable } from "@/lib/api";
+import { seatsWith, tablesWith } from "@/lib/layouts";
 import { guestsText } from "./guests-text";
 
 /**
  * Move a seated reservation to a free table without dragging, which does not work on a touch screen.
  * Tables that fit the party come first. The engine decides whether a move is allowed, so a table that
- * looks too small is still offered, and a refusal shows as a message.
+ * looks too small is still offered, and a refusal shows as a message. Tables that the floor layout joins are one
+ * target, named by `onMove` with the first of them; a table it closes is none.
  */
 export function MoveDialog({
   source,
@@ -31,7 +33,10 @@ export function MoveDialog({
   const t = useT();
   const party = source?.partySize ?? 0;
   const targets = tables
-    .filter((x) => !x.occupied && x.id !== source?.id)
+    .filter((table) => !table.closed && !source?.joined?.tables.includes(table.id))
+    .map((table) => ({ table, members: tables.filter((other) => tablesWith(table).includes(other.id)), seats: seatsWith(table) }))
+    .filter(({ table, members }) => members[0]?.id === table.id && members.every((member) => !member.occupied && member.id !== source?.id))
+    .map(({ table, members, seats }) => ({ id: table.id, zone: table.zone, seats, name: members.map((member) => member.name).join(" + ") }))
     .sort((a, b) => Number(a.seats < party) - Number(b.seats < party) || a.seats - b.seats); // i18n-ok
 
   return (

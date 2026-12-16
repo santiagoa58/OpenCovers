@@ -1,4 +1,4 @@
-import type { Reservation, Table } from "@/lib/api";
+import type { LayoutChanges, Reservation, Table } from "@/lib/api";
 
 /** Potential overlaps when the existing reservations are evaluated using a target seating duration.
  * The app does not silently extend stored reservations when the venue's duration setting changes. */
@@ -106,27 +106,44 @@ export function planningConflicts(
 
 // Counts simultaneous parties, not guests: a venue cannot seat more separate parties than tables
 // without explicitly agreed table sharing, even if the total guest count is below seat capacity.
-export function peakSimultaneousParties(
+export const peakSimultaneousParties = (reservations: Reservation[], turnTimes: { upTo: number; minutes: number }[] | undefined): number =>
+  busiestMoment(reservations, turnTimes).length;
+
+/** The parties there at the first moment with the most of them. The last one in the list is the one that arrives then. */
+export function busiestMoment(
   reservations: Reservation[],
   turnTimes: { upTo: number; minutes: number }[] | undefined,
-): number {
-  const active = reservations.filter((r) => ACTIVE.has(r.status));
-  if (!active.length) return 0;
-  const firstDate = active.reduce((min, r) => r.date < min ? r.date : min, active[0].date);
-  const origin = Date.parse(firstDate + "T00:00:00Z");
-  const events: { minute: number; delta: number }[] = [];
-  for (const reservation of active) {
-    const day = Math.round((Date.parse(reservation.date + "T00:00:00Z") - origin) / 60000);
-    const start = day + toMinutes(reservation.time);
-    events.push({ minute: start, delta: 1 }, { minute: start + allocatedMinutes(reservation, turnTimes), delta: -1 });
-  }
+): Reservation[] {
+  const events = reservations
+    .filter((r) => ACTIVE.has(r.status))
+    .flatMap((reservation) => {
+      const start = Date.parse(reservation.date + "T00:00:00Z") / 60000 + toMinutes(reservation.time);
+      return [
+        { minute: start, arrives: true, reservation },
+        { minute: start + allocatedMinutes(reservation, turnTimes), arrives: false, reservation },
+      ];
+    });
   // An end at 18:00 does not overlap a new reservation starting at 18:00.
-  events.sort((a, b) => a.minute - b.minute || a.delta - b.delta);
-  let count = 0;
-  let peak = 0;
-  for (const event of events) {
-    count += event.delta;
-    peak = Math.max(peak, count);
+  events.sort((a, b) => a.minute - b.minute || Number(a.arrives) - Number(b.arrives));
+  let there: Reservation[] = [];
+  let busiest = there;
+  for (const { arrives, reservation } of events) {
+    there = arrives ? [...there, reservation] : there.filter((other) => other.id !== reservation.id);
+    if (there.length > busiest.length) busiest = there;
   }
-  return peak;
+  return busiest;
+}
+
+/**
+ * How many parties can have a table of their own under a floor layout: its tables, with joined ones as one, and any
+ * other that a party there holds. `parties` are the ones there at that time.
+ */
+export function tablesInRoom(tables: Table[], changes: LayoutChanges, parties: Reservation[]): number {
+  const holders = (ids: string[]) => parties.filter((party) => party.tables?.some((id) => ids.includes(id))).length;
+  const joined = changes.joins.flatMap((join) => join.tables);
+  const apart = tables.filter(({ id, layoutOnly }) => {
+    if (joined.includes(id)) return false;
+    return holders([id]) > 0 || (layoutOnly ? changes.extra.includes(id) : !changes.closed.includes(id));
+  });
+  return apart.length + changes.joins.reduce((sum, join) => sum + Math.max(1, holders(join.tables)), 0);
 }

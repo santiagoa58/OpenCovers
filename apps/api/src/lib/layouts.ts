@@ -97,7 +97,11 @@ export const layoutChoiceSchema = z.strictObject({
   ]),
 });
 
+/** Ending a choice and undoing the last change say nothing but the version they are about. */
+export const layoutStepSchema = z.strictObject({ expectedVersion, dryRun });
+
 export type LayoutsInput = z.infer<typeof layoutsSchema>;
+export type LayoutStepInput = z.infer<typeof layoutStepSchema>;
 export type LayoutChoiceInput = z.infer<typeof layoutChoiceSchema>;
 
 type StoredChoice = Omit<ChoiceRow, "venueId" | "startsAt" | "endsAt" | "madeAt"> & { startsAt: string; endsAt: string | null; madeAt: string };
@@ -320,7 +324,10 @@ const invalid = () => new Refused({ ok: false, code: "invalid_request" });
 
 interface Change {
   tx: DbTx;
+  /** The minute of the change. */
   now: Date;
+  /** The moment of the change, which tells two made in one minute apart. */
+  madeAt: Date;
   timezone: string;
   services: (typeof services.$inferSelect)[];
   stored: typeof floorLayoutBooks.$inferSelect;
@@ -340,7 +347,9 @@ async function change(
   request: { expectedVersion: number; dryRun?: boolean; undoes?: boolean; now?: Date },
   run: (change: Change) => Promise<void>,
 ): Promise<LayoutsResult> {
-  const now = request.now ?? new Date();
+  const madeAt = request.now ?? new Date();
+  // The floor is asked about by the minute, so a change counts from the start of the minute it is made in.
+  const now = new Date(Math.floor(madeAt.getTime() / 60_000) * 60_000);
   try {
     const view = await db.transaction(async (tx) => {
       await lockPlanner(tx, venueId);
@@ -357,7 +366,7 @@ async function change(
         .from(floorLayoutChoices)
         .where(and(eq(floorLayoutChoices.venueId, venueId), or(isNull(floorLayoutChoices.endsAt), gt(floorLayoutChoices.endsAt, now))));
       const serviceRows = await tx.select().from(services).where(eq(services.venueId, venueId));
-      await run({ tx, now, timezone: venue.timezone, services: serviceRows, stored, tables: tableRows, choices });
+      await run({ tx, now, madeAt, timezone: venue.timezone, services: serviceRows, stored, tables: tableRows, choices });
       const undo: LayoutUndo = {
         layouts: stored.layouts,
         schedules: stored.schedules,
@@ -476,14 +485,14 @@ export function chooseLayout(db: Db, venueId: string, input: LayoutChoiceInput, 
       endsAt = span.end;
     }
     await tx.insert(floorLayoutChoices).values({
-      venueId, id: crypto.randomUUID(), layoutId, changes: input.changes ?? null, startsAt, endsAt, chosenBy: by, madeAt: current.now,
+      venueId, id: crypto.randomUUID(), layoutId, changes: input.changes ?? null, startsAt, endsAt, chosenBy: by, madeAt: current.madeAt,
     });
   });
 }
 
 /** Ends a choice that is on, or drops one that has not begun. Whatever comes next in line is on again. */
-export function dropChoice(db: Db, venueId: string, choiceId: string, expected: number, by: string, now?: Date): Promise<LayoutsResult> {
-  return change(db, venueId, by, { expectedVersion: expected, now }, async (current) => {
+export function dropChoice(db: Db, venueId: string, choiceId: string, input: LayoutStepInput, by: string, now?: Date): Promise<LayoutsResult> {
+  return change(db, venueId, by, { ...input, now }, async (current) => {
     const choice = current.choices.find((row) => row.id === choiceId);
     if (!choice) throw invalid();
     await endChoice(current, choice);
@@ -491,8 +500,8 @@ export function dropChoice(db: Db, venueId: string, choiceId: string, expected: 
 }
 
 /** Puts back what the last change replaced. It can be done once, and only while nothing else has changed. */
-export function undoLayouts(db: Db, venueId: string, expected: number, by: string, now?: Date): Promise<LayoutsResult> {
-  return change(db, venueId, by, { expectedVersion: expected, undoes: true, now }, async (current) => {
+export function undoLayouts(db: Db, venueId: string, input: LayoutStepInput, by: string, now?: Date): Promise<LayoutsResult> {
+  return change(db, venueId, by, { ...input, undoes: true, now }, async (current) => {
     const { tx, stored, choices } = current;
     const before = stored.undo;
     if (!before) throw invalid();

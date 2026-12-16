@@ -97,7 +97,8 @@ describe("tables outside the layout (C89)", () => {
     await v.choose({ layoutId: "groups", when: { date: DAY, start: "19:00", end: "23:30" } });
     expect((await v.book({ time: "19:30", partySize: 4 })).tables).toEqual(["p1"]);
     const { tables } = (await v.send("GET", `/tables/availability?date=${DAY}&time=19:30&partySize=2`)).body;
-    expect(tables.find((table: Json) => table.id === "t2")).toMatchObject({ available: false, joined: { tables: ["t1", "t2"], seats: 5 } });
+    expect(tables.find((table: Json) => table.id === "t2")).toEqual({ id: "t2", available: false, joined: { tables: ["t1", "t2"], seats: 5 } });
+    expect(tables.find((table: Json) => table.id === "t1")).toMatchObject({ available: false, reservedUntil: expect.any(String) });
   });
 
   it("puts out an extra table only while its layout is on", async () => {

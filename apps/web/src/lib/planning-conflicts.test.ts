@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation, Table } from "@/lib/api";
-import { allocatedMinutes, bookingMinutes, peakSimultaneousParties, planningConflicts, tightTurnovers } from "./planning-conflicts";
+import { allocatedMinutes, bookingMinutes, peakSimultaneousParties, planningConflicts, tablesInRoom, tightTurnovers } from "./planning-conflicts";
 const table = (id: string): Table => ({ id, name: id, seats: 4, zone: "", shape: "round", posX: 0, posY: 0, rotation: 0 });
 const booking = (id: string, time: string, tableId: string, status = "booked"): Reservation => ({
   id, venueId: "v1", date: "2026-11-21", time, partySize: 2, status, service: "dinner",
@@ -56,4 +56,14 @@ describe("planning conflicts", () => {
     expect(tightTurnovers([first, gap, booking("X", "18:00", "1", "cancelled")], [table("1")], ninety)).toEqual([]);
   });
 
+  it("counts the tables in the room at that time: extras only when they are out, a join as one", () => {
+    const tables = [table("1"), table("2"), table("3"), { ...table("X"), layoutOnly: true as const }];
+    const none = { closed: [], extra: [], joins: [], moved: [] };
+    expect(tablesInRoom(tables, none, [])).toBe(3);
+    expect(tablesInRoom(tables, { ...none, extra: ["X"] }, [])).toBe(4);
+    expect(tablesInRoom(tables, { ...none, closed: ["3"], joins: [{ tables: ["1", "2"], seats: 8 }] }, [])).toBe(1);
+    // A party stays at a closed table it already has, and two that had the tables of a join have one each.
+    expect(tablesInRoom(tables, { ...none, closed: ["3"] }, [booking("A", "17:00", "3")])).toBe(3);
+    expect(tablesInRoom(tables, { ...none, joins: [{ tables: ["1", "2"], seats: 8 }] }, [booking("A", "17:00", "1"), booking("B", "17:00", "2")])).toBe(3);
+  });
 });

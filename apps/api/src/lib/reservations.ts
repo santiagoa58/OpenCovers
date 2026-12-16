@@ -1567,11 +1567,12 @@ export async function getTableAvailability(
       return [{ id, available: false, unavailable: { reason: why?.reason ?? "closed", until: why?.until ? formatTime(why.until, venue.timezone) : null } }];
     }
     const joined = unit.members.length > 1 ? { joined: { tables: unit.members, seats: unit.seats } } : {};
-    const held = unit.members.map((member) => occupied.get(member)).find((hold) => hold !== undefined);
+    // Joined tables are free together or not at all. Who holds them is said on the table that is held.
+    const held = occupied.get(id);
     return [
       held
         ? { id, available: false, reservedBy: held.guestName || undefined, reservedUntil: formatTime(held.endsAt, venue.timezone), ...joined }
-        : { id, available: true, ...joined },
+        : { id, available: !unit.members.some((member) => occupied.has(member)), ...joined },
     ];
   });
 }

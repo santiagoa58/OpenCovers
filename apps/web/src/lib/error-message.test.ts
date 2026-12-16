@@ -53,6 +53,26 @@ describe("errorMessage", () => {
   });
 });
 
+describe("table_unavailable", () => {
+  const refusal = (tables: unknown[]) => errorMessage(new ApiError("table_unavailable", 409, { tables }), "fallback");
+
+  it("names the tables, and says why in one sentence for the ones with the same reason", () => {
+    expect(refusal([
+      { id: "t4", name: "T4", reason: "closed", until: null },
+      { id: "t5", name: "T5", reason: "closed", until: null },
+      { id: "t1", name: "T1", reason: "joined", with: ["T2", "T3"], until: null },
+    ])).toBe("T4 and T5 are closed at that time. T1 is joined with T2 and T3 at that time. Pick another table or time.");
+  });
+
+  it("says the day with the time when it does not end today", () => {
+    expect(refusal([{ id: "t4", name: "T4", reason: "closed", until: "2031-03-05T12:30:00.000Z" }])).toMatch(/^T4 is closed until \d\d:\d\d on .*5/);
+  });
+
+  it("still says what to do when the tables are not named", () => {
+    expect(errorMessage(new ApiError("table_unavailable", 409), "fallback")).toBe("That table can't be used at that time. Pick another table or time.");
+  });
+});
+
 describe("authErrorMessage", () => {
   it("maps rate limiting and invitation errors, else falls back", () => {
     expect(authErrorMessage({ status: 429 }, "f")).toMatch(/try again/i);

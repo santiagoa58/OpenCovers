@@ -1,13 +1,11 @@
 import type { Hono, MiddlewareHandler } from "hono";
-import { z } from "zod";
 import { db } from "../db/client";
-import { chooseLayout, dropChoice, layoutChoiceSchema, layoutsSchema, layoutsView, saveLayouts, undoLayouts, type LayoutsResult } from "../lib/layouts";
+import { chooseLayout, dropChoice, layoutChoiceSchema, layoutsSchema, layoutStepSchema, layoutsView, saveLayouts, undoLayouts, type LayoutsResult } from "../lib/layouts";
 import { isCalendarDate } from "../lib/time";
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const versionSchema = z.strictObject({ expectedVersion: z.number().int().min(0) });
 
 /** Floor layouts (ADR-0032). Anyone on the team reads them; Admin and Can edit change them, signed in and never with a key. */
 export function registerLayoutRoutes(app: Hono<AppEnv>, staffSessionOnly: MiddlewareHandler<AppEnv>) {
@@ -44,14 +42,14 @@ export function registerLayoutRoutes(app: Hono<AppEnv>, staffSessionOnly: Middle
   });
 
   app.delete("/v1/venues/:venueId/layouts/choices/:choiceId", staffSessionOnly, async (c) => {
-    const parsed = versionSchema.safeParse(await c.req.json().catch(() => null));
+    const parsed = layoutStepSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return sendError(c, "invalid_request");
-    return answer(c, await dropChoice(db, c.req.param("venueId"), c.req.param("choiceId"), parsed.data.expectedVersion, c.get("principal")));
+    return answer(c, await dropChoice(db, c.req.param("venueId"), c.req.param("choiceId"), parsed.data, c.get("principal")));
   });
 
   app.post("/v1/venues/:venueId/layouts/undo", staffSessionOnly, async (c) => {
-    const parsed = versionSchema.safeParse(await c.req.json().catch(() => null));
+    const parsed = layoutStepSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return sendError(c, "invalid_request");
-    return answer(c, await undoLayouts(db, c.req.param("venueId"), parsed.data.expectedVersion, c.get("principal")));
+    return answer(c, await undoLayouts(db, c.req.param("venueId"), parsed.data, c.get("principal")));
   });
 }

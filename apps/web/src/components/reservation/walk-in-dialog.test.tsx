@@ -8,7 +8,7 @@ import { WalkInDialog } from "./walk-in-dialog";
 const WALK_IN = "POST /v1/venues/v1/reservations/walk-in";
 
 function setup(
-  props: { tableId?: string; tableName?: string } = {},
+  props: Partial<Parameters<typeof WalkInDialog>[0]> = {},
   extra: Parameters<typeof mockApi>[0] = {},
 ) {
   const api = mockApi({ [WALK_IN]: { body: { id: "r1" } }, ...extra });
@@ -195,5 +195,28 @@ describe("WalkInDialog", () => {
     expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add opening hours" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Seat party" })).toBeDisabled();
+  });
+
+  it("takes every table of a join and counts the seats they have together", async () => {
+    const tables = [{ id: "t1", name: "T1", seats: 2, zone: "" }, { id: "t2", name: "T2", seats: 2, zone: "" }];
+    const { api, user } = setup(
+      { tableId: "t1", tableName: "T1", joined: { tables: ["t1", "t2"], seats: 6 } },
+      { "GET /v1/venues/v1/tables": { body: { tables } } },
+    );
+    expect(await screen.findByText("Seat at T1 + T2")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "5 guests" }));
+    expect(screen.queryByText(/has 2 seats/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Seat party" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).toMatchObject({ partySize: 5, tables: ["t1", "t2"] });
+  });
+
+  it("says why a closed table was refused and offers any other one", async () => {
+    const details = { tables: [{ id: "t7", name: "Table 7", reason: "closed", until: null }] };
+    const { user } = setup({ tableId: "t7", tableName: "Table 7" }, { [WALK_IN]: { status: 409, body: { code: "table_unavailable", details } } });
+    await user.click(screen.getByRole("button", { name: "Seat party" }));
+    const alert = await refused();
+    expect(alert).toHaveTextContent("Table 7 is closed at that time.");
+    expect(within(alert).getAllByRole("button")).toHaveLength(1);
   });
 });

@@ -245,7 +245,7 @@ function ReadRow({
                 >
                   <option value="">{t("seating.noTable")}</option>
                   {row.tables.length > 1 && <option value={joined}>{words.at(row.tables)}</option>}
-                  {state.tables.map((table) => (
+                  {state.tables.filter((table) => !table.layoutOnly || row.tables.includes(table.id)).map((table) => (
                     <option key={table.id} value={table.id}>
                       {table.name}
                     </option>

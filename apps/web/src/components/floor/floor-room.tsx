@@ -81,7 +81,8 @@ export function FloorRoom({
           return item.posX >= left && item.posX + item.width <= right + NEAR && item.posY >= top && item.posY + item.height <= bottom + NEAR;
         });
   const counts = new Map<TableTone, number>();
-  for (const table of shownTables) counts.set(toneOf(table), (counts.get(toneOf(table)) ?? 0) + 1);
+  const closed = shownTables.filter((table) => table.closed && !table.occupied).length;
+  for (const table of shownTables) if (!table.closed || table.occupied) counts.set(toneOf(table), (counts.get(toneOf(table)) ?? 0) + 1);
   const covers = shownTables.reduce((count, table) => count + (toneOf(table) === "seated" || toneOf(table) === "overdue" ? (table.partySize ?? 0) : 0), 0);
 
   return (
@@ -109,6 +110,13 @@ export function FloorRoom({
                 </li>
               );
             })}
+            {closed > 0 && (
+              <li data-tone="closed" className="inline-flex shrink-0 items-center gap-1.5">
+                <span aria-hidden="true" className="size-3.5 shrink-0 rounded-[5px] border border-dashed border-foreground/60 bg-muted" />
+                <span className="font-semibold tabular-nums">{closed}</span>
+                <span>{t("floor.legend.closed", { count: closed })}</span>
+              </li>
+            )}
           </ul>
           <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">{t("floor.seatedCovers", { count: covers })}</span>
         </div>

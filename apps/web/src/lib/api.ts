@@ -364,7 +364,7 @@ export type PlanProblem = { parties: PlanPartyRef[]; fixes: PlanFix[] } & (
     }
   | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
   | { kind: "table_removed"; tables: string[] }
-  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; until: string | null }
+  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; with?: string[]; until: string | null }
   | { kind: "not_bookable"; reason: ExplainReason }
 );
 

@@ -56,7 +56,7 @@ export type SeatingProblem = { parties: PartyRef[]; fixes: { kind: FixKind; edit
   | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
   | { kind: "table_removed"; tables: string[] }
   /** The floor layout on at that time closes the tables, or offers them only joined with others (ADR-0032). */
-  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; until: string | null }
+  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; with?: string[]; until: string | null }
   | { kind: "not_bookable"; reason: Reason }
   | { kind: "reservation_changed" }
 );
@@ -248,6 +248,7 @@ export async function checkSeatingPlan(
       const { tables: refused } = unavailableDetails(layout, layout.whyUnavailable(entry.tables, startsAt, endsAt));
       report(entry, {
         kind: "table_unavailable", parties, tables: refused.map((table) => table.id), reason: refused[0].reason,
+        ...(refused[0].with ? { with: refused[0].with } : {}),
         until: refused[0].until && clock(Date.parse(refused[0].until)),
       });
     }

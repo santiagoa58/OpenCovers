@@ -1161,9 +1161,10 @@ paths:
               required: [expectedVersion]
               properties:
                 expectedVersion: { type: integer, minimum: 0 }
+                dryRun: { type: boolean, default: false, description: Answer what the write would leave and write nothing. }
       responses:
         "200":
-          description: The layouts afterwards
+          description: The layouts afterwards, or as it would leave them with `dryRun`
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Layouts" }
@@ -1189,9 +1190,10 @@ paths:
               required: [expectedVersion]
               properties:
                 expectedVersion: { type: integer, minimum: 0 }
+                dryRun: { type: boolean, default: false, description: Answer what the write would leave and write nothing. }
       responses:
         "200":
-          description: The layouts afterwards
+          description: The layouts afterwards, or as it would leave them with `dryRun`
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Layouts" }
@@ -3731,6 +3733,7 @@ components:
                 oneOf:
                   - type: object
                   - { type: string, enum: [closed, joined] }
+              with: { type: array, items: { type: string }, description: "`table_unavailable` with the reason `joined`: the names of the tables it is joined with." }
               until: { type: string, nullable: true, description: "`table_unavailable`: the time the floor layout ends, or null when nobody has said." }
               fixes:
                 type: array

@@ -26,11 +26,11 @@ export function layoutName(view: Pick<Layouts, "layouts">, layoutId: string | nu
 }
 
 /** "until 23:30", or with its date when that is a day or more away. Null when nobody has said. */
-function untilParts(until: string): { time: string; date: string | null } {
+function untilParts(until: string): { time: string; date: string | null; midnight: boolean } {
   const { date, time } = venueMoment(until);
   const far = Date.parse(until) - Date.now() >= 24 * 60 * 60 * 1000;
   // A layout that ends at midnight is over with the day before.
-  return { time: clock(time), date: far ? shortDate(time === "00:00" ? shiftIso(date, -1) : date) : null };
+  return { time: clock(time), midnight: time === "00:00", date: far ? shortDate(time === "00:00" ? shiftIso(date, -1) : date) : null };
 }
 
 /** What is on, as a sentence: "Rain is on until 23:30." */
@@ -38,8 +38,9 @@ export function onNowText(view: Layouts): string {
   const { layoutId, changed, until, reason } = view.on;
   const name = layoutName(view, layoutId, changed);
   if (!until) return reason === "choice" ? t("layouts.said.open", { name }) : t("layouts.said.on", { name });
-  const { time, date } = untilParts(until);
-  return date ? t("layouts.said.untilDate", { name, date }) : t("layouts.said.untilTime", { name, time });
+  const { time, date, midnight } = untilParts(until);
+  if (date) return t("layouts.said.untilDate", { name, date });
+  return midnight ? t("layouts.said.untilMidnight", { name }) : t("layouts.said.untilTime", { name, time });
 }
 
 /** Why the layout is on and until when, for the line beside its name. Nothing for the normal plan when nobody chose it. */
@@ -48,11 +49,13 @@ export function whyText({ on }: Layouts): string | null {
   const ends = on.until ? untilParts(on.until) : null;
   if (on.reason === "schedule") {
     if (!ends) return t("layouts.why.scheduled");
-    return ends.date ? t("layouts.why.scheduledDate", { date: ends.date }) : t("layouts.why.scheduledTime", { time: ends.time });
+    if (ends.date) return t("layouts.why.scheduledDate", { date: ends.date });
+    return ends.midnight ? t("layouts.why.scheduledMidnight") : t("layouts.why.scheduledTime", { time: ends.time });
   }
   const name = on.by ?? "";
   if (!ends) return t("layouts.why.open", { name });
-  return ends.date ? t("layouts.why.untilDate", { date: ends.date, name }) : t("layouts.why.untilTime", { time: ends.time, name });
+  if (ends.date) return t("layouts.why.untilDate", { date: ends.date, name });
+  return ends.midnight ? t("layouts.why.untilMidnight", { name }) : t("layouts.why.untilTime", { time: ends.time, name });
 }
 
 /** What a layout changes, in a few words: "3 tables closed · T1 + T2 joined". */

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services } from "../src/db/schema";
-import { chooseLayout, layoutsView, saveLayouts } from "../src/lib/layouts";
+import { chooseLayout, dropChoice, layoutsView, saveLayouts } from "../src/lib/layouts";
 import { addDays, toTimestamp } from "../src/lib/time";
 import { changes, DAY, GROUPS, layoutVenue, RAIN, TODAY, ZONE } from "./layout-helpers";
 
@@ -137,6 +137,22 @@ describe("putting a layout on (C88)", () => {
     expect(await at(addDays(TODAY, 2), "20:00")).toMatchObject({ layoutId: "groups", reason: "choice" });
     expect(await at(DAY, "20:00")).toMatchObject({ layoutId: null, reason: "choice" });
     expect(await at(DAY, "21:00")).toMatchObject({ layoutId: "groups" });
+  });
+
+  it("is off for the whole minute in which it is ended, and the last of two choices in one minute is on", async () => {
+    const v = await layoutVenue();
+    await saveLayouts(db, v.id, { expectedVersion: 0, dryRun: false, layouts: [RAIN, GROUPS], schedules: [], extraTables: [] }, "ana");
+    const at = (seconds: number) => new Date(toTimestamp(DAY, "20:00", ZONE).getTime() + seconds * 1000);
+    const pick = (expectedVersion: number, layoutId: string, now: Date) =>
+      chooseLayout(db, v.id, { expectedVersion, dryRun: false, layoutId, extraTables: [], when: { now: true, until: null } }, "ana", now);
+    const on = async (time: string) => (await v.send("GET", `/layouts?date=${DAY}&time=${time}`)).body.on.layoutId;
+
+    await pick(1, "groups", at(5));
+    const rain = await pick(2, "rain", at(20));
+    expect(await on("20:00")).toBe("rain");
+    const [choice] = rain.ok ? rain.view.choices : [];
+    await dropChoice(db, v.id, choice.id, { expectedVersion: 3, dryRun: false }, "ana", at(100));
+    expect([await on("20:00"), await on("20:01")]).toEqual(["rain", null]);
   });
 
   it("ends what is on now when another is chosen now, and undo brings it back once", async () => {

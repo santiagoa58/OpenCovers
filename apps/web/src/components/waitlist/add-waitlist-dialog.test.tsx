@@ -117,4 +117,10 @@ describe("AddWaitlistDialog", () => {
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
     expect(api.calls("POST", ADD)).toHaveLength(2);
   });
+
+  it("does not offer an area that only an extra table of a floor layout has", async () => {
+    setup({ tables: [...TABLES.tables, { id: "x1", name: "X1", seats: 2, zone: "Garden", layoutOnly: true }] } as typeof TABLES);
+    expect(await screen.findByRole("radio", { name: "Terrace" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Garden" })).not.toBeInTheDocument();
+  });
 });

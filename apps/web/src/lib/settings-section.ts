@@ -12,6 +12,8 @@ export interface SettingsPlace {
   tab: SettingsTab;
   /** The row of Extras to open. */
   extra?: SettingsExtra;
+  /** The id of the card to scroll to, for a place further down its tab. */
+  anchor?: string;
 }
 
 /**
@@ -23,6 +25,7 @@ const PLACES: Record<string, SettingsPlace> = {
   tables: { tab: "room" },
   services: { tab: "room" },
   floor: { tab: "room" },
+  layouts: { tab: "room", anchor: "settings-layouts" },
   venue: { tab: "venue" },
   appearance: { tab: "appearance" },
   extras: { tab: "extras" },
@@ -39,12 +42,12 @@ export const placeForSection = (section: string | null): SettingsPlace | undefin
 
 /**
  * What a link to `target` writes in the address. A row of Extras keeps its own name there, so a reload opens the row
- * again; anything else is named by its tab.
+ * again, and so does a place with a card to scroll to; anything else is named by its tab.
  */
 export const sectionForTarget = (target: string): string | undefined => {
   const place = PLACES[target];
   if (!place) return undefined;
-  return place.extra ?? place.tab;
+  return place.anchor ? target : (place.extra ?? place.tab);
 };
 
 export const readSectionParam = (): string | null => readUrlParam("section");

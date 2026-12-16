@@ -21,6 +21,13 @@ async function putOn(v: Venue, layout: typeof RAIN, when: Record<string, unknown
 }
 
 describe("the seating plan under a floor layout (C89)", () => {
+  it("names the tables that a party's table is joined with", async () => {
+    const v = await layoutVenue();
+    await v.book({ tables: ["t1"] });
+    await putOn(v, GROUPS, { date: DAY });
+    expect((await check(v)).problems[0]).toMatchObject({ kind: "table_unavailable", tables: ["t1"], reason: "joined", with: ["T2"] });
+  });
+
   it("names a booked party on a closed table, and its fix works", async () => {
     const v = await layoutVenue();
     const out = await v.book({ tables: ["p1"], zone: "Terrace" });

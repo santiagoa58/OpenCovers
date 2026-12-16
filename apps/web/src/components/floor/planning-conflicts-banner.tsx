@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { InlineAlert } from "@/components/inline-alert";
 import { useAgenda } from "@/hooks/use-agenda";
+import { useLayouts } from "@/hooks/use-layouts";
 import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import { allocatedMinutes, bookingMinutes, peakSimultaneousParties, planningConflicts, tightTurnovers } from "@/lib/planning-conflicts";
+import { NO_CHANGES } from "@/lib/layouts";
+import { allocatedMinutes, bookingMinutes, busiestMoment, planningConflicts, tablesInRoom, tightTurnovers } from "@/lib/planning-conflicts";
 import { useTimeDisplay } from "@/lib/time-format";
 import { useT } from "@/i18n";
 
@@ -28,15 +30,20 @@ export function PlanningConflictsBanner({ venueId, date }: { venueId: string; da
       exceptions: active.filter((r) =>
         r.durationMinutes != null &&
         allocatedMinutes(r, turnTimes) < bookingMinutes(turnTimes, r.partySize)),
-      peakParties: peakSimultaneousParties(reservations, turnTimes),
-      tableCount: venueTables.length,
+      peak: busiestMoment(reservations, turnTimes),
       turnTimes,
     };
   }, [agenda.data, tables.data, config.data]);
 
+  // How many tables there are at the busiest time depends on the floor layout on then.
+  const latest = analysis?.peak.at(-1);
+  const layouts = useLayouts(latest ? venueId : null, latest && { date: latest.date, time: latest.time });
+
   if (!analysis) return null;
-  const { conflicts, turnovers, exceptions, peakParties, tableCount, turnTimes } = analysis;
-  const capacityConflict = peakParties > tableCount;
+  const { conflicts, turnovers, exceptions, peak, turnTimes } = analysis;
+  const peakParties = peak.length;
+  const tableCount = tablesInRoom(tables.data?.tables ?? [], layouts.data?.on.changes ?? NO_CHANGES, peak);
+  const capacityConflict = !layouts.isPending && peakParties > tableCount;
   if (!conflicts.length && !turnovers.length && !exceptions.length && !capacityConflict) return null;
   const actualConflicts = conflicts.length > 0 || capacityConflict;
   let summary = t("floor.planning.savedIssues");

@@ -20,6 +20,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { id: "tables", title: "setup.find.tables", keywords: "setup.find.kw.tables", tab: "room", anchor: "settings-tables" },
   { id: "hours", title: "setup.find.hours", keywords: "setup.find.kw.hours", tab: "room", anchor: "settings-services" },
   { id: "floor", title: "setup.find.floor", keywords: "setup.find.kw.floor", tab: "room", anchor: "settings-floor" },
+  { id: "layouts", title: "setup.find.layouts", keywords: "setup.find.kw.layouts", tab: "room", anchor: "settings-layouts" },
   { id: "closed", title: "setup.find.closed", keywords: "setup.find.kw.closed", tab: "venue", anchor: "settings-closed" },
   { id: "limits", title: "setup.find.limits", keywords: "setup.find.kw.limits", tab: "venue", anchor: "settings-limits" },
   { id: "rules", title: "setup.find.rules", keywords: "setup.find.kw.rules", tab: "venue", anchor: "settings-rules" },

@@ -55,7 +55,8 @@ export function FloorEditor({ venueId, readOnly = false }: { venueId: string; re
   const queryClient = useQueryClient();
   const tablesQuery = useTables(venueId);
   const itemsQuery = useFloorItems(venueId);
-  const tables = tablesQuery.data?.tables;
+  // The normal plan: extra tables are placed in the layouts that use them.
+  const tables = useMemo(() => tablesQuery.data?.tables.filter((table) => !table.layoutOnly), [tablesQuery.data]);
   const items = itemsQuery.data?.items;
   const ready = tables !== undefined && items !== undefined;
   const failed = tablesQuery.isError && !tables ? tablesQuery : itemsQuery.isError && !items ? itemsQuery : null;
