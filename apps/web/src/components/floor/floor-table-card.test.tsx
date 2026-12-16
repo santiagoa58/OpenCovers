@@ -98,7 +98,7 @@ describe("FloorTableCard", () => {
 
   it("shows nothing for a free table and keeps the reservation action", async () => {
     const { api, user } = setup([table()]);
-    const free = await screen.findByRole("button", { name: "Table 1, 2 seats, create a reservation" });
+    const free = await screen.findByRole("button", { name: "Table 1, 2 seats, free" });
     await user.hover(free);
     await new Promise((r) => setTimeout(r, 400));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -143,7 +143,7 @@ describe("FloorTableCard", () => {
     const { user } = setup([OCCUPIED], { status: 500, body: { code: "error" } });
     const node = await screen.findByLabelText("Table 1: Ana, 4 guests");
     await user.hover(node);
-    expect(await screen.findByText("Could not load the reservation.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the reservation.")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toHaveTextContent("Ana");
   });
 });

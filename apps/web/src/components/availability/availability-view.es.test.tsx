@@ -27,16 +27,16 @@ describe("AvailabilityView in Spanish", () => {
 
     expect(await screen.findByRole("heading", { name: "dinner" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Horas libres" })).toBeInTheDocument();
-    expect(screen.getByText("Todas las horas de este día con sitio para 2 comensales. Toca una para reservarla.")).toBeInTheDocument();
+    expect(screen.getByText("Todas las horas de este día con sitio para un grupo de 2. Toca una para reservarla.")).toBeInTheDocument();
     // The day reads as people say it, in Spanish, and the count is of times, not of tables.
     expect(screen.getByText(/^Hoy · /)).toBeInTheDocument();
     expect(screen.getByText("1 de 2 horas libres")).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Tamaño del grupo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "20:15, completo" })).toBeInTheDocument();
-    expect(screen.getByText("Completo: toca para ver por qué")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "20:15, no disponible" })).toBeInTheDocument();
+    expect(screen.getByText("No disponible, toca para ver por qué")).toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Free times" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Full: tap to see why")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not free, tap to see why")).not.toBeInTheDocument();
   });
 
   it("says in Spanish that there are no opening hours, who can add them, and where the way back leads", async () => {

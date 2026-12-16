@@ -51,9 +51,9 @@ describe("FloorView in Spanish", () => {
       [ITEMS]: { body: { items: [] } },
     });
     renderWithApp(<FloorView venueId="v1" />);
-    expect(await screen.findByRole("heading", { name: "Plano de sala" })).toBeInTheDocument();
-    expect(await within(screen.getByTestId("floor-room")).findByText("4 comensales sentados")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mesa 1, 2 asientos, crear una reserva" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Plano de la sala" })).toBeInTheDocument();
+    expect(await within(screen.getByTestId("floor-room")).findByText("4 personas sentadas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mesa 1, 2 asientos, libre" })).toBeInTheDocument();
     expect(screen.getByLabelText("Mesa 3: Ana, 4 personas")).toBeInTheDocument();
     // The plan has one look: no switch between two ways of drawing it.
     expect(screen.queryByRole("button", { name: "Ambiente" })).not.toBeInTheDocument();
@@ -92,7 +92,7 @@ describe("FloorView in Spanish", () => {
     fireEvent.click(screen.getByRole("button", { name: "Elegir de una lista" }));
     const dialog = await screen.findByRole("dialog", { name: "Mover a Ana" });
     expect(within(dialog).getByText("Ahora en Mesa 1, 4 personas. Elige una mesa libre.")).toBeInTheDocument();
-    expect(within(dialog).getByText("2 plazas, demasiado pequeña")).toBeInTheDocument();
+    expect(within(dialog).getByText("para 2, demasiado pequeña")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Mover a Mesa 3" })).toBeInTheDocument();
     expect(within(dialog).queryByText(/Pick a free table/)).not.toBeInTheDocument();
   });

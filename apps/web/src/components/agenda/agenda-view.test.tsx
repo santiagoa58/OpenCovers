@@ -47,7 +47,7 @@ function rowOf(guest: string) {
 
 async function openRowMenu(user: ReturnType<typeof userEvent.setup>, guest = "Jane Doe") {
   const row = (await screen.findByText(guest)).closest("[data-slot=reservation-row]") as HTMLElement;
-  await user.click(within(row).getByRole("button", { name: /^Actions for/ }));
+  await user.click(within(row).getByRole("button", { name: /^More actions for/ }));
 }
 
 describe("AgendaView actions", () => {
@@ -137,7 +137,7 @@ describe("AgendaView actions", () => {
       },
     });
     await openRowMenu(user);
-    await user.click(await screen.findByRole("menuitem", { name: "Undo attended" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reopen visit" }));
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "seated" });
     await waitFor(() => expect(within(rowOf("Jane Doe")).getByText("Seated")).toBeInTheDocument());
@@ -218,7 +218,7 @@ describe("AgendaView actions", () => {
     await openRowMenu(user);
 
     expect(await screen.findByRole("menuitem", { name: "Edit reservation" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Undo attended" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Reopen visit" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Seat" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Cancel" })).not.toBeInTheDocument();
   });
@@ -229,7 +229,7 @@ describe("AgendaView actions", () => {
     });
     await screen.findByText("Jane Doe");
 
-    await user.click(screen.getByRole("button", { name: "Walk-in" }));
+    await user.click(screen.getByRole("button", { name: "Seat walk-in" }));
     await user.type(await screen.findByLabelText("Guest name"), "Sam");
     await user.click(screen.getByRole("button", { name: "Seat party" }));
 
@@ -291,7 +291,7 @@ describe("AgendaView table assignment", () => {
       }),
     ]);
 
-    expect(await screen.findByText("Unassigned")).toBeInTheDocument();
+    expect(await screen.findByText("No table")).toBeInTheDocument();
     expect(await screen.findByText("Table 2")).toBeInTheDocument();
   });
 
@@ -387,9 +387,9 @@ describe("AgendaView overview", () => {
     const filters = within(screen.getByTestId("agenda-filters"));
     const count = (label: string) => filters.getByText(label).nextElementSibling;
     expect(count("All")).toHaveTextContent("2");
-    expect(count("To arrive")).toHaveTextContent("2");
+    expect(count("Arriving")).toHaveTextContent("2");
     expect(count("Needs table")).toHaveTextContent("1");
-    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 bookings · 6 guests");
+    expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 reservations · 6 guests");
   });
 
   it("narrows the list with a tap on a count, and back with a second tap", async () => {

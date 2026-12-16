@@ -44,7 +44,7 @@ function setup(tables: FloorTable[]) {
 
 /** The briefing under the plan: the reservations in effect at the selected time. */
 function details() {
-  return within(screen.getByRole("heading", { name: "Reservation details" }).closest("section") as HTMLElement);
+  return within(screen.getByRole("heading", { name: "Reservations at this time" }).closest("section") as HTMLElement);
 }
 
 describe("FloorView", () => {
@@ -75,7 +75,7 @@ describe("FloorView", () => {
     const legend = within(screen.getByTestId("floor-legend"));
     expect(legend.getByText("Free").closest("li")).toHaveTextContent("2Free");
     expect(legend.getByText("Seated").closest("li")).toHaveTextContent("1Seated");
-    expect(legend.getByText("Reserved").closest("li")).toHaveTextContent("0Reserved");
+    expect(legend.getByText("Booked").closest("li")).toHaveTextContent("0Booked");
     expect(legend.getByText("Late").closest("li")).toHaveTextContent("0Late");
     expect(legend.getByText("Over time").closest("li")).toHaveTextContent("0Over time");
   });
@@ -89,18 +89,18 @@ describe("FloorView", () => {
       table({ id: "t4", name: "Table 4", posX: 300, occupied: true, state: "seated", overdue: true, reservationId: "r4", guestName: "Omar", partySize: 2, time: "18:00", until: "19:30" }),
       table({ id: "t5", name: "Table 5", posX: 400 }),
     ]);
-    expect(await screen.findByLabelText("Table 1: Rita, 2 guests, reserved for 20:00")).toHaveAttribute("data-tone", "reserved");
-    expect(screen.getByLabelText("Table 2: Leo, 2 guests, late, was due at 19:40")).toHaveAttribute("data-tone", "late");
+    expect(await screen.findByLabelText("Table 1: Rita, 2 guests, due at 20:00")).toHaveAttribute("data-tone", "reserved");
+    expect(screen.getByLabelText("Table 2: Leo, 2 guests, late, due at 19:40")).toHaveAttribute("data-tone", "late");
     const seated = screen.getByLabelText("Table 3: Sara, 4 guests, seated until 20:30");
     expect(seated).toHaveAttribute("data-tone", "seated");
     // Under the table, in words: who, and until when.
     expect(within(seated).getByTestId("floor-name-tag")).toHaveTextContent("Sarauntil 20:30");
-    expect(within(screen.getByLabelText("Table 1: Rita, 2 guests, reserved for 20:00")).getByTestId("floor-name-tag")).toHaveTextContent("Ritadue 20:00");
-    expect(within(screen.getByLabelText("Table 2: Leo, 2 guests, late, was due at 19:40")).getByTestId("floor-name-tag")).toHaveTextContent("Leolate · due 19:40");
+    expect(within(screen.getByLabelText("Table 1: Rita, 2 guests, due at 20:00")).getByTestId("floor-name-tag")).toHaveTextContent("Ritadue 20:00");
+    expect(within(screen.getByLabelText("Table 2: Leo, 2 guests, late, due at 19:40")).getByTestId("floor-name-tag")).toHaveTextContent("Leolate · due 19:40");
     expect(within(screen.getByLabelText("Table 4: Omar, 2 guests, seated, over time since 19:30")).getByTestId("floor-name-tag")).toHaveTextContent("Omarover since 19:30");
     expect(screen.getByLabelText("Table 4: Omar, 2 guests, seated, over time since 19:30")).toHaveAttribute("data-tone", "overdue");
     const legend = within(screen.getByTestId("floor-legend"));
-    for (const [label, count] of [["Free", "1"], ["Reserved", "1"], ["Late", "1"], ["Seated", "1"], ["Over time", "1"]]) {
+    for (const [label, count] of [["Free", "1"], ["Booked", "1"], ["Late", "1"], ["Seated", "1"], ["Over time", "1"]]) {
       expect(legend.getByText(label).closest("li")).toHaveTextContent(`${count}${label}`);
     }
     vi.useRealTimers();
@@ -123,7 +123,7 @@ describe("FloorView", () => {
 
   it("marks page controls, pacing and the floor as print-hidden, preserving the briefing", async () => {
     setup([table()]);
-    const heading = await screen.findByRole("heading", { name: "Reservation details" });
+    const heading = await screen.findByRole("heading", { name: "Reservations at this time" });
     const details = heading.closest("section");
     expect(details).toHaveAttribute("data-print-target", "reservation-details");
     expect(details).not.toHaveClass("print:hidden");
@@ -139,7 +139,7 @@ describe("FloorView", () => {
     const slot = await screen.findByTestId("floor-slot-16:45");
     await user.click(slot);
     expect(slot).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("combobox", { name: "Time shown on the map" })).toHaveValue("16:45");
+    expect(screen.getByRole("combobox", { name: "Time shown on the floor plan" })).toHaveValue("16:45");
     expect(window.location.search).toContain("time=16%3A45");
     expect(screen.getByText("Viewing 16:45")).toBeInTheDocument();
     expect(replace).toHaveBeenCalled();
@@ -226,7 +226,7 @@ describe("FloorView", () => {
   it("plans a reservation at the URL-selected time when a free table is chosen", async () => {
     window.history.replaceState(null, "", "/?view=floor&date=2026-11-21&time=18%3A00");
     const user = setup([table()]);
-    const free = await screen.findByRole("button", { name: "Table 1, 2 seats, create a reservation" });
+    const free = await screen.findByRole("button", { name: "Table 1, 2 seats, free" });
     free.focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("dialog", { name: "New reservation" })).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe("FloorView", () => {
 
   it("has separate actions for reserving a selected time and seating a walk-in right now", async () => {
     const user = setup([table()]);
-    await user.click(await screen.findByRole("button", { name: "Seat walk-in now" }));
+    await user.click(await screen.findByRole("button", { name: "Seat walk-in" }));
     expect(screen.getByRole("dialog", { name: "Walk-in" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "New reservation" }));
@@ -303,7 +303,7 @@ describe("FloorView", () => {
     it("moves the party to the free table tapped on the plan, and offers to undo it", async () => {
       const { api, user } = setupMove(tables);
       await openMove();
-      await user.click(screen.getByRole("button", { name: "Table 3, 6 seats, create a reservation" }));
+      await user.click(screen.getByRole("button", { name: "Table 3, 6 seats, free" }));
       await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/reservations/r1/modify")).toHaveLength(1));
       expect(api.calls("POST", "/v1/venues/v1/reservations/r1/modify")[0].body).toEqual({ tables: ["t3"] });
       expect(screen.queryByTestId("floor-moving")).not.toBeInTheDocument();
@@ -368,7 +368,7 @@ describe("FloorView", () => {
 
     it("does not offer to move a free table: it offers to seat someone there", async () => {
       const { user } = setupMove(tables);
-      await user.click(await screen.findByRole("button", { name: "Table 2, 2 seats, create a reservation" }));
+      await user.click(await screen.findByRole("button", { name: "Table 2, 2 seats, free" }));
       const dialog = await screen.findByRole("dialog", { name: "Table 2 · 2 seats" });
       expect(within(dialog).getByRole("button", { name: "Seat a walk-in here" })).toBeInTheDocument();
       expect(within(dialog).getByRole("button", { name: "New reservation here" })).toBeInTheDocument();
@@ -422,7 +422,7 @@ describe("FloorView", () => {
       expect(await rail.findByRole("button", { name: "Open the 20:00 reservation, Rita Mora" })).toBeInTheDocument();
       const late = rail.getByRole("button", { name: "Open the 20:00 reservation, Rita Mora" }).closest("li") as HTMLElement;
       expect(within(late).getByText("Late")).toBeInTheDocument();
-      expect(within(late).getByText("No table yet")).toBeInTheDocument();
+      expect(within(late).getByText("No table")).toBeInTheDocument();
       const due = rail.getByRole("button", { name: "Open the 20:15 reservation, Leo Paz" }).closest("li") as HTMLElement;
       expect(within(due).queryByText("Late")).not.toBeInTheDocument();
       expect(within(due).getByText("Table 2")).toBeInTheDocument();
@@ -442,11 +442,11 @@ describe("FloorView", () => {
       });
       renderWithApp(<FloorView venueId="v1" />);
       const rail = within(await screen.findByTestId("floor-service"));
-      const group = (await rail.findByRole("heading", { name: /Did not arrive/ })).closest("section") as HTMLElement;
+      const group = (await rail.findByRole("heading", { name: /Didn't arrive/ })).closest("section") as HTMLElement;
       expect(within(group).getByRole("button", { name: "Open the 17:30 reservation, Nora Vidal" })).toBeInTheDocument();
       expect(within(group).getByRole("button", { name: "Seat Nora Vidal" })).toBeInTheDocument();
       expect(rail.queryByText("Ivo Sanz")).not.toBeInTheDocument();
-      expect(rail.getByText("1 more party arrives later today")).toBeInTheDocument();
+      expect(rail.getByText("1 more party arrives later")).toBeInTheDocument();
       expect(within(screen.getByTestId("floor-pane-switch")).getByRole("button", { name: /Guests/ })).toHaveTextContent("3");
     });
 
@@ -471,7 +471,7 @@ describe("FloorView", () => {
 
     it("gives a free table to a booked party and seats it there in one step", async () => {
       const { api, user } = setupService();
-      await user.click(await screen.findByRole("button", { name: "Table 1, 2 seats, create a reservation" }));
+      await user.click(await screen.findByRole("button", { name: "Table 1, 2 seats, free" }));
       const dialog = await screen.findByRole("dialog", { name: "Table 1 · 2 seats" });
       await user.click(within(dialog).getByRole("button", { name: "Seat Rita Mora at Table 1" }));
       await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/reservations/r1/status")).toHaveLength(1));
@@ -482,7 +482,7 @@ describe("FloorView", () => {
 
     it("seats a walk-in at the free table that was tapped", async () => {
       const { user } = setupService();
-      await user.click(await screen.findByRole("button", { name: "Table 1, 2 seats, create a reservation" }));
+      await user.click(await screen.findByRole("button", { name: "Table 1, 2 seats, free" }));
       await user.click(await screen.findByRole("button", { name: "Seat a walk-in here" }));
       expect(await screen.findByRole("dialog", { name: "Seat at Table 1" })).toBeInTheDocument();
     });
@@ -506,16 +506,16 @@ describe("FloorView", () => {
     setup([table()]);
     expect(await screen.findByTestId("floor-slot-16:45")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Date")).toHaveValue("2026-11-20");
-    expect(screen.getByRole("combobox", { name: "Time shown on the map" })).toHaveValue("16:45");
+    expect(screen.getByRole("combobox", { name: "Time shown on the floor plan" })).toHaveValue("16:45");
   });
 
   it("gives date and time their own responsive toolbar without squeezing the page title", async () => {
     setup([table()]);
-    await screen.findByRole("heading", { name: "Booking load" });
+    await screen.findByRole("heading", { name: "Busy times" });
     const toolbar = screen.getByTestId("floor-filter-bar");
     expect(toolbar).toHaveClass("flex-col", "sm:flex-row", "min-w-0");
     expect(screen.getByLabelText("Date").closest("[data-slot=date-field]")?.parentElement).toHaveClass("w-full", "min-w-0", "sm:w-auto");
-    const timePicker = screen.getByRole("combobox", { name: "Time shown on the map" }).closest("[data-slot=time-field]");
+    const timePicker = screen.getByRole("combobox", { name: "Time shown on the floor plan" }).closest("[data-slot=time-field]");
     expect(timePicker).toHaveClass("border", "rounded-md");
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent(/^Live · /);
   });
@@ -540,7 +540,7 @@ describe("FloorView", () => {
     const user = userEvent.setup();
     const slot = await screen.findByTestId("floor-slot-16:45");
     expect(slot).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("combobox", { name: "Time shown on the map" })).toHaveValue("16:46");
+    expect(screen.getByRole("combobox", { name: "Time shown on the floor plan" })).toHaveValue("16:46");
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Viewing 16:46");
     expect(await details().findByText("Later Guest")).toBeInTheDocument();
     expect(details().queryByText("Early Guest")).not.toBeInTheDocument();
@@ -548,7 +548,7 @@ describe("FloorView", () => {
 
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Time shown on the map" }), "16:30");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Time shown on the floor plan" }), "16:30");
     expect(await details().findByText("Early Guest")).toBeInTheDocument();
     await waitFor(() => expect(details().queryByText("Later Guest")).not.toBeInTheDocument());
     expect(screen.getByTestId("floor-slot-16:30")).toHaveAttribute("aria-pressed", "true");
@@ -563,7 +563,7 @@ describe("FloorView", () => {
     setup([table()]);
     const user = userEvent.setup();
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Viewing 16:30");
-    expect(screen.getByText(/tables show what is booked then\./)).toBeInTheDocument();
+    expect(screen.getByText(/tables show who's booked then\./)).toBeInTheDocument();
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
     await user.click(screen.getByRole("button", { name: "Back to live" }));
@@ -673,7 +673,7 @@ describe("FloorView", () => {
     });
     renderWithApp(<FloorView venueId="v1" />);
     const warning = await screen.findByTestId("floor-planning-conflicts");
-    expect(warning).toHaveTextContent("1 overlapping table reservation");
+    expect(warning).toHaveTextContent("1 overlap on the same table");
     await userEvent.click(warning.querySelector("summary")!);
     expect(warning).toHaveTextContent("First Guest");
     expect(warning).toHaveTextContent("Next Guest");
@@ -695,12 +695,12 @@ describe("FloorView", () => {
     });
     renderWithApp(<FloorView venueId="v1" />);
     const warning = await screen.findByTestId("floor-planning-conflicts");
-    expect(warning).toHaveTextContent("Reservation timing details");
+    expect(warning).toHaveTextContent("Tight timings");
     await userEvent.click(warning.querySelector("summary")!);
-    expect(warning).toHaveTextContent("Bookings shorter than the standard time");
+    expect(warning).toHaveTextContent("Reservations shorter than usual");
     expect(warning).toHaveTextContent("First Guest");
-    expect(warning).toHaveTextContent("60 minutes booked (usual 90)");
-    expect(warning).toHaveTextContent("Back-to-back table bookings");
+    expect(warning).toHaveTextContent("60 min, usually 90");
+    expect(warning).toHaveTextContent("Back-to-back reservations");
     expect(warning).toHaveTextContent("Next Guest");
     expect(screen.queryByTestId("floor-actual-conflicts")).not.toBeInTheDocument();
     expect(screen.queryByTestId("floor-peak-parties-warning")).not.toBeInTheDocument();

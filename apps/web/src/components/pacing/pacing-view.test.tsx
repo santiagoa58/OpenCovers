@@ -43,8 +43,8 @@ describe("PacingView", () => {
     renderView();
 
     // Each slot says its time and the guests booked; the seats it is out of are in its name for a screen reader.
-    expect(await screen.findByRole("button", { name: "20:00: 4 guests booked of 10 seats" })).toHaveTextContent("20:004");
-    expect(screen.getByRole("button", { name: "20:15: 0 guests booked of 10 seats" })).toHaveTextContent("20:15—");
+    expect(await screen.findByRole("button", { name: "20:00, 4 of 10 seats booked" })).toHaveTextContent("20:004");
+    expect(screen.getByRole("button", { name: "20:15, 0 of 10 seats booked" })).toHaveTextContent("20:15—");
     expect(screen.getByRole("heading", { name: "dinner" })).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0][0])).toMatch(
       /^\/v1\/venues\/v1\/pacing\?date=2026-11-21$/,
@@ -82,7 +82,7 @@ describe("PacingView", () => {
     ]);
     renderView();
 
-    expect(await screen.findByText("busiest at 13:15: 4 of 4 seats")).toBeInTheDocument();
+    expect(await screen.findByText("busiest at 13:15, 4 of 4 seats")).toBeInTheDocument();
     expect(screen.getByText("nothing booked yet")).toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe("PacingView", () => {
     ]);
     renderView();
 
-    const strip = await screen.findByRole("region", { name: /Booking load through the day/ });
+    const strip = await screen.findByRole("region", { name: /Busy times through the day/ });
     expect(screen.getAllByTestId("booking-load-strip")).toHaveLength(1);
     expect([...strip.querySelectorAll("h3")].map((heading) => heading.textContent)).toEqual(["breakfast", "lunch", "dinner"]);
     expect([...strip.querySelectorAll('[data-testid^="floor-slot-"]')].map((slot) => slot.getAttribute("data-testid"))).toEqual([
@@ -107,9 +107,9 @@ describe("PacingView", () => {
     useUiStore.setState({ timeFormat: "12h" });
     mockPacing([{ service: "dinner", slots: [{ time: "20:00", capacity: 10, covers: 4 }] }]);
     renderView();
-    expect(await screen.findByText("busiest at 8:00 PM: 4 of 10 seats")).toBeInTheDocument();
+    expect(await screen.findByText("busiest at 8:00 PM, 4 of 10 seats")).toBeInTheDocument();
     expect(screen.getByText("8:00 PM")).toBeInTheDocument();
-    expect(screen.getByTitle("8:00 PM: 4 guests booked of 10 seats")).toBeInTheDocument();
+    expect(screen.getByTitle("8:00 PM, 4 of 10 seats booked")).toBeInTheDocument();
     expect(screen.getByText("8:00 PM")).toHaveClass("whitespace-nowrap");
     expect(screen.queryByText("20:00")).not.toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe("PacingView", () => {
     }));
     mockPacing([{ service: "dinner", slots }]);
     renderView();
-    const strip = await screen.findByRole("region", { name: /Booking load through the day/ });
+    const strip = await screen.findByRole("region", { name: /Busy times through the day/ });
     expect(strip).toHaveClass("overflow-x-auto", "snap-x", "overscroll-x-contain");
     expect(strip.querySelectorAll('[data-testid^="floor-slot-"]')).toHaveLength(16);
     expect(strip.querySelectorAll('[data-testid^="floor-slot-"]')[0]).toHaveClass("shrink-0", "snap-start");
@@ -136,12 +136,12 @@ describe("PacingView", () => {
       { time: "20:15", capacity: 100, covers: 24 },
     ] }]);
     renderView();
-    const strip = await screen.findByRole("region", { name: /Booking load through the day/ });
+    const strip = await screen.findByRole("region", { name: /Busy times through the day/ });
     Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 900 });
     Object.defineProperty(strip, "clientWidth", { configurable: true, value: 300 });
     fireEvent.scroll(strip);
-    const earlier = screen.getByRole("button", { name: "Earlier times" });
-    const later = screen.getByRole("button", { name: "Later times" });
+    const earlier = screen.getByRole("button", { name: "Show earlier times" });
+    const later = screen.getByRole("button", { name: "Show later times" });
     expect(earlier).toBeDisabled();
     expect(later).toBeEnabled();
     fireEvent.click(later);
