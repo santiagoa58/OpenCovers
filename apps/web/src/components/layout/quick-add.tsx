@@ -7,7 +7,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { useT } from "@/i18n";
 import { nextQuarter, toIsoDate, venueNow } from "@/lib/date";
 import { useUrlParam, validTime } from "@/lib/url-state";
-import { canAddOpeningHours, useNavigation } from "./navigation";
+import { canEditSetup, useNavigation } from "./navigation";
 
 const CHOICE =
   "flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left max-xs:gap-3 max-2xs:p-3 outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]";
@@ -95,7 +95,7 @@ export function QuickAdd({
                   <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </button>
                 {/* Without any opening hours the note at the top already carries this button. */}
-                {canAddOpeningHours(nav.role) && !noHours && (
+                {canEditSetup(nav.role) && !noHours && (
                   <button
                     type="button"
                     className={ROW}

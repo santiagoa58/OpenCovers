@@ -40,7 +40,7 @@ describe("setup dialogs in Spanish", () => {
 
   it("shows the service dialog with Spanish weekday names", () => {
     renderWith(<ServiceFormDialog venueId="v1" open onOpenChange={() => {}} initial={null} />);
-    expect(screen.getByRole("heading", { name: "Añadir servicio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Añadir horario de apertura" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Lunes" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Monday" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();

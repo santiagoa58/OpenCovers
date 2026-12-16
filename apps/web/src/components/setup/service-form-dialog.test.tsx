@@ -53,7 +53,7 @@ describe("ServiceFormDialog weekdays", () => {
       expect(screen.getByRole("checkbox", { name: day })).toBeChecked();
     }
     await user.type(screen.getByLabelText("Name"), "lunch");
-    await user.click(screen.getByRole("button", { name: "Add service" }));
+    await user.click(screen.getByRole("button", { name: "Add opening hours" }));
 
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({ name: "lunch", days: [1, 2, 3, 4, 5, 6, 7] });

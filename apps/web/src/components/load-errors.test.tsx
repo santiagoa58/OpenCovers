@@ -118,7 +118,7 @@ describe("Settings when its cards cannot be loaded", () => {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByText("No tables yet.")).not.toBeInTheDocument();
-    expect(screen.queryByText("No services yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No opening hours yet/)).not.toBeInTheDocument();
     expect(screen.queryByText("No keys yet.")).not.toBeInTheDocument();
   });
 
@@ -135,7 +135,7 @@ describe("Settings when its cards cannot be loaded", () => {
     const card = screen.getByText("Could not load the services").closest("[role=alert]") as HTMLElement;
     await user.click(retry.find((b) => card.contains(b)) as HTMLElement);
 
-    expect(await screen.findByText("No services yet.")).toBeInTheDocument();
+    expect(await screen.findByText(/No opening hours yet/)).toBeInTheDocument();
   });
 });
 

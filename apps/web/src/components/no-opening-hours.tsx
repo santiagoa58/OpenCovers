@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClockIcon, PlusIcon } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
-import { canAddOpeningHours, useNavigation } from "@/components/layout/navigation";
+import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { ServiceFormDialog } from "@/components/setup/service-form-dialog";
 import { Button } from "@/components/ui/button";
 import { useServices } from "@/hooks/use-services";
@@ -68,7 +68,7 @@ export function NoOpeningHours({
   className?: string;
 }) {
   const t = useT();
-  const mayAdd = canAddOpeningHours(useNavigation()?.role);
+  const mayAdd = canEditSetup(useNavigation()?.role);
   const [adding, setAdding] = useState(false);
   const title = t(scope === "venue" ? "layout.hours.none.title" : "layout.hours.day.title");
   const description = t(

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
-import { canAddOpeningHours, useNavigation } from "@/components/layout/navigation";
+import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { AddOpeningHoursDialog } from "@/components/no-opening-hours";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -195,7 +195,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                       {t("layout.add.freeTimes")}
                     </DropdownMenuItem>
                   )}
-                  {canAddOpeningHours(nav?.role) && (
+                  {canEditSetup(nav?.role) && (
                     <DropdownMenuItem className="max-lg:hidden" onSelect={() => setAddingHours(true)}>
                       <ClockPlusIcon />
                       {t("layout.hours.add")}

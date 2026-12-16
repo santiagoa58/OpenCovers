@@ -50,11 +50,11 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the empty state of Floor plan", () => {
   const view = () => <FloorView venueId="v1" />;
 
-  it.each<Role>(["write", "admin"])("takes a %s to the right place in Settings", async (role) => {
+  it("takes an admin to the right place in Settings", async () => {
     emptyVenue();
     const goTo = vi.fn();
     const user = userEvent.setup();
-    show(view(), { role, goTo });
+    show(view(), { role: "admin", goTo });
     expect(await screen.findByText("No tables yet")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add tables" }));
@@ -62,9 +62,10 @@ describe("the empty state of Floor plan", () => {
     expect(goTo).toHaveBeenCalledExactlyOnceWith("setup", "room");
   });
 
-  it("offers nothing to a read-only role, which cannot add anything", async () => {
+  // Tables are added by an admin only, so a write role is offered no button the engine would refuse.
+  it.each<Role>(["write", "read"])("offers nothing to a %s role, which cannot add tables", async (role) => {
     emptyVenue();
-    show(view(), { role: "read", goTo: vi.fn() });
+    show(view(), { role, goTo: vi.fn() });
     expect(await screen.findByText("No tables yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add tables" })).not.toBeInTheDocument();
   });

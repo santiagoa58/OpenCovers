@@ -23,14 +23,11 @@ export function useNavigation(): Navigation | null {
   return useContext(NavigationContext);
 }
 
-/** Whether the role can change the venue's setup: add tables and services, and so on. */
-export const canEditSetup = (role?: Role): boolean => role === "write" || role === "admin";
-
 /**
- * Whether the role can add opening hours where they are missing. The engine lets only an admin change them, so
- * anyone else is told to ask one instead of being handed a form that cannot be saved.
+ * Whether the role can change the venue's setup: add tables, opening hours and pieces of the floor. The engine lets
+ * only an admin do these, so nobody else is offered a form that would be refused.
  */
-export const canAddOpeningHours = (role?: Role): boolean => role === "admin";
+export const canEditSetup = (role?: Role): boolean => role === "admin";
 
 /**
  * Scrolls to the Settings section `settings-{section}` once it is on the page, then calls `done`. A screen draws its
