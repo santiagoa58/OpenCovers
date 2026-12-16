@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog";
-import { DISMISS_FRACTION, FLICK_MIN_DISTANCE, FLICK_VELOCITY, dragOutcome, releaseVelocity } from "./drag-dismiss";
+import { DISMISS_FRACTION, FLICK_MIN_DISTANCE, FLICK_VELOCITY, dragOutcome, releaseVelocity } from "./drag-gesture";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 
 describe("dragOutcome", () => {

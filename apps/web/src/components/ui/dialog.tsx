@@ -7,7 +7,8 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import { DragHandle, useDragDismiss } from "@/components/ui/drag-dismiss"
+import { DragHandle } from "@/components/ui/drag-handle"
+import { useDragDismiss } from "@/components/ui/use-drag-dismiss"
 
 function Dialog({
   ...props
