@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/ui-store";
+import { setVenueTimezone } from "@/lib/date";
 import { sectionForTarget } from "@/lib/settings-section";
 import { useUrlParam, setUrlParams } from "@/lib/url-state";
 import { AgendaView } from "./agenda/agenda-view";
@@ -22,6 +23,9 @@ import { TeamView } from "./team/team-view";
 import { EmptyVenues } from "./venue/empty-venues";
 import { WaitlistView } from "./waitlist/waitlist-view";
 
+/** A screen that is opened starts at its top, not at the depth the one before it was scrolled to. */
+const startAtTop = () => document.scrollingElement?.scrollTo?.(0, 0);
+
 export function Dashboard() {
   const t = useT();
   const { data: session } = authClient.useSession();
@@ -37,7 +41,12 @@ export function Dashboard() {
   const [section, setSection] = useState<string | null>(null);
 
   const venues = data?.venues ?? [];
-  const role = venues.find((v) => v.id === venueId)?.role;
+  const venue = venues.find((v) => v.id === venueId);
+  const role = venue?.role;
+  const timezone = venue?.timezone;
+  // Said while rendering, before any screen below names a day: "today" is the venue's day, not this device's.
+  setVenueTimezone(timezone);
+  useEffect(() => () => setVenueTimezone(undefined), []);
   const active: ViewId = requestedView === "team" && role && role !== "admin" ? "floor" : requestedView;
 
   useEffect(() => {
@@ -53,20 +62,35 @@ export function Dashboard() {
     setSection(to ?? null);
     const target = to ? sectionForTarget(to) : undefined;
     const changedScreen = view !== active;
+    if (changedScreen) startAtTop();
     setUrlParams({
       view,
       section: view === "setup" ? (target ?? (changedScreen ? null : sectionParam)) : null,
+      // Where the free times were opened from matters only while they are open.
+      from: null,
       // Keep date, floor snapshot and party filters available on a return visit.
       // Tab changes are navigable; rapid time selection remains replace-only.
     });
   }, [active, sectionParam]);
-  const navigation = useMemo(() => ({ goTo, role }), [goTo, role]);
+  // The free times are in no menu: they open from where a booking is taken and remember that screen for the way back.
+  const openFreeTimes = useCallback((at?: { date?: string; partySize?: number }) => {
+    setSection(null);
+    if (active !== "availability") startAtTop();
+    setUrlParams({
+      view: "availability",
+      section: null,
+      date: at?.date,
+      party: at?.partySize ? String(at.partySize) : undefined,
+      from: active === "availability" ? undefined : active,
+    });
+  }, [active]);
+  const navigation = useMemo(() => ({ goTo, openFreeTimes, role }), [goTo, openFreeTimes, role]);
 
   const sectionDone = useCallback(() => setSection(null), []);
   useScrollToSection(section, sectionDone);
 
   // The translated label changes with the selected locale, so update the document title on language switches.
-  const venueName = venues.find((v) => v.id === venueId)?.name;
+  const venueName = venue?.name;
   const screenLabel = viewLabel(active);
   useEffect(() => {
     document.title = [screenLabel, venueName, "OpenCovers"].filter(Boolean).join(" · ");
@@ -123,8 +147,8 @@ export function Dashboard() {
               // Keyed by screen, so each one arrives with the same short rise instead of snapping in.
               <div key={active} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
                 {active === "agenda" && <AgendaView venueId={venueId} />}
-                {active === "floor" && <FloorView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
-                {active === "availability" && <AvailabilityView venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} />}
+                {active === "floor" && <FloorView venueId={venueId} timezone={timezone} />}
+                {active === "availability" && <AvailabilityView venueId={venueId} timezone={timezone} />}
                 {active === "waitlist" && <WaitlistView venueId={venueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
                 {active === "setup" && <SetupView venueId={venueId} role={role} />}
@@ -138,7 +162,7 @@ export function Dashboard() {
           onAdd={venueId && role && role !== "read" ? () => setAdding(true) : undefined}
           onMore={() => setNavOpen(true)}
         />
-        {venueId && <QuickAdd venueId={venueId} timezone={venues.find((v) => v.id === venueId)?.timezone} open={adding} onOpenChange={setAdding} />}
+        {venueId && <QuickAdd venueId={venueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
         <LazyAssistantDock />
       </div>
     </NavigationProvider>

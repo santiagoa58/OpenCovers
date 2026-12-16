@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ArmchairIcon, PlusIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { AsyncContent } from "@/components/async-content";
 import { EmptyState } from "@/components/empty-state";
+import { NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,6 +52,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useWaitlist(venueId);
   const tables = useTables(venueId).data?.tables;
+  const noHours = useNoOpeningHours(venueId);
   const [addOpen, setAddOpen] = useState(false);
   const [seating, setSeating] = useState<string | null>(null);
   // A party whose removal still waits for Undo is already gone from the list: that is what the person asked for.
@@ -99,7 +101,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
         queryClient.setQueryData(["waitlist", venueId], answer);
         refresh(queryClient, venueId);
       },
-      onUndo: () => toast(name ? say("waitlist.keptNamed", { name }) : say("waitlist.kept")),
+      onUndo: () => toast.info(name ? say("waitlist.keptNamed", { name }) : say("waitlist.kept")),
       onFailed: (err) => {
         toast.error(errorMessage(err, name ? say("waitlist.removeFailedNamed", { name }) : say("waitlist.removeFailed")));
         refresh(queryClient, venueId);
@@ -118,6 +120,9 @@ export function WaitlistView({ venueId }: { venueId: string }) {
           </Button>
         }
       />
+
+      {/* A waiting party is seated as a walk-in, which needs opening hours: say so before someone is kept waiting. */}
+      {noHours && <NoOpeningHours venueId={venueId} variant="inline" />}
 
       <AsyncContent
         loading={isPending}

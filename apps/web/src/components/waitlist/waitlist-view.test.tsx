@@ -40,6 +40,24 @@ describe("WaitlistView", () => {
     restore = setUndoWindow(0);
   }
 
+  it("says that nobody can be seated yet in a venue without opening hours, and stays quiet otherwise", async () => {
+    mockApi({ [LIST]: { body: { entries: [entry()] } }, [TABLES]: { body: { tables: [] } }, "GET /v1/venues/v1/services": { body: { services: [] } } });
+    const first = renderWithApp(<WaitlistView venueId="v1" />);
+    expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
+    // The party that is waiting is still listed: the note comes on top of the list, not in place of it.
+    expect(await screen.findByText("Ana")).toBeInTheDocument();
+    first.unmount();
+
+    mockApi({
+      [LIST]: { body: { entries: [entry()] } },
+      [TABLES]: { body: { tables: [] } },
+      "GET /v1/venues/v1/services": { body: { services: [{ id: "s1", name: "dinner", startTime: "19:00", endTime: "23:00", daysOfWeek: [5] }] } },
+    });
+    renderWithApp(<WaitlistView venueId="v1" />);
+    expect(await screen.findByText("Ana")).toBeInTheDocument();
+    expect(screen.queryByText("No opening hours yet")).not.toBeInTheDocument();
+  });
+
   it("shows the queue oldest first, who is next and how long each party has waited", async () => {
     mockApi({
       [LIST]: {

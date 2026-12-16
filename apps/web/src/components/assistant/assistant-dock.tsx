@@ -6,7 +6,7 @@ import { PlugZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useVenues } from "@/hooks/use-venues";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { t as say, useT } from "@/i18n";
 import { api, type Reservation, type Venue } from "@/lib/api";
 import { assistantChatPath, getAssistantCatalog, getAssistantStatus, refreshVenueData } from "@/lib/assistant-api";
@@ -209,7 +209,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
         toast.dismiss(holdToast(callId));
         continue;
       }
-      toast(say("assistant.status.holding"), {
+      toast.info(say("assistant.status.holding"), {
         id: holdToast(callId),
         description: say("assistant.card.holdNote"),
         duration: entry.until === null ? Number.POSITIVE_INFINITY : Math.max(0, entry.until - Date.now()) + 400,
@@ -217,7 +217,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
           label: say("assistant.undo"),
           onClick: () => {
             release(callId);
-            toast(say("assistant.hold.kept"));
+            toast.info(say("assistant.hold.kept"));
           },
         },
       });

@@ -1,4 +1,5 @@
 import { Pill } from "@/components/pill";
+import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,12 +51,15 @@ export function ReservationTraceDialog({
             <Skeleton className="h-10 w-full" />
           </div>
         ) : isError ? (
-          <div role="alert" className="space-y-3 rounded-lg border border-destructive/30 p-4 text-sm">
-            <p>{errorMessage(error, t("reservation.trace.failed"))}</p>
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              {t("common.tryAgain")}
-            </Button>
-          </div>
+          <InlineAlert
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                {t("common.tryAgain")}
+              </Button>
+            }
+          >
+            {errorMessage(error, t("reservation.trace.failed"))}
+          </InlineAlert>
         ) : (
           <div className="min-w-0 space-y-4">
             {data.entries.length === 0 ? (

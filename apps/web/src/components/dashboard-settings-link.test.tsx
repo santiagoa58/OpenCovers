@@ -74,17 +74,43 @@ describe("links into Settings sections", () => {
     expect(await screen.findByRole("tab", { name: "Tables & hours", selected: true })).toBeInTheDocument();
   });
 
-  it("falls back to General when the role cannot see the target section", async () => {
+  it("falls back to the first tab when the role cannot see the target section", async () => {
     const user = userEvent.setup();
     show("write");
     await user.click(await screen.findByRole("button", { name: "link developers" }));
-    expect(await screen.findByRole("tab", { name: "General", selected: true })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Developers" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Tables & hours", selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Extras" })).not.toBeInTheDocument();
   });
 
-  it("opens Settings on the section named in the address after a reload", async () => {
+  it("opens the API keys row of Extras from a link to what used to be the Developers tab", async () => {
+    const user = userEvent.setup();
+    show("admin");
+    await user.click(await screen.findByRole("button", { name: "link developers" }));
+    expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
+    expect(window.location.search).toBe("?view=setup&section=developers");
+    expect(screen.getByRole("button", { name: /API keys/ })).toHaveAttribute("aria-expanded", "true");
+    await waitFor(
+      () => expect(scroll.mock.contexts.some((el) => (el as HTMLElement).id === "settings-developers")).toBe(true),
+      { timeout: 2_000 },
+    );
+  });
+
+  it("opens Settings on the section named in the address after a reload, an old name included", async () => {
     window.history.replaceState(null, "", "/?section=online");
     show("admin");
-    expect(await screen.findByRole("tab", { name: "Online", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Online booking page/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("opens the Appearance tab from the last item of the top-bar theme menu", async () => {
+    const user = userEvent.setup();
+    show("write");
+    await screen.findByRole("button", { name: "link services" });
+    // The top bar's menu; the More sheet holds a second one, closed.
+    await user.click(screen.getAllByRole("button", { name: "Appearance" })[0]);
+    await user.click(await screen.findByRole("menuitem", { name: "All appearance settings" }));
+    expect(await screen.findByRole("tab", { name: "Appearance", selected: true })).toBeInTheDocument();
+    expect(window.location.search).toBe("?view=setup&section=appearance");
+    expect(screen.getByText("This device only")).toBeInTheDocument();
   });
 });
