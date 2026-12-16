@@ -1184,8 +1184,8 @@ describe("the setup, by role", () => {
   it("changes a role and removes a member, and keeps the last admin", async () => {
     const waiter = await signUp();
     await addMembership(db, waiter.id, venueId, "write");
-    expect((await run("changeMemberRole", { userId: waiter.id, role: "read" })).output).toMatchObject({ ok: true, before: { role: "write" }, now: { role: "read" } });
-    expect((await run("removeMember", { userId: waiter.id })).output).toEqual({ ok: true });
+    expect((await run("changeMemberRole", { userId: waiter.id, role: "read" })).output).toMatchObject({ ok: true, before: { name: "Staff", role: "write" }, now: { role: "read" } });
+    expect((await run("removeMember", { userId: waiter.id })).output).toEqual({ ok: true, before: { userId: waiter.id, name: "Staff", role: "read" } });
     expect((await run("changeMemberRole", { userId: owner.id, role: "read" })).output).toMatchObject({ ok: false, code: "last_admin" });
   });
 

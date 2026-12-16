@@ -418,8 +418,10 @@ export function assistantTools({ api, today }: ToolsContext) {
       description: "Take a waiting party off the waitlist. The person approves it in the app before it is applied.",
       inputSchema: z.object({ entryId: id.describe("Waitlist entry id, taken from listWaitlist") }),
       execute: async (input, { toolCallId }) => {
+        const waiting = await api.get("/waitlist");
+        const entry = waiting.ok ? list(record(waiting.data).entries).find((row) => record(row).id === input.entryId) : undefined;
         const answer = await api.post(`/waitlist/${segment(input.entryId)}/cancel`, toolCallId);
-        return answer.ok ? { ok: true as const, waiting: list(record(answer.data).entries).length } : fail(answer.code);
+        return answer.ok ? { ok: true as const, entry: entry && waitlistView(entry) } : fail(answer.code);
       },
     }),
 
