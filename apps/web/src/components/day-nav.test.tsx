@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { shiftIso, todayIso } from "@/lib/date";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setVenueTimezone, shiftIso, todayIso } from "@/lib/date";
 import { readableDate } from "@/components/ui/date-field";
 import { DayNav } from "./day-nav";
 import { everyMinutes, TimeField } from "./time-field";
@@ -38,6 +38,32 @@ describe("DayNav", () => {
     expect(screen.getByText("Wed, Nov 20, 2019")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Today" }));
     expect(onChange).toHaveBeenLastCalledWith(todayIso());
+  });
+});
+
+describe("DayNav in a venue of another time zone", () => {
+  afterEach(() => {
+    setVenueTimezone(undefined);
+    vi.useRealTimers();
+  });
+
+  it("calls the venue's day today, whatever day the device is on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Noon in UTC is already the 17th on Kiritimati (UTC+14) and still the 16th in Pago Pago (UTC-11).
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    const onChange = vi.fn();
+
+    setVenueTimezone("Pacific/Kiritimati");
+    const { unmount } = render(<DayNav date="2026-12-17" onChange={onChange} />);
+    expect(screen.getByText(/^Today · /)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
+    unmount();
+
+    setVenueTimezone("Pacific/Pago_Pago");
+    render(<DayNav date="2026-12-17" onChange={onChange} />);
+    expect(screen.getByText(/^Tomorrow · /)).toBeInTheDocument();
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole("button", { name: "Today" }));
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-16");
   });
 });
 
