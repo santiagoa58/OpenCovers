@@ -86,7 +86,7 @@ describe("NewReservationDialog", () => {
     expect(req.body).toEqual({ date: "2026-11-20", time: "20:30", partySize: 3, guest: {} });
     expect(req.headers["Idempotency-Key"]).toBeTruthy();
     // The table the engine chose is named, so the host knows where the party goes.
-    expect(await screen.findByText("Reservation created at Table 2")).toBeInTheDocument();
+    expect(await screen.findByText("Reservation booked at Table 2")).toBeInTheDocument();
   });
 
   it("sends the party size as a number with date, time, guest, note and the picked tables", async () => {
@@ -95,8 +95,8 @@ describe("NewReservationDialog", () => {
     await user.click(table("Table 2"));
     await user.click(screen.getByRole("radio", { name: "3 guests" }));
     await user.type(screen.getByLabelText("Guest name"), "Jane Doe");
-    await user.type(screen.getByLabelText("Contact"), "jane@example.com");
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    await user.type(screen.getByLabelText("Email or phone"), "jane@example.com");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.type(screen.getByLabelText("Staff note"), "Anniversary");
     await submit(user);
 
@@ -111,7 +111,7 @@ describe("NewReservationDialog", () => {
       commentary: "Anniversary",
     });
     expect(typeof (req.body as { partySize: unknown }).partySize).toBe("number");
-    expect(await screen.findByText("Reservation created")).toBeInTheDocument();
+    expect(await screen.findByText("Reservation booked")).toBeInTheDocument();
   });
 
   it("sends the prefilled party size as a number when the host does not touch it", async () => {
@@ -189,10 +189,10 @@ describe("NewReservationDialog", () => {
   it("keeps the note behind a button, limits it to 500 characters and warns about health data", async () => {
     const { user } = setup();
     expect(screen.queryByLabelText("Staff note")).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    await user.click(await screen.findByRole("button", { name: "Add note" }));
     expect(screen.getByLabelText("Staff note")).toHaveAttribute("maxlength", "500");
     expect(
-      screen.getByText("Optional instructions for staff, up to 500 characters. Do not include sensitive personal or health information."),
+      screen.getByText("Up to 500 characters. Don't include health or other sensitive personal details."),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Staff note"), "x".repeat(520));
     expect((screen.getByLabelText("Staff note") as HTMLTextAreaElement).value).toHaveLength(500);
@@ -230,7 +230,7 @@ describe("NewReservationDialog", () => {
     await user.click(screen.getByRole("radio", { name: "5 guests" }));
     await submit(user);
 
-    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 1 · 2 seats: not enough for 5 guests");
+    expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("Table 1 · 2 seats, not enough for 5 guests");
     expect(screen.getByTestId("table-picker-summary")).toHaveAttribute("role", "alert");
     expect(await refused()).toHaveTextContent("The tables are too small");
     expect(api.writes()).toHaveLength(0);
@@ -241,12 +241,12 @@ describe("NewReservationDialog", () => {
     await pickTables(user);
     await submit(user);
 
-    expect(await screen.findByText("Select at least one table.")).toBeInTheDocument();
+    expect(await screen.findByText("Pick at least one table.")).toBeInTheDocument();
     // "Book table" never does nothing without a word: what is missing is said above it too, with the ways on.
     const alert = await refused();
     expect(alert).toHaveTextContent("No table picked yet");
     expect(alert).toHaveTextContent("Pick a table for 2 guests, or let one be chosen for you.");
-    expect(within(alert).getByRole("button", { name: "Pick another table" })).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Pick a table" })).toBeInTheDocument();
     expect(within(alert).getByRole("button", { name: "Choose for me" })).toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
   });
@@ -264,8 +264,8 @@ describe("NewReservationDialog", () => {
     // Said under the field and again above the buttons, where the tap was made.
     const alert = await refused();
     expect(alert).toHaveTextContent("How many guests?");
-    expect(alert).toHaveTextContent("Party size is required.");
-    expect(screen.getAllByText("Party size is required.")).toHaveLength(2);
+    expect(alert).toHaveTextContent("Enter the party size.");
+    expect(screen.getAllByText("Enter the party size.")).toHaveLength(2);
     expect(api.writes()).toHaveLength(0);
   });
 
@@ -277,14 +277,14 @@ describe("NewReservationDialog", () => {
     await user.type(field, "0");
     await submit(user);
 
-    expect(await refused()).toHaveTextContent("At least one guest.");
-    expect(within(await refused()).getByRole("button", { name: "Change the party size" })).toBeInTheDocument();
+    expect(await refused()).toHaveTextContent("Enter at least 1 guest.");
+    expect(within(await refused()).getByRole("button", { name: "Change party size" })).toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
   });
 
   it("tells the host when the venue has no tables yet", async () => {
     setup({}, []);
-    expect(await screen.findByText("This venue has no tables yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No tables yet. Add them in Settings.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pick tables" })).not.toBeInTheDocument();
   });
 
@@ -343,7 +343,7 @@ describe("NewReservationDialog", () => {
     expect(alert).toHaveAttribute("role", "alert");
     expect(alert).toHaveAttribute("data-tone", "error");
     expect(alert).toHaveTextContent("That table is taken");
-    expect(alert).toHaveTextContent("Another party holds a table you picked during this visit (2 hours from the arrival time).");
+    expect(alert).toHaveTextContent("Another party has a table you picked during the visit, 2 hours from arrival.");
     // It sits in the form, right above its buttons, and no passing message stands in for it.
     const footer = document.querySelector("[data-slot=sticky-footer]") as HTMLElement;
     expect(alert.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -352,8 +352,8 @@ describe("NewReservationDialog", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(screen.getByRole("button", { name: "Book table" })).toBeEnabled();
 
-    // "Pick another table" hands over a table that is not chosen yet, and the alert stays until one is.
-    await user.click(within(alert).getByRole("button", { name: "Pick another table" }));
+    // "Pick a table" hands over a table that is not chosen yet, and the alert stays until one is.
+    await user.click(within(alert).getByRole("button", { name: "Pick a table" }));
     expect(table("Table 2")).toHaveFocus();
     expect(formAlert()).not.toBeNull();
     await user.click(table("Table 2"));
@@ -374,10 +374,10 @@ describe("NewReservationDialog", () => {
   });
 
   it.each([
-    ["outside_hours", "Outside opening hours", "That time is outside the venue's opening hours.", "Pick another time", "Time"],
+    ["outside_hours", "Outside opening hours", "That time is outside your opening hours.", "Pick another time", "Time"],
     ["lead_time_violation", "Too soon", null, "Pick another time", "Time"],
-    ["date_blocked", "Closed on that date", null, "Pick another day", "Date"],
-    ["beyond_booking_horizon", "Too far ahead", null, "Pick another day", "Date"],
+    ["date_blocked", "Closed on that date", null, "Pick another date", "Date"],
+    ["beyond_booking_horizon", "Too far ahead", null, "Pick another date", "Date"],
   ])("explains a %s refusal and leads to the field that fixes it", async (code, title, reason, way, field) => {
     const { onOpenChange, user } = setup({ [CREATE]: { status: 422, body: { code } } });
     await screen.findByRole("button", { name: "Choose for me" });
@@ -401,7 +401,7 @@ describe("NewReservationDialog", () => {
 
     const alert = await refused();
     expect(alert).toHaveTextContent("The party is too large");
-    await user.click(within(alert).getByRole("button", { name: "Change the party size" }));
+    await user.click(within(alert).getByRole("button", { name: "Change party size" }));
     expect(screen.getByRole("radio", { name: "2 guests" })).toHaveFocus();
 
     await user.click(screen.getByRole("radio", { name: "4 guests" }));
@@ -414,7 +414,7 @@ describe("NewReservationDialog", () => {
     await submit(user);
 
     const alert = await refused();
-    expect(alert).toHaveTextContent("The table was not booked");
+    expect(alert).toHaveTextContent("Couldn't book the table");
     expect(alert).toHaveTextContent("Nothing was saved. Try again in a moment.");
     expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
@@ -456,7 +456,7 @@ describe("NewReservationDialog", () => {
       const { openFreeTimes, onOpenChange, user } = inDashboard();
       await user.click(await screen.findByRole("radio", { name: "4 guests" }));
 
-      await user.click(screen.getByRole("button", { name: "See every free time" }));
+      await user.click(screen.getByRole("button", { name: "See all free times" }));
 
       expect(onOpenChange).toHaveBeenCalledWith(false);
       expect(openFreeTimes).toHaveBeenCalledExactlyOnceWith({ date: "2026-11-20", partySize: 4 });
@@ -465,13 +465,13 @@ describe("NewReservationDialog", () => {
     it("is not offered outside the dashboard, where there is nowhere to go", async () => {
       setup();
       await screen.findByRole("button", { name: "Choose for me" });
-      expect(screen.queryByRole("button", { name: "See every free time" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "See all free times" })).not.toBeInTheDocument();
     });
 
     it("is left out when the form was opened from the free times", async () => {
       inDashboard(false);
       await screen.findByRole("button", { name: "Choose for me" });
-      expect(screen.queryByRole("button", { name: "See every free time" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "See all free times" })).not.toBeInTheDocument();
     });
   });
 
@@ -497,7 +497,7 @@ describe("NewReservationDialog", () => {
       expect(await screen.findByText("No opening hours yet")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Book table" })).toBeDisabled();
       // A list of free times would be empty, so the way to it is not offered.
-      expect(screen.queryByRole("button", { name: "See every free time" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "See all free times" })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Add opening hours" }));
       expect(await screen.findByText("Opens")).toBeInTheDocument();
@@ -549,7 +549,7 @@ describe("NewReservationDialog", () => {
         { id: "t2", available: true },
       ] } },
     }, TABLES, 2, "t1");
-    expect(await screen.findByText(/Time conflict/)).toHaveAttribute("role", "alert");
+    expect(await screen.findByText(/isn't free for the whole 90-minute visit/)).toHaveAttribute("role", "alert");
     expect(screen.getByTestId("reservation-conflict-summary")).toHaveTextContent("1 hour 30 minutes");
     expect(api.writes()).toHaveLength(0);
   });

@@ -45,11 +45,11 @@ describe("PreShiftView in Spanish", () => {
     expect(screen.getByRole("heading", { name: "Detalles de las reservas" })).toBeInTheDocument();
     expect(screen.getByText("Mesas reservadas y llegadas en la franja horaria seleccionada.")).toBeInTheDocument();
     expect(screen.getByText("Grupos grandes (6+)")).toBeInTheDocument();
-    expect(screen.queryByText("Concedido")).not.toBeInTheDocument();
+    expect(screen.queryByText("Aceptado")).not.toBeInTheDocument();
     expect(screen.queryByText("Sin preguntar")).not.toBeInTheDocument();
     expect(screen.queryByText("Lista de espera ahora (1)")).not.toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Pre-shift" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Granted")).not.toBeInTheDocument();
+    expect(screen.queryByText("Agreed")).not.toBeInTheDocument();
   });
 });

@@ -153,7 +153,7 @@ describe("AuditLog", () => {
 
   it("shows a friendly error", async () => {
     setup({ status: 403, body: { code: "forbidden" } });
-    expect(await screen.findByText("Only an admin can do this.")).toBeInTheDocument();
+    expect(await screen.findByText("You don't have permission to do this. Ask an admin.")).toBeInTheDocument();
   });
 
   it("shows the revoked counts when a member is removed", async () => {

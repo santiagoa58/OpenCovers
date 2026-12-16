@@ -142,7 +142,7 @@ describe("BookingPolicyCard", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(
-      await screen.findByText("Some of the details are not valid. Check them and try again."),
+      await screen.findByText("Some details aren't right. Check them and try again."),
     ).toBeInTheDocument();
   });
 

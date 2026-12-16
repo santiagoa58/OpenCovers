@@ -341,7 +341,7 @@ describe("FloorView", () => {
       const panel = await screen.findByRole("dialog", { name: "Ana" });
       expect(await within(panel).findByRole("button", { name: "Seat" })).toBeInTheDocument();
       expect(within(panel).getByRole("button", { name: "Cancel reservation" })).toBeInTheDocument();
-      await user.click(within(panel).getByRole("button", { name: "Pick on the plan" }));
+      await user.click(within(panel).getByRole("button", { name: "Pick on floor plan" }));
       expect(await screen.findByTestId("floor-moving")).toBeInTheDocument();
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ana" })).not.toBeInTheDocument());
       expect(api.calls("POST", "/v1/venues/v1/reservations/r1/modify")).toHaveLength(0);
@@ -458,7 +458,7 @@ describe("FloorView", () => {
       await user.click(screen.getByRole("button", { name: "End the visit of Sara Gil" }));
       await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/reservations/r3/status")).toHaveLength(1));
       expect(api.calls("POST", "/v1/venues/v1/reservations/r3/status")[0].body).toEqual({ status: "attended" });
-      expect(await screen.findByText("Sara Gil: visit ended. The table is free.")).toBeInTheDocument();
+      expect(await screen.findByText("Visit ended for Sara Gil")).toBeInTheDocument();
     });
 
     it("opens the reservation from its name, where it can be cancelled or given another table", async () => {

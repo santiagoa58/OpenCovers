@@ -61,7 +61,7 @@ describe("AddWaitlistDialog", () => {
     await user.click(screen.getByRole("radio", { name: "5 guests" }));
     await user.click(await screen.findByRole("radio", { name: "Terrace" }));
     await user.type(screen.getByLabelText("Guest name"), " Lee ");
-    await user.type(screen.getByLabelText("Phone or email"), "lee@example.com");
+    await user.type(screen.getByLabelText("Email or phone"), "lee@example.com");
     await user.click(screen.getByRole("button", { name: "Add 5 guests" }));
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
     expect(api.calls("POST", ADD)[0].body).toEqual({ partySize: 5, zone: "Terrace", guest: { name: "Lee", contact: "lee@example.com" } });
@@ -94,7 +94,7 @@ describe("AddWaitlistDialog", () => {
     await screen.findByText("Lee added to the waitlist, position 2");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Lee taken off the waitlist again")).toBeInTheDocument();
+    expect(await screen.findByText("Lee removed from the waitlist")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/waitlist/w2/cancel")).toHaveLength(1);
   });
 
@@ -109,7 +109,7 @@ describe("AddWaitlistDialog", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Add 2 guests" }));
     const alert = await within(screen.getByRole("dialog")).findByRole("alert");
-    expect(alert).toHaveTextContent("The waitlist is not available for that date.");
+    expect(alert).toHaveTextContent("The waitlist isn't open for that date.");
     expect(close).not.toHaveBeenCalled();
     // The message leaves with the next try, and the dialog closes once it works.
     refuse = false;

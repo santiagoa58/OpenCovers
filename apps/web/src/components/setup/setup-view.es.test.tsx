@@ -38,8 +38,8 @@ describe("SetupView in Spanish", () => {
     expect(screen.getByText("Ajustes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Añadir mesa" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Editar Mesa 1" })).toBeInTheDocument();
-    expect(screen.getByText("4 plazas")).toBeInTheDocument();
-    expect(screen.getByText("1 plaza")).toBeInTheDocument();
+    expect(screen.getByText("4 asientos")).toBeInTheDocument();
+    expect(screen.getByText("1 asiento")).toBeInTheDocument();
     expect(screen.getByText("Sin zona")).toBeInTheDocument();
     expect(screen.getByText("Todos los días")).toBeInTheDocument();
     expect(screen.queryByText("Add table")).not.toBeInTheDocument();

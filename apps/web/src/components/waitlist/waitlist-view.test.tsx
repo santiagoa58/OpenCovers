@@ -73,7 +73,7 @@ describe("WaitlistView", () => {
     renderWithApp(<WaitlistView venueId="v1" />);
     await screen.findByText("Older");
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[0]).getByText("Guest without a name")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Unnamed party")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Position 1")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Next")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Waiting 1 h 5 min")).toBeInTheDocument();
@@ -111,12 +111,12 @@ describe("WaitlistView", () => {
     renderWithApp(<WaitlistView venueId="v1" />);
 
     await user.click(await screen.findByRole("button", { name: "Seat Ana" }));
-    expect(await screen.findByText("Ana is seated at T4")).toBeInTheDocument();
+    expect(await screen.findByText("Ana seated at T4")).toBeInTheDocument();
     expect(api.calls("POST", SEAT)).toHaveLength(1);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Seat Ana" })).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Ana is back on the waitlist, in the same place")).toBeInTheDocument();
+    expect(await screen.findByText("Ana back on the waitlist, in the same place")).toBeInTheDocument();
     const unseats = api.calls("POST", UNSEAT);
     expect(unseats).toHaveLength(1);
     expect(unseats[0].headers["Idempotency-Key"]).toBeTruthy();
@@ -133,7 +133,7 @@ describe("WaitlistView", () => {
     renderWithApp(<WaitlistView venueId="v1" />);
     await user.click(await screen.findByRole("button", { name: "Seat Ana" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(await screen.findByText(/This seat can no longer be undone/)).toBeInTheDocument();
+    expect(await screen.findByText(/Too late to undo/)).toBeInTheDocument();
   });
 
   it("removes a party without a question: the row goes at once and the request waits for Undo", async () => {
@@ -149,7 +149,7 @@ describe("WaitlistView", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Ana")).not.toBeInTheDocument();
-    expect(await screen.findByText("Removed Ana from the waitlist")).toBeInTheDocument();
+    expect(await screen.findByText("Ana removed from the waitlist")).toBeInTheDocument();
     // The party that was second is next now, and the totals follow.
     expect(within(screen.getAllByRole("listitem")[0]).getByText("Next")).toBeInTheDocument();
     expect(within(screen.getByTestId("waitlist-summary")).getByText("Parties waiting").nextElementSibling).toHaveTextContent("1");

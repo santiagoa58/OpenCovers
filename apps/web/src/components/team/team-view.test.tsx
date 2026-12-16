@@ -102,7 +102,7 @@ describe("TeamView", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }),
     );
     expect(await screen.findByText(
-      "A venue needs at least one admin. Make someone else an admin first.",
+      "A restaurant needs at least one admin. Make someone else an admin first.",
     )).toBeInTheDocument();
   });
 
@@ -125,7 +125,7 @@ describe("TeamView", () => {
     });
     await user.selectOptions(await screen.findByLabelText("Role of ana@example.com"), "read");
     expect(await screen.findByText(
-      "A venue needs at least one admin. Make someone else an admin first.",
+      "A restaurant needs at least one admin. Make someone else an admin first.",
     )).toBeInTheDocument();
   });
 
