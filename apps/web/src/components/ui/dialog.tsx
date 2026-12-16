@@ -7,6 +7,7 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { DragHandle, useDragDismiss } from "@/components/ui/drag-dismiss"
 
 function Dialog({
   ...props
@@ -72,16 +73,21 @@ function DialogContent({
   children,
   showCloseButton = true,
   onCloseAutoFocus,
+  ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  // On a phone a dialog is a bottom sheet like any other: it has the handle and can be pulled down to close.
+  // A dialog without the X decides for itself how it closes (it asks first), so it has no handle either.
+  const drag = useDragDismiss(ref, { enabled: showCloseButton })
   // Dialogs are controlled and have no DialogTrigger, so Radix has nowhere to return focus to.
   const returnTo = React.useRef<HTMLElement | null>(null)
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      <DialogOverlay ref={drag.overlayRef} />
       <DialogPrimitive.Content
+        ref={drag.contentRef}
         data-slot="dialog-content"
         className={cn(
           "fixed z-50 grid w-full grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain border bg-background p-6 shadow-lg outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
@@ -107,11 +113,14 @@ function DialogContent({
         }}
       >
         <RememberFocus into={returnTo} />
+        {showCloseButton && <DragHandle className="absolute inset-x-0 top-0 h-6" />}
         {children}
+        {/* The pull closes the dialog by pressing this, so it closes exactly as the X does. */}
+        {showCloseButton && <DialogPrimitive.Close ref={drag.closeRef} hidden tabIndex={-1} />}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-3 right-3 rounded-xs p-1.5 opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-3 right-3 rounded-xs p-1.5 opacity-70 max-sm:top-1 max-sm:right-1 max-sm:p-3.5 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">{t("common.close")}</span>
@@ -126,7 +135,9 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-left", className)}
+      // On a phone the header is part of what a thumb can grab to pull the dialog down.
+      data-drag-zone=""
+      className={cn("flex flex-col gap-2 text-left max-sm:touch-none", className)}
       {...props}
     />
   )
