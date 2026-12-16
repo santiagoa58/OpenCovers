@@ -302,7 +302,8 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
             </NativeSelect>
           </div>
           <Button
-            variant="secondary"
+            // With parties that need a table and nothing done about it yet, this is the next step.
+            variant={fresh && changed.length === 0 && waiting + state.needTable > 0 ? "default" : "secondary"}
             className="@max-3xl:col-span-full"
             disabled={locked || suggesting || rows.length === 0}
             onClick={() => void suggest()}
