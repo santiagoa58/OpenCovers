@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Seats, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,8 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
   const [adjacent, setAdjacent] = useState(false);
   const [search, setSearch] = useState("");
   const [reloading, setReloading] = useState(false);
+  // Leaving or reloading with changes not saved is asked first, in the app's own dialog.
+  const [asking, setAsking] = useState<"discard" | "reload" | null>(null);
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
   const draft = history[history.length - 1];
   const changes = draftChanges(draft);
@@ -156,7 +159,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
   }
 
   async function reloadDraft() {
-    if (dirty && !window.confirm(t("floor.draft.reloadConfirm"))) return;
+    setAsking(null);
     setReloading(true);
     try {
       if (await reload()) {
@@ -231,7 +234,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
           </p>
         </div>
         {failure && (
-          <InlineAlert action={<Button variant="outline" size="sm" className="max-sm:min-h-11" disabled={busy} onClick={() => void reloadDraft()}>{t("floor.draft.reload")}</Button>}>
+          <InlineAlert action={<Button variant="outline" size="sm" className="max-sm:min-h-11" disabled={busy} onClick={() => (dirty ? setAsking("reload") : void reloadDraft())}>{t("floor.draft.reload")}</Button>}>
             {failure}
           </InlineAlert>
         )}
@@ -367,7 +370,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
       </div>
       {/* The dialog is narrower inside on a phone than the others, so the footer reaches its edges by that much. */}
       <StickyFooter className="items-center max-sm:-mx-4 max-sm:px-4">
-        <Button variant="ghost" disabled={busy} onClick={() => { if (!dirty || window.confirm(t("floor.draft.discardConfirm"))) onClose(); }}>
+        <Button variant="ghost" disabled={busy} onClick={() => (dirty ? setAsking("discard") : onClose())}>
           {dirty ? t("floor.draft.discard") : t("floor.draft.close")}
         </Button>
         <Button variant="outline" disabled={busy || history.length < 2} onClick={undo}>
@@ -377,6 +380,24 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
           {save.isPending ? t("floor.draft.applying") : t("floor.draft.apply")}
         </Button>
       </StickyFooter>
+      <ConfirmDialog
+        open={asking === "discard"}
+        title={t("floor.draft.discardTitle", { count: changes.length })}
+        description={t("floor.draft.discardBody")}
+        confirmLabel={t("floor.draft.discard")}
+        keepLabel={t("floor.draft.keepEditing")}
+        onConfirm={onClose}
+        onClose={() => setAsking(null)}
+      />
+      <ConfirmDialog
+        open={asking === "reload"}
+        title={t("floor.draft.reloadTitle")}
+        description={t("floor.draft.reloadBody")}
+        confirmLabel={t("floor.draft.reload")}
+        keepLabel={t("floor.draft.keepEditing")}
+        onConfirm={() => void reloadDraft()}
+        onClose={() => setAsking(null)}
+      />
     </>
   );
 }

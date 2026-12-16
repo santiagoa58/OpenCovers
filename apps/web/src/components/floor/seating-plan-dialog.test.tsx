@@ -78,12 +78,51 @@ describe("SeatingPlanDialog", () => {
     expect(close).not.toHaveBeenCalled();
     expect(api.writes()).toHaveLength(1);
   });
-  it("discards a draft without saving", async () => {
+  it("asks in its own dialog before discarding a draft, and keeps it on Keep editing", async () => {
     const { user, api, close } = setup();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const native = vi.spyOn(window, "confirm");
     await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to a table" }), "30");
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    const ask = screen.getByRole("dialog", { name: "Discard 1 change?" });
+    expect(ask).toHaveTextContent("The reservations stay as they are now.");
+    await user.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("dialog", { name: "Discard 1 change?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove 30 from Alice" })).toBeInTheDocument();
+    expect(close).not.toHaveBeenCalled();
+    expect(native).not.toHaveBeenCalled();
+    expect(api.writes()).toHaveLength(0);
+  });
+  it("discards a draft without saving", async () => {
+    const { user, api, close } = setup();
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to a table" }), "30");
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Discard 1 change?" })).getByRole("button", { name: "Discard changes" }));
     expect(close).toHaveBeenCalledOnce();
     expect(api.writes()).toHaveLength(0);
+  });
+  it("closes at once when nothing was changed", async () => {
+    const { user, close } = setup();
+    await screen.findByRole("combobox", { name: "Move Alice to a table" });
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it("asks before reloading over a draft: Keep editing keeps it, Reload plan reads the plan again", async () => {
+    const { user, api } = setup(409);
+    const native = vi.spyOn(window, "confirm");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Move Alice to a table" }), "30");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(await screen.findByRole("button", { name: "Reload plan" }));
+    const ask = screen.getByRole("dialog", { name: "Reload the plan?" });
+    expect(ask).toHaveTextContent("You lose the changes you made here.");
+    await user.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByRole("button", { name: "Remove 30 from Alice" })).toBeInTheDocument();
+    const reads = api.calls("GET", "/v1/venues/v1/reservations/search").length;
+    await user.click(screen.getByRole("button", { name: "Reload plan" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Reload the plan?" })).getByRole("button", { name: "Reload plan" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove 30 from Alice" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Remove 14 from Alice" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Reload the plan?" })).not.toBeInTheDocument();
+    expect(api.calls("GET", "/v1/venues/v1/reservations/search").length).toBeGreaterThan(reads);
+    expect(native).not.toHaveBeenCalled();
   });
 });
