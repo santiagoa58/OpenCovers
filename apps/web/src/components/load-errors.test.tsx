@@ -142,9 +142,9 @@ describe("Settings when its cards cannot be loaded", () => {
 describe("Team when its cards cannot be loaded", () => {
   it("says so for the members and the invitations, not that there are none", async () => {
     renderWithApp(<TeamView venueId="v1" />);
-    expect(await screen.findByText("Could not load the members")).toBeInTheDocument();
-    expect(screen.getByText("Could not load the invitations")).toBeInTheDocument();
-    expect(screen.queryByText("No members.")).not.toBeInTheDocument();
-    expect(screen.queryByText("No invitations yet.")).not.toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the members.")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load the invitations.")).toBeInTheDocument();
+    expect(screen.queryByText("No members yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No invitations yet/)).not.toBeInTheDocument();
   });
 });

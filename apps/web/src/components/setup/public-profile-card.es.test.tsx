@@ -34,7 +34,7 @@ describe("PublicProfileCard in Spanish", () => {
     const street = await screen.findByLabelText("Calle");
     await waitFor(() => expect(street).toHaveValue("Calle Mayor 1"));
     expect(screen.getByText("Perfil público")).toBeInTheDocument();
-    expect(screen.getByLabelText("Publicar el perfil público")).toBeInTheDocument();
+    expect(screen.getByLabelText("Publicar el perfil")).toBeInTheDocument();
     expect(screen.queryByText("Public profile")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Street")).not.toBeInTheDocument();
 
@@ -43,9 +43,9 @@ describe("PublicProfileCard in Spanish", () => {
     await user.type(screen.getByLabelText("Latitud"), "40");
     await user.click(screen.getByRole("button", { name: "Guardar perfil público" }));
 
-    expect(await screen.findByText("Usa un código de país de 2 letras en mayúsculas, por ejemplo ES.")).toBeInTheDocument();
-    expect(screen.getByText("Indica la latitud y la longitud, o ninguna.")).toBeInTheDocument();
-    expect(screen.queryByText(/2-letter upper-case/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Usa el código de país de 2 letras en mayúsculas, como ES.")).toBeInTheDocument();
+    expect(screen.getByText("Escribe la latitud y la longitud, o deja las dos vacías.")).toBeInTheDocument();
+    expect(screen.queryByText(/2-letter country code/)).not.toBeInTheDocument();
   });
 
   it("puts the label in the too-long message", async () => {
