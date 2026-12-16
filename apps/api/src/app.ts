@@ -25,6 +25,7 @@ import { checkSeatingPlan, seatingCheckSchema } from "./lib/seating-check";
 import { applySeatingPlan, seatingPlanSchema } from "./lib/seating-plan";
 import { sendError } from "./http/send-error";
 import { registerAssistantRoutes } from "./http/assistant-routes";
+import { registerLayoutRoutes } from "./http/layout-routes";
 import { registerRoomRoutes } from "./http/room-routes";
 import { staffReservationSchema, staffWalkInSchema, staffWaitlistSchema, staffModifySchema, staffStatusSchema } from "./http/staff-reservation-schemas";
 import { createVenueSchema, transferCreatorSchema, invitationSchema, roleChangeSchema, invitationTokenSchema, instanceKeySchema, instanceKeyRevokeSchema, venueKeySchema, venueKeyRevokeSchema, mergeGuestSchema, erasureSchema, blocklistAddSchema, blocklistSubjectSchema } from "./http/admin-schemas";
@@ -981,7 +982,7 @@ app.post("/v1/venues/:venueId/seating-plan", async (c) => {
     origin: c.get("origin"),
   });
   // Guest data stays out of it: the caller knows its parties by these ids.
-  if (!result.ok) return error(c, result.code, result.party && { details: { party: result.party } });
+  if (!result.ok) return error(c, result.code, result.party && { details: { party: result.party, ...result.details } });
   for (const change of result.changed) {
     if (change.guestDetailsChanged) void notifyReservation(db, venueId, change.id, change.version, "confirmation");
   }
@@ -1197,6 +1198,7 @@ app.get("/v1/venues/:venueId/pacing", async (c) => {
 });
 
 registerRoomRoutes(app, adminOnly);
+registerLayoutRoutes(app, staffSessionOnly);
 registerAssistantRoutes(app, staffSessionOnly);
 
 app.get("/v1/venues/:venueId/keys", adminOnly, async (c) => {
@@ -1280,7 +1282,7 @@ async function guestResponse(c: Context<AppEnv>, result: GuestWrite, venueId: st
 }
 
 async function writeResponse(c: Context<AppEnv>, result: WriteResult, venueId: string) {
-  if (!result.ok) return error(c, result.code);
+  if (!result.ok) return error(c, result.code, result.details && { details: result.details });
   const reservation = await getReservation(db, venueId, result.id);
   if (!reservation) return error(c, "reservation_not_found");
   return c.json(toApi(reservation, venueId), 200);

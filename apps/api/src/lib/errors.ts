@@ -24,6 +24,10 @@ export const ERRORS = {
   table_required: { status: 409, retryable: false },
   // ADR-0030: a table that a booked or seated reservation still holds, from today on, is not removed.
   table_in_use: { status: 409, retryable: false },
+  // ADR-0032: the floor layout on at that time does not offer the table, or only together with others.
+  table_unavailable: { status: 409, retryable: false },
+  // ADR-0032: the floor layouts changed since the caller read them.
+  layouts_changed: { status: 409, retryable: false },
   invalid_transition: { status: 409, retryable: false },
   already_cancelled: { status: 409, retryable: false },
   notice_address_required: { status: 409, retryable: false },

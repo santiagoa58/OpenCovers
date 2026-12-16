@@ -1,5 +1,6 @@
 import { pickTables } from "./table-pick";
-import type { SuggestTable, Taken } from "./seating-suggest";
+import type { LayoutRoom, Unit } from "./layout-room";
+import type { Taken } from "./seating-suggest";
 import { TURN_MINUTES_MIN } from "./turn-times";
 
 const MINUTE = 60_000;
@@ -37,6 +38,12 @@ export interface Slot {
 
 type Span = { start: number; end: number };
 const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
+/** The fewest tables and joins of `units` that seat `size`. */
+function pickUnits(units: Unit[], size: number): Unit[] | null {
+  const picked = pickTables(units, size);
+  return picked && units.filter((unit) => picked.includes(unit.id));
+}
+const tablesOf = (units: Unit[]) => units.flatMap((unit) => unit.members).sort();
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 /** Answers "which tables could this party have" for a day as the plan leaves it. */
@@ -44,11 +51,11 @@ export class DayRoom {
   private readonly holds = new Map<string, (Span & { ref: string | null })[]>();
 
   constructor(
-    readonly tables: SuggestTable[],
+    readonly layout: LayoutRoom,
     readonly parties: DayParty[],
     taken: Taken[],
   ) {
-    for (const table of tables) this.holds.set(table.id, []);
+    for (const table of layout.book.tables) this.holds.set(table.id, []);
     for (const hold of taken) this.holds.get(hold.tableId)?.push({ ...hold, ref: null });
     for (const party of parties) {
       for (const id of party.tables) this.holds.get(id)?.push({ start: party.start, end: party.end, ref: party.ref });
@@ -60,18 +67,25 @@ export class DayRoom {
     return this.holds.get(tableId)!.filter((hold) => overlaps(hold, span) && !(hold.ref !== null && except.includes(hold.ref)));
   }
 
-  allowed(party: DayParty): SuggestTable[] {
-    return this.tables.filter((table) => party.zone === "" || table.zone === party.zone);
+  /** What the layouts on during `span` offer, in the area the party asked for. */
+  allowed(party: DayParty, span: Span): Unit[] {
+    return this.layout.unitsDuring(new Date(span.start), new Date(span.end)).filter((unit) => party.zone === "" || unit.zone === party.zone);
   }
 
-  free(party: DayParty, span: Span, except: readonly string[]): SuggestTable[] {
-    return this.allowed(party).filter((table) => this.holders(table.id, span, except).length === 0);
+  free(party: DayParty, span: Span, except: readonly string[]): Unit[] {
+    return this.allowed(party, span).filter((unit) => unit.members.every((id) => this.holders(id, span, except).length === 0));
   }
 
-  /** The party's own tables when they still exist and seat it, else none. */
-  ownTables(party: DayParty): string[] {
-    const own = this.tables.filter((table) => party.tables.includes(table.id));
-    return own.length === party.tables.length && own.reduce((sum, table) => sum + table.seats, 0) >= party.size ? party.tables : [];
+  /** The party's own tables when they exist, are offered during `span` and seat it, else none. */
+  ownTables(party: DayParty, span: Span): string[] {
+    return (this.layout.seatsDuring(party.tables, new Date(span.start), new Date(span.end)) ?? 0) >= party.size ? party.tables : [];
+  }
+
+  /** Whether the layout takes tables away from the area the party asked for. Then it may be given one elsewhere. */
+  zoneShrinks(party: { zone: string; start: number; end: number }): boolean {
+    if (party.zone === "") return false;
+    const offered = new Set(this.layout.unitsDuring(new Date(party.start), new Date(party.end)).flatMap((unit) => unit.members));
+    return this.layout.book.tables.some((table) => !table.layoutOnly && table.zone === party.zone && !offered.has(table.id));
   }
 }
 
@@ -81,12 +95,21 @@ export class DayRoom {
  * times this party could have.
  */
 export function fixesFor(room: DayRoom, party: DayParty, slots: Slot[]): Fix[] {
-  const own = room.ownTables(party);
+  const fixes = fixesIn(room, party, slots);
+  const seated = fixes.some((fix) => fix.kind !== "stay" && fix.kind !== "time");
+  if (seated || !room.zoneShrinks(party)) return fixes;
+  // The layout closed tables of its area, so a table somewhere else comes before another time there (ADR-0032).
+  const elsewhere = fixesIn(room, { ...party, zone: "" }, []).filter((fix) => fix.kind !== "stay");
+  return [...elsewhere, ...fixes];
+}
+
+function fixesIn(room: DayRoom, party: DayParty, slots: Slot[]): Fix[] {
+  const own = room.ownTables(party, party);
   const fixes: Fix[] = [];
   // A party that is already at its table stays there; only someone else, or its own stay, can give way.
   if (!party.seated) {
-    const picked = pickTables(room.free(party, party, [party.ref]), party.size);
-    if (picked) fixes.push({ kind: picked.length === 1 ? "table" : "join", edits: [{ ref: party.ref, tables: picked.sort() }] });
+    const picked = pickUnits(room.free(party, party, [party.ref]), party.size);
+    if (picked) fixes.push({ kind: picked.length === 1 ? "table" : "join", edits: [{ ref: party.ref, tables: tablesOf(picked) }] });
     else {
       const move = moveOneOther(room, party);
       if (move) fixes.push(move);
@@ -94,7 +117,7 @@ export function fixesFor(room: DayRoom, party: DayParty, slots: Slot[]): Fix[] {
   }
   const stay = shorterStay(room, party, own);
   if (stay) fixes.push(stay);
-  if (!party.seated) fixes.push(...otherTimes(room, party, own, slots));
+  if (!party.seated) fixes.push(...otherTimes(room, party, slots));
   return fixes;
 }
 
@@ -103,10 +126,11 @@ function moveOneOther(room: DayRoom, party: DayParty): Fix | null {
   let best: { fix: Fix; tables: number; size: number } | null = null;
   for (const other of room.parties) {
     if (other.ref === party.ref || other.pinned || other.seated || other.tables.length === 0 || !overlaps(other, party)) continue;
-    const here = pickTables(room.free(party, party, [party.ref, other.ref]), party.size);
+    const here = pickUnits(room.free(party, party, [party.ref, other.ref]), party.size);
     if (!here) continue;
-    const there = pickTables(
-      room.free(other, other, [party.ref, other.ref]).filter((table) => !here.includes(table.id)),
+    const taken = tablesOf(here);
+    const there = pickUnits(
+      room.free(other, other, [party.ref, other.ref]).filter((unit) => !unit.members.some((id) => taken.includes(id))),
       other.size,
     );
     if (!there) continue;
@@ -116,7 +140,7 @@ function moveOneOther(room: DayRoom, party: DayParty): Fix | null {
     best = {
       tables,
       size: other.size,
-      fix: { kind: "move", edits: [{ ref: other.ref, tables: there.sort() }, { ref: party.ref, tables: here.sort() }] },
+      fix: { kind: "move", edits: [{ ref: other.ref, tables: tablesOf(there) }, { ref: party.ref, tables: taken }] },
     };
   }
   return best?.fix ?? null;
@@ -130,7 +154,7 @@ function shorterStay(room: DayRoom, party: DayParty, own: string[]): Fix | null 
   const shortest = (stay: Span) => Math.max(TURN_MINUTES_MIN * MINUTE, (stay.end - stay.start) / 2);
   const places = [
     ...(own.length ? [own] : []),
-    ...(party.seated ? [] : room.allowed(party).filter((table) => table.seats >= party.size).map((table) => [table.id])),
+    ...(party.seated ? [] : room.allowed(party, party).filter((unit) => unit.seats >= party.size).map((unit) => unit.members)),
   ];
   let best: { cut: number; fix: Fix } | null = null;
   const offer = (cut: number, edits: FixEdit[]) => {
@@ -159,12 +183,14 @@ function shorterStay(room: DayRoom, party: DayParty, own: string[]): Fix | null 
 }
 
 /** The nearest earlier and the nearest later arrival that fits, at the party's own tables when they are free then. */
-function otherTimes(room: DayRoom, party: DayParty, own: string[], slots: Slot[]): Fix[] {
+function otherTimes(room: DayRoom, party: DayParty, slots: Slot[]): Fix[] {
   const at = (slot: Slot): Fix | null => {
     const span = { start: slot.start, end: slot.start + party.end - party.start };
+    const own = room.ownTables(party, span);
     const keeps = own.length > 0 && own.every((id) => room.holders(id, span, [party.ref]).length === 0);
-    const tables = keeps ? own : pickTables(room.free(party, span, [party.ref]), party.size)?.sort();
-    if (!tables) return null;
+    const picked = keeps ? null : pickUnits(room.free(party, span, [party.ref]), party.size);
+    if (!keeps && !picked) return null;
+    const tables = picked ? tablesOf(picked) : own;
     return { kind: "time", edits: [{ ref: party.ref, time: slot.time, ...(same(tables, party.tables) ? {} : { tables }) }] };
   };
   const first = (candidates: Slot[]) => {

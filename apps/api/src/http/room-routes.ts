@@ -51,7 +51,8 @@ app.post("/v1/venues/:venueId/tables", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const parsed = tableSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return sendError(c, "invalid_request");
-  await upsertTable(db, venueId, parsed.data);
+  const written = await upsertTable(db, venueId, parsed.data);
+  if (!written.ok) return sendError(c, written.code);
   const tables = await listTables(db, venueId);
   return c.json({ tables });
 });

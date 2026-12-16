@@ -1071,6 +1071,125 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/layouts:
+    parameters:
+      - $ref: "#/components/parameters/venueId"
+    get:
+      operationId: layouts.read
+      summary: The floor layouts, the one that is on, and who needs a table
+      description: |
+        C87 and C88, docs/adr/0032-floor-layouts.md. Every role and key may
+        read it. Not exposed through MCP.
+      responses:
+        "200":
+          description: The layouts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Layouts" }
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: layouts.save
+      summary: Replace the floor layouts, their schedules and the extra tables
+      description: |
+        Needs a signed-in member with the `admin` or `write` role (C87). It
+        fails with `layouts_changed` when `expectedVersion` is not the current
+        version, and with `table_in_use` when an extra table it leaves out is
+        held by a reservation. Not exposed through MCP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LayoutsSave" }
+      responses:
+        "200":
+          description: The layouts after the write, or as it would leave them with `dryRun`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Layouts" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/layouts/choices:
+    post:
+      operationId: layouts.choose
+      summary: Put a layout on, from now or for a date
+      description: |
+        C88. The same callers and refusals as `layouts.save`. A date that is
+        over fails with `invalid_request`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LayoutChoose" }
+      responses:
+        "200":
+          description: The layouts after the choice, or as it would leave them with `dryRun`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Layouts" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/layouts/choices/{choiceId}:
+    delete:
+      operationId: layouts.dropChoice
+      summary: End a choice that is on, or drop one that is planned
+      description: C88. The same callers and refusals as `layouts.save`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - name: choiceId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The layouts afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Layouts" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/layouts/undo:
+    post:
+      operationId: layouts.undo
+      summary: Undo the last change of the layouts
+      description: |
+        C88. Restores what the last change replaced. With nothing to undo it
+        fails with `invalid_request`. The same callers and refusals as
+        `layouts.save`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The layouts afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Layouts" }
+        default:
+          $ref: "#/components/responses/Error"
+
   /venues/{venueId}/events:
     get:
       operationId: reservation.events
@@ -3591,7 +3710,7 @@ components:
             properties:
               kind:
                 type: string
-                enum: [no_table, not_enough_seats, table_clash, table_held, table_too_small, table_removed, not_bookable, reservation_changed]
+                enum: [no_table, not_enough_seats, table_clash, table_held, table_too_small, table_removed, table_unavailable, not_bookable, reservation_changed]
               parties: { type: array, items: { $ref: "#/components/schemas/SeatingPlanParty" } }
               tables: { type: array, items: { type: string } }
               from: { type: string, description: When the clash starts. }
@@ -3599,7 +3718,12 @@ components:
               time: { type: string, description: "`not_enough_seats`: the fullest moment of the party's stay." }
               guests: { type: integer }
               seats: { type: integer }
-              reason: { type: object, description: "`not_bookable`: the reason, as `availability.explain` gives it." }
+              reason:
+                description: "`not_bookable`: the reason, as `availability.explain` gives it. `table_unavailable`: `closed` or `joined`."
+                oneOf:
+                  - type: object
+                  - { type: string, enum: [closed, joined] }
+              until: { type: string, nullable: true, description: "`table_unavailable`: the time the floor layout ends, or null when nobody has said." }
               fixes:
                 type: array
                 description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time."
@@ -4704,6 +4828,10 @@ components:
         posX: { type: integer, description: "Place on the floor plan." }
         posY: { type: integer }
         rotation: { type: integer }
+        layoutOnly:
+          type: boolean
+          enum: [true]
+          description: An extra table, in the room only while a floor layout puts it out. Absent on every other table.
 
     TableList:
       type: object
@@ -4712,6 +4840,181 @@ components:
         tables:
           type: array
           items: { $ref: "#/components/schemas/Table" }
+
+    TableUnavailableDetails:
+      type: object
+      description: The `details` of a `table_unavailable` error.
+      required: [tables]
+      properties:
+        tables:
+          type: array
+          items:
+            type: object
+            required: [id, name, reason, until]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              reason: { type: string, enum: [closed, joined] }
+              with: { type: array, items: { type: string }, description: "With `joined`: the names of the other tables of the join." }
+              until: { type: string, format: date-time, nullable: true, description: "When the layout that does it ends. Null when nobody has said." }
+
+    LayoutChanges:
+      type: object
+      description: What a layout changes of the normal floor plan.
+      required: [closed, extra, joins, moved]
+      properties:
+        closed: { type: array, items: { type: string }, description: "Tables of the normal plan that are not there." }
+        extra: { type: array, items: { type: string }, description: "Extra tables it puts out." }
+        joins:
+          type: array
+          description: Tables that are one table. A table is in one join at most.
+          items:
+            type: object
+            required: [tables, seats]
+            properties:
+              tables: { type: array, minItems: 2, items: { type: string } }
+              seats: { type: integer, minimum: 1 }
+        moved:
+          type: array
+          items:
+            type: object
+            required: [id, x, y, rotation]
+            properties:
+              id: { type: string }
+              x: { type: integer }
+              y: { type: integer }
+              rotation: { type: integer }
+
+    Layout:
+      type: object
+      required: [id, name, changes]
+      properties:
+        id: { type: string, description: "The caller's. It stays the layout's for good." }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        changes: { $ref: "#/components/schemas/LayoutChanges" }
+
+    LayoutSchedule:
+      type: object
+      description: When a layout is on by itself. Dates are inclusive. Without hours it is on for whole days.
+      required: [id, layoutId, from, until, days, start, end]
+      properties:
+        id: { type: string }
+        layoutId: { type: string }
+        from: { type: string, format: date, nullable: true }
+        until: { type: string, format: date, nullable: true }
+        days: { type: array, minItems: 1, items: { type: integer, minimum: 1, maximum: 7 }, description: "ISO weekdays." }
+        start: { type: string, nullable: true, example: "18:00" }
+        end: { type: string, nullable: true, description: "Both or neither. At or before `start` it is the next day's." }
+
+    ExtraTable:
+      type: object
+      required: [id, name, seats]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        seats: { type: integer, minimum: 1 }
+        zone: { type: string }
+        shape: { type: string }
+        posX: { type: integer }
+        posY: { type: integer }
+        rotation: { type: integer }
+
+    LayoutsSave:
+      type: object
+      required: [expectedVersion, layouts, schedules, extraTables]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        dryRun: { type: boolean, default: false }
+        layouts: { type: array, items: { $ref: "#/components/schemas/Layout" } }
+        schedules: { type: array, items: { $ref: "#/components/schemas/LayoutSchedule" }, description: "In order: the first that applies wins." }
+        extraTables: { type: array, items: { $ref: "#/components/schemas/ExtraTable" } }
+
+    LayoutChoose:
+      type: object
+      required: [expectedVersion, layoutId, when]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        dryRun: { type: boolean, default: false }
+        layoutId: { type: string, nullable: true, description: "Null is the normal floor plan." }
+        changes:
+          allOf: [{ $ref: "#/components/schemas/LayoutChanges" }]
+          description: Changes made just for that time. `layoutId` is then the layout they started from.
+        extraTables: { type: array, items: { $ref: "#/components/schemas/ExtraTable" }, description: "Extra tables the changes put out, to add or update." }
+        when:
+          oneOf:
+            - type: object
+              required: [now, until]
+              properties:
+                now: { type: boolean, enum: [true] }
+                until: { type: string, nullable: true, description: "`today`, a time such as `22:00`, or null until it is changed." }
+            - type: object
+              required: [date]
+              properties:
+                date: { type: string, format: date }
+                start: { type: string }
+                end: { type: string }
+
+    Layouts:
+      type: object
+      required: [version, layouts, schedules, extraTables, choices, now, needTable, undo]
+      properties:
+        version: { type: integer }
+        layouts: { type: array, items: { $ref: "#/components/schemas/Layout" } }
+        schedules: { type: array, items: { $ref: "#/components/schemas/LayoutSchedule" } }
+        extraTables: { type: array, items: { $ref: "#/components/schemas/ExtraTable" } }
+        choices:
+          type: array
+          description: On now or still to come, the first to begin first.
+          items:
+            type: object
+            required: [id, layoutId, changes, startsAt, endsAt, by]
+            properties:
+              id: { type: string }
+              layoutId: { type: string, nullable: true }
+              changes:
+                nullable: true
+                allOf: [{ $ref: "#/components/schemas/LayoutChanges" }]
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time, nullable: true }
+              by: { type: string }
+        now:
+          type: object
+          required: [layoutId, changes, changed, reason, choiceId, scheduleId, until, by]
+          properties:
+            layoutId: { type: string, nullable: true }
+            changes: { $ref: "#/components/schemas/LayoutChanges" }
+            changed: { type: boolean, description: "Changes made just for now are on." }
+            reason: { type: string, enum: [choice, schedule, normal] }
+            choiceId: { type: string, nullable: true }
+            scheduleId: { type: string, nullable: true }
+            until: { type: string, format: date-time, nullable: true }
+            by: { type: string, nullable: true }
+        needTable:
+          type: array
+          description: Booked reservations to come whose tables the layout does not offer, by date.
+          items:
+            type: object
+            required: [date, parties]
+            properties:
+              date: { type: string, format: date }
+              parties:
+                type: array
+                items:
+                  type: object
+                  required: [id, time, guestName, partySize, tables]
+                  properties:
+                    id: { type: string }
+                    time: { type: string }
+                    guestName: { type: string }
+                    partySize: { type: integer }
+                    tables: { type: array, items: { type: string } }
+        undo:
+          type: object
+          nullable: true
+          description: The last change can be undone. Null when there is nothing to undo.
+          required: [by]
+          properties:
+            by: { type: string }
 
     TableInUseDetails:
       type: object
@@ -5671,7 +5974,9 @@ components:
           description: |
             What the caller needs to act on the error, for the few codes that
             carry it. Absent on every other code. `table_in_use` carries a
-            `TableInUseDetails`.
+            `TableInUseDetails`, `table_unavailable` a
+            `TableUnavailableDetails`, and `layouts_changed` the name of who
+            changed them in `by`.
 
     ErrorCode:
       type: string
@@ -5692,6 +5997,8 @@ components:
         - no_suitable_table
         - table_required
         - table_in_use
+        - table_unavailable
+        - layouts_changed
         - outside_hours
         - lead_time_violation
         - beyond_booking_horizon

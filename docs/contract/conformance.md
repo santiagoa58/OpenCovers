@@ -423,3 +423,29 @@ A staff change emails the guest only when the date, the time or the party size i
 This request, and a chat whose conversation holds a file, go only to model providers that keep nothing. With none available, or an account that may not ask for one, the list request fails with `assistant_retention_unavailable` (503), and the chat's stream ends with that text. Neither falls back to another provider.
 
 The seating plan's tools of the chat run without approval because they change a draft on the person's device. The server declares them and never runs them, none writes a reservation, and none applies a plan. One answer makes at most 24 model calls across the requests these tools cause; after that the model is offered no tool and has to answer. The last of the 12 calls one request may make is offered none either, so a long search ends in an answer and never in silence.
+
+## C87. Keeping floor layouts
+
+A venue keeps named layouts as what they change of the normal floor plan: closed, extra, joined and moved tables ([ADR-0032](../adr/0032-floor-layouts.md)). `GET /v1/venues/{venueId}/layouts` answers them to every role and to keys. `PUT /layouts` replaces the layouts, their schedules in order and the extra tables in one transaction. Every write of layouts needs a signed-in member with the `admin` or `write` role; `read` and every API key fail with `forbidden`.
+
+Every write carries the version it read. When it is not the current one, the write fails with `layouts_changed`, `details.by` names who changed them, and nothing is written. A repeat of a write therefore never writes twice. With `dryRun` the answer is what the write would leave, under the version the caller has, and nothing is written.
+
+Two layouts never share a name, whatever its case. A join has at least two tables, a table is in one join at most, and a closed table is in none. An extra table is in the room only while a layout puts it out, the routes of the normal plan neither change nor remove it, and one that a reservation holds is not taken away (`table_in_use`, as C81). A table removed from the normal plan leaves every layout.
+
+## C88. The layout that is on
+
+At any moment one layout is on: a choice with an end, the one made last first; then a choice kept until it is changed; then the first schedule in the venue's order that applies; then the normal plan. Schedules go by dates (inclusive), weekdays and hours in the venue's time zone. Hours past midnight belong to the date they start on, and a whole day lasts until that date's last opening hours close.
+
+`POST /layouts/choices` puts a layout, the normal plan, or changes made just for that time, on from now or for a date. A choice from now ends every choice with an end that is on, and one kept until changed only when it is itself kept until changed. Choices planned for later stay. When a choice ends, or `DELETE /layouts/choices/{choiceId}` takes it away, the next in line is on. `POST /layouts/undo` restores what the last change replaced, once, and only while nothing changed after it.
+
+`needTable` lists, by date, the `booked` reservations to come whose tables the layouts on during their visit do not offer, or offer with too few seats. A `seated` reservation is never in it. No reservation changes with a layout.
+
+## C89. Tables outside the layout
+
+A visit is offered a table or a join only when every layout on during the visit offers it, with the fewest seats it has in them. Automatic assignment, free times, the booking page, `availability/explain`, pacing and the seating plan all go by it. A party at a join holds every table of it.
+
+A create, a walk-in, a modify or a seating plan that names a table the layout does not offer, or part of a join, fails with `table_unavailable`, and `details.tables` says for each why and until when. So does a change of date or time, or a bigger party, that would keep such a table. A smaller party, any other detail, a status and a cancellation never fail for it, and neither does a change of a `seated` reservation that keeps its tables. A guest who changes the party size online keeps tables that still seat the party, and is otherwise given free ones of the layout. No public answer mentions layouts.
+
+The check of C83 reports `table_unavailable` for a `booked` party at such tables, also when the plan does not change it. Its fixes and the suggestion use the layout's tables and joins. A party that asked for an area gets a table elsewhere only when the layout closed tables there and none of those left fits.
+
+A switch and a booking made at the same moment are in one order or the other: the booking is counted in `needTable`, or fails with `table_unavailable`. A venue without layouts gets the same answers as before them.

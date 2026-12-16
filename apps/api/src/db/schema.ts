@@ -5,6 +5,8 @@ import type { ContactKey } from "../lib/contact";
 import type { Rating } from "../lib/rating";
 import type { Reconfirmation } from "../lib/reconfirmation";
 import type { DateRange } from "../lib/booking-policy";
+import type { Layout, LayoutChanges, LayoutSchedule } from "../lib/layout-room";
+import type { LayoutUndo } from "../lib/layouts";
 import type { TurnTime } from "../lib/turn-times";
 import {
   bigint,
@@ -114,8 +116,48 @@ export const tables = pgTable(
     posX: integer("pos_x").notNull().default(0),
     posY: integer("pos_y").notNull().default(0),
     rotation: integer("rotation").notNull().default(0),
+    /** An extra table (ADR-0032): in the room only while a floor layout puts it out, and never in the normal plan. */
+    layoutOnly: boolean("layout_only").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.venueId, t.id] })],
+);
+
+/**
+ * A venue's floor layouts and when they apply by themselves (ADR-0032). One row per venue, so one lock covers every
+ * change and one version says whether anything changed since it was read.
+ */
+export const floorLayoutBooks = pgTable("floor_layout_books", {
+  venueId: text("venue_id")
+    .primaryKey()
+    .references(() => venues.id),
+  version: integer("version").notNull().default(0),
+  layouts: jsonb("layouts").$type<Layout[]>().notNull().default([]),
+  /** In order: the first that applies wins. */
+  schedules: jsonb("schedules").$type<LayoutSchedule[]>().notNull().default([]),
+  /** Who made the last change, and what it replaced. Null once that is undone. */
+  changedBy: text("changed_by").notNull().default(""),
+  undo: jsonb("undo").$type<LayoutUndo>(),
+});
+
+/** The layouts chosen for a stretch of time, whether by hand now or planned for a date. */
+export const floorLayoutChoices = pgTable(
+  "floor_layout_choices",
+  {
+    venueId: text("venue_id")
+      .notNull()
+      .references(() => venues.id),
+    id: text("id").notNull(),
+    layoutId: text("layout_id"),
+    changes: jsonb("changes").$type<LayoutChanges>(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    chosenBy: text("chosen_by").notNull(),
+    madeAt: timestamp("made_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.venueId, t.id] }),
+    check("floor_layout_choices_span", sql`${t.endsAt} IS NULL OR ${t.endsAt} > ${t.startsAt}`),
+  ],
 );
 
 export const guests = pgTable(
