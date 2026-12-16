@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { InfoIcon, OctagonXIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 
-export type InlineAlertTone = "error" | "warning" | "info";
+type InlineAlertTone = "error" | "warning" | "info";
 
 // The same icons and washes as the notices (components/ui/sonner.css), so an error looks like one wherever it shows.
 const TONES: Record<InlineAlertTone, { box: string; ink: string; Icon: typeof InfoIcon }> = {

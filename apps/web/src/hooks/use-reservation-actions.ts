@@ -7,7 +7,7 @@ import { defer, flushDeferredChange, pendingTargets } from "@/lib/deferred";
 import { errorMessage, isApiError } from "@/lib/error-message";
 
 /** What an action needs to know about the reservation it changes. */
-export interface ActionTarget {
+interface ActionTarget {
   id: string;
   status: string;
   guest?: { name?: string };
@@ -22,7 +22,7 @@ const DONE: Record<string, { plain: MessageKey; named: MessageKey }> = {
 };
 
 /** The kind of a cancel that waits for Undo (`lib/deferred.ts`). Its targets are reservation ids. */
-export const CANCEL_KIND = "reservation-cancel";
+const CANCEL_KIND = "reservation-cancel";
 
 const cancelId = (reservationId: string) => `reservation:${reservationId}`;
 
@@ -85,7 +85,7 @@ function overlayWaitingCancels(queryClient: QueryClient) {
 }
 
 /** Every list that shows a reservation, a table or a free slot of this venue. */
-export function useInvalidateReservations(venueId: string) {
+function useInvalidateReservations(venueId: string) {
   const queryClient = useQueryClient();
   return useCallback(() => {
     for (const key of ["agenda", "floor", "availability", "table-availability", "preshift", "reservation", "pacing", "waitlist"]) {

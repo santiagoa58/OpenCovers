@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "cn";
 
-export interface FilterChip<T extends string> {
+interface FilterChip<T extends string> {
   value: T;
   label: ReactNode;
   /** How many rows the filter keeps, shown after its name. */

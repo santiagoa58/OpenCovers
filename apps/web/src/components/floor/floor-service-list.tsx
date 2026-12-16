@@ -26,7 +26,7 @@ export function shownInService(reservations: Reservation[], time: string): numbe
 }
 
 /** When the table is due back: the arrival time plus the minutes the engine holds it. */
-export function dueBack(reservation: Reservation): string | null {
+function dueBack(reservation: Reservation): string | null {
   return reservation.durationMinutes ? clock(minutes(reservation.time) + reservation.durationMinutes) : null;
 }
 

@@ -7,8 +7,8 @@ import type { WaitlistEntry } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
 
 /** A wait gets a colour at these marks, in minutes: amber means "seat them soon", red means "they have waited long". */
-export const WAIT_SOON_MINUTES = 15;
-export const WAIT_LONG_MINUTES = 30;
+const WAIT_SOON_MINUTES = 15;
+const WAIT_LONG_MINUTES = 30;
 
 export type WaitTone = "ok" | "soon" | "long";
 

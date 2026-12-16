@@ -50,7 +50,7 @@ interface NewReservationDialogProps {
 }
 
 /** "2 hours", "1 hour 30 minutes" or "45 minutes": how long the table is held, as people say it. */
-export function holdTime(minutes: number, t: Translate): string {
+function holdTime(minutes: number, t: Translate): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   if (hours === 0) return t("reservation.hold.minutes", { count: rest });
