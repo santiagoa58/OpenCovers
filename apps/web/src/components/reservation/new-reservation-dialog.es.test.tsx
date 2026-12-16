@@ -29,7 +29,7 @@ describe("reservation dialogs in Spanish", () => {
     expect(screen.getByTestId("reservation-summary")).toHaveTextContent("viernes, 20 de noviembre a las 20:30 · 2 comensales · mesa reservada 2 horas");
     expect(screen.getByRole("heading", { name: "Cuándo" })).toBeInTheDocument();
     expect(await screen.findByTestId("reservation-auto-table")).toHaveTextContent("Se elige una mesa libre por ti.");
-    await user.click(await screen.findByRole("button", { name: "Elegir mesas" }));
+    await user.click(await screen.findByRole("radio", { name: "Elegir mesas" }));
     expect(await screen.findByText("Elige una mesa para 2 comensales")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 plazas, Libre" }));
     expect(screen.getByRole("button", { name: "Mesa 2, 4 plazas, Seleccionada" })).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe("reservation dialogs in Spanish", () => {
       </NavigationProvider>,
     );
     expect(await screen.findByRole("button", { name: "Ver todas las horas libres" })).toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Elegir mesas" }));
+    await user.click(await screen.findByRole("radio", { name: "Elegir mesas" }));
     await user.click(await screen.findByRole("button", { name: "Mesa 2, 4 plazas, Libre" }));
     await user.click(screen.getByRole("button", { name: "Reservar mesa" }));
 

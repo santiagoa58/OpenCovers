@@ -79,9 +79,9 @@ describe("SetupView in Spanish", () => {
     await user.click(await screen.findByRole("tab", { name: "Apariencia" }));
     expect(screen.getByText("Solo en este dispositivo")).toBeInTheDocument();
     expect(within(screen.getByRole("group", { name: "Tema de color" })).getByRole("button", { name: "Tinta Gris carbón neutro" })).toBeInTheDocument();
-    expect(within(screen.getByRole("group", { name: "Claro u oscuro" })).getByRole("button", { name: "Automático" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Idioma" })).toBeInTheDocument();
-    expect(within(screen.getByRole("group", { name: "Formato de hora" })).getByRole("button", { name: "24 horas 16:15" })).toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Claro u oscuro" })).getByRole("radio", { name: "Automático" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Idioma" })).toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Formato de hora" })).getByRole("radio", { name: "24 horas 16:15" })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Extras" }));
     for (const name of [/Página de reservas en línea/, /Emails a los clientes/, /Perfil público/, /Portales de reservas y agentes de IA/, /Claves de API/]) {
       expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");

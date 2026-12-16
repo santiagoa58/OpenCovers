@@ -447,7 +447,7 @@ describe("FloorView", () => {
       expect(within(group).getByRole("button", { name: "Seat Nora Vidal" })).toBeInTheDocument();
       expect(rail.queryByText("Ivo Sanz")).not.toBeInTheDocument();
       expect(rail.getByText("1 more party arrives later today")).toBeInTheDocument();
-      expect(within(screen.getByTestId("floor-pane-switch")).getByRole("button", { name: /Guests/ })).toHaveTextContent("3");
+      expect(within(screen.getByTestId("floor-pane-switch")).getByRole("radio", { name: "Guests 3 parties" })).toHaveTextContent("3");
     });
 
     it("seats a booked party and ends a visit with one tap each", async () => {

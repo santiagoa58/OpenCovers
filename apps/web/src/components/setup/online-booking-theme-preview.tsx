@@ -4,7 +4,7 @@ import { useLocale, useT } from "@/i18n";
 import { darkPaletteOf } from "@/lib/booking-look";
 import { FONT_STACKS, type ThemeForm } from "@/lib/online-booking";
 import { useTimeDisplay } from "@/lib/time-format";
-import { Segmented } from "./form-parts";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 const TIMES = ["19:30", "19:45", "20:00", "20:15", "20:30", "20:45"]; // i18n-ok
 const CHOSEN = "20:00"; // i18n-ok
@@ -38,7 +38,7 @@ export function ThemePreview({ theme }: { theme: ThemeForm }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t("onlinebooking.preview.heading")}</p>
-        <Segmented
+        <SegmentedControl
           size="sm"
           label={t("onlinebooking.preview.mode")}
           value={mode}

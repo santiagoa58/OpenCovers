@@ -14,6 +14,7 @@ import { DateField } from "@/components/ui/date-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
 import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservation/refusal";
 import { PartySizeField } from "@/components/reservation/party-size-field";
@@ -369,25 +370,19 @@ export function NewReservationDialog({
             titleId={tablesHeading}
             aside={
               tables.length > 0 && (
-                <fieldset aria-label={t("reservation.auto.modeLabel")} className="flex rounded-lg border bg-muted/60 p-0.5">
-                  {[false, true].map((manual) => (
-                    <button
-                      key={String(manual)}
-                      type="button"
-                      aria-pressed={choosing === manual}
-                      onClick={() => {
-                        setRefusal(null);
-                        setChoosing(manual);
-                      }}
-                      className={cn(
-                        "min-h-9 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-7",
-                        choosing === manual ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {manual ? t("reservation.auto.manual") : t("reservation.auto.auto")}
-                    </button>
-                  ))}
-                </fieldset>
+                <SegmentedControl
+                  size="sm"
+                  label={t("reservation.auto.modeLabel")}
+                  value={choosing ? "manual" : "auto"}
+                  onChange={(mode) => {
+                    setRefusal(null);
+                    setChoosing(mode === "manual");
+                  }}
+                  options={[
+                    { value: "auto", label: t("reservation.auto.auto") },
+                    { value: "manual", label: t("reservation.auto.manual") },
+                  ]}
+                />
               )
             }
           >

@@ -21,10 +21,10 @@ describe("Time format preference", () => {
     expect(screen.getByTestId("sample-time")).toHaveTextContent("16:45");
 
     // Both choices are in view, each with an example of a time written that way.
-    const choices = within(screen.getByRole("group", { name: "Time format" }));
-    expect(choices.getByRole("button", { name: "24-hour 16:15" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(choices.getByRole("button", { name: "12-hour 4:15 PM" }));
-    expect(choices.getByRole("button", { name: "12-hour 4:15 PM" })).toHaveAttribute("aria-pressed", "true");
+    const choices = within(screen.getByRole("radiogroup", { name: "Time format" }));
+    expect(choices.getByRole("radio", { name: "24-hour 16:15" })).toBeChecked();
+    await user.click(choices.getByRole("radio", { name: "12-hour 4:15 PM" }));
+    expect(choices.getByRole("radio", { name: "12-hour 4:15 PM" })).toBeChecked();
     expect(screen.getByTestId("sample-time")).toHaveTextContent("4:45 PM");
     expect(useUiStore.getState().timeFormat).toBe("12h");
   });

@@ -203,9 +203,9 @@ describe("SetupView", () => {
       expect(localStorage.getItem("theme-colors")).toBe("playlist");
       expect(screen.getByRole("button", { name: /Playlist/ })).toHaveAttribute("aria-pressed", "true");
 
-      const mode = within(screen.getByRole("group", { name: "Light or dark" }));
-      expect(mode.getByRole("button", { name: "Automatic" })).toHaveAttribute("aria-pressed", "true");
-      await user.click(mode.getByRole("button", { name: "Dark" }));
+      const mode = within(screen.getByRole("radiogroup", { name: "Light or dark" }));
+      expect(mode.getByRole("radio", { name: "Automatic" })).toBeChecked();
+      await user.click(mode.getByRole("radio", { name: "Dark" }));
       expect(document.documentElement).toHaveClass("dark");
       expect(localStorage.getItem("theme")).toBe("dark");
     });
@@ -213,9 +213,9 @@ describe("SetupView", () => {
     it("changes the language and the time format from the same place", async () => {
       const user = userEvent.setup();
       appearance();
-      await user.click(within(await screen.findByRole("group", { name: "Time format" })).getByRole("button", { name: /12-hour/ }));
+      await user.click(within(await screen.findByRole("radiogroup", { name: "Time format" })).getByRole("radio", { name: /12-hour/ }));
       expect(useUiStore.getState().timeFormat).toBe("12h");
-      await user.click(within(screen.getByRole("group", { name: "Language" })).getByRole("button", { name: "Español" }));
+      await user.click(within(screen.getByRole("radiogroup", { name: "Language" })).getByRole("radio", { name: "Español" }));
       expect(useUiStore.getState().locale).toBe("es");
       expect(await screen.findByRole("tab", { name: "Apariencia", selected: true })).toBeInTheDocument();
     });

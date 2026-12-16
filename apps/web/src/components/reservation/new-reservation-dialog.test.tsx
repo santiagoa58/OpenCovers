@@ -48,7 +48,7 @@ async function submit(user: ReturnType<typeof userEvent.setup>) {
 
 /** Leave "Choose for me" and wait for the tables. */
 async function pickTables(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Pick tables" }));
+  await user.click(await screen.findByRole("radio", { name: "Pick tables" }));
   await screen.findByRole("button", { name: /^Table 1, 2 seats, / });
 }
 
@@ -76,7 +76,7 @@ describe("NewReservationDialog", () => {
 
   it("books with a time and a party size alone and leaves the table to the engine", async () => {
     const { api, onOpenChange, user } = setup({ [CREATE]: { body: { id: "r1", tables: ["t2"] } } });
-    expect(await screen.findByRole("button", { name: "Choose for me" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("radio", { name: "Choose for me" })).toBeChecked();
     expect(screen.getByTestId("reservation-auto-table")).toHaveTextContent("A free table is chosen for you.");
     await user.click(screen.getByRole("radio", { name: "3 guests" }));
     await submit(user);
@@ -205,7 +205,7 @@ describe("NewReservationDialog", () => {
         { id: "t2", available: true },
       ] } },
     });
-    await user.click(await screen.findByRole("button", { name: "Pick tables" }));
+    await user.click(await screen.findByRole("radio", { name: "Pick tables" }));
     const taken = await screen.findByRole("button", { name: "Table 1, 2 seats, Taken until 21:00" });
     expect(taken).toBeDisabled();
     expect(screen.getByRole("button", { name: "Table 2, 4 seats, Free" })).toBeEnabled();
@@ -285,7 +285,7 @@ describe("NewReservationDialog", () => {
   it("tells the host when the venue has no tables yet", async () => {
     setup({}, []);
     expect(await screen.findByText("This venue has no tables yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pick tables" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Pick tables" })).not.toBeInTheDocument();
   });
 
   it("warns before booking when no free table seats the party", async () => {
@@ -370,7 +370,7 @@ describe("NewReservationDialog", () => {
 
     expect(formAlert()).toBeNull();
     expect(await screen.findByTestId("reservation-auto-table")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Choose for me" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Choose for me" })).toBeChecked();
   });
 
   it.each([
@@ -380,7 +380,7 @@ describe("NewReservationDialog", () => {
     ["beyond_booking_horizon", "Too far ahead", null, "Pick another day", "Date"],
   ])("explains a %s refusal and leads to the field that fixes it", async (code, title, reason, way, field) => {
     const { onOpenChange, user } = setup({ [CREATE]: { status: 422, body: { code } } });
-    await screen.findByRole("button", { name: "Choose for me" });
+    await screen.findByRole("radio", { name: "Choose for me" });
     await submit(user);
 
     const alert = await refused();
@@ -396,7 +396,7 @@ describe("NewReservationDialog", () => {
 
   it("names a party the venue does not take and leads to the party size", async () => {
     const { user } = setup({ [CREATE]: { status: 422, body: { code: "party_size_too_large" } } });
-    await screen.findByRole("button", { name: "Choose for me" });
+    await screen.findByRole("radio", { name: "Choose for me" });
     await submit(user);
 
     const alert = await refused();
@@ -410,7 +410,7 @@ describe("NewReservationDialog", () => {
 
   it("says nothing was saved when the server gives no reason it knows", async () => {
     const { onOpenChange, user } = setup({ [CREATE]: { status: 500, body: { code: "something_new" } } });
-    await screen.findByRole("button", { name: "Choose for me" });
+    await screen.findByRole("radio", { name: "Choose for me" });
     await submit(user);
 
     const alert = await refused();
@@ -422,7 +422,7 @@ describe("NewReservationDialog", () => {
 
   it("says that no table is left when the engine finds none for a booking it was to choose", async () => {
     const { onOpenChange, user } = setup({ [CREATE]: { status: 409, body: { code: "no_suitable_table" } } });
-    await screen.findByRole("button", { name: "Choose for me" });
+    await screen.findByRole("radio", { name: "Choose for me" });
     await submit(user);
     const alert = await refused();
     expect(alert).toHaveTextContent("No free table at 20:30");
@@ -464,13 +464,13 @@ describe("NewReservationDialog", () => {
 
     it("is not offered outside the dashboard, where there is nowhere to go", async () => {
       setup();
-      await screen.findByRole("button", { name: "Choose for me" });
+      await screen.findByRole("radio", { name: "Choose for me" });
       expect(screen.queryByRole("button", { name: "See every free time" })).not.toBeInTheDocument();
     });
 
     it("is left out when the form was opened from the free times", async () => {
       inDashboard(false);
-      await screen.findByRole("button", { name: "Choose for me" });
+      await screen.findByRole("radio", { name: "Choose for me" });
       expect(screen.queryByRole("button", { name: "See every free time" })).not.toBeInTheDocument();
     });
   });
@@ -519,7 +519,7 @@ describe("NewReservationDialog", () => {
   it("preselects a table chosen directly from the floor and preserves the arrival time", async () => {
     const { api, user } = setup({}, TABLES, 2, "t2");
     await waitFor(() => expect(screen.getByRole("button", { name: "Table 2, 4 seats, Selected" })).toHaveAttribute("aria-pressed", "true"));
-    expect(screen.getByRole("button", { name: "Pick tables" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Pick tables" })).toBeChecked();
     expect(screen.getByTestId("reservation-summary")).toHaveTextContent("Friday, November 20 at 20:30 · 2 guests · table held 2 hours");
     await submit(user);
     await waitFor(() => expect(api.writes()).toHaveLength(1));
