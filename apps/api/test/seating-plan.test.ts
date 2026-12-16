@@ -95,6 +95,28 @@ describe("applying a plan", () => {
     expect(await eventsOf(v.id)).toEqual(["created 1"]);
   });
 
+  it("names the party a refusal is about", async () => {
+    const v = await seatingVenue("app", [{ id: "t1", seats: 4 }, { id: "t2", seats: 4 }]);
+    const stored = await v.book({ date: DATE, time: "20:00", partySize: 2, tables: ["t1"] });
+    const late = { clientId: "late", time: "23:30", partySize: 2, tables: ["t2"] };
+    expect(await v.apply({ date: DATE, changes: [], create: [late], cancel: [] })).toMatchObject({
+      status: 400, body: { code: "outside_hours", details: { party: { clientId: "late" } } },
+    });
+    expect(await v.apply({ date: DATE, changes: [{ id: stored.id, expectedVersion: 7, tables: ["t2"] }], create: [], cancel: [] })).toMatchObject({
+      status: 409, body: { code: "reservation_changed", details: { party: { id: stored.id } } },
+    });
+  });
+
+  it("takes every plan the check takes, also one of more than 200 new parties", async () => {
+    const room = Array.from({ length: 250 }, (_, i) => ({ id: `t${i}`, seats: 2 }));
+    const v = await seatingVenue("app", room);
+    const create = room.map(({ id }, i) => ({ clientId: `p${i}`, time: "20:00", partySize: 2, tables: [id] }));
+    expect((await v.check({ date: DATE, parties: create })).body.problems).toEqual([]);
+    const applied = await v.apply({ date: DATE, changes: [], create, cancel: [] });
+    expect(applied.status).toBe(200);
+    expect(applied.body.created).toHaveLength(250);
+  });
+
   it("answers a repeat with what the first request did, and refuses the key for another plan", async () => {
     const v = await seatingVenue("plan", ROOM);
     const a = await v.book({ date: DATE, time: "20:00", partySize: 2, tables: ["t1"] });

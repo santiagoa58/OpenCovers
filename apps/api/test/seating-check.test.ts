@@ -94,6 +94,19 @@ describe("problems and fixes", () => {
     expect(soon.body.problems[0].fixes.map((f: Json) => f.kind)).not.toContain("stay");
   });
 
+  it("reports each party that has to give way once, however many sit at one table", async () => {
+    const v = await seatingVenue("chk", [{ id: "t1", seats: 4 }]);
+    const parties = Array.from({ length: 200 }, (_, i) => ({ clientId: `p${i}`, time: "20:00", partySize: 2, tables: ["t1"] }));
+    const started = performance.now();
+    const { status, body } = await v.check({ date: DATE, parties });
+    expect(status).toBe(200);
+    // All but one have to move. Told pair by pair this was almost twenty thousand problems.
+    expect(body.problems).toHaveLength(199);
+    expect(new Set(body.problems.map((p: Json) => p.parties[0].clientId)).size).toBe(199);
+    expect(JSON.stringify(body).length).toBeLessThan(1_000_000);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
   it("offers the nearest earlier and later times", async () => {
     const v = await seatingVenue("chk", [{ id: "t1", seats: 4 }], { turnTimes: [{ upTo: 20, minutes: 60 }] });
     await v.book({ date: DATE, time: "20:30", partySize: 4 });

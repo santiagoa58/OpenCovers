@@ -3,7 +3,7 @@ import { z } from "zod";
 import { reservations, services, tableAllocations, tables, venues } from "../db/schema";
 import { ACTIVE_STATUSES, serviceReasons, timeReasons, type Db, type Reason } from "./reservations";
 import { DayRoom, fixesFor, type DayParty, type FixEdit, type FixKind, type Slot } from "./seating-fixes";
-import { planClientId, planDate, planPartySize, planStay, planTables, planTime } from "./seating-plan";
+import { PLAN_PARTIES, planClientId, planDate, planPartySize, planStay, planTables, planTime } from "./seating-plan";
 import { SEAT_FIRST, suggestTables } from "./seating-suggest";
 import { addDays, formatTime, generateSlots, toTimestamp } from "./time";
 import { turnMinutes } from "./turn-times";
@@ -34,7 +34,7 @@ export const seatingCheckSchema = z
     date: planDate,
     mode: z.enum(["check", "suggest"]).default("check"),
     seatFirst: z.enum(SEAT_FIRST).default("biggest_groups"),
-    parties: z.array(z.union([known, added])).max(500),
+    parties: z.array(z.union([known, added])).max(PLAN_PARTIES),
   })
   .refine(({ parties }) => {
     const refs = parties.map((party) => ("id" in party ? party.id : party.clientId));
@@ -47,6 +47,7 @@ type PartyRef = { id: string } | { clientId: string };
 export type SeatingProblem = { parties: PartyRef[]; fixes: { kind: FixKind; edits: (PartyRef & Omit<FixEdit, "ref">)[] }[] } & (
   | { kind: "no_table" }
   | { kind: "not_enough_seats"; time: string; guests: number; seats: number }
+  /** Names the party that should give way and the first one it meets. However many it meets, its fixes settle them all. */
   | { kind: "table_clash"; tables: string[]; from: string; to: string }
   /** Held by a reservation of another day, such as one from last night that runs past midnight. */
   | { kind: "table_held"; tables: string[]; from: string; to: string }
@@ -183,10 +184,17 @@ export async function checkSeatingPlan(
       .filter((slot) => refusals({ size: 1, zone: "" }, slot.time, slot.start, false).length === 0);
     return open.filter((slot) => refusals(entry, slot.time, slot.start, true).length === 0);
   };
+  /** The ways out belong to the party and not to one of its problems, so they are worked out once. */
+  const found = new Map<Entry, SeatingProblem["fixes"]>();
+  const fixesOf = (entry: Entry) => {
+    const fixes =
+      found.get(entry) ??
+      fixesFor(room, entry, slotsFor(entry)).map((fix) => ({ kind: fix.kind, edits: fix.edits.map(({ ref, ...edit }) => ({ ...keys.get(ref)!, ...edit })) }));
+    found.set(entry, fixes);
+    return fixes;
+  };
   const report = (entry: Entry, problem: SeatingProblem extends infer P ? (P extends unknown ? Omit<P, "fixes"> : never) : never, only?: FixKind) => {
-    const fixes = fixesFor(room, entry, slotsFor(entry))
-      .filter((fix) => !only || fix.kind === only)
-      .map((fix) => ({ kind: fix.kind, edits: fix.edits.map(({ ref, ...edit }) => ({ ...keys.get(ref)!, ...edit })) }));
+    const fixes = fixesOf(entry).filter((fix) => !only || fix.kind === only);
     problems.push({ at: entry.start, problem: { ...problem, fixes } as SeatingProblem });
   };
 
@@ -198,6 +206,7 @@ export async function checkSeatingPlan(
   const unseatedWith = (entry: Entry) =>
     unseated.reduce((sum, other) => (other.ref === entry.ref || overlaps(other, entry) ? sum + other.size : sum), 0);
 
+  const clashing = new Set<Entry>();
   for (const [i, entry] of entries.entries()) {
     const parties = [entry.key];
     if (entry.stale) problems.push({ at: entry.start, problem: { kind: "reservation_changed", parties, fixes: [] } });
@@ -238,9 +247,11 @@ export async function checkSeatingPlan(
       if (!shared.length) continue;
       // The one to move: never a seated party, a pinned one only when both are, and else the later arrival.
       const gives = (party: Entry) => (party.seated ? 2 : party.pinned ? 1 : 0);
-      const target = gives(entry) < gives(later) ? entry : later;
+      const [target, other] = gives(entry) < gives(later) ? [entry, later] : [later, entry];
+      if (clashing.has(target)) continue;
+      clashing.add(target);
       report(target, {
-        kind: "table_clash", parties: [entry.key, later.key], tables: shared,
+        kind: "table_clash", parties: [target.key, other.key], tables: shared,
         from: clock(Math.max(entry.start, later.start)), to: clock(Math.min(entry.end, later.end)),
       });
     }

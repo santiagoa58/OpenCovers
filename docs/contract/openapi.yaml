@@ -3656,7 +3656,7 @@ components:
               durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
         create:
           type: array
-          maxItems: 200
+          maxItems: 500
           items:
             type: object
             additionalProperties: false
@@ -3677,7 +3677,7 @@ components:
               commentary: { type: string }
         cancel:
           type: array
-          maxItems: 200
+          maxItems: 500
           items:
             type: object
             additionalProperties: false
