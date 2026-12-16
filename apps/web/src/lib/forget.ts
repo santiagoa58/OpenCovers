@@ -1,0 +1,47 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { useFloorDraftStore } from "@/components/setup/floor-draft";
+import { flushDeferred, resetDeferred } from "@/lib/deferred";
+import { authClient } from "@/lib/auth-client";
+import { t } from "@/i18n";
+import { toast } from "@/lib/toast";
+import { useAssistantStore } from "@/stores/assistant-store";
+import { useUiStore } from "@/stores/ui-store";
+
+/**
+ * Forget what this browser holds about the restaurants of the person who was signed in. A phone at the door is
+ * shared: whoever signs in next must not see, even for a moment, the lists the person before them had open.
+ *
+ * What goes: everything the screens have read, the notices (they name guests), a floor plan being arranged, changes
+ * still waiting for Undo and the restaurant that was open. What stays is the device's own: language, time format,
+ * colors and the folded sidebar.
+ */
+export function forgetPerson(queryClient: QueryClient): void {
+  // A change that waits for Undo can no longer be sent in that person's name, so it is not sent and they are told.
+  const dropped = resetDeferred();
+  toast.dismiss();
+  if (dropped > 0) toast.warning(t("undo.signedOutUnsaved", { count: dropped }));
+  // Emptied first, then dropped: a screen that is still on the page reads again instead of keeping what it had.
+  void queryClient.resetQueries();
+  queryClient.removeQueries({ type: "inactive" });
+  queryClient.getMutationCache().clear();
+  useFloorDraftStore.getState().forget();
+  useAssistantStore.getState().setOpen(false);
+  useUiStore.getState().forgetVenue();
+}
+
+/**
+ * Drop what was read of a restaurant the person has left for another one. Coming back reads it fresh, so a floor or
+ * an agenda from before the switch is never shown as if it were now.
+ */
+export function forgetVenue(queryClient: QueryClient, venueId: string): void {
+  queryClient.removeQueries({ predicate: (query) => query.queryKey.includes(venueId) });
+}
+
+/**
+ * Sign out from the menu. A change that waits for Undo is sent first, while the person may still send it: after the
+ * sign-out the server would refuse it, and the reservation they cancelled would still be there.
+ */
+export async function signOut(): Promise<void> {
+  await flushDeferred();
+  await authClient.signOut();
+}

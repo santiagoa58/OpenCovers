@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
 import { LoadError } from "@/components/load-error";
 import { ServerBanner } from "@/components/server-banner";
@@ -7,6 +8,7 @@ import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/ui-store";
 import { setVenueTimezone } from "@/lib/date";
+import { forgetVenue } from "@/lib/forget";
 import { sectionForTarget } from "@/lib/settings-section";
 import { useUrlParam, setUrlParams } from "@/lib/url-state";
 import { AgendaView } from "./agenda/agenda-view";
@@ -41,7 +43,10 @@ export function Dashboard() {
   const [section, setSection] = useState<string | null>(null);
 
   const venues = data?.venues ?? [];
+  // The restaurant this browser remembers may not be one of this person's (someone else used the device, or they
+  // were removed from it). No screen is opened on it: the effect below picks one of theirs.
   const venue = venues.find((v) => v.id === venueId);
+  const openVenueId = venue?.id ?? null;
   const role = venue?.role;
   const timezone = venue?.timezone;
   // Said while rendering, before any screen below names a day: "today" is the venue's day, not this device's.
@@ -57,6 +62,15 @@ export function Dashboard() {
       setVenue(venues[0].id);
     }
   }, [venues, venueId, setVenue]);
+
+  // Another restaurant was picked: what was read of the one before is dropped, so coming back reads it fresh.
+  const queryClient = useQueryClient();
+  const lastVenue = useRef(openVenueId);
+  useEffect(() => {
+    const left = lastVenue.current;
+    lastVenue.current = openVenueId;
+    if (left && openVenueId && left !== openVenueId) forgetVenue(queryClient, left);
+  }, [openVenueId, queryClient]);
 
   const goTo = useCallback((view: ViewId, to?: string) => {
     setSection(to ?? null);
@@ -143,15 +157,16 @@ export function Dashboard() {
               <LoadError title={t("layout.dashboard.loadVenues")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
             ) : venues.length === 0 ? (
               <EmptyVenues />
-            ) : venueId ? (
-              // Keyed by screen, so each one arrives with the same short rise instead of snapping in.
-              <div key={active} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
-                {active === "agenda" && <AgendaView venueId={venueId} />}
-                {active === "floor" && <FloorView venueId={venueId} timezone={timezone} />}
-                {active === "availability" && <AvailabilityView venueId={venueId} timezone={timezone} />}
-                {active === "waitlist" && <WaitlistView venueId={venueId} />}
-                {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
-                {active === "setup" && <SetupView venueId={venueId} role={role} />}
+            ) : openVenueId ? (
+              // Keyed by screen, so each one arrives with the same short rise instead of snapping in. Keyed by
+              // restaurant too: what a screen had selected, typed or opened belongs to the restaurant it was for.
+              <div key={`${openVenueId}:${active}`} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
+                {active === "agenda" && <AgendaView venueId={openVenueId} />}
+                {active === "floor" && <FloorView venueId={openVenueId} timezone={timezone} />}
+                {active === "availability" && <AvailabilityView venueId={openVenueId} timezone={timezone} />}
+                {active === "waitlist" && <WaitlistView venueId={openVenueId} />}
+                {active === "team" && role === "admin" && <TeamView venueId={openVenueId} />}
+                {active === "setup" && <SetupView venueId={openVenueId} role={role} />}
               </div>
             ) : null}
           </main>
@@ -159,10 +174,10 @@ export function Dashboard() {
         <BottomNav
           active={active}
           onSelect={(view) => goTo(view)}
-          onAdd={venueId && role && role !== "read" ? () => setAdding(true) : undefined}
+          onAdd={openVenueId && role && role !== "read" ? () => setAdding(true) : undefined}
           onMore={() => setNavOpen(true)}
         />
-        {venueId && <QuickAdd venueId={venueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
+        {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
         <LazyAssistantDock />
       </div>
     </NavigationProvider>
