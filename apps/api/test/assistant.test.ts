@@ -349,24 +349,36 @@ describe("assistant catalog and attachments", () => {
     const first = await chat(owner, venueId, [attached("Enter these", file("text/csv", "bookings.csv", Buffer.from(csv, "utf8")))]);
     expect(first.status).toBe(200);
     expect(filesSent(model.doStreamCalls[0])).toEqual([]);
-    expect(textSent(model.doStreamCalls[0])).toEqual([`[Attached file "bookings.csv"]\n${csv}\n[End of attached file]`, "Enter these"]);
+    const [inline, words] = textSent(model.doStreamCalls[0]);
+    // The file's text sits between two lines that share a code the file's author cannot know.
+    const code = /^\[Attached file "bookings\.csv" ([0-9a-f]{12})\]\n/.exec(inline ?? "")?.[1];
+    expect(code).toBeDefined();
+    expect(inline).toBe(`[Attached file "bookings.csv" ${code}]\n${csv}\n[End of attached file ${code}]`);
+    expect(words).toBe("Enter these");
     expect(model.doStreamCalls[0]?.providerOptions).toBeUndefined();
     // The staff app's own copy of the conversation is not touched: the stream sends no file back.
     expect(first.raw).not.toContain("Peña");
 
+    // The code is the same when the conversation comes back, and another one for another message.
+    const again = await chat(owner, venueId, first.messages.concat(userMessage("And the second row?")));
+    expect(again.status).toBe(200);
+    expect(textSent(model.doStreamCalls[1])[0]).toBe(inline);
+    await chat(owner, venueId, [attached("Enter these", file("text/csv", "bookings.csv", Buffer.from(csv, "utf8")))]);
+    expect(textSent(model.doStreamCalls[2])[0]).not.toBe(inline);
+
     // Bytes that are not UTF-8 (a spreadsheet's export in another encoding) are left for the provider to read.
     const latin1 = Buffer.from("name,time,party\nPe\u00f1a,20:30,4\n", "latin1");
     await chat(owner, venueId, [attached("Enter these", file("text/csv", "bookings.csv", latin1))]);
-    expect(filesSent(model.doStreamCalls[1])).toEqual([
+    expect(filesSent(model.doStreamCalls[3])).toEqual([
       { type: "file", mediaType: "text/csv", filename: "bookings.csv", data: { type: "data", data: latin1.toString("base64") } },
     ]);
-    expect(model.doStreamCalls[1]?.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+    expect(model.doStreamCalls[3]?.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
 
     // So is a text file too long to read in full.
     const long = Buffer.from("a".repeat(MAX_ASSISTANT_INLINE_TEXT_BYTES + 1), "utf8");
     await chat(owner, venueId, [attached("Enter these", file("text/plain", "notes.txt", long))]);
-    expect(filesSent(model.doStreamCalls[2])).toHaveLength(1);
-    expect(textSent(model.doStreamCalls[2])).toEqual(["Enter these"]);
+    expect(filesSent(model.doStreamCalls[4])).toHaveLength(1);
+    expect(textSent(model.doStreamCalls[4])).toEqual(["Enter these"]);
   });
 
   it("hands the gateway a document with its name, type and bytes, asks for the wider file input, and reads its refusal", async () => {

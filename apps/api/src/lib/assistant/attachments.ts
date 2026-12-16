@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 import type { FileUIPart, UIMessage } from "ai";
 import { ASSISTANT_MAX_USER_TEXT } from "../../http/assistant-schemas";
 
@@ -87,20 +88,27 @@ function textOf(part: FileUIPart): string | null {
   }
 }
 
+// Whoever wrote a file cannot know this, so a file cannot hold the line that ends it and go on as the person's words.
+const MARKER_KEY = randomBytes(32);
+
 /**
  * The conversation as the model reads it. A small text file (CSV, plain text, JSON) becomes the text it holds, word
  * for word, because every model reads text; the staff app's copy of the conversation keeps the file. Nothing is
  * parsed, and every other file goes on as the file it is. Call it after `assistantMessageError`.
+ *
+ * The text sits between two lines that carry the same code. The code is the same each time the conversation comes
+ * back, so the provider's cache of the earlier turns still holds.
  */
 export function withTextFilesInline(messages: UIMessage[]): UIMessage[] {
   return messages.map((message) => {
     if (message.role !== "user" || message.parts.every((part) => part.type !== "file")) return message;
-    const parts = message.parts.map((part) => {
+    const parts = message.parts.map((part, index) => {
       const text = part.type === "file" ? textOf(part) : null;
       if (part.type !== "file" || text === null) return part;
       // The name is what the person's device called the file. It is quoted and cut so it reads as a name.
       const name = JSON.stringify((part.filename ?? "").slice(0, 120));
-      return { type: "text" as const, text: `[Attached file ${name}]\n${text}\n[End of attached file]` };
+      const code = createHmac("sha256", MARKER_KEY).update(`${message.id}\n${index}`).digest("hex").slice(0, 12);
+      return { type: "text" as const, text: `[Attached file ${name} ${code}]\n${text}\n[End of attached file ${code}]` };
     });
     return { ...message, parts };
   });
