@@ -276,6 +276,7 @@ export type WriteErrorCode =
   | "online_booking_limit"
   | "booking_declined"
   | "venue_not_found"
+  | "venue_not_enabled"
   | "self_service_link_invalid"
   | "self_service_closed"
   | "reservation_changed";
@@ -799,6 +800,11 @@ export async function createReservation(
   // A refusal binds a first attempt only. The key is looked up first, so a replay of a create that succeeded
   // returns the stored answer whatever the rules or the clock say now (C2, C58).
   let refusal: WriteErrorCode | null = reasons[0]?.code ?? (service ? null : "outside_hours");
+  // ADR-0030: the venue's `enabled` switch decides whether a key may add a reservation. Staff and the venue's own
+  // booking page, which has its own switch, are not held to it. It comes before the other refusals because no
+  // change to the request gets past it.
+  const byKey = input.origin?.channel === "api" || input.origin?.channel === "mcp";
+  if (byKey && !storedVenue.enabled) refusal = "venue_not_enabled";
   const autoAssign = !input.tableIds || input.tableIds.length === 0;
   if (!refusal && !autoAssign) {
     // Explicit table ids must be distinct tables of this venue (venue isolation: another venue's id is unknown).

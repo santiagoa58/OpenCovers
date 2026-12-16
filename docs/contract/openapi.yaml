@@ -307,6 +307,18 @@ paths:
         before the entry was added returns that booking. A booking without a
         usable contact, a walk-in and a seat from the waitlist are not
         checked. Availability and the explanation never consult the list.
+
+        A request made with an API key, the MCP server included, adds a
+        reservation only while the venue's `enabled` is on (C82, ADR-0030).
+        While it is off the create, the walk-in and the seat of a waitlist
+        entry fail with `venue_not_enabled` (403) for a key of any role,
+        before any other check of a well-formed request, and write nothing:
+        no reservation, guest record, idempotency key, event or email. A
+        staff session is never refused by it, and neither is the venue's own
+        booking page, which has its own switch (`venue.setOnlineBooking`).
+        A key still reads, modifies, changes the status of and cancels the
+        reservations the venue has, and a repeat of a create that succeeded
+        returns that reservation.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/idempotencyKey"
@@ -576,6 +588,10 @@ paths:
         Seating is still a walk-in now (C59, C77). For a future date staff
         book with the staff create and then remove the entry with
         `waitlist.cancel`; there is no `booked` status (ADR-0021, Q8).
+
+        With an API key it needs the venue's `enabled` on, like the create:
+        off, it fails with `venue_not_enabled` and the entry stays `waiting`
+        (C82).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/entryId"
@@ -674,6 +690,10 @@ paths:
       operationId: venue.setConfig
       summary: Update the venue configuration
       description: |
+        `enabled` lets requests made with an API key add reservations: off,
+        the default, their create, walk-in and waitlist seat fail with
+        `venue_not_enabled` (C82). It changes nothing for staff sessions or
+        for the venue's own booking page.
         Enabling the venue without a notice address fails with
         `notice_address_required`. Clearing the notice address while the
         venue is enabled fails the same way. A `phoneCountry` that is not a
@@ -4198,6 +4218,12 @@ components:
       properties:
         enabled:
           type: boolean
+          description: |
+            Whether a request made with an API key, the MCP server included,
+            may add a reservation (create, walk-in, seat of a waitlist
+            entry). Off, the default, those fail with `venue_not_enabled`.
+            Staff sessions and the venue's own booking page are not held to
+            it (C82).
         noticeAddress:
           type: string
           description: Required to enable the venue and cannot be cleared while enabled.
@@ -5328,6 +5354,7 @@ components:
         - invitation_not_found
         - invitation_redeemed
         - venue_creation_closed
+        - venue_not_enabled
         - member_not_found
         - last_admin
         - online_booking_incomplete

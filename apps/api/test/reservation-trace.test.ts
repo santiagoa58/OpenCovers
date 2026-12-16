@@ -9,7 +9,7 @@ vi.hoisted(() => {
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { events, services, tables } from "../src/db/schema";
+import { events, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
@@ -41,6 +41,8 @@ async function makeVenue(cookie: string): Promise<string> {
     body: JSON.stringify({ name: "Trace Venue" }),
   });
   const id = (await res.json()).venue.id as string;
+  // Keys book in these tests, so the venue lets them (C82).
+  await db.update(venues).set({ enabled: true, noticeAddress: "notices@example.com" }).where(eq(venues.id, id));
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values(
     ["a", "b", "c", "d"].map((n) => ({ id: `${id}-${n}`, venueId: id, name: n, seats: 4 })),

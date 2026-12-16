@@ -27,6 +27,8 @@ The key determines which venues the server can see and which tools it may call. 
 
 Create and revoke keys from the staff app under **Setup → API keys** (venue admins only).
 
+A key adds reservations only while the venue lets outside apps book: the switch **Let outside apps book** in the staff app's Settings, the venue's `enabled` setting. It is off for a new venue. Off, `reservation.create`, `reservation.walk_in` and `waitlist.seat` fail with `venue_not_enabled`; every other tool works.
+
 ## Configure a host
 
 Claude Desktop (`claude_desktop_config.json`), using the npm package:

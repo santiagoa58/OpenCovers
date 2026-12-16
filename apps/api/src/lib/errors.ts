@@ -10,6 +10,8 @@ export const ERRORS = {
   unauthorized: { status: 401, retryable: false },
   forbidden: { status: 403, retryable: false },
   venue_creation_closed: { status: 403, retryable: false },
+  // ADR-0030: the venue's `enabled` is off, so a key cannot add a reservation. Staff and the booking page still can.
+  venue_not_enabled: { status: 403, retryable: false },
   reservation_not_found: { status: 404, retryable: false },
   waitlist_entry_not_found: { status: 404, retryable: false },
   venue_not_found: { status: 404, retryable: false },

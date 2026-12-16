@@ -10,7 +10,8 @@ export function registerVenueTools(server: McpServer) {
     "venue.getConfig",
     {
       title: "Get venue config",
-      description: "Read whether a venue accepts reservations and its notice address.",
+      description:
+        "Read the venue configuration. enabled says whether a request made with an API key, this server included, may add reservations (create, walk-in, waitlist seat). Also returns the notice address and the booking settings.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({ venueId: z.string() }),
     },
@@ -28,7 +29,7 @@ export function registerVenueTools(server: McpServer) {
     {
       title: "Set venue config",
       description:
-        "Enable or disable reservations and set the notice address. Enabling requires a notice address. Takes no idempotency key. A retry with the same values sets the same configuration.",
+        "Set the venue configuration. enabled lets requests made with an API key, this server included, add reservations: off, their create, walk-in and waitlist seat are refused. Staff and the venue's own booking page are not affected. Turning it on requires a notice address. Takes no idempotency key. A retry with the same values sets the same configuration.",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),

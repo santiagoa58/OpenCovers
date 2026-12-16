@@ -40,6 +40,7 @@ The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assista
 - `unauthorized`: the caller is not authenticated. Not retryable.
 - `forbidden`: the caller is authenticated but lacks the role for the operation, or made a write with a session cookie from an `Origin` the instance does not trust (`BETTER_AUTH_URL`, `TRUSTED_ORIGINS`). Not retryable.
 - `venue_creation_closed`: the instance does not let this account create a venue. Under `SIGNUP=first-user` and `SIGNUP=closed` only the owner may, so any other account, an invited one included, gets it with `403`. It is not `forbidden`, which is about a role in an existing venue. Nothing is created. Not retryable.
+- `venue_not_enabled`: the venue's `enabled` is off, so a request made with an API key cannot add a reservation. Create, walk-in and the seat of a waitlist entry only, and only for a key: a staff session and the venue's own booking page are never refused by it. `403`. Nothing is written, whatever else is wrong with the request. An admin turns `enabled` on in the venue configuration, which needs a notice address (C6). Changing the request does not help (C82, [ADR-0030](../adr/0030-table-removal-and-outside-booking.md)). Not retryable.
 
 ## Rate limiting
 
