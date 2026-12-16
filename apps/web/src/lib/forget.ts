@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useFloorDraftStore } from "@/components/setup/floor-draft";
 import { flushDeferred, resetDeferred } from "@/lib/deferred";
 import { authClient } from "@/lib/auth-client";
+import { errorMessage } from "@/lib/error-message";
 import { t } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { useAssistantStore } from "@/stores/assistant-store";
@@ -39,9 +40,17 @@ export function forgetVenue(queryClient: QueryClient, venueId: string): void {
 
 /**
  * Sign out from the menu. A change that waits for Undo is sent first, while the person may still send it: after the
- * sign-out the server would refuse it, and the reservation they cancelled would still be there.
+ * sign-out the server would refuse it, and the reservation they cancelled would still be there. A sign-out that did
+ * not happen is said, because on a shared device the person must not walk away believing it did.
  */
 export async function signOut(): Promise<void> {
   await flushDeferred();
-  await authClient.signOut();
+  let failure: unknown;
+  try {
+    // The client answers `{ error }` when the server refuses, and throws when no answer comes back at all.
+    failure = (await authClient.signOut())?.error;
+  } catch (error) {
+    failure = error;
+  }
+  if (failure) toast.error(errorMessage(failure, t("layout.topbar.signOutFailed")));
 }

@@ -6,6 +6,8 @@ vi.mock("@/lib/auth-client", () => ({ authClient: auth }));
 
 import { defer, isDeferred, setUndoWindow } from "./deferred";
 import { forgetVenue, signOut } from "./forget";
+import { toast } from "./toast";
+import { toast as sonner } from "sonner";
 
 describe("signing out from the menu", () => {
   let previous: number;
@@ -44,6 +46,38 @@ describe("signing out from the menu", () => {
     await signOut();
     expect(onFailed).toHaveBeenCalledOnce();
     expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a sign-out that did not happen", () => {
+  // In braces: a function returned from `beforeEach` is run as its cleanup, and `mockReset` returns the mock.
+  beforeEach(() => {
+    auth.signOut.mockReset();
+  });
+  afterEach(() => void sonner.dismiss());
+
+  it("is said, with what to check, when nothing answered", async () => {
+    const error = vi.spyOn(toast, "error");
+    auth.signOut.mockRejectedValue(new TypeError("Failed to fetch"));
+    await signOut();
+    expect(error).toHaveBeenCalledWith("Couldn't sign you out. Check your connection and try again.");
+    error.mockRestore();
+  });
+
+  it("is said when the sign-in service refuses", async () => {
+    const error = vi.spyOn(toast, "error");
+    auth.signOut.mockResolvedValue({ error: { status: 500 } } as never);
+    await signOut();
+    expect(error).toHaveBeenCalledWith("Couldn't sign you out. Try again in a moment.");
+    error.mockRestore();
+  });
+
+  it("says nothing when it worked", async () => {
+    const error = vi.spyOn(toast, "error");
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null } as never);
+    await signOut();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });
 
