@@ -430,6 +430,21 @@ describe("catalog copy", () => {
     }
   });
 
+  it.each(Object.keys(EMAIL_CATALOGS))("%s has no exclamation mark, no semicolon and no invisible space", (locale) => {
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+      expect(text, id).not.toMatch(/[!¡;]/);
+      // A no-break space would reach the plain-text part, which mail clients show as typed.
+      expect(text, id).not.toMatch(/[\u00a0\u2007\u200b-\u200d\u202f\ufeff]/u);
+    }
+  });
+
+  it.each(Object.keys(EMAIL_CATALOGS))("%s ends with a full stop exactly where es does: sentences do, labels and subjects do not", (locale) => {
+    const es = EMAIL_CATALOGS.es!;
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+      expect(text.endsWith("."), `${id}: ${text}`).toBe(es[id as keyof typeof es].endsWith("."));
+    }
+  });
+
   it("writes Spanish with its accents", () => {
     const es = Object.values(EMAIL_CATALOGS.es!).join("\n");
     for (const wrong of [/\bDia\b/, /\bAnadir\b/, /\bCancelacion\b/, /pedido tu,/, /\bConfirmacion\b/, /\bTelefono\b/, /\bDonde\b/]) {

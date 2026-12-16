@@ -507,10 +507,14 @@ describe("C70 consent, contact and the join email", () => {
     const none = nextContact();
     const { token: frToken } = await joined(v, { guest: { name: "Ana", contact: none } });
     await settle();
-    // Only the es catalog ships, so both texts are es; the links carry the requested language.
+    // The join's language writes the text and the link; without one, the venue's does.
     expect(mailTo(en)[0]!.text).toContain(`/r/waitlist?lang=en#${enToken}`);
     expect(mailTo(none)[0]!.text).toContain(`/r/waitlist?lang=fr#${frToken}`);
-    expect(mailTo(en)[0]!.text).toContain("lista de espera");
+    expect(mailTo(en)[0]!.text).toContain("You're on the waitlist");
+    expect(mailTo(en)[0]!.subject).toContain("You're on the waitlist at");
+    expect(mailTo(none)[0]!.text).toContain("Vous êtes sur la liste d'attente");
+    expect(mailTo(none)[0]!.subject).toContain("Sur liste d'attente chez");
+    for (const m of [mailTo(en)[0]!, mailTo(none)[0]!]) expect(m.text).not.toContain("lista de espera");
     // The entry stores no language.
     expect(Object.keys((await db.select().from(waitlist).limit(1))[0]!)).not.toContain("locale");
   });
