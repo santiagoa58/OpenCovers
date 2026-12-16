@@ -114,7 +114,7 @@ describe("invitation redeem flow", () => {
     const user = userEvent.setup();
     renderWithApp(<App inviteToken={TOKEN} />);
 
-    await user.click(screen.getByRole("button", { name: "Join" }));
+    await user.click(screen.getByRole("button", { name: "Join restaurant" }));
 
     expect(await screen.findByText("dashboard")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/invitations/redeem")[0].body).toEqual({ token: TOKEN });
@@ -129,7 +129,7 @@ describe("invitation redeem flow", () => {
     const user = userEvent.setup();
     renderWithApp(<App inviteToken={TOKEN} />);
 
-    await user.click(screen.getByRole("button", { name: "Join" }));
+    await user.click(screen.getByRole("button", { name: "Join restaurant" }));
 
     expect(
       await screen.findByText("This invitation link is not valid. Ask for a new one."),
@@ -150,7 +150,7 @@ describe("invitation link check", () => {
     renderWithApp(<App inviteToken={TOKEN} />);
     expect(await screen.findByLabelText("Name")).toBeInTheDocument();
     await waitFor(() => expect(api.calls("POST", "/v1/invitations/check")[0]?.body).toEqual({ token: TOKEN }));
-    expect(screen.queryByText("This invitation does not work")).not.toBeInTheDocument();
+    expect(screen.queryByText("This invitation doesn't work")).not.toBeInTheDocument();
   });
 
   it("says a link that no longer works does not, instead of showing a sign-up that would be refused", async () => {
@@ -158,8 +158,8 @@ describe("invitation link check", () => {
     const user = userEvent.setup();
     renderWithApp(<App inviteToken={TOKEN} />);
 
-    expect(await screen.findByText("This invitation does not work")).toBeInTheDocument();
-    expect(screen.getByText(/Ask whoever invited you for a new one/)).toBeInTheDocument();
+    expect(await screen.findByText("This invitation doesn't work")).toBeInTheDocument();
+    expect(screen.getByText(/Ask the person who invited you for a new link/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 
@@ -173,9 +173,9 @@ describe("invitation link check", () => {
     const user = userEvent.setup();
     renderWithApp(<App inviteToken={TOKEN} />);
 
-    expect(await screen.findByText("This invitation does not work")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Join" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("This invitation doesn't work")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Join restaurant" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to OpenCovers" }));
     expect(await screen.findByText("dashboard")).toBeInTheDocument();
   });
 
@@ -184,7 +184,7 @@ describe("invitation link check", () => {
     renderWithApp(<App inviteToken={TOKEN} />);
     expect(await screen.findByLabelText("Name")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText("This invitation does not work")).not.toBeInTheDocument();
+    expect(screen.queryByText("This invitation doesn't work")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
   });
 

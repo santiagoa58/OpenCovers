@@ -14,12 +14,12 @@ describe("AuthScreen", () => {
     const user = userEvent.setup();
     renderWithApp(<AuthScreen />);
     expect(await screen.findByText("Welcome back")).toBeInTheDocument();
-    expect(screen.getByText("Sign in to manage your venue's reservations.")).toBeInTheDocument();
+    expect(screen.getByText("Sign in to manage your restaurant's reservations.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Sign up" }));
     expect(screen.getByText("Create your account")).toBeInTheDocument();
     expect(screen.queryByText("Welcome back")).not.toBeInTheDocument();
-    expect(screen.queryByText("Sign in to manage your venue's reservations.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sign in to manage your restaurant's reservations.")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Sign in" }));
     expect(screen.getByText("Welcome back")).toBeInTheDocument();

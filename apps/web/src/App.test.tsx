@@ -19,13 +19,13 @@ describe("App", () => {
   it("shows the sign-in screen when nobody is signed in and the server answered", () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "OpenCovers" })).toBeInTheDocument();
-    expect(screen.queryByText("We can't reach the server")).not.toBeInTheDocument();
+    expect(screen.queryByText("Can't connect to OpenCovers")).not.toBeInTheDocument();
   });
 
   it("says the server cannot be reached, instead of showing sign-in, when the session could not be read", () => {
     session.current = { data: null, isPending: false, error: {}, refetch: vi.fn() };
     render(<App />);
-    expect(screen.getByRole("alert")).toHaveTextContent("We can't reach the server");
+    expect(screen.getByRole("alert")).toHaveTextContent("Can't connect to OpenCovers");
     expect(screen.getByRole("main")).toContainElement(screen.getByRole("alert"));
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();

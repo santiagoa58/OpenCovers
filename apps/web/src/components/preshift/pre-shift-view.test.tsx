@@ -164,7 +164,7 @@ describe("PreShiftView", () => {
         }]}
       />,
     );
-    expect(await screen.findByText("Could not load reservation details")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load reservation details.")).toBeInTheDocument();
     expect(screen.queryByText("No matching reservations")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
     expect(api.calls("GET", "/v1/venues/v1/reservations/missing")).toHaveLength(1);

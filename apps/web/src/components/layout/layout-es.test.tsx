@@ -10,7 +10,7 @@ describe("Layout in Spanish", () => {
 
   it("names the sidebar entries in Spanish", () => {
     renderWithApp(<Sidebar active="agenda" onSelect={() => {}} role="admin" />);
-    for (const name of ["Plano de sala", "Disponibilidad", "Lista de espera", "Ajustes", "Equipo"]) {
+    for (const name of ["Sala", "Disponibilidad", "Lista de espera", "Ajustes", "Equipo"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.getByRole("button", { name: "Contraer barra lateral" })).toBeInTheDocument();

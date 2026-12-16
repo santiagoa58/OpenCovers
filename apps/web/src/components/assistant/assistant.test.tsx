@@ -146,7 +146,7 @@ describe("the assistant panel", () => {
     mockServer({ enabled: false });
     renderWithApp(<AssistantDock />);
 
-    expect(await screen.findByText("The assistant is not set up")).toBeInTheDocument();
+    expect(await screen.findByText("The assistant isn't turned on")).toBeInTheDocument();
     expect(screen.getByText(/AI_GATEWAY_API_KEY/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
@@ -156,12 +156,12 @@ describe("the assistant panel", () => {
     renderWithApp(<AssistantDock />);
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Who is arriving in the next hour?" }));
+    await user.click(await screen.findByRole("button", { name: "Who's arriving in the next hour?" }));
 
     await waitFor(() => expect(server.chats()).toHaveLength(1));
     const body = server.chats()[0].body as { locale: string; timeFormat: string; messages: { role: string; parts: { text?: string }[] }[] };
     expect(body).toMatchObject({ locale: "en", timeFormat: "24h" });
-    expect(body.messages.at(-1)).toMatchObject({ role: "user", parts: [{ type: "text", text: "Who is arriving in the next hour?" }] });
+    expect(body.messages.at(-1)).toMatchObject({ role: "user", parts: [{ type: "text", text: "Who's arriving in the next hour?" }] });
   });
 
   it("is not there for a member who can only read", async () => {
@@ -216,7 +216,7 @@ describe("a change the assistant proposes", () => {
     expect(within(card).getByRole("button", { name: "Apply" })).toBeEnabled();
     expect(within(card).getByRole("button", { name: "Dismiss" })).toBeEnabled();
     // What still waits is counted where the person writes, so it is not lost up the conversation.
-    expect(within(screen.getByTestId("assistant-waiting")).getByText("1 change waits for you")).toBeInTheDocument();
+    expect(within(screen.getByTestId("assistant-waiting")).getByText("1 change waiting for you")).toBeInTheDocument();
     // The lookup is one quiet line.
     expect(screen.getByText("Checked the tables")).toBeInTheDocument();
     // Nothing was written, and no second request was made.
@@ -267,7 +267,7 @@ describe("a change the assistant proposes", () => {
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { id: "a1", approved: false } });
-    expect(await screen.findByText("Not applied · dismissed")).toBeInTheDocument();
+    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     expect(await screen.findByText("Left as it was.")).toBeInTheDocument();
@@ -284,7 +284,7 @@ describe("a change the assistant proposes", () => {
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "output-denied", approval: { approved: false } });
-    expect(await screen.findByText("Not applied · dismissed")).toBeInTheDocument();
+    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
   });
 });
 
@@ -346,7 +346,7 @@ describe("a cancellation the assistant proposes", () => {
     await user.click(within(card).getByRole("button", { name: "Apply" }));
 
     expect(await screen.findByText("Cancelling in a moment…")).toBeInTheDocument();
-    expect(screen.getByText("Not sent yet. Undo keeps the reservation.")).toBeInTheDocument();
+    expect(screen.getByText("Not cancelled yet. Undo to keep the reservation.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("assistant-waiting")).not.toBeInTheDocument();
     expect(server.chats()).toHaveLength(1);
@@ -374,7 +374,7 @@ describe("a cancellation the assistant proposes", () => {
     expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { id: "a1", approved: true } });
     expect(await screen.findByText("Reservation cancelled")).toBeInTheDocument();
     expect(screen.getByText("Applied")).toBeInTheDocument();
-    expect(screen.getByText("Final. To bring the guest back, make a new booking.")).toBeInTheDocument();
+    expect(screen.getByText("Final. To bring the guest back, make a new reservation.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 
@@ -414,7 +414,7 @@ describe("a cancellation the assistant proposes", () => {
 
     // Closing sent nothing: the window the card promised is still open, and Undo is on the screen.
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
-    expect(screen.getByText("Not sent yet. Undo keeps the reservation.")).toBeInTheDocument();
+    expect(screen.getByText("Not cancelled yet. Undo to keep the reservation.")).toBeInTheDocument();
     expect(server.chats()).toHaveLength(1);
 
     await waitFor(() => expect(server.chats()).toHaveLength(2));
@@ -434,7 +434,7 @@ describe("a cancellation the assistant proposes", () => {
     act(() => useAssistantStore.setState({ open: false }));
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Not cancelled. The reservation is kept.")).toBeInTheDocument();
+    expect(await screen.findByText("Reservation kept")).toBeInTheDocument();
     act(() => useAssistantStore.setState({ open: true }));
     const again = await screen.findByRole("region", { name: "Cancel reservation" });
     expect(within(again).getByRole("button", { name: "Apply" })).toBeEnabled();

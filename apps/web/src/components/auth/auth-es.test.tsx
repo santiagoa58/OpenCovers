@@ -38,7 +38,7 @@ describe("Sign-in in Spanish", () => {
     renderWithApp(<AuthScreen />);
     await screen.findByLabelText("Contraseña");
     await user.click(screen.getAllByRole("button", { name: "Iniciar sesión" })[0]);
-    expect(await screen.findByText("El email es obligatorio.")).toBeInTheDocument();
+    expect(await screen.findByText("Escribe tu email.")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Email"), "a@example.com");
     await user.type(screen.getByLabelText("Contraseña"), "hunter2hunter2");
@@ -48,7 +48,7 @@ describe("Sign-in in Spanish", () => {
 
   it("says the server cannot be reached in Spanish", () => {
     renderWithApp(<ServerUnreachable onRetry={() => {}} />);
-    expect(screen.getByText("No podemos conectar con el servidor")).toBeInTheDocument();
+    expect(screen.getByText("No se puede conectar con OpenCovers")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
     expect(screen.queryByText("Try again")).not.toBeInTheDocument();
   });

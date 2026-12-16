@@ -32,7 +32,7 @@ describe("ServerBanner", () => {
     await expect(
       queryClient.fetchQuery({ queryKey: ["a"], queryFn: () => Promise.reject(new TypeError("Failed to fetch")), retry: false }),
     ).rejects.toThrow();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't connect to OpenCovers");
 
     await queryClient.fetchQuery({ queryKey: ["b"], queryFn: () => Promise.resolve(1) });
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
