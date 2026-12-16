@@ -1,5 +1,6 @@
 import { ChevronRightIcon, StarIcon } from "lucide-react";
 import { cn } from "cn";
+import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { useT } from "@/i18n";
@@ -71,10 +72,7 @@ export function PreShiftRowView({
               {t("preshift.large", { count: reservation.partySize })}
             </Pill>
           ) : (
-            <span className="text-sm tabular-nums">
-              <span className="sr-only">{t("common.partyOf", { count: reservation.partySize })}</span>
-              <span aria-hidden="true">{reservation.partySize}</span>
-            </span>
+            <PartySize count={reservation.partySize} className="text-sm" />
           )}
         </div>
         <div className="text-sm">

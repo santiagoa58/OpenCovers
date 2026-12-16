@@ -3,9 +3,10 @@ import { errorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
+import { Seats } from "@/components/form-parts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
@@ -471,11 +472,7 @@ function TablesSection({ venueId }: { venueId: string }) {
                     <li key={tb.id} className="flex items-center justify-between gap-2 rounded-lg border bg-background py-1.5 pr-1 pl-3 max-2xs:flex-wrap">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="truncate font-medium">{tb.name}</span>
-                        <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">
-                          <UsersIcon className="size-4" aria-hidden="true" />
-                          <span aria-hidden="true">{tb.seats}</span>
-                          <span className="sr-only">{t("common.seats", { count: tb.seats })}</span>
-                        </span>
+                        <Seats count={tb.seats} className="text-sm text-muted-foreground" />
                       </div>
                       <RowActions
                         label={tb.name}

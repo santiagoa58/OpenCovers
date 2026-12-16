@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConsentSelect } from "@/components/reservation/consent-select";
-import { FieldMessage, FormSection, Seats, StickyFooter } from "@/components/reservation/form-parts";
+import { FieldMessage, FormSection, Seats, StickyFooter } from "@/components/form-parts";
 import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservation/refusal";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useTables } from "@/hooks/use-tables";

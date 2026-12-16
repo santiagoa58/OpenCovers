@@ -1,6 +1,7 @@
 import { TableTags } from "@/components/table-tags";
 import { cn } from "cn";
-import { ArmchairIcon, CheckCheckIcon, UsersIcon } from "lucide-react";
+import { ArmchairIcon, CheckCheckIcon } from "lucide-react";
+import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -199,11 +200,7 @@ function Row({
           </button>
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <UsersIcon className="size-3.5" aria-hidden="true" />
-            <span className="sr-only">{t("common.partyOf", { count: r.partySize })}</span>
-            <span aria-hidden="true">{r.partySize}</span>
-          </span>
+          <PartySize count={r.partySize} />
           {tables.length > 0 ? (
             <TableTags names={tables.map((id) => tableNames.get(id) ?? id)} />
           ) : (

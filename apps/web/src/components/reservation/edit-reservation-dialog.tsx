@@ -9,7 +9,7 @@ import { DateField } from "@/components/ui/date-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { TimeField } from "@/components/time-field";
-import { FieldMessage, FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import {

@@ -1,4 +1,5 @@
-import { CalendarPlusIcon, ChevronRightIcon, UserRoundCheckIcon, UsersIcon } from "lucide-react";
+import { CalendarPlusIcon, ChevronRightIcon, UserRoundCheckIcon } from "lucide-react";
+import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import {
   Dialog,
@@ -92,10 +93,7 @@ export function FreeTableDialog({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{name}</span>
                         <span className="flex flex-wrap items-center gap-x-2 text-xs font-normal text-muted-foreground">
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <UsersIcon className="size-3.5" aria-hidden="true" />
-                            {r.partySize}
-                          </span>
+                          <PartySize count={r.partySize} />
                           <span className="truncate">
                             {held.length > 0
                               ? t("floor.freeTable.nowAt", { tables: held.map((id) => tableNames.get(id) ?? id).join(", ") })

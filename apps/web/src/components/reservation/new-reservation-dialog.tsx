@@ -14,7 +14,7 @@ import { DateField } from "@/components/ui/date-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FieldMessage, FormSection, StickyFooter } from "@/components/reservation/form-parts";
+import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
 import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservation/refusal";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";

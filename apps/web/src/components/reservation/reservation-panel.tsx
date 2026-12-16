@@ -20,7 +20,7 @@ import { CancelReservationDialog } from "@/components/reservation/cancel-reserva
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
-import { FormSection, Seats } from "@/components/reservation/form-parts";
+import { FormSection, Seats } from "@/components/form-parts";
 import { seatsOf, TablePicker } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
+import { Seats } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -351,7 +352,7 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                     <span className="sr-only">{t("floor.draft.table", { name: table.name, seats: table.seats })}</span>
                     <span className="flex items-center justify-between gap-2" aria-hidden>
                       <span className="truncate text-sm font-semibold">{table.name}</span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"><UsersIcon className="size-3.5" />{table.seats}</span>
+                      <Seats count={table.seats} className="text-xs text-muted-foreground" />
                     </span>
                     {conflict && <span className="block text-xs font-medium text-destructive">{t("floor.draft.conflictTable")}</span>}
                     {occupants.length ? occupants.map(row => (

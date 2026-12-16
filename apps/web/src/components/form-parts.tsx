@@ -4,18 +4,32 @@ import { cn } from "cn";
 import { useT } from "@/i18n";
 
 /**
+ * A number of people, the same wherever it shows: the icon, the number, and what the number is in words for a
+ * screen reader. The icon follows the size of the text around it.
+ */
+function Headcount({ slot, count, spoken, className }: { slot: string; count: number; spoken: string; className?: string }) {
+  return (
+    <span data-slot={slot} className={cn("inline-flex shrink-0 items-center gap-1 tabular-nums", className)}>
+      <UsersIcon aria-hidden="true" className="size-[1.15em] shrink-0" />
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{spoken}</span>
+    </span>
+  );
+}
+
+/**
  * How many people a table seats: an icon and the number, read out as "4 seats". A bare number next to a table's
  * name reads as part of the name ("Bar 1 2"), so a seat count is never shown without the icon.
  */
 export function Seats({ count, className }: { count: number; className?: string }) {
   const t = useT();
-  return (
-    <span data-slot="seats" className={cn("inline-flex shrink-0 items-center gap-1 tabular-nums", className)}>
-      <UsersIcon aria-hidden="true" className="size-3.5" />
-      <span aria-hidden="true">{count}</span>
-      <span className="sr-only">{t("common.seats", { count })}</span>
-    </span>
-  );
+  return <Headcount slot="seats" count={count} spoken={t("common.seats", { count })} className={className} />;
+}
+
+/** How many guests a party is: the same icon and number, read out as "Party of 4". */
+export function PartySize({ count, className }: { count: number; className?: string }) {
+  const t = useT();
+  return <Headcount slot="party-size" count={count} spoken={t("common.partyOf", { count })} className={className} />;
 }
 
 /** One step of a form ("When", "Table", "Guest"): a heading, an optional word on its right, and its fields. */

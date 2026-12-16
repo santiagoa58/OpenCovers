@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CheckIcon, CircleAlertIcon, ClockIcon, SparklesIcon } from "lucide-react";
-import { Seats } from "@/components/reservation/form-parts";
+import { Seats } from "@/components/form-parts";
 import { useT } from "@/i18n";
 import type { Table, TableAvailability } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";

@@ -1,6 +1,7 @@
 import { TableTags } from "@/components/table-tags";
 import { cn } from "cn";
-import { ArmchairIcon, CheckCheckIcon, MoreHorizontalIcon, UsersIcon } from "lucide-react";
+import { ArmchairIcon, CheckCheckIcon, MoreHorizontalIcon } from "lucide-react";
+import { PartySize } from "@/components/form-parts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -169,11 +170,7 @@ export function ReservationRow({
         </DropdownMenu>
       </div>
       <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents">
-        <span className="inline-flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
-          <UsersIcon className="size-4" aria-hidden="true" />
-          <span className="sr-only">{t("common.partyOf", { count: reservation.partySize })}</span>
-          <span aria-hidden="true">{reservation.partySize}</span>
-        </span>
+        <PartySize count={reservation.partySize} className="gap-1.5 text-sm text-muted-foreground" />
         <span className="text-sm">
           <ReservationTables tableIds={tableIds} tableNames={tableNames} canAssign={canAssign} />
         </span>

@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FieldMessage } from "@/components/reservation/form-parts";
+import { FieldMessage } from "@/components/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useTables } from "@/hooks/use-tables";
 import { t as say, useT } from "@/i18n";
