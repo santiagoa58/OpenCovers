@@ -1986,11 +1986,16 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, pdf]
+                      required: [id, name, documents]
                       properties:
                         id: { type: string }
                         name: { type: string }
-                        pdf: { type: boolean, description: Whether the model takes a PDF as an attachment }
+                        documents:
+                          type: boolean
+                          description: |
+                            Whether the model reads documents as attachments
+                            (PDF, spreadsheets, text documents), besides the
+                            images every offered model reads.
                   defaultModel: { type: [string, "null"] }
                   maxAttachmentBytes: { type: integer }
         default:
@@ -2030,15 +2035,25 @@ paths:
         The body is strict. `messages` are UI messages of the Vercel AI SDK
         (`id`, `role` of `user` or `assistant`, and `parts`), at most 60. A
         staff message holds up to 4000 characters of text and may include inline
-        image or model-supported PDF `file` parts. The conversation allows 8 MB
-        of decoded attachments and a 12 MB request body. External file URLs are
-        refused. A `system` message, an unknown field or a malformed part fails
-        with `invalid_request`. The body takes no venue id.
+        `file` parts: an image of any `image/*` type and, when the selected
+        model reads documents, a PDF, a Word, Excel or PowerPoint file, an
+        OpenDocument text, RTF, JSON or any `text/*` type such as CSV. A file
+        of any other type, or one whose `mediaType` differs from the type in
+        its data URL, fails with `assistant_attachment_invalid`. The
+        conversation allows 8 MB of decoded attachments and a 12 MB request
+        body. External file URLs are refused. The server parses no file: a
+        UTF-8 text file of up to 256 KB reaches the model as the text it holds,
+        and every other file as the file supplied. A `system` message, an
+        unknown field or a malformed part fails with `invalid_request`. The
+        body takes no venue id.
 
         The answer is a UI message stream of the Vercel AI SDK: server-sent
         events of JSON chunks, with the header
         `x-vercel-ai-ui-message-stream: v1`. Its chunks are that protocol's
-        and are not specified further here.
+        and are not specified further here, except the text of its `error`
+        chunk when the model call fails: `assistant_file_refused` when the
+        provider turned the request down and the message being answered
+        carries a file, and `assistant_error` otherwise.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
