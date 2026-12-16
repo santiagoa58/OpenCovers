@@ -12,7 +12,7 @@ import {
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { assistantMessageError, MAX_ASSISTANT_ATTACHMENT_BYTES, MAX_ASSISTANT_BODY } from "../lib/assistant/attachments";
-import { assistantCatalog, defaultAssistantModel } from "../lib/assistant/catalog";
+import { ASSISTANT_MODELS, defaultAssistantModel } from "../lib/assistant/catalog";
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
@@ -34,12 +34,10 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
   app.get("/v1/venues/:venueId/assistant", staffSessionOnly, (c) => c.json({ enabled: assistantEnabled() }));
   app.get("/v1/venues/:venueId/assistant/models", staffSessionOnly, async (c) => {
     if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
-    const models = await assistantCatalog().catch(() => null);
-    if (!models) return sendError(c, "transient");
     c.header("Cache-Control", "no-store");
     return c.json({
-      models: models.map(({ id, name, input, output, pdf }) => ({ id, name, input, output, pdf })),
-      defaultModel: defaultAssistantModel(models)?.id ?? null,
+      models: ASSISTANT_MODELS.map(({ id, name, pdf }) => ({ id, name, pdf })),
+      defaultModel: defaultAssistantModel()?.id ?? null,
       maxAttachmentBytes: MAX_ASSISTANT_ATTACHMENT_BYTES,
     });
   });
@@ -59,10 +57,8 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date });
     const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
     if (!validated.success) return sendError(c, "invalid_request");
-    const models = await assistantCatalog().catch(() => null);
-    if (!models) return sendError(c, "transient");
     const selected = parsed.data.model;
-    const choice = selected ? models.find((entry) => entry.id === selected) : defaultAssistantModel(models);
+    const choice = selected ? ASSISTANT_MODELS.find((entry) => entry.id === selected) : defaultAssistantModel();
     if (!choice) return sendError(c, "assistant_model_unavailable");
     const messages = validated.data;
     const invalid = assistantMessageError(messages, choice.pdf);

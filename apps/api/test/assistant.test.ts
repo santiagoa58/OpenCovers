@@ -8,7 +8,7 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { assistantAuth, assistantModel, setAssistantModel } from "../src/lib/assistant/model";
-import { ASSISTANT_MODELS, defaultAssistantModel, eligibleAssistantModels } from "../src/lib/assistant/catalog";
+import { ASSISTANT_MODELS, defaultAssistantModel } from "../src/lib/assistant/catalog";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, READ_TOOLS, WRITE_TOOLS } from "../src/lib/assistant/tools";
 import { nameMatches } from "../src/lib/assistant/views";
@@ -20,12 +20,7 @@ const DATE = saturdayAhead();
 const PHONE = "+34600111222";
 const EMAIL = "ana.contact@example.com";
 
-const CATALOG_URL = "https://ai-gateway.vercel.sh/v1/models";
-const STANDARD = {
-  id: ASSISTANT_MODELS[0], name: "Example vision", type: "language", tags: ["tool-use", "structured-output", "vision"],
-  modalities: { input: ["text", "image", "pdf"], output: ["text"] },
-  pricing: { input: "0.00000010", output: "0.0000005" },
-};
+const STANDARD = ASSISTANT_MODELS[0];
 
 interface Account {
   id: string;
@@ -187,15 +182,7 @@ beforeEach(async () => {
   venueId = await makeVenue(owner, "Casa Ana");
 });
 
-beforeEach(() => {
-  const original = globalThis.fetch;
-  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => String(input) === CATALOG_URL
-    ? Promise.resolve(Response.json({ data: [STANDARD] }))
-    : original(input, init));
-});
-
 afterEach(() => {
-  vi.unstubAllGlobals();
   setAssistantModel(null);
 });
 
@@ -223,40 +210,41 @@ describe("assistant availability", () => {
 });
 
 describe("assistant catalog and attachments", () => {
-  it("offers only the listed models the gateway serves, in the list's order, and defaults to the first", () => {
-    const [first, second] = ["openai/first", "openai/second"];
-    const entry = (id: string) => ({ ...STANDARD, id });
-    const models = eligibleAssistantModels([
-      // A higher price than the old $1 cap: the list decides, not the price.
-      { ...entry(second), pricing: { input: "0.000004", output: "0.000015", output_tiers: [{ cost: "0.00002" }] } },
-      entry(first), entry("openai/unlisted"), entry("other/first"),
-    ], [first, second, "openai/retired"]);
-    expect(models.map(({ id }) => id)).toEqual([first, second]);
-    expect(models[1]).toMatchObject({ input: 4, output: 20 });
-    expect(defaultAssistantModel(models, undefined)?.id).toBe(first);
-    expect(defaultAssistantModel(models, "openai/retired")?.id).toBe(first);
-    expect(defaultAssistantModel(models, second)?.id).toBe(second);
-    // The first of the list is gone from the gateway: the next one becomes the default.
-    expect(defaultAssistantModel(eligibleAssistantModels([entry(second)], [first, second]), undefined)?.id).toBe(second);
-    // A listed model that cannot do what the chat needs is left out.
-    expect(eligibleAssistantModels([
-      { ...entry(first), tags: ["vision", "tool-use"] },
-      { ...entry(second), modalities: { input: ["text"], output: ["text"] } },
-      { ...entry(first), pricing: { input: "", output: "0.0000005" } },
-    ], [first, second])).toEqual([]);
+  it("offers a fixed list with GPT-6.1 Terra first, so it is the default", () => {
+    expect(ASSISTANT_MODELS.map(({ id }) => id)).toEqual(["openai/gpt-6.1-terra", "openai/gpt-6-luna", "openai/gpt-6.2-sol"]);
+    expect(new Set(ASSISTANT_MODELS.map(({ id }) => id)).size).toBe(ASSISTANT_MODELS.length);
+    expect(ASSISTANT_MODELS.every(({ id, name }) => /^openai\/[a-z0-9._-]+$/.test(id) && name.length > 0)).toBe(true);
+    expect(defaultAssistantModel(ASSISTANT_MODELS, undefined)?.id).toBe("openai/gpt-6.1-terra");
+    // ASSISTANT_MODEL may prefer another model of the list; a name outside it is ignored.
+    expect(defaultAssistantModel(ASSISTANT_MODELS, "openai/gpt-6-luna")?.id).toBe("openai/gpt-6-luna");
+    expect(defaultAssistantModel(ASSISTANT_MODELS, "openai/gpt-5-nano")?.id).toBe("openai/gpt-6.1-terra");
   });
 
-  it("ships with GPT-6.1 Terra first, so it is the default", () => {
-    expect(ASSISTANT_MODELS[0]).toBe("openai/gpt-6.1-terra");
-    expect(new Set(ASSISTANT_MODELS).size).toBe(ASSISTANT_MODELS.length);
-    expect(ASSISTANT_MODELS.every((id) => /^openai\/[a-z0-9._-]+$/.test(id) && !id.endsWith("-batch"))).toBe(true);
+  it("answers the list without asking the gateway", async () => {
+    setAssistantModel(scripted({ text: "Hi" }));
+    const asked: string[] = [];
+    const original = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(String(input));
+      return original(input, init);
+    });
+    try {
+      const listed = await send(owner, "GET", `/v1/venues/${venueId}/assistant/models`);
+      expect(listed.status).toBe(200);
+      expect((await listed.json()).models).toEqual(ASSISTANT_MODELS.map(({ id, name, pdf }) => ({ id, name, pdf })));
+      expect(asked.filter((url) => url.includes("ai-gateway.vercel.sh"))).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("exposes one catalog and refuses a model outside it before streaming", async () => {
     setAssistantModel(scripted({ text: "Hi" }));
     const catalogResponse = await send(owner, "GET", `/v1/venues/${venueId}/assistant/models`);
     expect(catalogResponse.status).toBe(200);
-    expect(await catalogResponse.json()).toMatchObject({ defaultModel: STANDARD.id, models: [{ id: STANDARD.id, pdf: true }] });
+    const catalog = await catalogResponse.json();
+    expect(catalog.defaultModel).toBe(STANDARD.id);
+    expect(catalog.models[0]).toEqual({ id: STANDARD.id, name: STANDARD.name, pdf: true });
     const rejected = await send(owner, "POST", `/v1/venues/${venueId}/assistant/chat`, { model: "openai/blocked", messages: [userMessage("hi")] });
     expect(rejected.status).toBe(409);
     expect((await rejected.json()).code).toBe("assistant_model_unavailable");
