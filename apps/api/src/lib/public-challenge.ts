@@ -167,10 +167,8 @@ export function createChallengeVerifier(config: ChallengeConfig, options: Verifi
     }
   }
 
-  function verify(subject: string, challenge: FormChallenge, solution: string, idempotencyKey = ""): boolean {
-    const at = now();
-    const issued = Date.parse(challenge.issuedAt);
-    if (Number.isNaN(issued) || new Date(issued).toISOString() !== challenge.issuedAt) return false;
+  /** The challenge is one this server signed for the subject, old enough, not expired, and solved. */
+  function isGenuine(subject: string, challenge: FormChallenge, solution: string, at: number, issued: number): boolean {
     const expected = Buffer.from(
       sign(config.secret, purpose, subject, challenge.nonce, challenge.issuedAt, challenge.difficulty),
     );
@@ -178,7 +176,14 @@ export function createChallengeVerifier(config: ChallengeConfig, options: Verifi
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return false;
     const age = at - issued;
     if (age < minAge || age > maxAge) return false;
-    if (!solves(challenge.nonce, solution, challenge.difficulty)) return false;
+    return solves(challenge.nonce, solution, challenge.difficulty);
+  }
+
+  function verify(subject: string, challenge: FormChallenge, solution: string, idempotencyKey = ""): boolean {
+    const at = now();
+    const issued = Date.parse(challenge.issuedAt);
+    if (Number.isNaN(issued) || new Date(issued).toISOString() !== challenge.issuedAt) return false;
+    if (!isGenuine(subject, challenge, solution, at, issued)) return false;
     const used = seen.get(challenge.nonce);
     if (used && at < used.expiresAt) return !singleUse && used.idempotencyKey === idempotencyKey;
     if (seen.size >= maxNonces) sweep(at);

@@ -43,66 +43,82 @@ function linkUrl(origin: string, token: string, lang: string): string {
   return url.href;
 }
 
+type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** The venue's future `booked` bookings whose contact may be `email`, locked, with how often each had its link resent. */
+function resendCandidates(tx: DbTx, venue: Venue, email: string) {
+  const ledger = and(
+    sql`${sentEmails.venueId} = ${reservations.venueId}`,
+    sql`${sentEmails.reservationId} = ${reservations.id}`,
+    eq(sentEmails.kind, RESEND_KIND),
+  );
+  return tx
+    .select({
+      id: reservations.id,
+      date: reservations.date,
+      startsAt: reservations.startsAt,
+      partySize: reservations.partySize,
+      contact: reservations.guestContact,
+      guestLocale: reservations.guestLocale,
+      sent: sql<number>`(select count(*)::int from ${sentEmails} where ${ledger})`,
+      recent: sql<boolean>`exists (select 1 from ${sentEmails} where ${ledger} and ${sentEmails.createdAt} > now() - make_interval(mins => ${LINK_RESEND.intervalMinutes}))`,
+    })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.venueId, venue.id),
+        eq(reservations.status, "booked"),
+        eq(reservations.erased, false),
+        gt(reservations.startsAt, sql`now()`),
+        sql`lower(normalize(btrim(${reservations.guestContact}), NFC)) = ${email}`,
+      ),
+    )
+    .orderBy(asc(reservations.startsAt), asc(reservations.id))
+    .for("update");
+}
+
+type Candidate = Awaited<ReturnType<typeof resendCandidates>>[number];
+type ResendMail = { to: string; lines: LinkLine[]; textLocale: string | null };
+
+/** Rotates the links of the bookings the resend may name and records each send. Null when there is none to send. */
+async function rotateForResend(tx: DbTx, { venue, settings }: PublicVenue, matched: Candidate[], origin: string): Promise<ResendMail | null> {
+  const lines: LinkLine[] = [];
+  let to = "";
+  let textLocale: string | null = null;
+  for (const row of matched.filter((r) => r.sent < LINK_RESEND.perReservation).slice(0, LINK_RESEND.perEmail)) {
+    const link = await rotateLink(tx, venue.id, row.id);
+    if (!link) continue;
+    await tx
+      .insert(sentEmails)
+      .values({ id: crypto.randomUUID(), venueId: venue.id, reservationId: row.id, kind: RESEND_KIND, version: row.sent + 1 });
+    lines.push({
+      date: row.date,
+      time: formatTime(row.startsAt, venue.timezone),
+      partySize: row.partySize,
+      url: linkUrl(origin, link.token, row.guestLocale ?? settings.locale),
+    });
+    if (lines.length === 1) {
+      to = row.contact.trim();
+      textLocale = row.guestLocale;
+    }
+  }
+  return lines.length > 0 ? { to, lines, textLocale } : null;
+}
+
 /**
  * Rotates the links of the venue's future `booked` bookings whose contact normalizes to `email`, and mails the new
  * links to the address stored on the booking. Runs after the answer, so it never throws and logs no token.
  */
-export async function resendLinks(db: Db, { venue, settings }: PublicVenue, email: string, origin: string | null) {
+export async function resendLinks(db: Db, publicVenue: PublicVenue, email: string, origin: string | null) {
+  const { venue, settings } = publicVenue;
   if (!canResend(venue, origin)) return;
   try {
     const mail = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`link-resend:${venue.id}:${email}`}, 0))`);
-      const ledger = and(
-        sql`${sentEmails.venueId} = ${reservations.venueId}`,
-        sql`${sentEmails.reservationId} = ${reservations.id}`,
-        eq(sentEmails.kind, RESEND_KIND),
-      );
-      const rows = await tx
-        .select({
-          id: reservations.id,
-          date: reservations.date,
-          startsAt: reservations.startsAt,
-          partySize: reservations.partySize,
-          contact: reservations.guestContact,
-          guestLocale: reservations.guestLocale,
-          sent: sql<number>`(select count(*)::int from ${sentEmails} where ${ledger})`,
-          recent: sql<boolean>`exists (select 1 from ${sentEmails} where ${ledger} and ${sentEmails.createdAt} > now() - make_interval(mins => ${LINK_RESEND.intervalMinutes}))`,
-        })
-        .from(reservations)
-        .where(
-          and(
-            eq(reservations.venueId, venue.id),
-            eq(reservations.status, "booked"),
-            eq(reservations.erased, false),
-            gt(reservations.startsAt, sql`now()`),
-            sql`lower(normalize(btrim(${reservations.guestContact}), NFC)) = ${email}`,
-          ),
-        )
-        .orderBy(asc(reservations.startsAt), asc(reservations.id))
-        .for("update");
+      const rows = await resendCandidates(tx, venue, email);
       const matched = rows.filter((row) => normalizeContact(row.contact, null)?.value === email);
       if (matched.some((row) => row.recent)) return null;
-      const lines: LinkLine[] = [];
-      let to = "";
-      let textLocale: string | null = null;
-      for (const row of matched.filter((r) => r.sent < LINK_RESEND.perReservation).slice(0, LINK_RESEND.perEmail)) {
-        const link = await rotateLink(tx, venue.id, row.id);
-        if (!link) continue;
-        await tx
-          .insert(sentEmails)
-          .values({ id: crypto.randomUUID(), venueId: venue.id, reservationId: row.id, kind: RESEND_KIND, version: row.sent + 1 });
-        lines.push({
-          date: row.date,
-          time: formatTime(row.startsAt, venue.timezone),
-          partySize: row.partySize,
-          url: linkUrl(origin, link.token, row.guestLocale ?? settings.locale),
-        });
-        if (lines.length === 1) {
-          to = row.contact.trim();
-          textLocale = row.guestLocale;
-        }
-      }
-      return lines.length > 0 ? { to, lines, textLocale } : null;
+      return rotateForResend(tx, publicVenue, matched, origin);
     });
     if (!mail) return;
     const { subject, text, html } = buildLinkEmail(mail.lines, resolveEmailLocale(mail.textLocale, settings.locale), emailVenue(venue, settings.theme));

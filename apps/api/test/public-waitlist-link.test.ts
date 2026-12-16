@@ -194,7 +194,10 @@ describe("C74 waitlist token and entry read", () => {
     const v = await makeVenue();
     const { token } = await joined(v);
     const calls: number[] = [];
-    const compare = (a: Buffer, b: Buffer) => (calls.push(b.length), a.equals(b));
+    const compare = (a: Buffer, b: Buffer) => {
+      calls.push(b.length);
+      return a.equals(b);
+    };
     expect(await findWaitlistLink(db, `${crypto.randomUUID()}.${token.split(".")[1]}`, compare)).toBeNull();
     expect(await findWaitlistLink(db, token, compare)).not.toBeNull();
     expect(calls).toEqual([32, 32]);

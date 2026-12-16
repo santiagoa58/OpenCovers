@@ -11,7 +11,7 @@ import { buildWaitlistJoinEmail, sendEmail } from "./mailer";
 import { LOCALES } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
 import { maskContact, rulesOf, venueView, type PublicVenue } from "./public-booking";
-import { publicDays } from "./reservations";
+import { publicDays } from "./public-availability";
 import { addDays, isCalendarDate, localDateTime, toTimestamp } from "./time";
 import type { Db, DbTx } from "./venue";
 import { markCancelled } from "./waitlist";
@@ -72,6 +72,34 @@ export interface WaitlistLink {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const digest = (secret: string) => createHash("sha256").update(secret).digest();
 
+/** The fields a join may leave out, each valid when it is there. The honeypot has to be empty. */
+function optionalJoinFieldsValid(body: Record<string, unknown>): boolean {
+  if (body.honeypot !== undefined && body.honeypot !== "") return false;
+  // PUBLIC_CAPTCHA is not implemented, so the config's `captcha` is always null and a token is never verified.
+  if (body.captchaToken !== undefined && typeof body.captchaToken !== "string") return false;
+  return body.locale === undefined || (typeof body.locale === "string" && (LOCALES as readonly string[]).includes(body.locale));
+}
+
+/** The window of a join: null without one. Undefined when it is not two `HH:MM` times in order. */
+function parseJoinWindow(w: unknown): WaitlistJoin["window"] | undefined {
+  if (w === undefined) return null;
+  if (!isObject(w) || Object.keys(w).some((k) => k !== "from" && k !== "to")) return undefined;
+  if (typeof w.from !== "string" || typeof w.to !== "string" || !TIME.test(w.from) || !TIME.test(w.to)) return undefined;
+  if (w.from >= w.to) return undefined;
+  return { from: w.from, to: w.to };
+}
+
+/** The guest of a join, trimmed, with its email key. Null when it is not valid or the contact is not an email. */
+function parseJoinGuest(guest: unknown, target: PublicVenue): Pick<WaitlistJoin, "name" | "contact" | "contactKey"> | null {
+  if (!isObject(guest) || Object.keys(guest).some((k) => k !== "name" && k !== "contact")) return null;
+  const { name, contact } = guest;
+  if (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100) return null;
+  if (typeof contact !== "string" || contact.length > 254) return null;
+  const contactKey = normalizeContact(contact, venueCountry(target.venue));
+  if (contactKey?.kind !== "email") return null;
+  return { name: name.trim(), contact: contact.trim(), contactKey };
+}
+
 /**
  * Parses a join body against the venue. Returns null for everything the contract answers with `invalid_request`:
  * an unlisted field, a missing or false `emailConsent`, a contact that is not an email, a window that is not two
@@ -79,41 +107,22 @@ const digest = (secret: string) => createHash("sha256").update(secret).digest();
  */
 export function parseWaitlistJoin(body: unknown, target: PublicVenue): WaitlistJoin | null {
   if (!isObject(body) || Object.keys(body).some((field) => !JOIN_FIELDS.has(field))) return null;
-  if (body.emailConsent !== true) return null;
-  if (body.honeypot !== undefined && body.honeypot !== "") return null;
-  // PUBLIC_CAPTCHA is not implemented, so the config's `captcha` is always null and a token is never verified.
-  if (body.captchaToken !== undefined && typeof body.captchaToken !== "string") return null;
-  if (body.locale !== undefined && (typeof body.locale !== "string" || !(LOCALES as readonly string[]).includes(body.locale))) {
-    return null;
-  }
+  if (body.emailConsent !== true || !optionalJoinFieldsValid(body)) return null;
   if (!isCalendarDate(body.date)) return null;
   const { partySize } = body;
   if (typeof partySize !== "number" || !Number.isInteger(partySize)) return null;
   if (partySize < target.settings.minPartySize || partySize > target.settings.maxPartySize) return null;
-  let window: WaitlistJoin["window"] = null;
-  if (body.window !== undefined) {
-    const w = body.window;
-    if (!isObject(w) || Object.keys(w).some((k) => k !== "from" && k !== "to")) return null;
-    if (typeof w.from !== "string" || typeof w.to !== "string" || !TIME.test(w.from) || !TIME.test(w.to)) return null;
-    if (w.from >= w.to) return null;
-    window = { from: w.from, to: w.to };
-  }
-  const guest = body.guest;
-  if (!isObject(guest) || Object.keys(guest).some((k) => k !== "name" && k !== "contact")) return null;
-  const { name, contact } = guest;
-  if (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100) return null;
-  if (typeof contact !== "string" || contact.length > 254) return null;
-  const contactKey = normalizeContact(contact, venueCountry(target.venue));
-  if (contactKey?.kind !== "email") return null;
+  const window = parseJoinWindow(body.window);
+  if (window === undefined) return null;
+  const guest = parseJoinGuest(body.guest, target);
+  if (!guest) return null;
   const challenge = parseChallenge(body.challenge);
   if (!challenge || !isSolution(body.solution)) return null;
   return {
     date: body.date,
     partySize,
     window,
-    name: name.trim(),
-    contact: contact.trim(),
-    contactKey,
+    ...guest,
     ...(body.locale !== undefined ? { locale: body.locale as string } : {}),
     challenge,
     solution: body.solution,
@@ -146,6 +155,67 @@ class JoinRefused extends Error {
   }
 }
 
+/** A repeated join key answers with the first entry and no token, while that entry still exists. */
+async function replayJoin(tx: DbTx, venueId: string, stored: { kind: string; reservationId: string }): Promise<JoinResult> {
+  if (stored.kind !== JOIN_KIND) throw new JoinRefused("invalid_request");
+  const [entry] = await tx
+    .select({ id: waitlist.id })
+    .from(waitlist)
+    .where(and(eq(waitlist.venueId, venueId), eq(waitlist.id, stored.reservationId)))
+    .limit(1);
+  // The entry was erased or deleted by retention: the key names nothing any more, as a public create says (C61).
+  if (!entry) throw new JoinRefused("invalid_request");
+  return { ok: true, entryId: entry.id, token: null };
+}
+
+/** Takes the contact's and the date's locks, then refuses a join past any cap. */
+async function assertCapsRoom(tx: DbTx, venue: PublicVenue["venue"], input: WaitlistJoin) {
+  const email = input.contactKey.value;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waitlist-contact:${venue.id}:${email}`}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waitlist-date:${venue.id}:${input.date}`}, 0))`);
+  const today = localDateTime(new Date(), venue.timezone).date;
+  const open = and(
+    eq(waitlist.venueId, venue.id),
+    eq(waitlist.source, "widget"),
+    eq(waitlist.status, "waiting"),
+    gte(waitlist.date, today),
+  );
+  const [mine] = await tx
+    .select({
+      all: count(),
+      onDate: sql<number>`count(*) filter (where ${waitlist.date} = ${input.date})::int`,
+    })
+    .from(waitlist)
+    .where(and(open, sql`lower(normalize(btrim(${waitlist.guestContact}), NFC)) = ${email}`));
+  if (mine!.all >= WAITLIST_CAPS.perContact || mine!.onDate >= WAITLIST_CAPS.perContactPerDate) {
+    throw new JoinRefused("waitlist_unavailable");
+  }
+  const [onDate] = await tx
+    .select({ held: count() })
+    .from(waitlist)
+    .where(and(open, eq(waitlist.date, input.date)));
+  if (onDate!.held >= WAITLIST_CAPS.perDate) throw new JoinRefused("waitlist_unavailable");
+}
+
+async function insertJoin(tx: DbTx, venueId: string, input: WaitlistJoin): Promise<string> {
+  const entryId = crypto.randomUUID();
+  await tx.insert(waitlist).values({
+    id: entryId,
+    venueId,
+    partySize: input.partySize,
+    zone: "",
+    guestName: input.name,
+    guestContact: input.contact,
+    date: input.date,
+    windowStart: input.window?.from ?? null,
+    windowEnd: input.window?.to ?? null,
+    source: "widget",
+    // The proof of the guest's email consent, by the database clock (C70). It covers email about this entry only.
+    consentAt: sql`now()`,
+  });
+  return entryId;
+}
+
 /**
  * Adds the entry, its link and its key in one transaction. A repeat of the key returns the first entry with no
  * token. The caps are counted under advisory locks taken in one order (the key, the contact, then the date), so
@@ -157,58 +227,9 @@ export async function joinWaitlist(db: Db, target: PublicVenue, input: WaitlistJ
   try {
     return await db.transaction(async (tx): Promise<JoinResult> => {
       const stored = await claimKey(tx, venue.id, key);
-      if (stored) {
-        if (stored.kind !== JOIN_KIND) throw new JoinRefused("invalid_request");
-        const [entry] = await tx
-          .select({ id: waitlist.id })
-          .from(waitlist)
-          .where(and(eq(waitlist.venueId, venue.id), eq(waitlist.id, stored.reservationId)))
-          .limit(1);
-        // The entry was erased or deleted by retention: the key names nothing any more, as a public create says (C61).
-        if (!entry) throw new JoinRefused("invalid_request");
-        return { ok: true, entryId: entry.id, token: null };
-      }
-      const email = input.contactKey.value;
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waitlist-contact:${venue.id}:${email}`}, 0))`);
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waitlist-date:${venue.id}:${input.date}`}, 0))`);
-      const today = localDateTime(new Date(), venue.timezone).date;
-      const open = and(
-        eq(waitlist.venueId, venue.id),
-        eq(waitlist.source, "widget"),
-        eq(waitlist.status, "waiting"),
-        gte(waitlist.date, today),
-      );
-      const [mine] = await tx
-        .select({
-          all: count(),
-          onDate: sql<number>`count(*) filter (where ${waitlist.date} = ${input.date})::int`,
-        })
-        .from(waitlist)
-        .where(and(open, sql`lower(normalize(btrim(${waitlist.guestContact}), NFC)) = ${email}`));
-      if (mine!.all >= WAITLIST_CAPS.perContact || mine!.onDate >= WAITLIST_CAPS.perContactPerDate) {
-        throw new JoinRefused("waitlist_unavailable");
-      }
-      const [onDate] = await tx
-        .select({ held: count() })
-        .from(waitlist)
-        .where(and(open, eq(waitlist.date, input.date)));
-      if (onDate!.held >= WAITLIST_CAPS.perDate) throw new JoinRefused("waitlist_unavailable");
-
-      const entryId = crypto.randomUUID();
-      await tx.insert(waitlist).values({
-        id: entryId,
-        venueId: venue.id,
-        partySize: input.partySize,
-        zone: "",
-        guestName: input.name,
-        guestContact: input.contact,
-        date: input.date,
-        windowStart: input.window?.from ?? null,
-        windowEnd: input.window?.to ?? null,
-        source: "widget",
-        // The proof of the guest's email consent, by the database clock (C70). It covers email about this entry only.
-        consentAt: sql`now()`,
-      });
+      if (stored) return replayJoin(tx, venue.id, stored);
+      await assertCapsRoom(tx, venue, input);
+      const entryId = await insertJoin(tx, venue.id, input);
       // ADR-0018 via Q10: last, so a closed date, a cap or a bad body answer the same for a blocked contact.
       if ((await countBlocklistEntries(tx, venue.id, [input.contactKey])) > 0) throw new JoinRefused("booking_declined");
       const token = await mintWaitlistLink(tx, venue.id, entryId, endOfDate(input.date, venue.timezone));

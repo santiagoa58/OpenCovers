@@ -43,33 +43,49 @@ beforeAll(async () => {
   );
 });
 
+type Outcome = Awaited<ReturnType<typeof race>>;
+
+/** Seat then cancel is a legal order (both succeed); cancel then seat is not, so the seat must lose. */
+function statusAfterCancelRace({ seat, other }: Outcome) {
+  if (!seat.ok) return "cancelled";
+  return other.ok ? "cancelled" : "seated";
+}
+
+function expectWinners(rival: "cancel" | "no_show", round: number, outcome: Outcome) {
+  const { seat, other, row } = outcome;
+  const winners = [seat, other].filter((r) => r.ok);
+  const loser = [seat, other].find((r) => !r.ok);
+  if (rival === "no_show") {
+    // Both need a booked reservation, so exactly one can win.
+    expect(winners, `round ${round}`).toHaveLength(1);
+  } else {
+    // Seat then cancel is a legal order (both succeed); cancel then seat is not (seat must lose).
+    expect(winners.length, `round ${round}`).toBeGreaterThanOrEqual(1);
+    expect(row.status, `round ${round}`).toBe(statusAfterCancelRace(outcome));
+  }
+  if (loser) expect(!loser.ok && loser.code, `round ${round}`).toBe("invalid_transition");
+}
+
+function expectVersionsAndTables(round: number, { row, held, log }: Outcome) {
+  const versions = log.map((e) => e.version);
+  expect(versions, `round ${round}`).toEqual([...versions].sort((a, b) => a - b));
+  expect(new Set(versions).size, `round ${round}`).toBe(versions.length);
+  expect(row.version, `round ${round}`).toBe(versions[versions.length - 1]);
+
+  if (row.status === "seated") {
+    expect(held.some((a) => a.active), `round ${round}`).toBe(true);
+    expect(log.some((e) => e.type === "cancelled")).toBe(false);
+  } else if (row.status === "cancelled") {
+    expect(held.some((a) => a.active), `round ${round}`).toBe(false);
+  }
+}
+
 describe.each(["cancel", "no_show"] as const)("seated racing %s", (rival) => {
   it("has one winner, strictly increasing versions and a table for a seated booking", async () => {
     for (let round = 0; round < ROUNDS; round++) {
-      const { seat, other, row, held, log } = await race(rival, round);
-      const winners = [seat, other].filter((r) => r.ok);
-      const loser = [seat, other].find((r) => !r.ok);
-      if (rival === "no_show") {
-        // Both need a booked reservation, so exactly one can win.
-        expect(winners, `round ${round}`).toHaveLength(1);
-      } else {
-        // Seat then cancel is a legal order (both succeed); cancel then seat is not (seat must lose).
-        expect(winners.length, `round ${round}`).toBeGreaterThanOrEqual(1);
-        expect(row.status, `round ${round}`).toBe(seat.ok ? (other.ok ? "cancelled" : "seated") : "cancelled");
-      }
-      if (loser) expect(!loser.ok && loser.code, `round ${round}`).toBe("invalid_transition");
-
-      const versions = log.map((e) => e.version);
-      expect(versions, `round ${round}`).toEqual([...versions].sort((a, b) => a - b));
-      expect(new Set(versions).size, `round ${round}`).toBe(versions.length);
-      expect(row.version, `round ${round}`).toBe(versions[versions.length - 1]);
-
-      if (row.status === "seated") {
-        expect(held.some((a) => a.active), `round ${round}`).toBe(true);
-        expect(log.some((e) => e.type === "cancelled")).toBe(false);
-      } else if (row.status === "cancelled") {
-        expect(held.some((a) => a.active), `round ${round}`).toBe(false);
-      }
+      const outcome = await race(rival, round);
+      expectWinners(rival, round, outcome);
+      expectVersionsAndTables(round, outcome);
     }
   });
 });

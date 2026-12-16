@@ -279,12 +279,11 @@ describe("C63 public day status", () => {
     const v = await makeVenue();
     await fill(v, addDays(today(), 2));
     const allowed = new Set(["from", "partySize", "days", "date", "status", "firstTime"]);
-    const keys = (value: unknown): string[] =>
-      Array.isArray(value)
-        ? value.flatMap(keys)
-        : value && typeof value === "object"
-          ? Object.entries(value).flatMap(([k, x]) => [k, ...keys(x)])
-          : [];
+    const keys = (value: unknown): string[] => {
+      if (Array.isArray(value)) return value.flatMap(keys);
+      if (!value || typeof value !== "object") return [];
+      return Object.entries(value).flatMap(([k, x]) => [k, ...keys(x)]);
+    };
     for (const query of ["days=6&partySize=2", "days=6&partySize=8", "days=0&partySize=2"]) {
       const res = await get(`/v1/public/${v.key}/days?${query}`);
       const text = await res.text();

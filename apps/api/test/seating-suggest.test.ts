@@ -17,16 +17,19 @@ function sequence(seed: number) {
 
 const clash = (a: SuggestParty, b: SuggestParty) => a.start < b.end && b.start < a.end;
 
+/** The leading numbers of a score: what the person chose to seat first, or the groups from the biggest down. */
+function firstScores(seatFirst: SeatFirst, { guests, parties, bySize }: { guests: number; parties: number; bySize: number[] }): number[] {
+  if (seatFirst === "most_guests") return [guests, parties];
+  return seatFirst === "most_parties" ? [parties, guests] : bySize;
+}
+
 /** What a placement is worth, worked out apart from the code under test. Smaller is better, first number first. */
 function score(parties: SuggestParty[], tables: SuggestTable[], placed: Record<string, string[]>, seatFirst: SeatFirst): number[] {
   const free = parties.filter((p) => !p.fixed);
   const out = free.filter((p) => placed[p.ref].length === 0);
   const guests = out.reduce((sum, p) => sum + p.size, 0);
   const sizes = [...new Set(free.map((p) => p.size))].sort((a, b) => b - a);
-  const first =
-    seatFirst === "most_guests" ? [guests, out.length]
-    : seatFirst === "most_parties" ? [out.length, guests]
-    : sizes.map((size) => out.filter((p) => p.size === size).length);
+  const first = firstScores(seatFirst, { guests, parties: out.length, bySize: sizes.map((size) => out.filter((p) => p.size === size).length) });
   const seated = free.filter((p) => placed[p.ref].length > 0);
   const seats = (ids: string[]) => ids.reduce((sum, id) => sum + tables.find((t) => t.id === id)!.seats, 0);
   return [

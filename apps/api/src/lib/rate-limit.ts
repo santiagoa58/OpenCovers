@@ -157,20 +157,28 @@ function bookingKeyOf(rawPath: string): string {
   return normalizePath(rawPath).slice("/v1/public/".length).split("/")[0] ?? "";
 }
 
+/** The OAuth endpoints a browser or client reaches without a session. */
+function oauthRules(method: string, path: string): RuleName[] {
+  if (path === "/api/auth/oauth2/authorize" && READS.has(method)) return ["oauth_authorize"];
+  if (path === "/api/auth/oauth2/token" && method === "POST") return ["oauth_token"];
+  return [];
+}
+
+function authRules(path: string, hasInvitationToken: boolean): RuleName[] {
+  if (!path.startsWith("/api/auth/sign-up")) return ["auth"];
+  return hasInvitationToken ? ["signup", "invitation"] : ["signup"];
+}
+
 export function rulesFor(method: string, rawPath: string, hasInvitationToken: boolean, oauth = false): RuleName[] {
   const path = normalizePath(rawPath);
-  if (path.startsWith("/v1/public/")) return publicRules(method.toUpperCase(), path);
-  if (oauth && path === "/api/auth/oauth2/authorize" && READS.has(method.toUpperCase())) return ["oauth_authorize"];
-  if (oauth && path === "/api/auth/oauth2/token" && method.toUpperCase() === "POST") return ["oauth_token"];
-  if (SAFE_METHODS.has(method.toUpperCase())) return [];
+  const verb = method.toUpperCase();
+  if (path.startsWith("/v1/public/")) return publicRules(verb, path);
+  const forOauth = oauth ? oauthRules(verb, path) : [];
+  if (forOauth.length > 0) return forOauth;
+  if (SAFE_METHODS.has(verb)) return [];
   if (path === "/v1/invitations/redeem" || path === "/v1/invitations/check") return ["invitation"];
-  if (path === "/v1/venues" && method.toUpperCase() === "POST") return ["venue_creation"];
-  if (path === "/api/auth" || path.startsWith("/api/auth/")) {
-    if (path.startsWith("/api/auth/sign-up")) {
-      return hasInvitationToken ? ["signup", "invitation"] : ["signup"];
-    }
-    return ["auth"];
-  }
+  if (path === "/v1/venues" && verb === "POST") return ["venue_creation"];
+  if (path === "/api/auth" || path.startsWith("/api/auth/")) return authRules(path, hasInvitationToken);
   return [];
 }
 
@@ -220,20 +228,19 @@ interface Charge {
   counter: Counter;
 }
 
-export function createRateLimiter(config: RateLimitConfig, options: RateLimitOptions = {}) {
-  const now = options.now ?? Date.now;
-  const maxKeys = options.maxKeys ?? DEFAULT_MAX_KEYS;
-  const warn = options.warn ?? ((message: string) => console.warn(message));
-  const tables = Object.fromEntries(RULE_NAMES.map((name) => [name, new Map()])) as Record<RuleName, Table>;
+/** A warning that is given once, however often it comes up. */
+function onceEach(warn: (message: string) => void) {
   const warned = new Set<string>();
-
-  function warnOnce(message: string) {
+  return (message: string) => {
     if (warned.has(message)) return;
     warned.add(message);
     warn(message);
-  }
+  };
+}
 
-  function clientOf(c: Context): string {
+/** The client a request counts against: the proxy's last forwarded address when it is trusted, else the socket's. */
+function clientResolver(config: RateLimitConfig, warnOnce: (message: string) => void) {
+  return (c: Context): string => {
     const forwarded = c.req.header("x-forwarded-for");
     if (config.trustProxy) {
       const last = forwarded?.split(",").pop()?.trim();
@@ -247,25 +254,59 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
       );
     }
     return clientKey(socketAddress(c) ?? "unknown");
-  }
+  };
+}
 
-  function dropExpired(table: Table, at: number) {
-    for (const [subject, counter] of table) {
-      if (at < counter.expiresAt) return;
-      table.delete(subject);
-    }
+function dropExpired(table: Table, at: number) {
+  for (const [subject, counter] of table) {
+    if (at < counter.expiresAt) return;
+    table.delete(subject);
   }
+}
+
+/** A rule's table and the subject's counter in it, when that counter's window has not ended. */
+type Live = { name: RuleName; table: Table; subject: string; counter: Counter | undefined };
+
+function liveCounters(tables: Record<RuleName, Table>, names: RuleName[], subjectOf: (name: RuleName) => string, at: number): Live[] {
+  return names.map((name) => {
+    const table = tables[name];
+    dropExpired(table, at);
+    const subject = subjectOf(name);
+    const counter = table.get(subject);
+    return { name, table, subject, counter: counter && at < counter.expiresAt ? counter : undefined };
+  });
+}
+
+/** Counts the request against every rule: one more on a live counter, or a fresh window. */
+function chargeAll(live: Live[], config: RateLimitConfig, at: number): Charge[] {
+  return live.map(({ name, table, subject, counter }) => {
+    if (counter) {
+      counter.count += 1;
+      return { name, table, subject, counter };
+    }
+    const fresh = { count: 1, expiresAt: at + config.rules[name].windowMs };
+    table.delete(subject);
+    table.set(subject, fresh);
+    return { name, table, subject, counter: fresh };
+  });
+}
+
+function refund({ table, subject, counter }: Charge) {
+  if (table.get(subject) !== counter) return;
+  counter.count -= 1;
+  if (counter.count === 0) table.delete(subject);
+}
+
+export function createRateLimiter(config: RateLimitConfig, options: RateLimitOptions = {}) {
+  const now = options.now ?? Date.now;
+  const maxKeys = options.maxKeys ?? DEFAULT_MAX_KEYS;
+  const warnOnce = onceEach(options.warn ?? ((message: string) => console.warn(message)));
+  const tables = Object.fromEntries(RULE_NAMES.map((name) => [name, new Map()])) as Record<RuleName, Table>;
+  const clientOf = clientResolver(config, warnOnce);
 
   // A full table refuses new subjects until its oldest window ends. Dropping a live counter instead would let a
   // flood of new addresses reset a spent budget.
-  function consume(names: RuleName[], subjectOf: (name: RuleName) => string, at: number) {
-    const live = names.map((name) => {
-      const table = tables[name];
-      dropExpired(table, at);
-      const subject = subjectOf(name);
-      const counter = table.get(subject);
-      return { name, table, subject, counter: counter && at < counter.expiresAt ? counter : undefined };
-    });
+  function waitFor(live: Live[], at: number): number {
     let waitMs = 0;
     for (const { name, table, counter } of live) {
       if (counter) {
@@ -276,24 +317,14 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
         waitMs = Math.max(waitMs, oldest.expiresAt - at);
       }
     }
-    if (waitMs > 0) return { retryAfter: Math.max(1, Math.ceil(waitMs / 1000)), charges: [] };
-    const charges: Charge[] = live.map(({ name, table, subject, counter }) => {
-      if (counter) {
-        counter.count += 1;
-        return { name, table, subject, counter };
-      }
-      const fresh = { count: 1, expiresAt: at + config.rules[name].windowMs };
-      table.delete(subject);
-      table.set(subject, fresh);
-      return { name, table, subject, counter: fresh };
-    });
-    return { retryAfter: 0, charges };
+    return waitMs;
   }
 
-  function refund({ table, subject, counter }: Charge) {
-    if (table.get(subject) !== counter) return;
-    counter.count -= 1;
-    if (counter.count === 0) table.delete(subject);
+  function consume(names: RuleName[], subjectOf: (name: RuleName) => string, at: number) {
+    const live = liveCounters(tables, names, subjectOf, at);
+    const waitMs = waitFor(live, at);
+    if (waitMs > 0) return { retryAfter: Math.max(1, Math.ceil(waitMs / 1000)), charges: [] };
+    return { retryAfter: 0, charges: chargeAll(live, config, at) };
   }
 
   const middleware: MiddlewareHandler = async (c, next) => {
@@ -301,10 +332,7 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
     const names = rulesFor(c.req.method, c.req.path, Boolean(c.req.header(INVITATION_HEADER)?.trim()), config.oauth);
     if (names.length === 0) return next();
     const client = clientOf(c);
-    const subjectOf = (name: RuleName) => {
-      if (name === "public_venue") return `venue:${bookingKeyOf(c.req.path)}`;
-      return client;
-    };
+    const subjectOf = (name: RuleName) => (name === "public_venue" ? `venue:${bookingKeyOf(c.req.path)}` : client);
     const { retryAfter, charges } = consume(names, subjectOf, now());
     if (retryAfter === 0) {
       await next();

@@ -1,20 +1,22 @@
-import type { Hono, MiddlewareHandler } from "hono";
+import { Hono } from "hono";
 import { db } from "../db/client";
 import { sendError } from "./send-error";
 import { floorItemSchema, floorItemLayoutSchema, tableSchema, tableLayoutSchema, serviceSchema } from "./room-schemas";
 import { addFloorItem, deleteFloorItem, listFloorItems, updateFloorItemLayout } from "../lib/floor-items";
 import { deleteService, deleteTable, listServices, listTables, parseDays, updateTableLayout, upsertService, upsertTable } from "../lib/catalog";
+import { adminOnly } from "./staff-auth";
 import type { AppEnv } from "./types";
 
-/** Register room/table/service routes in their original order under staff venue auth. */
-export function registerRoomRoutes(app: Hono<AppEnv>, adminOnly: MiddlewareHandler<AppEnv>) {
-app.get("/v1/venues/:venueId/floor-items", async (c) => {
+/** Floor items, tables and services of a venue; reads for the whole team, writes for Admin. */
+export const roomRoutes = new Hono<AppEnv>();
+
+roomRoutes.get("/v1/venues/:venueId/floor-items", async (c) => {
   const venueId = c.req.param("venueId");
   const items = await listFloorItems(db, venueId);
   return c.json({ items });
 });
 
-app.post("/v1/venues/:venueId/floor-items", adminOnly, async (c) => {
+roomRoutes.post("/v1/venues/:venueId/floor-items", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const parsed = floorItemSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return sendError(c, "invalid_request");
@@ -23,7 +25,7 @@ app.post("/v1/venues/:venueId/floor-items", adminOnly, async (c) => {
   return c.json({ items, item }, 201);
 });
 
-app.delete("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c) => {
+roomRoutes.delete("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const itemId = c.req.param("itemId");
   await deleteFloorItem(db, venueId, itemId);
@@ -31,7 +33,7 @@ app.delete("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c) => {
   return c.json({ items });
 });
 
-app.patch("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c) => {
+roomRoutes.patch("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const itemId = c.req.param("itemId");
   const parsed = floorItemLayoutSchema.safeParse(await c.req.json().catch(() => null));
@@ -41,13 +43,13 @@ app.patch("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c) => {
   return c.json({ items });
 });
 
-app.get("/v1/venues/:venueId/tables", async (c) => {
+roomRoutes.get("/v1/venues/:venueId/tables", async (c) => {
   const venueId = c.req.param("venueId");
   const tables = await listTables(db, venueId);
   return c.json({ tables });
 });
 
-app.post("/v1/venues/:venueId/tables", adminOnly, async (c) => {
+roomRoutes.post("/v1/venues/:venueId/tables", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const parsed = tableSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return sendError(c, "invalid_request");
@@ -57,7 +59,7 @@ app.post("/v1/venues/:venueId/tables", adminOnly, async (c) => {
   return c.json({ tables });
 });
 
-app.delete("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
+roomRoutes.delete("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const tableId = c.req.param("tableId");
   const removed = await deleteTable(db, venueId, tableId);
@@ -73,7 +75,7 @@ app.delete("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
   return c.json({ tables });
 });
 
-app.patch("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
+roomRoutes.patch("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const tableId = c.req.param("tableId");
   const parsed = tableLayoutSchema.safeParse(await c.req.json().catch(() => null));
@@ -83,13 +85,13 @@ app.patch("/v1/venues/:venueId/tables/:tableId", adminOnly, async (c) => {
   return c.json({ tables });
 });
 
-app.get("/v1/venues/:venueId/services", async (c) => {
+roomRoutes.get("/v1/venues/:venueId/services", async (c) => {
   const venueId = c.req.param("venueId");
   const services = await listServices(db, venueId);
   return c.json({ services });
 });
 
-app.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
+roomRoutes.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const parsed = serviceSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return sendError(c, "invalid_request");
@@ -106,13 +108,10 @@ app.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
   return c.json({ services });
 });
 
-app.delete("/v1/venues/:venueId/services/:name", adminOnly, async (c) => {
+roomRoutes.delete("/v1/venues/:venueId/services/:name", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const name = c.req.param("name");
   await deleteService(db, venueId, name);
   const services = await listServices(db, venueId);
   return c.json({ services });
 });
-
-
-}

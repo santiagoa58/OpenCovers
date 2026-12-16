@@ -4,7 +4,8 @@ import { isCommentary } from "./commentary";
 import { normalizeContact, venueCountry } from "./contact";
 import { effectivePublicZones, getOnlineBooking, LOCALES, type OnlineBooking, type Theme } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
-import { applyChannel, type OnlineRules } from "./reservations";
+import { applyChannel } from "./reservation-channel";
+import type { OnlineRules } from "./reservation-types";
 import { linkExpiry } from "./self-service";
 import { formatTime, isCalendarDate } from "./time";
 import type { Db } from "./venue";
@@ -153,35 +154,53 @@ export const isDate = isCalendarDate;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const isPositiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1;
+
+const isConsentValue = (v: unknown): v is "unknown" | "granted" => v === "unknown" || v === "granted";
+
+/** The fields a create may leave out, each valid when it is there. The honeypot has to be empty. */
+function optionalCreateFieldsValid(body: Record<string, unknown>): boolean {
+  if (body.zone !== undefined && typeof body.zone !== "string") return false;
+  if (body.locale !== undefined && (typeof body.locale !== "string" || !(LOCALES as readonly string[]).includes(body.locale))) {
+    return false;
+  }
+  if (body.honeypot !== undefined && body.honeypot !== "") return false;
+  return body.commentary === undefined || isCommentary(body.commentary);
+}
+
+/** The guest of a create, trimmed, with the consent the venue lets it give. Null when it is not valid. */
+function parseCreateGuest(guest: Record<string, unknown>, target: PublicVenue): Pick<PublicCreate, "name" | "contact" | "consent"> | null {
+  if (Object.keys(guest).some((field) => !["name", "contact", "consent"].includes(field))) return null;
+  const { name, contact, consent } = guest;
+  if (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100) return null;
+  if (typeof contact !== "string" || contact.length > 254) return null;
+  if (!normalizeContact(contact, venueCountry(target.venue))) return null;
+  if (consent !== undefined && !isConsentValue(consent)) return null;
+  return {
+    name: name.trim(),
+    contact: contact.trim(),
+    consent: target.settings.askConsent && consent === "granted" ? "granted" : "unknown",
+  };
+}
+
 /**
  * Parses a public create body against the venue. Returns null for anything the contract answers with
  * `invalid_request`, the honeypot included, so every refusal looks the same.
  */
 export function parsePublicCreate(body: unknown, target: PublicVenue): PublicCreate | null {
   if (!isObject(body) || Object.keys(body).some((field) => !CREATE_FIELDS.has(field)) || !isObject(body.guest)) return null;
-  if (Object.keys(body.guest).some((field) => !["name", "contact", "consent"].includes(field))) return null;
-  if (body.zone !== undefined && typeof body.zone !== "string") return null;
-  if (body.locale !== undefined && (typeof body.locale !== "string" || !(LOCALES as readonly string[]).includes(body.locale))) {
-    return null;
-  }
-  if (body.honeypot !== undefined && body.honeypot !== "") return null;
+  if (!optionalCreateFieldsValid(body)) return null;
   if (!isDate(body.date) || typeof body.time !== "string" || !TIME.test(body.time)) return null;
-  if (typeof body.partySize !== "number" || !Number.isInteger(body.partySize) || body.partySize < 1) return null;
-  const { name, contact, consent } = body.guest;
-  if (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100) return null;
-  if (typeof contact !== "string" || contact.length > 254) return null;
-  if (!normalizeContact(contact, venueCountry(target.venue))) return null;
-  if (consent !== undefined && consent !== "unknown" && consent !== "granted") return null;
-  if (body.commentary !== undefined && !isCommentary(body.commentary)) return null;
+  if (!isPositiveInt(body.partySize)) return null;
+  const guest = parseCreateGuest(body.guest, target);
+  if (!guest) return null;
   const challenge = parseChallenge(body.challenge);
   if (!challenge || !isSolution(body.solution)) return null;
   return {
     date: body.date,
     time: body.time,
     partySize: body.partySize,
-    name: name.trim(),
-    contact: contact.trim(),
-    consent: target.settings.askConsent && consent === "granted" ? "granted" : "unknown",
+    ...guest,
     commentary: (body.commentary as string | undefined) ?? "",
     ...(body.zone !== undefined ? { zone: body.zone as string } : {}),
     ...(body.locale !== undefined ? { locale: body.locale as string } : {}),
@@ -197,18 +216,24 @@ export interface SelfServiceModify {
   consent?: "unknown" | "granted";
 }
 
+/** The consent in a modify's `guest` object, undefined without one. Null when the object is not valid. */
+function modifyConsent(guest: unknown): { consent: "unknown" | "granted" | undefined } | null {
+  if (guest === undefined) return { consent: undefined };
+  if (!isObject(guest) || Object.keys(guest).some((k) => k !== "consent")) return null;
+  if (guest.consent !== undefined && !isConsentValue(guest.consent)) return null;
+  return { consent: guest.consent };
+}
+
 /** Parses a guest modify body. Returns null for anything the contract answers with `invalid_request`, `denied` included. */
 export function parseSelfServiceModify(body: unknown): SelfServiceModify | null {
   if (!isObject(body) || Object.keys(body).some((field) => !MODIFY_FIELDS.has(field))) return null;
   const { version, partySize, commentary, guest } = body;
-  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) return null;
-  if (partySize !== undefined && (typeof partySize !== "number" || !Number.isInteger(partySize) || partySize < 1)) {
-    return null;
-  }
+  if (!isPositiveInt(version)) return null;
+  if (partySize !== undefined && !isPositiveInt(partySize)) return null;
   if (commentary !== undefined && !isCommentary(commentary)) return null;
-  if (guest !== undefined && (!isObject(guest) || Object.keys(guest).some((k) => k !== "consent"))) return null;
-  const consent = isObject(guest) ? guest.consent : undefined;
-  if (consent !== undefined && consent !== "unknown" && consent !== "granted") return null;
+  const parsed = modifyConsent(guest);
+  if (!parsed) return null;
+  const { consent } = parsed;
   // An empty guest object is not an update; require at least one actionable field.
   if (partySize === undefined && commentary === undefined && consent === undefined) return null;
   return {

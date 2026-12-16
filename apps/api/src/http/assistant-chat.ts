@@ -1,0 +1,134 @@
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  generateId,
+  isStepCount,
+  safeValidateUIMessages,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+import type { Context, Hono } from "hono";
+import { assistantMessageError, lastTurnHasFile, withTextFilesInline } from "../lib/assistant/attachments";
+import { layoutProposals } from "../lib/assistant/layout-tools";
+import { assistantModel, assistantEnabled } from "../lib/assistant/model";
+import { assistantInstructions } from "../lib/assistant/prompt";
+import { assistantToolApproval, assistantTools, offeredTools } from "../lib/assistant/tools";
+import { localDateTime } from "../lib/time";
+import { assistantChatSchema } from "./assistant-schemas";
+import {
+  chosenModel,
+  fileOptions,
+  FILE_REFUSED,
+  logFailure,
+  MAX_ANSWER_TOKENS,
+  MODEL_FAILED,
+  NO_RETENTION_FREE_PROVIDER,
+  noRetentionFreeProvider,
+  refusedInput,
+} from "./assistant-model-call";
+import { venueApi, venueOf } from "./assistant-venue-api";
+import { sendError } from "./send-error";
+import type { AppEnv } from "./types";
+
+/** Model calls one request may cost: lookups, the proposed changes, and the answer, which the last call has to give. */
+const MAX_STEPS = 12;
+/**
+ * The same budget across requests. A tool the staff app runs ends the request, and its result starts another with steps
+ * of its own, so without this a model that kept calling one would never stop. When it is spent the model has to answer.
+ */
+const MAX_TURN_STEPS = 24;
+
+type ChatRun = {
+  c: Context<AppEnv>;
+  venue: NonNullable<Awaited<ReturnType<typeof venueOf>>>;
+  choice: NonNullable<ReturnType<typeof chosenModel>>;
+  tools: ReturnType<typeof assistantTools>;
+  layouts: ReturnType<typeof layoutProposals>;
+  messages: UIMessage[];
+  locale: "en" | "es";
+  timeFormat: "12h" | "24h";
+};
+
+/** The chat of the in-app assistant: checks the request, then streams the model's answer. */
+export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string) {
+  if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
+  const parsed = assistantChatSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return sendError(c, "invalid_request");
+  const { locale = "en", timeFormat = "24h" } = parsed.data;
+
+  const venue = await venueOf(app, c, venueId);
+  if (!venue) return sendError(c, "venue_not_found");
+
+  const api = venueApi(app, c, venueId, parsed.data.id ?? "");
+  const layouts = layoutProposals({ api, timezone: venue.timezone });
+  const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date, layouts });
+  const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
+  if (!validated.success) return sendError(c, "invalid_request");
+  const choice = chosenModel(parsed.data.model);
+  if (!choice) return sendError(c, "assistant_model_unavailable");
+  const messages = validated.data;
+  const invalid = assistantMessageError(messages, choice.documents);
+  if (invalid) return sendError(c, invalid);
+  return streamChat({ c, venue, choice, tools, layouts, messages, locale, timeFormat });
+}
+
+async function streamChat(run: ChatRun) {
+  const { c, venue, choice, tools, layouts, messages } = run;
+  const sent = withTextFilesInline(messages);
+  const spent = turnSteps(messages);
+  // Once a model call has ended well, the model has taken the conversation, files included.
+  let taken = false;
+
+  const result = streamText({
+    model: assistantModel(choice.id),
+    instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, admin: venue.role === "admin", locale: run.locale, timeFormat: run.timeFormat }),
+    // A tool call cut short by Stop has no result, and a model rejects a history that holds one.
+    messages: await convertToModelMessages(sent, { tools, ignoreIncompleteToolCalls: true }),
+    tools,
+    activeTools: offeredTools(tools, venue.role),
+    // A change of the layouts that cannot be done runs at once, only to tell the model why: it never writes.
+    toolApproval: async ({ toolCall }) => ((await layouts.refuses(toolCall)) ? "not-applicable" : assistantToolApproval({ toolCall })),
+    prepareStep: ({ stepNumber }) => ({ toolChoice: toolChoiceFor(stepNumber, spent) }),
+    stopWhen: isStepCount(MAX_STEPS),
+    maxOutputTokens: MAX_ANSWER_TOKENS,
+    // Staff are mid-service: a short think is enough to look a party up and propose one change.
+    reasoning: choice.lowReasoning ? "low" : undefined,
+    providerOptions: fileOptions(messages),
+    maxRetries: 1,
+    abortSignal: c.req.raw.signal,
+    onStepEnd: ({ finishReason }) => {
+      if (finishReason !== "error") taken = true;
+    },
+    onError: ({ error }) => logFailure(error),
+  });
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      // With the conversation at hand, the answer to an approval continues the assistant message that asked for it.
+      originalMessages: messages,
+      generateMessageId: generateId,
+      sendReasoning: false,
+      // The model reads a failed tool call's own text on the next turn, so the client keeps that text as it is.
+      redactToolErrors: false,
+      onError: (error) => streamFailure(error, !taken && lastTurnHasFile(sent)),
+    }),
+  });
+}
+
+function toolChoiceFor(stepNumber: number, spent: number): "none" | "auto" {
+  return stepNumber >= MAX_STEPS - 1 || spent + stepNumber >= MAX_TURN_STEPS ? "none" : "auto";
+}
+
+/** What the chat stream says for a failed model call; `fileMayBeRefused` is whether the last turn's file could be why. */
+function streamFailure(error: unknown, fileMayBeRefused: boolean) {
+  if (noRetentionFreeProvider(error)) return NO_RETENTION_FREE_PROVIDER;
+  return fileMayBeRefused && refusedInput(error) ? FILE_REFUSED : MODEL_FAILED;
+}
+
+/** The model calls already spent on the answer that this request continues. */
+function turnSteps(messages: UIMessage[]): number {
+  const last = messages.at(-1);
+  return last?.role === "assistant" ? last.parts.filter((part) => part.type === "step-start").length : 0;
+}

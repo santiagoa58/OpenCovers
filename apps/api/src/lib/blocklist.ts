@@ -281,6 +281,72 @@ export type AddResult =
     }
   | { ok: false; code: "venue_not_found" | "guest_not_found" | "invalid_request" | "blocklist_limit_reached" };
 
+type Found = { key: ContactKey; existing: BlocklistEntry | null };
+type AddedEntry = BlocklistEntryView & { created: boolean };
+
+async function findListed(tx: Pick<Db, "select">, keyring: BlocklistKeyring, venueId: string, keys: ContactKey[]): Promise<Found[]> {
+  const found: Found[] = [];
+  for (const key of keys) {
+    const [existing] = await findBlocklistEntries(tx, venueId, blocklistDigests(keyring, venueId, key));
+    found.push({ key, existing: existing ?? null });
+  }
+  return found;
+}
+
+/** Whether the venue's list has room for `missing` more entries. */
+async function hasRoomFor(tx: Pick<Db, "select">, venueId: string, missing: number, max: number): Promise<boolean> {
+  if (missing === 0) return true;
+  const [{ held }] = await tx
+    .select({ held: count() })
+    .from(guestBlocklist)
+    .where(eq(guestBlocklist.venueId, venueId));
+  return held + missing <= max;
+}
+
+interface AddRequest {
+  keyring: BlocklistKeyring;
+  venue: Venue;
+  actorUserId: string;
+  reason: BlocklistReason | null;
+}
+
+async function addMissing(tx: Pick<Db, "insert">, found: Found[], { keyring, venue, actorUserId, reason }: AddRequest): Promise<AddedEntry[]> {
+  const entries: AddedEntry[] = [];
+  for (const { key, existing } of found) {
+    if (existing) {
+      entries.push({ ...view(existing, venue, keyring), created: false });
+      continue;
+    }
+    const inserted = await insertBlocklistEntry(tx, venue.id, blocklistHash(keyring.current, venue.id, key), {
+      reason,
+      createdBy: actorUserId,
+    });
+    if (!inserted) throw new Error("blocklist entry appeared under the venue lock");
+    await recordMembershipAudit(tx, venue.id, {
+      action: "guest_blocked",
+      actorUserId,
+      blocklistEntryId: inserted.id,
+    });
+    entries.push({ ...view(inserted, venue, keyring), created: true });
+  }
+  return entries;
+}
+
+async function countBooked(tx: Pick<Db, "select">, venueId: string, guestIds: string[]): Promise<number> {
+  const [{ booked }] = await tx
+    .select({ booked: count() })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.venueId, venueId),
+        inArray(reservations.guestId, guestIds),
+        eq(reservations.status, "booked"),
+        eq(reservations.erased, false),
+      ),
+    );
+  return booked;
+}
+
 /**
  * One entry per normalized contact of the subject. A contact already listed,
  * under any configured key, is returned with `created: false` and writes no
@@ -298,57 +364,17 @@ export async function addToBlocklist(
   return db.transaction(async (tx) => {
     const venue = await venueOf(tx, venueId);
     if (!venue) return { ok: false, code: "venue_not_found" } as const;
-    const max = requestedMax;
     const resolved = await resolveSubject(tx, venue, subject);
     if (!resolved.ok) return resolved;
 
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`blocklist:${venueId}`}, 0))`);
-    const found: { key: ContactKey; existing: BlocklistEntry | null }[] = [];
-    for (const key of resolved.keys) {
-      const [existing] = await findBlocklistEntries(tx, venueId, blocklistDigests(keyring, venueId, key));
-      found.push({ key, existing: existing ?? null });
-    }
+    const found = await findListed(tx, keyring, venueId, resolved.keys);
     const missing = found.filter((f) => f.existing === null).length;
-    if (missing > 0) {
-      const [{ held }] = await tx
-        .select({ held: count() })
-        .from(guestBlocklist)
-        .where(eq(guestBlocklist.venueId, venueId));
-      if (held + missing > max) return { ok: false, code: "blocklist_limit_reached" } as const;
-    }
+    if (!(await hasRoomFor(tx, venueId, missing, requestedMax))) return { ok: false, code: "blocklist_limit_reached" } as const;
 
-    const entries: (BlocklistEntryView & { created: boolean })[] = [];
-    for (const { key, existing } of found) {
-      if (existing) {
-        entries.push({ ...view(existing, venue, keyring), created: false });
-        continue;
-      }
-      const inserted = await insertBlocklistEntry(tx, venueId, blocklistHash(keyring.current, venueId, key), {
-        reason,
-        createdBy: actorUserId,
-      });
-      if (!inserted) throw new Error("blocklist entry appeared under the venue lock");
-      await recordMembershipAudit(tx, venueId, {
-        action: "guest_blocked",
-        actorUserId,
-        blocklistEntryId: inserted.id,
-      });
-      entries.push({ ...view(inserted, venue, keyring), created: true });
-    }
-
+    const entries = await addMissing(tx, found, { keyring, venue, actorUserId, reason });
     if (!resolved.guestIds) return { ok: true, entries } as const;
-    const [{ booked }] = await tx
-      .select({ booked: count() })
-      .from(reservations)
-      .where(
-        and(
-          eq(reservations.venueId, venueId),
-          inArray(reservations.guestId, resolved.guestIds),
-          eq(reservations.status, "booked"),
-          eq(reservations.erased, false),
-        ),
-      );
-    return { ok: true, entries, bookedReservations: booked } as const;
+    return { ok: true, entries, bookedReservations: await countBooked(tx, venueId, resolved.guestIds) } as const;
   });
 }
 

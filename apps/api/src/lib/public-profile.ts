@@ -74,65 +74,57 @@ function httpsUrl(value: unknown): string | null {
   }
 }
 
+/** A value a field cannot take. Parsing the whole body then fails. */
+const INVALID = Symbol("invalid");
+
+/** Parses a field that is present. */
+type FieldParser = (v: unknown) => unknown;
+
+/** Null clears the field; anything else goes to `parse`. */
+const nullable = (parse: FieldParser): FieldParser => (v) => (v === null ? null : parse(v));
+
+/** Trimmed text up to `max` characters. Blank text clears the field. */
+function textField(max: number): FieldParser {
+  return (v) => {
+    if (typeof v !== "string") return INVALID;
+    const t = v.trim();
+    if (t === "") return null;
+    return t.length > max ? INVALID : t;
+  };
+}
+
+function coordinate(limit: number): FieldParser {
+  return (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= limit ? v : INVALID);
+}
+
+/** Every field and its parser, in the order the parsed input lists them. */
+const PROFILE_PARSERS: [string, FieldParser][] = [
+  ["publicProfileEnabled", (v) => (typeof v === "boolean" ? v : INVALID)],
+  ...(Object.entries(TEXT_FIELDS) as [keyof typeof TEXT_FIELDS, number][]).map(
+    ([key, max]): [string, FieldParser] => [key, nullable(textField(max))],
+  ),
+  ["country", nullable((v) => toCountryCode(v) || INVALID)],
+  ["phone", nullable((v) => (typeof v === "string" && PHONE.test(v.trim()) ? v.trim() : INVALID))],
+  ["websiteUrl", nullable((v) => httpsUrl(v) || INVALID)],
+  ["bookingUrl", nullable((v) => httpsUrl(v) || INVALID)],
+  ["priceRange", nullable((v) => (typeof v === "string" && PRICE_RANGE.test(v) ? v : INVALID))],
+  ["latitude", nullable(coordinate(90))],
+  ["longitude", nullable(coordinate(180))],
+];
+
 /** Parses a request body. Returns null when any present field is invalid. Absent fields stay absent, null clears. */
 export function parseProfileInput(body: unknown): ProfileInput | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   if (Object.keys(b).length === 0 || Object.keys(b).some((key) => !PROFILE_FIELDS.has(key))) return null;
-  const out: ProfileInput = {};
-  if (b.publicProfileEnabled !== undefined) {
-    if (typeof b.publicProfileEnabled !== "boolean") return null;
-    out.publicProfileEnabled = b.publicProfileEnabled;
+  const out: Record<string, unknown> = {};
+  for (const [key, parse] of PROFILE_PARSERS) {
+    if (b[key] === undefined) continue;
+    const parsed = parse(b[key]);
+    if (parsed === INVALID) return null;
+    out[key] = parsed;
   }
-  for (const [key, max] of Object.entries(TEXT_FIELDS) as [keyof typeof TEXT_FIELDS, number][]) {
-    const v = b[key];
-    if (v === undefined) continue;
-    if (v === null) {
-      out[key] = null;
-      continue;
-    }
-    if (typeof v !== "string") return null;
-    const t = v.trim();
-    if (t === "") out[key] = null;
-    else if (t.length > max) return null;
-    else out[key] = t;
-  }
-  if (b.country !== undefined) {
-    if (b.country === null) out.country = null;
-    else {
-      const c = toCountryCode(b.country);
-      if (!c) return null;
-      out.country = c;
-    }
-  }
-  if (b.phone !== undefined) {
-    if (b.phone === null) out.phone = null;
-    else if (typeof b.phone === "string" && PHONE.test(b.phone.trim())) out.phone = b.phone.trim();
-    else return null;
-  }
-  for (const key of ["websiteUrl", "bookingUrl"] as const) {
-    const v = b[key];
-    if (v === undefined) continue;
-    if (v === null) out[key] = null;
-    else {
-      const u = httpsUrl(v);
-      if (!u) return null;
-      out[key] = u;
-    }
-  }
-  if (b.priceRange !== undefined) {
-    if (b.priceRange === null) out.priceRange = null;
-    else if (typeof b.priceRange === "string" && PRICE_RANGE.test(b.priceRange)) out.priceRange = b.priceRange;
-    else return null;
-  }
-  for (const [key, lim] of [["latitude", 90], ["longitude", 180]] as const) {
-    const v = b[key];
-    if (v === undefined) continue;
-    if (v === null) out[key] = null;
-    else if (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= lim) out[key] = v;
-    else return null;
-  }
-  return out;
+  return out as ProfileInput;
 }
 
 export async function getProfile(db: Db, venueId: string): Promise<PublicProfile | null> {

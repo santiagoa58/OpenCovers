@@ -24,6 +24,46 @@ export interface NotifyOptions {
   guestModify?: boolean;
 }
 
+async function alreadySent(db: Db, venueId: string, reservationId: string, kind: EmailKind, version: number): Promise<boolean> {
+  const already = (
+    await db
+      .select()
+      .from(sentEmails)
+      .where(
+        and(
+          eq(sentEmails.venueId, venueId),
+          eq(sentEmails.reservationId, reservationId),
+          eq(sentEmails.kind, kind),
+          eq(sentEmails.version, version),
+        ),
+      )
+      .limit(1)
+  )[0];
+  return already !== undefined;
+}
+
+type Venue = typeof venues.$inferSelect;
+type ReservationRow = typeof reservations.$inferSelect;
+
+async function composeEmail(db: Db, venue: Venue, reservation: ReservationRow, kind: EmailKind, version: number) {
+  const online = await getOnlineBooking(db, venue.id);
+  // The restaurant's notice is read by staff, so it is in the restaurant's language whatever the guest booked in (C67).
+  const locale = resolveEmailLocale(kind === "notice" ? null : reservation.guestLocale, online?.locale);
+  return buildEmail(
+    kind,
+    {
+      venue: emailVenue(venue, online?.theme),
+      date: reservation.date,
+      time: formatTime(reservation.startsAt, venue.timezone),
+      partySize: reservation.partySize,
+      service: reservation.service,
+      ...(kind === "notice" ? { guestName: reservation.guestName } : {}),
+      booking: { uid: icsUid(venue.id, reservation.id), version, startsAt: reservation.startsAt, endsAt: reservation.endsAt },
+    },
+    locale,
+  );
+}
+
 export async function notifyReservation(
   db: Db,
   venueId: string,
@@ -52,39 +92,10 @@ export async function notifyReservation(
     const to = kind === "notice" ? venue.noticeAddress : reservation.guestContact;
     if (!to) return;
 
-    const already = (
-      await db
-        .select()
-        .from(sentEmails)
-        .where(
-          and(
-            eq(sentEmails.venueId, venueId),
-            eq(sentEmails.reservationId, reservationId),
-            eq(sentEmails.kind, kind),
-            eq(sentEmails.version, version),
-          ),
-        )
-        .limit(1)
-    )[0];
-    if (already) return;
+    if (await alreadySent(db, venueId, reservationId, kind, version)) return;
     if (guestModify && !(await claimGuestModify(db, venueId, reservationId, version))) return;
 
-    const online = await getOnlineBooking(db, venueId);
-    // The restaurant's notice is read by staff, so it is in the restaurant's language whatever the guest booked in (C67).
-    const locale = resolveEmailLocale(kind === "notice" ? null : reservation.guestLocale, online?.locale);
-    const { subject, text, html, attachments } = buildEmail(
-      kind,
-      {
-        venue: emailVenue(venue, online?.theme),
-        date: reservation.date,
-        time: formatTime(reservation.startsAt, venue.timezone),
-        partySize: reservation.partySize,
-        service: reservation.service,
-        ...(kind === "notice" ? { guestName: reservation.guestName } : {}),
-        booking: { uid: icsUid(venueId, reservationId), version, startsAt: reservation.startsAt, endsAt: reservation.endsAt },
-      },
-      locale,
-    );
+    const { subject, text, html, attachments } = await composeEmail(db, venue, reservation, kind, version);
     await sendEmail(venue.resendApiKey, venue.fromEmail, to, subject, text, html, attachments);
     await db
       .insert(sentEmails)

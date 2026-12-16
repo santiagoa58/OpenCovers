@@ -35,10 +35,17 @@ export function icsInstant(at: Date): string {
   return at.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
+/** A control character TEXT cannot carry. Tab, line feed and carriage return stay: line breaks are escaped below. */
+function isDroppedControl(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || code === 0x7f;
+}
+
 /** TEXT escaping: backslash, semicolon, comma and line breaks (RFC 5545 3.3.11). Control characters are dropped. */
 export function icsText(value: string): string {
-  return value
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+  return [...value]
+    .filter((char) => !isDroppedControl(char))
+    .join("")
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")

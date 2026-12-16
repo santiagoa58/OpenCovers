@@ -8,6 +8,7 @@ import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership, type Role } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import { credentialsOf } from "./credentials";
 
 beforeAll(async () => {
   await migrateDb();
@@ -62,8 +63,7 @@ async function memberOf(venueId: string, role: Role): Promise<Account> {
 type Who = Account | { apikey: string } | null;
 
 function call(who: Who, method: string, path: string, body?: unknown) {
-  const credentials =
-    who === null ? {} : "cookie" in who ? { Cookie: who.cookie } : { apikey: who.apikey };
+  const credentials = credentialsOf(who);
   return app.request(path, {
     method,
     headers: { ...credentials, "content-type": "application/json" },

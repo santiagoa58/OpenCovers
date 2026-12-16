@@ -10,6 +10,7 @@ import { BLOCKLIST_MAX_ENTRIES, blocklistKeys } from "../src/lib/blocklist";
 import { blocklistHash, normalizeContact } from "../src/lib/contact";
 import { addMembership } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import { credentialsOf } from "./credentials";
 
 const A = "bl-a";
 const B = "bl-b";
@@ -36,7 +37,7 @@ async function signUp(): Promise<Account> {
 const responses: string[] = [];
 
 async function call(who: Who, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const credentials = who === null ? {} : "cookie" in who ? { Cookie: who.cookie } : { apikey: who.apikey };
+  const credentials = credentialsOf(who);
   const res = await app.request(path, {
     method,
     headers: { ...credentials, ...headers, "content-type": "application/json" },

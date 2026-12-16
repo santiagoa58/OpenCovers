@@ -145,12 +145,20 @@ export function normalizeOrigin(v: unknown): string | null {
   }
 }
 
+/** Whether the text holds an ASCII control character (U+0000 to U+001F, or U+007F). */
+function hasControl(value: string): boolean {
+  return [...value].some((char) => {
+    const code = char.charCodeAt(0);
+    return code <= 0x1f || code === 0x7f;
+  });
+}
+
 /** URL normalizes raw whitespace/control characters, so reject them before using the platform parser.
  * The same rule applies to privacy notices and theme logos. A null result is not a valid URL.
  */
 function parseHttpsUrl(value: unknown): URL | null {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject raw controls the URL parser can normalize.
-  if (typeof value !== "string" || value.length > MAX_LOGO_URL || /[\s\x00-\x1f\x7f]/.test(value)) return null;
+  // Reject raw controls the URL parser can normalize.
+  if (typeof value !== "string" || value.length > MAX_LOGO_URL || /\s/.test(value) || hasControl(value)) return null;
   try {
     const url = new URL(value);
     return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url : null;
@@ -179,27 +187,40 @@ function parseColors(val: unknown): ColorSet | null {
   return colors;
 }
 
+/** A value a field cannot take. Parsing the whole body then fails. */
+const INVALID = Symbol("invalid");
+
+const colorsField = (val: unknown) => parseColors(val) ?? INVALID;
+const radiusField = (val: unknown) => (intIn(val, 0, 24) ? val : INVALID);
+const fontField = (val: unknown) => (typeof val === "string" && (FONTS as readonly string[]).includes(val) ? val : INVALID);
+
+/** A null logo is left out of the theme. */
+function logoField(val: unknown): unknown {
+  if (val === null) return undefined;
+  return typeof val === "string" && parseHttpsUrl(val) ? val : INVALID;
+}
+
+/** Every theme field and its parser. A parser's `undefined` leaves the field out. */
+const THEME_FIELDS = new Map<string, (val: unknown) => unknown>([
+  ["colors", colorsField],
+  ["darkColors", colorsField],
+  ["radius", radiusField],
+  ["darkRadius", radiusField],
+  ["font", fontField],
+  ["darkFont", fontField],
+  ["logoUrl", logoField],
+]);
+
 function parseTheme(v: unknown): Theme | null {
   if (!isObject(v)) return null;
-  const out: Theme = {};
+  const out: Record<string, unknown> = {};
   for (const [k, val] of Object.entries(v)) {
-    if (k === "colors" || k === "darkColors") {
-      const colors = parseColors(val);
-      if (!colors) return null;
-      out[k] = colors;
-    } else if (k === "radius" || k === "darkRadius") {
-      if (!intIn(val, 0, 24)) return null;
-      out[k] = val;
-    } else if (k === "font" || k === "darkFont") {
-      if (typeof val !== "string" || !(FONTS as readonly string[]).includes(val)) return null;
-      out[k] = val as (typeof FONTS)[number];
-    } else if (k === "logoUrl") {
-      if (val === null) continue;
-      if (typeof val !== "string" || !parseHttpsUrl(val)) return null;
-      out.logoUrl = val;
-    } else return null;
+    const parse = THEME_FIELDS.get(k);
+    const parsed = parse ? parse(val) : INVALID;
+    if (parsed === INVALID) return null;
+    if (parsed !== undefined) out[k] = parsed;
   }
-  return out;
+  return out as Theme;
 }
 
 const INT_FIELDS = [
@@ -218,78 +239,70 @@ const INPUT_FIELDS = new Set([
   "allowedOrigins", "services", "weekdays", "confirmationMode", "locale", "theme", "privacyNoticeUrl", "publicZones",
 ]);
 
+function parseOrigins(v: unknown): unknown {
+  if (!Array.isArray(v) || v.length > MAX_ORIGINS) return INVALID;
+  const seen = new Set<string>();
+  for (const o of v) {
+    const n = normalizeOrigin(o);
+    if (!n) return INVALID;
+    seen.add(n);
+  }
+  return [...seen];
+}
+
+function parseServices(s: unknown): unknown {
+  if (s === null) return null;
+  if (Array.isArray(s) && s.length >= 1 && s.every((n) => typeof n === "string" && n !== "")) return [...new Set(s as string[])];
+  return INVALID;
+}
+
+function parseWeekdays(w: unknown): unknown {
+  if (w === null) return null;
+  if (!Array.isArray(w) || w.length < 1 || w.length > 7 || !w.every((d) => intIn(d, 1, 7))) return INVALID;
+  if (new Set(w).size !== w.length) return INVALID;
+  return (w as number[]).slice().sort((a, b) => a - b);
+}
+
+function parsePublicZones(z: unknown): unknown {
+  if (!Array.isArray(z) || z.length > MAX_PUBLIC_ZONES || z.length === 1) return INVALID;
+  if (!z.every((n) => typeof n === "string" && n !== "") || new Set(z).size !== z.length) return INVALID;
+  return z as string[];
+}
+
+/** Every settable field and its parser, in the order the parsed input lists them. */
+const FIELD_PARSERS: [string, (v: unknown) => unknown][] = [
+  ...BOOLEAN_FIELDS.map((key): [string, (v: unknown) => unknown] => [key, (v) => (typeof v === "boolean" ? v : INVALID)]),
+  ["allowedOrigins", parseOrigins],
+  ["services", parseServices],
+  ["weekdays", parseWeekdays],
+  ...INT_FIELDS.map(([key, min, max, nullable]): [string, (v: unknown) => unknown] => [
+    key,
+    (v) => {
+      if (v === null && nullable) return null;
+      return intIn(v, min, max) ? v : INVALID;
+    },
+  ]),
+  ["confirmationMode", (v) => (v === "auto" ? "auto" : INVALID)],
+  ["locale", (v) => (typeof v === "string" && (LOCALES as readonly string[]).includes(v) ? v : INVALID)],
+  ["theme", (v) => (v === null ? null : (parseTheme(v) ?? INVALID))],
+  ["privacyNoticeUrl", (v) => (v === null || isPrivacyNoticeUrl(v) ? v : INVALID)],
+  ["publicZones", parsePublicZones],
+];
+
 /** Parses a request body. Returns null when invalid. Absent fields remain absent; null resets nullable settings. */
 export function parseOnlineBookingInput(body: unknown): OnlineBookingInput | null {
   if (!isObject(body) || Object.keys(body).length === 0 || Object.keys(body).some((key) => !INPUT_FIELDS.has(key))) {
     return null;
   }
-  const out: OnlineBookingInput = {};
-  for (const key of BOOLEAN_FIELDS) {
+  const out: Record<string, unknown> = {};
+  for (const [key, parse] of FIELD_PARSERS) {
     if (body[key] === undefined) continue;
-    if (typeof body[key] !== "boolean") return null;
-    out[key] = body[key];
-  }
-  if (body.allowedOrigins !== undefined) {
-    if (!Array.isArray(body.allowedOrigins) || body.allowedOrigins.length > MAX_ORIGINS) return null;
-    const seen = new Set<string>();
-    for (const o of body.allowedOrigins) {
-      const n = normalizeOrigin(o);
-      if (!n) return null;
-      seen.add(n);
-    }
-    out.allowedOrigins = [...seen];
-  }
-  if (body.services !== undefined) {
-    const s = body.services;
-    if (s === null) out.services = null;
-    else if (Array.isArray(s) && s.length >= 1 && s.every((n) => typeof n === "string" && n !== "")) {
-      out.services = [...new Set(s as string[])];
-    } else return null;
-  }
-  if (body.weekdays !== undefined) {
-    const w = body.weekdays;
-    if (w === null) out.weekdays = null;
-    else if (Array.isArray(w) && w.length >= 1 && w.length <= 7 && w.every((d) => intIn(d, 1, 7))) {
-      if (new Set(w).size !== w.length) return null;
-      out.weekdays = (w as number[]).slice().sort((a, b) => a - b);
-    } else return null;
-  }
-  for (const [key, min, max, nullable] of INT_FIELDS) {
-    const v = body[key];
-    if (v === undefined) continue;
-    if (v === null && nullable) (out as Record<string, unknown>)[key] = null;
-    else if (intIn(v, min, max)) (out as Record<string, unknown>)[key] = v;
-    else return null;
-  }
-  if (body.confirmationMode !== undefined) {
-    if (body.confirmationMode !== "auto") return null;
-    out.confirmationMode = "auto";
-  }
-  if (body.locale !== undefined) {
-    if (typeof body.locale !== "string" || !(LOCALES as readonly string[]).includes(body.locale)) return null;
-    out.locale = body.locale;
-  }
-  if (body.theme !== undefined) {
-    if (body.theme === null) out.theme = null;
-    else {
-      const t = parseTheme(body.theme);
-      if (!t) return null;
-      out.theme = t;
-    }
-  }
-  if (body.privacyNoticeUrl !== undefined) {
-    if (body.privacyNoticeUrl === null) out.privacyNoticeUrl = null;
-    else if (isPrivacyNoticeUrl(body.privacyNoticeUrl)) out.privacyNoticeUrl = body.privacyNoticeUrl;
-    else return null;
-  }
-  if (body.publicZones !== undefined) {
-    const z = body.publicZones;
-    if (!Array.isArray(z) || z.length > MAX_PUBLIC_ZONES || z.length === 1) return null;
-    if (!z.every((n) => typeof n === "string" && n !== "") || new Set(z).size !== z.length) return null;
-    out.publicZones = z as string[];
+    const parsed = parse(body[key]);
+    if (parsed === INVALID) return null;
+    out[key] = parsed;
   }
   // Never report success for an update containing only read-only properties.
-  return Object.keys(out).length > 0 ? out : null;
+  return Object.keys(out).length > 0 ? (out as OnlineBookingInput) : null;
 }
 
 /**
@@ -350,6 +363,40 @@ async function store(tx: DbTx, venueId: string, s: OnlineBooking) {
     .onConflictDoUpdate({ target: venueOnlineBooking.venueId, set: values });
 }
 
+type ServiceDays = { name: string; days: number[] }[];
+
+/** Whether every zone names the zone of one of the venue's own tables. */
+async function zonesExist(tx: DbTx, venueId: string, names: string[]): Promise<boolean> {
+  const zones = new Set((await tx.select({ zone: tables.zone }).from(tables).where(and(eq(tables.venueId, venueId), eq(tables.layoutOnly, false)))).map((t) => t.zone));
+  return names.every((n) => zones.has(n));
+}
+
+/** Some service the settings offer runs on some weekday they offer. */
+function hasBookableService(merged: OnlineBooking, rows: ServiceDays): boolean {
+  return rows.some(
+    (r) =>
+      (merged.services === null || merged.services.includes(r.name)) &&
+      (merged.weekdays === null || r.days.some((d) => merged.weekdays!.includes(d))),
+  );
+}
+
+async function settingsAreValid(
+  tx: DbTx,
+  venue: typeof venues.$inferSelect,
+  rest: Omit<OnlineBookingInput, "theme">,
+  merged: OnlineBooking,
+  rows: ServiceDays,
+): Promise<boolean> {
+  if (merged.minPartySize > merged.maxPartySize) return false;
+  // The join sends an email, so the waitlist cannot be turned on while the venue's email is off (C68). Turning
+  // email off later keeps the stored value; the public channel then reads the waitlist as off.
+  if (rest.waitlistEnabled === true && !venue.notificationsEnabled) return false;
+  if (merged.services?.some((n) => !rows.some((r) => r.name === n))) return false;
+  // Only a list sent now is checked against the tables; a stored one that has since lost a zone stays (C66).
+  if (rest.publicZones !== undefined && rest.publicZones.length > 0) return zonesExist(tx, venue.id, rest.publicZones);
+  return true;
+}
+
 export async function setOnlineBooking(
   db: Db,
   venueId: string,
@@ -362,29 +409,13 @@ export async function setOnlineBooking(
     const before = await current(tx, venueId);
     const merged: OnlineBooking = { ...before, ...rest };
     if (theme !== undefined) merged.theme = theme ?? {};
-    if (merged.minPartySize > merged.maxPartySize) return { ok: false, code: "invalid_request" };
-    // The join sends an email, so the waitlist cannot be turned on while the venue's email is off (C68). Turning
-    // email off later keeps the stored value; the public channel then reads the waitlist as off.
-    if (rest.waitlistEnabled === true && !venue.notificationsEnabled) return { ok: false, code: "invalid_request" };
     const rows = await tx
       .select({ name: services.name, days: services.days })
       .from(services)
       .where(eq(services.venueId, venueId));
-    if (merged.services?.some((n) => !rows.some((r) => r.name === n))) {
-      return { ok: false, code: "invalid_request" };
-    }
-    // Only a list sent now is checked against the tables; a stored one that has since lost a zone stays (C66).
-    if (rest.publicZones !== undefined && rest.publicZones.length > 0) {
-      const zones = new Set((await tx.select({ zone: tables.zone }).from(tables).where(and(eq(tables.venueId, venueId), eq(tables.layoutOnly, false)))).map((t) => t.zone));
-      if (!rest.publicZones.every((n) => zones.has(n))) return { ok: false, code: "invalid_request" };
-    }
+    if (!(await settingsAreValid(tx, venue, rest, merged, rows))) return { ok: false, code: "invalid_request" };
     if (merged.enabled) {
-      const bookable = rows.some(
-        (r) =>
-          (merged.services === null || merged.services.includes(r.name)) &&
-          (merged.weekdays === null || r.days.some((d) => merged.weekdays!.includes(d))),
-      );
-      if (venue.name.trim() === "" || !bookable) return { ok: false, code: "online_booking_incomplete" };
+      if (venue.name.trim() === "" || !hasBookableService(merged, rows)) return { ok: false, code: "online_booking_incomplete" };
       merged.bookingKey ??= newBookingKey();
     }
     await store(tx, venueId, merged);

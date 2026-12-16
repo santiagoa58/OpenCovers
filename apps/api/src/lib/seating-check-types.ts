@@ -1,0 +1,49 @@
+import type { Reason } from "./reservation-types";
+import type { DayParty, FixEdit, FixKind } from "./seating-fixes";
+
+export type PartyRef = { id: string } | { clientId: string };
+
+export type SeatingProblem = { parties: PartyRef[]; fixes: { kind: FixKind; edits: (PartyRef & Omit<FixEdit, "ref">)[] }[] } & (
+  | { kind: "no_table" }
+  | { kind: "not_enough_seats"; time: string; guests: number; seats: number }
+  /** Names the party that should give way and the first one it meets. However many it meets, its fixes settle them all. */
+  | { kind: "table_clash"; tables: string[]; from: string; to: string }
+  /** Held by a reservation of another day, such as one from last night that runs past midnight. */
+  | { kind: "table_held"; tables: string[]; from: string; to: string }
+  | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
+  | { kind: "table_removed"; tables: string[] }
+  /** The floor layout on at that time closes the tables, or offers them only joined with others (ADR-0032). */
+  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; with?: string[]; until: string | null }
+  | { kind: "not_bookable"; reason: Reason }
+  | { kind: "reservation_changed" }
+);
+
+/** A problem before its fixes are worked out. */
+export type ProblemBody = SeatingProblem extends infer P ? (P extends unknown ? Omit<P, "fixes"> : never) : never;
+
+export interface SeatingAnswer {
+  parties: (PartyRef & {
+    time: string;
+    partySize: number;
+    durationMinutes: number;
+    tables: string[];
+    /** In a suggestion: its tables differ from the plan as sent. */
+    moved: boolean;
+    /** Without a table, and within the venue's overbooking allowance at that time. */
+    overbooking: { guests: number; ceiling: number } | null;
+  })[];
+  problems: SeatingProblem[];
+  summary: { parties: number; guests: number; busiest: { time: string; guests: number; seats: number } | null };
+  suggestion: { complete: boolean } | null;
+}
+
+export interface Entry extends DayParty {
+  key: PartyRef;
+  /** The plan gives it other tables. */
+  relocated: boolean;
+  /** The plan puts it somewhere other than where it is stored, or it is new. */
+  touched: boolean;
+  /** Its arrival or its size is the plan's, so the venue's booking rules apply to it. */
+  judged: boolean;
+  stale: boolean;
+}

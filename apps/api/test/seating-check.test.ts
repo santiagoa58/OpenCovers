@@ -211,68 +211,99 @@ function edited(plan: Json[], edits: Json[], stored: Json[]): Json[] {
   return next;
 }
 
+type Next = ReturnType<typeof sequence>;
+type Venue = Awaited<ReturnType<typeof seatingVenue>>;
+type Room = { id: string; seats: number; zone: string }[];
+
+const randomRoom = (next: Next): Room => Array.from({ length: 3 + next(3) }, (_, i) => ({ id: `t${i}`, seats: 2 + 2 * next(3), zone: next(3) ? "main" : "bar" }));
+const randomTime = (next: Next) => `${19 + next(4)}:${["00", "15", "30", "45"][next(4)]}`;
+
+async function bookRandomParties(v: Venue, next: Next): Promise<Json[]> {
+  const stored: Json[] = [];
+  for (let i = 0; i < 5; i++) {
+    const res = await v.send("/reservations", { date: DATE, time: randomTime(next), partySize: 1 + next(6), zone: next(4) ? undefined : "main" });
+    if (res.status === 200) stored.push(res.body);
+  }
+  return stored;
+}
+
+/** A plan that edits some of the stored parties at random and adds a few new ones. */
+function randomPlan(stored: Json[], room: Room, next: Next): Json[] {
+  const plan: Json[] = stored.filter(() => next(2)).map((r) => ({
+    id: r.id,
+    expectedVersion: r.version,
+    ...(next(2) ? { tables: [room[next(room.length)].id] } : {}),
+    ...(next(3) ? {} : { partySize: 1 + next(7) }),
+    ...(next(3) ? {} : { time: randomTime(next) }),
+    ...(next(3) ? {} : { durationMinutes: 60 + 30 * next(4) }),
+    ...(next(4) ? {} : { pinned: true }),
+  }));
+  for (let i = 0; i < 1 + next(3); i++) {
+    plan.push({ clientId: `new-${i}`, time: randomTime(next), partySize: 1 + next(7), tables: next(2) ? [room[next(room.length)].id] : [] });
+  }
+  return plan;
+}
+
+/** Every fix a problem offers must settle that problem and leave fewer problems than before. Answers how many were tried. */
+async function expectFixesSettle(v: Venue, { round, plan, stored, body }: { round: number; plan: Json[]; stored: Json[]; body: Json }): Promise<number> {
+  let fixesTried = 0;
+  for (const problem of body.problems) {
+    const order = problem.fixes.map((f: Json) => ["table", "join", "move", "stay", "time"].indexOf(f.kind));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    for (const fix of problem.fixes) {
+      fixesTried++;
+      const after = (await v.check({ date: DATE, parties: edited(plan, fix.edits, stored) })).body;
+      const label = JSON.stringify({ round, problem, fix, after: after.problems });
+      const people = JSON.stringify(problem.parties);
+      expect(after.problems.some((p: Json) => p.kind === problem.kind && JSON.stringify(p.parties) === people), label).toBe(false);
+      expect(after.problems.length, label).toBeLessThan(body.problems.length);
+    }
+  }
+  return fixesTried;
+}
+
+const summary = (parties: Json[]) => parties.map((p: Json) => [p.time, p.partySize, p.durationMinutes, p.tables.join()].join(" ")).sort();
+
+/** Take the first fix of what is left, until the plan is clean or stuck: a clean one must apply. Answers whether it did. */
+async function settleAndApply(v: Venue, { round, plan: start, stored }: { round: number; plan: Json[]; stored: Json[] }): Promise<boolean> {
+  let plan = start;
+  for (let step = 0; step < 10; step++) {
+    const now = (await v.check({ date: DATE, parties: plan })).body;
+    const fix = now.problems.flatMap((p: Json) => p.fixes)[0];
+    if (now.problems.length > 0 && fix) {
+      plan = edited(plan, fix.edits, stored);
+      continue;
+    }
+    if (now.problems.length > 0) return false;
+    const answer = await v.apply({
+      date: DATE,
+      changes: plan.filter((p) => p.id).map(({ pinned: _, ...p }) => p),
+      create: plan.filter((p) => p.clientId).map(({ pinned: _, ...p }) => p),
+    });
+    expect(answer, JSON.stringify({ round, plan })).toMatchObject({ status: 200 });
+    const after = (await v.check({ date: DATE, parties: [] })).body;
+    expect(summary(after.parties)).toEqual(summary(now.parties));
+    return true;
+  }
+  return false;
+}
+
 describe("on days of every kind", () => {
   it("offers only fixes that settle the problem, and passes only plans that apply", async () => {
     const next = sequence(5);
     let fixesTried = 0;
     let applied = 0;
     for (let round = 0; round < 25; round++) {
-      const room = Array.from({ length: 3 + next(3) }, (_, i) => ({ id: `t${i}`, seats: 2 + 2 * next(3), zone: next(3) ? "main" : "bar" }));
+      const room = randomRoom(next);
       const v = await seatingVenue("day", room, { overbookingCeiling: next(3) === 0 ? 4 : 0 });
-      const time = () => `${19 + next(4)}:${["00", "15", "30", "45"][next(4)]}`;
-      const stored: Json[] = [];
-      for (let i = 0; i < 5; i++) {
-        const res = await v.send("/reservations", { date: DATE, time: time(), partySize: 1 + next(6), zone: next(4) ? undefined : "main" });
-        if (res.status === 200) stored.push(res.body);
-      }
-      let plan: Json[] = stored.filter(() => next(2)).map((r) => ({
-        id: r.id,
-        expectedVersion: r.version,
-        ...(next(2) ? { tables: [room[next(room.length)].id] } : {}),
-        ...(next(3) ? {} : { partySize: 1 + next(7) }),
-        ...(next(3) ? {} : { time: time() }),
-        ...(next(3) ? {} : { durationMinutes: 60 + 30 * next(4) }),
-        ...(next(4) ? {} : { pinned: true }),
-      }));
-      for (let i = 0; i < 1 + next(3); i++) {
-        plan.push({ clientId: `new-${i}`, time: time(), partySize: 1 + next(7), tables: next(2) ? [room[next(room.length)].id] : [] });
-      }
+      const stored = await bookRandomParties(v, next);
+      let plan = randomPlan(stored, room, next);
       const { body } = await v.check({ date: DATE, parties: plan });
-      for (const problem of body.problems) {
-        const order = problem.fixes.map((f: Json) => ["table", "join", "move", "stay", "time"].indexOf(f.kind));
-        expect(order).toEqual([...order].sort((a, b) => a - b));
-        for (const fix of problem.fixes) {
-          fixesTried++;
-          const after = (await v.check({ date: DATE, parties: edited(plan, fix.edits, stored) })).body;
-          const label = JSON.stringify({ round, problem, fix, after: after.problems });
-          const people = JSON.stringify(problem.parties);
-          expect(after.problems.some((p: Json) => p.kind === problem.kind && JSON.stringify(p.parties) === people), label).toBe(false);
-          expect(after.problems.length, label).toBeLessThan(body.problems.length);
-        }
-      }
-      // Suggest, then take the first fix of what is left, until the plan is clean or stuck: a clean one must apply.
+      fixesTried += await expectFixesSettle(v, { round, plan, stored, body });
+      // Suggest, then settle what is left.
       const suggestion = (await v.check({ date: DATE, mode: "suggest", parties: plan })).body;
       plan = edited(plan, suggestion.parties.filter((p: Json) => p.moved).map((p: Json) => ({ ...(p.id ? { id: p.id } : { clientId: p.clientId }), tables: p.tables })), stored);
-      for (let step = 0; step < 10; step++) {
-        const now = (await v.check({ date: DATE, parties: plan })).body;
-        const fix = now.problems.flatMap((p: Json) => p.fixes)[0];
-        if (now.problems.length > 0 && fix) {
-          plan = edited(plan, fix.edits, stored);
-          continue;
-        }
-        if (now.problems.length > 0) break;
-        const answer = await v.apply({
-          date: DATE,
-          changes: plan.filter((p) => p.id).map(({ pinned: _, ...p }) => p),
-          create: plan.filter((p) => p.clientId).map(({ pinned: _, ...p }) => p),
-        });
-        expect(answer, JSON.stringify({ round, plan })).toMatchObject({ status: 200 });
-        const after = (await v.check({ date: DATE, parties: [] })).body;
-        const wanted = now.parties.map((p: Json) => [p.time, p.partySize, p.durationMinutes, p.tables.join()].join(" ")).sort();
-        expect(after.parties.map((p: Json) => [p.time, p.partySize, p.durationMinutes, p.tables.join()].join(" ")).sort()).toEqual(wanted);
-        applied++;
-        break;
-      }
+      if (await settleAndApply(v, { round, plan, stored })) applied++;
     }
     expect(fixesTried).toBeGreaterThan(60);
     expect(applied).toBeGreaterThan(12);

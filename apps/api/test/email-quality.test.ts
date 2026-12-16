@@ -100,6 +100,22 @@ const all = cases();
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, "&"));
 
 /** A small tag reader for the layout's own markup (no parser dependency): every start tag with its attributes. */
+/** Every link of the html is in the text, except the VML twin and the phone. */
+function expectLinksPrinted(mail: { html: string; text: string }, locale: Parameters<typeof message>[0]) {
+  for (const href of new Set(hrefs(mail.html))) {
+    if (href.startsWith("tel:") || href === SITE_URL) continue;
+    // A map link on the address row shows as the address in text. Only the "how to get there" button prints its URL.
+    const printed = href.includes("google.com/maps") ? mail.html.includes(`>${message(locale, "map.open")}</a>`) : true;
+    if (printed) expect(mail.text, href).toContain(href);
+  }
+}
+
+/** The calendar sequence of a mail: a change counts up from the first one. */
+function sequenceOf(name: string): number {
+  if (name.includes("cancellation")) return 3;
+  return name.includes("modification") ? 2 : 1;
+}
+
 function startTags(html: string): { name: string; attrs: Record<string, string>; end: number }[] {
   const out: { name: string; attrs: Record<string, string>; end: number }[] = [];
   const blank = (m: string) => " ".repeat(m.length);
@@ -258,12 +274,7 @@ describe("email quality bar", () => {
         // The text names the venue, and every link of the html is in the text, except the VML twin and the phone.
         expect(mail.text).toContain(venue.name);
       }
-      for (const href of new Set(hrefs(mail.html))) {
-        if (href.startsWith("tel:") || href === SITE_URL) continue;
-        // A map link on the address row shows as the address in text. Only the "how to get there" button prints its URL.
-        const printed = href.includes("google.com/maps") ? mail.html.includes(`>${message(c.locale, "map.open")}</a>`) : true;
-        if (printed) expect(mail.text, href).toContain(href);
-      }
+      expectLinksPrinted(mail, c.locale);
       expect(mail.text).not.toMatch(/<(table|td|div|a|span|br|style)\b/i);
     });
 
@@ -282,7 +293,7 @@ describe("email quality bar", () => {
         expect(ics.get("DTEND")).toBe("20261201T213000Z");
         expect(ics.get("UID")).toBe(icsUid("v1", "r1"));
         expect(ics.get("STATUS")).toBe(c.calendar === "CANCEL" ? "CANCELLED" : "CONFIRMED");
-        expect(Number(ics.get("SEQUENCE"))).toBe(c.name.includes("cancellation") ? 3 : c.name.includes("modification") ? 2 : 1);
+        expect(Number(ics.get("SEQUENCE"))).toBe(sequenceOf(c.name));
         // No venue text is trusted blindly into the file: it is escaped, never a new property.
         expect(ics.event.map((p) => p.name)).not.toContain("ATTENDEE");
         expect(ics.event.map((p) => p.name)).not.toContain("ORGANIZER");
