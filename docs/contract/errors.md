@@ -44,7 +44,7 @@ The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assista
 
 ## Rate limiting
 
-- `rate_limited`: the caller sent too many requests of a limited kind. The response is `429` with a `Retry-After` header in whole seconds, the wait before retrying. The body is the same whatever the request named. The limited calls are sign-in and other writes under `/api/auth`, sign-up, invitation redemption, venue creation, every request under `/v1/public/` (rules `public_read`, `public_booking`, `public_venue` and `self_service`), and the assistant chat, counted per signed-in person and per venue (rules `assistant_user` and `assistant_venue`, C83). See [ADR-0007](../adr/0007-rate-limiting.md), [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md) and [ADR-0031](../adr/0031-assistant-chat-rate-limit.md). Retryable.
+- `rate_limited`: the caller sent too many requests of a limited kind. The response is `429` with a `Retry-After` header in whole seconds, the wait before retrying. The body is the same whatever the request named. The limited calls are sign-in and other writes under `/api/auth`, sign-up, invitation redemption, venue creation, and every request under `/v1/public/` (rules `public_read`, `public_booking`, `public_venue` and `self_service`). See [ADR-0007](../adr/0007-rate-limiting.md) and [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). Retryable.
 
 ## Availability and allocation
 

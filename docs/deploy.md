@@ -170,8 +170,6 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=on` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=on` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
-| `RATE_LIMIT_ASSISTANT_USER` | `30/5m` | Turns of the assistant chat by one signed-in person, over every venue they work in. Counted per person, not per address ([ADR-0031](adr/0031-assistant-chat-rate-limit.md)). |
-| `RATE_LIMIT_ASSISTANT_VENUE` | `120/5m` | Turns of the assistant chat in one venue, over all its people. A turn refused before the model is called is not counted. |
 
 A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value stops the API at startup and names the variable. An empty value means the default.
 
@@ -249,7 +247,6 @@ The API reads these variables regardless of host:
 | `RATE_LIMIT_AUTH`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
 | `MCP_REMOTE` | no | `on` or `off` (default). On, the API is an OAuth authorization server for remote MCP clients (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, Set it for the `web` service too. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=on` only. Budgets as `max/window`. See Rate limiting. |
-| `RATE_LIMIT_ASSISTANT_USER`, `RATE_LIMIT_ASSISTANT_VENUE` | no | Budgets of the assistant chat per person and per venue, as `max/window`. See Rate limiting. |
 | `DATABASE_POOL_MAX`, `DATABASE_CONNECTION_TIMEOUT_MS` | no | Database pool size (default 10) and the wait for a free connection before a request fails (default 10000). |
 | `PUBLIC_POW_DIFFICULTY` | no | Proof-of-work bits for a public booking, 0 to 32. Default `12`. `0` turns the proof of work off and keeps the signed challenge. The API logs the effective difficulty at startup, and a warning when it is `0` with `NODE_ENV=production`. See ADR-0017. |
 | `PUBLIC_CHALLENGE_SECRET` | no | Signs the public form challenge, at least 32 characters. Default: a random key per process, which is enough for one API process. Set it when several serve the widget. With `NODE_ENV=production` and no value, the API logs a warning at startup. |

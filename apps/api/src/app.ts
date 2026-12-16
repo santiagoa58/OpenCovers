@@ -156,8 +156,7 @@ app.use("/v1/public/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
 });
 
-const rateLimiter = createRateLimiter(rateLimitConfigFromEnv());
-app.use("*", rateLimiter.middleware);
+app.use("*", createRateLimiter(rateLimitConfigFromEnv()).middleware);
 
 // Below the limiter, so an oversized body still spends the caller's budget. The widget's largest body is about
 // 2 KB and the staff app's (a config with 366 blocked date ranges) about 20 KB.
@@ -1173,13 +1172,7 @@ app.get("/v1/venues/:venueId/pacing", async (c) => {
 });
 
 registerRoomRoutes(app, adminOnly);
-// The chat is a paid model call per request, so it has a budget per person and per venue (ADR-0031). It is counted
-// after the venue middleware, which is where the person and the venue are known.
-const assistantChatLimit = rateLimiter.guard<Context<AppEnv>>((c) => ({
-  assistant_user: `user:${c.get("origin").actor ?? c.get("principal")}`,
-  assistant_venue: `venue:${c.req.param("venueId")}`,
-}));
-registerAssistantRoutes(app, staffSessionOnly, assistantChatLimit);
+registerAssistantRoutes(app, staffSessionOnly);
 
 app.get("/v1/venues/:venueId/keys", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");

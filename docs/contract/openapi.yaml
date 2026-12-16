@@ -2155,14 +2155,6 @@ paths:
         `assistant_unavailable` (503). Not exposed through MCP: an agent
         with a key already has the tools of docs/contract/mcp.md.
 
-        Each request is a turn, and turns are limited per person and per
-        venue (C83, ADR-0031): past either budget the request fails with
-        `rate_limited` (429) and a `Retry-After` header, and no model is
-        called. The defaults are 30 turns per 5 minutes for a person, over
-        every venue they work in, and 120 per 5 minutes for a venue, over
-        all its people. A request refused with 400, 404, 409 or 503 is not
-        counted.
-
         The assistant reads and changes the venue of the path only, through
         the routes of this contract and as the caller: the same role checks,
         validation, idempotency keys, versions and events as a request from
@@ -2246,8 +2238,6 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
-        "429":
-          $ref: "#/components/responses/RateLimited"
         default:
           $ref: "#/components/responses/Error"
 
