@@ -1,73 +1,379 @@
-import type { Reservation, SeatingPlanChange, Table } from "@/lib/api";
-import { planningConflicts } from "@/lib/planning-conflicts";
+import { z } from "zod";
+import type { PlanApply, PlanCheck, PlanFix, PlanPartyRef, Reservation, SeatFirst } from "@/lib/api";
+import { bookingMinutes } from "@/lib/planning-conflicts";
 
-export type Draft = Record<string, { original: Reservation; partySize: number; tables: string[] }>;
+/**
+ * A seating plan that is not real yet: what the person changed on one day, and nothing about the parties they left
+ * alone. The engine says whether it fits (`seating-plan/check`) and makes it real (`seating-plan`); this file only
+ * keeps the edits and lays them over the stored day.
+ */
 
-export function activeReservations(rows: Reservation[]): Reservation[] {
-  return rows.filter(r => r.status === "booked" || r.status === "seated");
+export const STAY_MIN = 15;
+export const STAY_MAX = 480;
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const partySize = z.number().int().positive();
+const stay = z.number().int().min(STAY_MIN).max(STAY_MAX);
+const tables = z.array(z.string().min(1));
+
+/** The edits of a party that is already booked. It is kept by id only: no name or contact is written to the device. */
+const editSchema = z.strictObject({
+  /** The version of the reservation these edits were made on. */
+  version: z.number().int().positive(),
+  tables: tables.optional(),
+  partySize: partySize.optional(),
+  time: time.optional(),
+  stay: stay.optional(),
+  pinned: z.literal(true).optional(),
+});
+
+const newPartySchema = z.strictObject({
+  clientId: z.string().min(1).max(100),
+  name: z.string().max(200),
+  contact: z.string().max(320).optional(),
+  note: z.string().max(500).optional(),
+  time,
+  partySize,
+  /** Left out, the venue's usual stay for the party size. */
+  stay: stay.optional(),
+  tables,
+  pinned: z.literal(true).optional(),
+});
+
+export const planSchema = z.strictObject({
+  edits: z.record(z.string(), editSchema),
+  added: z.array(newPartySchema),
+});
+
+export type PartyEdit = z.infer<typeof editSchema>;
+export type NewParty = z.infer<typeof newPartySchema>;
+export type Plan = z.infer<typeof planSchema>;
+
+export const EMPTY_PLAN: Plan = { edits: {}, added: [] };
+export const isEmptyPlan = (plan: Plan) => plan.added.length === 0 && Object.keys(plan.edits).length === 0;
+
+/** What a person, a fix or a suggestion sets on a party. */
+export interface PartyPatch {
+  tables?: string[];
+  partySize?: number;
+  time?: string;
+  stay?: number;
+  pinned?: boolean;
+  name?: string;
+  contact?: string;
+  note?: string;
 }
 
-function sameTables(a: string[], b: string[]): boolean {
-  return a.length === b.length && [...a].sort().every((id, i) => id === [...b].sort()[i]);
+export interface PlanRow {
+  /** The reservation's id, or the plan's own id of a new party. */
+  ref: string;
+  stored: Reservation | null;
+  name: string;
+  contact: string;
+  note: string;
+  time: string;
+  partySize: number;
+  stay: number;
+  tables: string[];
+  pinned: boolean;
+  seated: boolean;
+  /** Which of its fields the plan changes. Empty for a new party: all of it is new. */
+  changed: ("tables" | "partySize" | "time" | "stay")[];
+  /** Somebody else changed the reservation after the plan read it, or it is no longer on this day. */
+  elsewhere: "changed" | "gone" | null;
 }
 
-export function editDraft(draft: Draft, row: Reservation, patch: { partySize?: number; tables?: string[] }): Draft {
-  const original = draft[row.id]?.original ?? row;
-  const current = draft[row.id] ?? { original, partySize: row.partySize, tables: row.tables ?? [] };
-  const next = { ...current, ...patch };
-  const result = { ...draft };
-  if (next.partySize === original.partySize && sameTables(next.tables, original.tables ?? [])) {
-    delete result[row.id];
-  } else {
-    result[row.id] = next;
+type TurnTimes = { upTo: number; minutes: number }[] | undefined;
+
+export const minutesOf = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+export const sameTables = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
+const isActive = (row: Reservation) => row.status === "booked" || row.status === "seated";
+const hasChanges = (edit: PartyEdit) =>
+  edit.tables !== undefined || edit.partySize !== undefined || edit.time !== undefined || edit.stay !== undefined;
+
+const storedStay = (row: Reservation, turnTimes: TurnTimes) => row.durationMinutes || bookingMinutes(turnTimes, row.partySize);
+
+/** Every party of the day as the plan leaves it, by arrival. */
+export function planRows(plan: Plan, day: Reservation[], turnTimes: TurnTimes): PlanRow[] {
+  const rows: PlanRow[] = [];
+  for (const stored of day) {
+    const edit = plan.edits[stored.id];
+    const changes = edit && hasChanges(edit) ? edit : undefined;
+    // A booking that was cancelled or finished stays in view only while the plan still wants to change it.
+    if (!isActive(stored) && !changes) continue;
+    const before = {
+      tables: stored.tables ?? [],
+      partySize: stored.partySize,
+      time: stored.time,
+      stay: storedStay(stored, turnTimes),
+    };
+    const now = {
+      tables: edit?.tables ?? before.tables,
+      partySize: edit?.partySize ?? before.partySize,
+      time: edit?.time ?? before.time,
+      stay: edit?.stay ?? before.stay,
+    };
+    const changed: PlanRow["changed"] = [];
+    if (!sameTables(now.tables, before.tables)) changed.push("tables");
+    if (now.partySize !== before.partySize) changed.push("partySize");
+    if (now.time !== before.time) changed.push("time");
+    if (now.stay !== before.stay) changed.push("stay");
+    rows.push({
+      ref: stored.id,
+      stored,
+      name: stored.guest.name ?? "",
+      contact: stored.guest.contact ?? "",
+      note: stored.commentary ?? "",
+      ...now,
+      pinned: edit?.pinned === true,
+      seated: stored.status === "seated",
+      changed,
+      elsewhere: !isActive(stored) ? "gone" : changes && changes.version !== stored.version ? "changed" : null,
+    });
   }
-  return result;
-}
-
-export function draftChanges(draft: Draft): SeatingPlanChange[] {
-  return Object.values(draft).map(({ original, partySize, tables }) => ({
-    id: original.id, expectedVersion: original.version, partySize, tables,
-  }));
-}
-
-export function projectDraft(live: Reservation[], draft: Draft): Reservation[] {
-  const result = activeReservations(live).filter(r => !draft[r.id]);
-  for (const { original, partySize, tables } of Object.values(draft)) {
-    result.push({ ...original, partySize, tables });
+  for (const party of plan.added) {
+    rows.push({
+      ref: party.clientId,
+      stored: null,
+      name: party.name,
+      contact: party.contact ?? "",
+      note: party.note ?? "",
+      time: party.time,
+      partySize: party.partySize,
+      stay: party.stay ?? bookingMinutes(turnTimes, party.partySize),
+      tables: party.tables,
+      pinned: party.pinned === true,
+      seated: false,
+      changed: [],
+      elsewhere: null,
+    });
   }
-  return result.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+  return rows.sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name) || a.ref.localeCompare(b.ref));
 }
 
-export function staleDraft(live: Reservation[], draft: Draft): boolean {
-  const versions = new Map(activeReservations(live).map(r => [r.id, r.version]));
-  return Object.values(draft).some(({ original }) => versions.get(original.id) !== original.version);
+/** Parties the plan changes or adds. A party that is only kept at its table is not a change. */
+export const changedRows = (rows: PlanRow[]) => rows.filter((row) => !row.stored || row.changed.length > 0);
+
+/** The same count without the day at hand, for a list of unfinished plans. */
+export const countChanges = (plan: Plan) => plan.added.length + Object.values(plan.edits).filter(hasChanges).length;
+
+/** The plan with one party changed. A value that is back where it is stored is no longer an edit. */
+export function patchParty(plan: Plan, row: PlanRow, patch: PartyPatch): Plan {
+  const pinned = patch.pinned ?? row.pinned;
+  const seats = patch.tables ?? row.tables;
+  // Nothing to keep when there is no table.
+  const keep = pinned && seats.length > 0 ? { pinned: true as const } : {};
+  const { stored } = row;
+  if (!stored) {
+    const added = plan.added.map((party) => {
+      if (party.clientId !== row.ref) return party;
+      const { pinned: _pinned, ...before } = party;
+      const { pinned: _asked, ...fields } = patch;
+      return { ...before, ...fields, tables: seats, ...keep };
+    });
+    return { ...plan, added };
+  }
+  const { [stored.id]: edit, ...others } = plan.edits;
+  const next = {
+    tables: seats,
+    partySize: patch.partySize ?? row.partySize,
+    time: patch.time ?? row.time,
+    stay: patch.stay ?? row.stay,
+  };
+  const kept: PartyEdit = {
+    version: edit && hasChanges(edit) ? edit.version : stored.version,
+    ...(sameTables(next.tables, stored.tables ?? []) ? {} : { tables: next.tables }),
+    ...(next.partySize === stored.partySize ? {} : { partySize: next.partySize }),
+    ...(next.time === stored.time ? {} : { time: next.time }),
+    // `row.stay` without an edit is the stored one, whatever the venue's usual stay says today.
+    ...(patch.stay === undefined && edit?.stay === undefined ? {} : next.stay === stored.durationMinutes ? {} : { stay: next.stay }),
+    ...keep,
+  };
+  return {
+    ...plan,
+    edits: hasChanges(kept) || kept.pinned ? { ...others, [stored.id]: kept } : others,
+  };
 }
 
-export type DraftIssue =
-  | { type: "unassigned" | "invalidGuests" | "missingTable" | "duration"; id: string }
-  | { type: "tooSmall"; id: string; seats: number }
-  | { type: "overlap"; id: string; otherId: string; tableId: string };
+export const addParties = (plan: Plan, parties: NewParty[]): Plan => ({
+  ...plan,
+  added: [...plan.added, ...parties],
+});
 
-export function draftIssues(rows: Reservation[], tables: Table[], draft: Draft): DraftIssue[] {
-  const catalog = new Map(tables.map(t => [t.id, t.seats]));
-  const issues: DraftIssue[] = [];
-  for (const row of rows) {
-    if (!draft[row.id]) continue;
-    const assigned = row.tables ?? [];
-    if (!Number.isInteger(row.partySize) || row.partySize < 1) issues.push({ type: "invalidGuests", id: row.id });
-    if (!assigned.length) issues.push({ type: "unassigned", id: row.id });
-    else if (assigned.some(id => !catalog.has(id))) issues.push({ type: "missingTable", id: row.id });
-    else {
-      const seats = assigned.reduce((sum, id) => sum + (catalog.get(id) ?? 0), 0);
-      if (seats < row.partySize) issues.push({ type: "tooSmall", id: row.id, seats });
+/** A party as it is stored; a new one leaves the plan. */
+export function resetParty(plan: Plan, ref: string): Plan {
+  const { [ref]: _edit, ...edits } = plan.edits;
+  return { edits, added: plan.added.filter((party) => party.clientId !== ref) };
+}
+
+/** Keep the plan's edits on top of what somebody else changed. */
+export function keepEdit(plan: Plan, row: PlanRow): Plan {
+  const edit = plan.edits[row.ref];
+  if (!edit || !row.stored) return plan;
+  return patchParty(
+    {
+      ...plan,
+      edits: {
+        ...plan.edits,
+        [row.ref]: { ...edit, version: row.stored.version },
+      },
+    },
+    row,
+    {},
+  );
+}
+
+export const refOf = (party: PlanPartyRef) => ("id" in party ? party.id : party.clientId);
+
+/** A fix or a suggestion, as one step. It pins nobody: only a table a person chose is kept. */
+export function applyEdits(plan: Plan, rows: PlanRow[], edits: PlanFix["edits"]): Plan {
+  const byRef = new Map(rows.map((row) => [row.ref, row]));
+  return edits.reduce((next, edit) => {
+    const row = byRef.get(refOf(edit));
+    if (!row) return next;
+    return patchParty(next, row, {
+      ...(edit.tables && !sameTables(edit.tables, row.tables) ? { tables: edit.tables, pinned: false } : {}),
+      ...(edit.time ? { time: edit.time } : {}),
+      ...(edit.durationMinutes ? { stay: edit.durationMinutes } : {}),
+    });
+  }, plan);
+}
+
+/** What the engine is asked. No name, contact or note is sent: the check needs none of them. */
+export function checkRequest(plan: Plan, rows: PlanRow[], date: string, mode: PlanCheck["mode"], seatFirst: SeatFirst): PlanCheck {
+  return {
+    date,
+    mode,
+    seatFirst,
+    parties: rows.flatMap((row): PlanCheck["parties"] => {
+      const pinned = row.pinned ? { pinned: true } : {};
+      if (!row.stored) {
+        return [
+          {
+            clientId: row.ref,
+            time: row.time,
+            partySize: row.partySize,
+            durationMinutes: row.stay,
+            tables: row.tables,
+            ...pinned,
+          },
+        ];
+      }
+      const edit = plan.edits[row.ref];
+      if (!edit) return [];
+      const { version, stay: durationMinutes, pinned: _pinned, ...fields } = edit;
+      // A party that is only kept at its table holds no edit that could be lost, so it follows the stored version.
+      return [
+        {
+          id: row.ref,
+          expectedVersion: hasChanges(edit) ? version : row.stored.version,
+          ...fields,
+          ...(durationMinutes ? { durationMinutes } : {}),
+          ...pinned,
+        },
+      ];
+    }),
+  };
+}
+
+/** The plan as the engine is asked to make it real. */
+export function applyRequest(plan: Plan, rows: PlanRow[], date: string): PlanApply {
+  const changes: PlanApply["changes"] = [];
+  const create: PlanApply["create"] = [];
+  for (const row of changedRows(rows)) {
+    if (!row.stored) {
+      const guest = {
+        ...(row.name ? { name: row.name } : {}),
+        ...(row.contact ? { contact: row.contact } : {}),
+      };
+      create.push({
+        clientId: row.ref,
+        time: row.time,
+        partySize: row.partySize,
+        durationMinutes: row.stay,
+        tables: row.tables,
+        ...(Object.keys(guest).length ? { guest } : {}),
+        ...(row.note ? { commentary: row.note } : {}),
+      });
+      continue;
     }
-    if (!row.durationMinutes || row.durationMinutes <= 0) issues.push({ type: "duration", id: row.id });
+    const edit = plan.edits[row.ref];
+    if (!edit) continue;
+    const { version, stay: durationMinutes, pinned: _pinned, ...fields } = edit;
+    changes.push({
+      id: row.ref,
+      expectedVersion: version,
+      ...fields,
+      ...(durationMinutes ? { durationMinutes } : {}),
+    });
   }
-  for (const conflict of planningConflicts(rows, tables, undefined)) {
-    const { earlier, later, tableId } = conflict;
-    if (!draft[earlier.id] && !draft[later.id]) continue;
-    issues.push({ type: "overlap", id: earlier.id, otherId: later.id, tableId });
-    issues.push({ type: "overlap", id: later.id, otherId: earlier.id, tableId });
-  }
-  return issues;
+  return { date, changes, create, cancel: [] };
 }
+
+/** The plan that takes `applied` back: everybody where they were, and the parties it created cancelled. */
+export function inverseRequest(
+  rows: PlanRow[],
+  date: string,
+  applied: {
+    changed: { id: string; version: number }[];
+    created: { id: string; version: number }[];
+  },
+): PlanApply {
+  const versions = new Map(applied.changed.map(({ id, version }) => [id, version]));
+  return {
+    date,
+    changes: rows.flatMap((row) => {
+      const version = versions.get(row.ref);
+      if (!row.stored || version === undefined) return [];
+      const { stored } = row;
+      return [
+        {
+          id: stored.id,
+          expectedVersion: version,
+          ...(row.changed.includes("tables") ? { tables: stored.tables ?? [] } : {}),
+          ...(row.changed.includes("partySize") ? { partySize: stored.partySize } : {}),
+          ...(row.changed.includes("time") ? { time: stored.time } : {}),
+          ...(row.changed.includes("stay") && stored.durationMinutes ? { durationMinutes: stored.durationMinutes } : {}),
+        },
+      ];
+    }),
+    create: [],
+    cancel: applied.created.map(({ id, version }) => ({
+      id,
+      expectedVersion: version,
+    })),
+  };
+}
+
+/** Who hears about this plan: a guest whose time or party size changes, and a new guest, when there is an address. */
+export const mailedRows = (rows: PlanRow[], sendsEmail: boolean) =>
+  sendsEmail
+    ? rows.filter((row) => row.contact.includes("@") && (!row.stored || row.changed.includes("time") || row.changed.includes("partySize")))
+    : [];
+
+/** Who holds each table while `row` is there: other parties of the plan, and parties of the days around it. */
+export function heldDuring(row: PlanRow, rows: PlanRow[], nearby: Reservation[], date: string, turnTimes: TurnTimes) {
+  const start = minutesOf(row.time);
+  const end = start + row.stay;
+  const held = new Map<string, number>();
+  const hold = (ids: string[], from: number, until: number) => {
+    if (from >= end || until <= start) return;
+    for (const id of ids) held.set(id, Math.max(held.get(id) ?? 0, until));
+  };
+  for (const other of rows) {
+    if (other.ref !== row.ref && other.elsewhere !== "gone") hold(other.tables, minutesOf(other.time), minutesOf(other.time) + other.stay);
+  }
+  for (const other of nearby) {
+    if (other.date === date || !isActive(other)) continue;
+    const from = Math.round((Date.parse(`${other.date}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 60_000) + minutesOf(other.time);
+    hold(other.tables ?? [], from, from + storedStay(other, turnTimes));
+  }
+  return held;
+}
+
+/** 25 hours after midnight is 01:00. */
+export const clockOf = (minutes: number) => {
+  const inDay = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(inDay / 60)).padStart(2, "0")}:${String(inDay % 60).padStart(2, "0")}`;
+};

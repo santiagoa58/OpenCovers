@@ -7,10 +7,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/ui-store";
-import { setVenueTimezone } from "@/lib/date";
+import { setVenueTimezone, todayIso } from "@/lib/date";
 import { forgetVenue } from "@/lib/forget";
 import { sectionForTarget } from "@/lib/settings-section";
-import { useUrlParam, setUrlParams } from "@/lib/url-state";
+import { useUrlParam, setUrlParams, validDate } from "@/lib/url-state";
+import { useSeatingStore } from "@/stores/seating-store";
 import { AgendaView } from "./agenda/agenda-view";
 import { LazyAssistantDock } from "./assistant/assistant-lazy";
 import { AvailabilityView } from "./availability/availability-view";
@@ -20,6 +21,8 @@ import { BottomNav } from "./layout/bottom-nav";
 import { QuickAdd } from "./layout/quick-add";
 import { MobileNav, Sidebar, viewLabel, type ViewId } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
+import { SeatingPlanView } from "./seating-plan/plan-view";
+import { UndoPlanDialog } from "./seating-plan/undo-plan-dialog";
 import { SetupView } from "./setup/setup-view";
 import { TeamView } from "./team/team-view";
 import { EmptyVenues } from "./venue/empty-venues";
@@ -52,6 +55,16 @@ export function Dashboard() {
   // Said while rendering, before any screen below names a day: "today" is the venue's day, not this device's.
   setVenueTimezone(timezone);
   useEffect(() => () => setVenueTimezone(undefined), []);
+  // Unfinished plans whose day is over by the venue's clock, or that nobody came back to, are not kept on the device.
+  useEffect(() => {
+    if (timezone) useSeatingStore.getState().sweep();
+  }, [timezone]);
+  // The seating plan of a day opens over the screen it was opened from, which is there again when it closes.
+  const planParam = useUrlParam("plan");
+  const planDate = validDate(planParam) && role && role !== "read" && planParam >= todayIso() ? planParam : null;
+  useEffect(() => {
+    if (planDate) startAtTop();
+  }, [planDate]);
   const active: ViewId = requestedView === "team" && role && role !== "admin" ? "floor" : requestedView;
 
   useEffect(() => {
@@ -82,6 +95,7 @@ export function Dashboard() {
       section: view === "setup" ? (target ?? (changedScreen ? null : sectionParam)) : null,
       // Where the free times were opened from matters only while they are open.
       from: null,
+      plan: null,
       // Keep date, floor snapshot and party filters available on a return visit.
       // Tab changes are navigable; rapid time selection remains replace-only.
     });
@@ -96,6 +110,7 @@ export function Dashboard() {
       date: at?.date,
       party: at?.partySize ? String(at.partySize) : undefined,
       from: active === "availability" ? undefined : active,
+      plan: null,
     });
   }, [active]);
   const navigation = useMemo(() => ({ goTo, openFreeTimes, role }), [goTo, openFreeTimes, role]);
@@ -105,7 +120,7 @@ export function Dashboard() {
 
   // The translated label changes with the selected locale, so update the document title on language switches.
   const venueName = venue?.name;
-  const screenLabel = viewLabel(active);
+  const screenLabel = planDate ? t("seating.title") : viewLabel(active);
   useEffect(() => {
     document.title = [screenLabel, venueName, "OpenCovers"].filter(Boolean).join(" · ");
     return () => {
@@ -160,13 +175,14 @@ export function Dashboard() {
             ) : openVenueId ? (
               // Keyed by screen, so each one arrives with the same short rise instead of snapping in. Keyed by
               // restaurant too: what a screen had selected, typed or opened belongs to the restaurant it was for.
-              <div key={`${openVenueId}:${active}`} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
-                {active === "agenda" && <AgendaView venueId={openVenueId} />}
-                {active === "floor" && <FloorView venueId={openVenueId} timezone={timezone} />}
-                {active === "availability" && <AvailabilityView venueId={openVenueId} timezone={timezone} />}
-                {active === "waitlist" && <WaitlistView venueId={openVenueId} />}
+              <div key={`${openVenueId}:${planDate ?? active}`} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
+                {planDate && <SeatingPlanView venueId={openVenueId} date={planDate} />}
+                {!planDate && active === "agenda" && <AgendaView venueId={openVenueId} />}
+                {!planDate && active === "floor" && <FloorView venueId={openVenueId} timezone={timezone} />}
+                {!planDate && active === "availability" && <AvailabilityView venueId={openVenueId} timezone={timezone} />}
+                {!planDate && active === "waitlist" && <WaitlistView venueId={openVenueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={openVenueId} />}
-                {active === "setup" && <SetupView venueId={openVenueId} role={role} />}
+                {!planDate && active === "setup" && <SetupView venueId={openVenueId} role={role} />}
               </div>
             ) : null}
           </main>
@@ -178,6 +194,7 @@ export function Dashboard() {
           onMore={() => setNavOpen(true)}
         />
         {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
+        <UndoPlanDialog />
         <LazyAssistantDock />
       </div>
     </NavigationProvider>

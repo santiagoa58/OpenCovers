@@ -27,6 +27,7 @@ import { type MessageKey, useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { longDate, nextQuarter, venueNow } from "@/lib/date";
 import { useUrlDate } from "@/lib/url-state";
+import { PlanSeatingButton, UnfinishedPlanBanner } from "@/components/seating-plan/plan-entry";
 import { ReservationRow } from "./reservation-row";
 
 function groupByService(reservations: Reservation[]) {
@@ -116,6 +117,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
                 <span className="max-sm:sr-only">{t("preshift.print")}</span>
               </Button>
             </div>
+            <PlanSeatingButton date={date} className="max-sm:w-full" />
             {/* A phone and a tablet add from the bottom bar; a wide screen has no bar, so the two actions are here. */}
             <Button variant="outline" className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
               {t("agenda.walkIn")}
@@ -136,6 +138,8 @@ export function AgendaView({ venueId }: { venueId: string }) {
           </>
         }
       />
+
+      <UnfinishedPlanBanner venueId={venueId} date={date} />
 
       <AsyncContent
         loading={isPending}

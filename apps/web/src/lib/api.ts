@@ -221,11 +221,87 @@ export interface Reservation {
   tables?: string[];
 }
 
-export interface SeatingPlanChange {
-  id: string;
-  expectedVersion: number;
-  partySize: number;
-  tables: string[];
+/** Who gets a table when not everyone fits. */
+export type SeatFirst = "biggest_groups" | "most_guests" | "most_parties";
+
+/** A party of a seating plan: a reservation, or one the plan adds under an id of its own. */
+export type PlanPartyRef = { id: string } | { clientId: string };
+
+interface PlanFields {
+  tables?: string[];
+  partySize?: number;
+  time?: string;
+  durationMinutes?: number;
+}
+
+/** A question to the engine about a plan (C83). It changes nothing. */
+export interface PlanCheck {
+  date: string;
+  mode: "check" | "suggest";
+  seatFirst: SeatFirst;
+  parties: (({ id: string; expectedVersion: number } | { clientId: string; time: string; partySize: number }) &
+    PlanFields & { pinned?: boolean })[];
+}
+
+export interface PlanFix {
+  kind: "table" | "join" | "move" | "stay" | "time";
+  edits: (PlanPartyRef & Omit<PlanFields, "partySize">)[];
+}
+
+export type PlanProblem = { parties: PlanPartyRef[]; fixes: PlanFix[] } & (
+  | { kind: "no_table" | "reservation_changed" }
+  | { kind: "not_enough_seats"; time: string; guests: number; seats: number }
+  | {
+      kind: "table_clash" | "table_held";
+      tables: string[];
+      from: string;
+      to: string;
+    }
+  | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
+  | { kind: "table_removed"; tables: string[] }
+  | { kind: "not_bookable"; reason: ExplainReason }
+);
+
+export interface PlanAnswer {
+  parties: (PlanPartyRef & {
+    time: string;
+    partySize: number;
+    durationMinutes: number;
+    tables: string[];
+    moved: boolean;
+    /** It has no table, and that is within the guests the venue takes without one. */
+    overbooking: { guests: number; ceiling: number } | null;
+  })[];
+  problems: PlanProblem[];
+  summary: {
+    parties: number;
+    guests: number;
+    busiest: { time: string; guests: number; seats: number } | null;
+  };
+  suggestion: { complete: boolean } | null;
+}
+
+/** A whole plan to make real, or none of it (C84). */
+export interface PlanApply {
+  date: string;
+  changes: ({ id: string; expectedVersion: number } & PlanFields)[];
+  create: {
+    clientId: string;
+    time: string;
+    partySize: number;
+    durationMinutes?: number;
+    tables: string[];
+    guest?: { name?: string; contact?: string };
+    commentary?: string;
+  }[];
+  cancel: { id: string; expectedVersion: number }[];
+}
+
+export interface PlanApplied {
+  applied: true;
+  changed: { id: string; version: number }[];
+  created: { id: string; clientId: string; version: number }[];
+  cancelled: { id: string; version: number }[];
 }
 
 export interface AvailabilitySlot {
@@ -556,11 +632,18 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  applySeatingPlan: (venueId: string, changes: SeatingPlanChange[], key: string) =>
-    request<{ applied: true }>(`/v1/venues/${venueId}/seating-plan`, {
+  checkSeatingPlan: (venueId: string, body: PlanCheck, signal?: AbortSignal) =>
+    request<PlanAnswer>(`/v1/venues/${venueId}/seating-plan/check`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  applySeatingPlan: (venueId: string, body: PlanApply, key: string) =>
+    request<PlanApplied>(`/v1/venues/${venueId}/seating-plan`, {
       method: "POST",
       headers: { "Idempotency-Key": key },
-      body: JSON.stringify({ changes }),
+      body: JSON.stringify(body),
     }),
 
   modifyReservation: (

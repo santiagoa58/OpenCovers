@@ -1,0 +1,224 @@
+import { z } from "zod";
+import { create } from "zustand";
+import type { PlanApply, SeatFirst } from "@/lib/api";
+import { todayIso } from "@/lib/date";
+import { EMPTY_PLAN, isEmptyPlan, planSchema, type Plan } from "@/lib/seating-draft";
+
+/**
+ * The unfinished seating plans of this device, one per restaurant and day, written to local storage on every edit so
+ * a reload or a dropped phone does not lose an evening's work. This is guest data at rest, so it goes away as soon as
+ * it can: when the plan is applied or discarded, when its day has passed, after a week without an edit, and when the
+ * person signs out. Undo steps live in memory only.
+ */
+
+const PREFIX = "opencovers-seating:";
+const OWNER = `${PREFIX}owner`;
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+const SEAT_FIRST = ["biggest_groups", "most_guests", "most_parties"] as const satisfies readonly SeatFirst[];
+
+/** A plan that was sent and whose answer never arrived: the exact request, so asking again cannot book anyone twice. */
+export interface SentPlan {
+  key: string;
+  body: PlanApply;
+}
+
+const savedSchema = z.object({
+  plan: planSchema,
+  seatFirst: z.enum(SEAT_FIRST),
+  editedAt: z.number(),
+  sent: z
+    .object({
+      key: z.string(),
+      body: z.custom<PlanApply>((value) => typeof value === "object" && value !== null),
+    })
+    .nullable(),
+});
+type Saved = z.infer<typeof savedSchema>;
+
+export interface PlanEntry extends Saved {
+  past: Plan[];
+  future: Plan[];
+}
+
+export const NO_ENTRY: PlanEntry = {
+  plan: EMPTY_PLAN,
+  seatFirst: "biggest_groups",
+  editedAt: 0,
+  sent: null,
+  past: [],
+  future: [],
+};
+
+/** A plan that was applied and that Undo would take back, while Undo asks first because guests would be emailed. */
+export interface PendingUndo {
+  venueId: string;
+  body: PlanApply;
+  /** The names of the guests an undo writes to. */
+  emails: string[];
+}
+
+interface SeatingState {
+  entries: Record<string, PlanEntry>;
+  /** Local storage refused the last write: the plan is kept only while this page is open. */
+  unsaved: boolean;
+  undoing: PendingUndo | null;
+  askUndo: (undo: PendingUndo | null) => void;
+  /** One undoable step. */
+  edit: (key: string, change: (plan: Plan) => Plan) => void;
+  undo: (key: string) => void;
+  redo: (key: string) => void;
+  setSeatFirst: (key: string, seatFirst: SeatFirst) => void;
+  setSent: (key: string, sent: SentPlan | null) => void;
+  discard: (key: string) => void;
+  /** Drop the plans whose day has passed and those nobody touched for a week. */
+  sweep: () => void;
+  /** Read one plan again after another tab of this browser wrote it. */
+  reread: (key: string) => void;
+  forget: () => void;
+}
+
+export const planKey = (venueId: string, date: string) => `${venueId}:${date}`;
+
+function storedKeys(): string[] {
+  try {
+    return Object.keys(localStorage)
+      .filter((name) => name.startsWith(PREFIX) && name !== OWNER)
+      .map((name) => name.slice(PREFIX.length));
+  } catch {
+    return [];
+  }
+}
+
+function read(key: string): PlanEntry | null {
+  try {
+    const saved = savedSchema.safeParse(JSON.parse(localStorage.getItem(PREFIX + key) ?? "null"));
+    return saved.success ? { ...saved.data, past: [], future: [] } : null;
+  } catch {
+    return null;
+  }
+}
+
+function remove(key: string) {
+  try {
+    localStorage.removeItem(PREFIX + key);
+  } catch {
+    // Nothing could be written there either.
+  }
+}
+
+/** False when the browser keeps nothing for this page (private mode, storage full). */
+function write(key: string, entry: PlanEntry): boolean {
+  if (isEmptyPlan(entry.plan) && !entry.sent) {
+    remove(key);
+    return true;
+  }
+  const { plan, seatFirst, editedAt, sent } = entry;
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify({ plan, seatFirst, editedAt, sent } satisfies Saved));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readAll(): Record<string, PlanEntry> {
+  const entries: Record<string, PlanEntry> = {};
+  for (const key of storedKeys()) {
+    const entry = read(key);
+    // A plan this build cannot read is no use to anybody, and it may name guests.
+    if (entry) entries[key] = entry;
+    else remove(key);
+  }
+  return entries;
+}
+
+export const useSeatingStore = create<SeatingState>()((set, get) => {
+  const put = (key: string, change: (entry: PlanEntry) => PlanEntry) => {
+    const before = get().entries[key] ?? NO_ENTRY;
+    const entry = change(before);
+    if (entry === before) return;
+    const next = { ...entry, editedAt: Date.now() };
+    set({
+      entries: { ...get().entries, [key]: next },
+      unsaved: !write(key, next),
+    });
+  };
+  const drop = (keys: string[]) => {
+    if (keys.length === 0) return;
+    for (const key of keys) remove(key);
+    set({
+      entries: Object.fromEntries(Object.entries(get().entries).filter(([key]) => !keys.includes(key))),
+      unsaved: false,
+    });
+  };
+  return {
+    entries: readAll(),
+    unsaved: false,
+    undoing: null,
+    askUndo: (undoing) => set({ undoing }),
+    edit: (key, change) =>
+      put(key, (entry) => {
+        const plan = change(entry.plan);
+        return JSON.stringify(plan) === JSON.stringify(entry.plan) ? entry : { ...entry, plan, past: [...entry.past, entry.plan], future: [] };
+      }),
+    undo: (key) =>
+      put(key, (entry) => {
+        const plan = entry.past.at(-1);
+        return plan
+          ? {
+              ...entry,
+              plan,
+              past: entry.past.slice(0, -1),
+              future: [entry.plan, ...entry.future],
+            }
+          : entry;
+      }),
+    redo: (key) =>
+      put(key, (entry) => {
+        const [plan, ...future] = entry.future;
+        return plan ? { ...entry, plan, past: [...entry.past, entry.plan], future } : entry;
+      }),
+    setSeatFirst: (key, seatFirst) => put(key, (entry) => ({ ...entry, seatFirst })),
+    setSent: (key, sent) => put(key, (entry) => ({ ...entry, sent })),
+    discard: (key) => drop([key]),
+    sweep: () => {
+      const today = todayIso();
+      const now = Date.now();
+      drop(
+        Object.entries(get().entries)
+          .filter(([key, entry]) => key.slice(-10) < today || now - entry.editedAt > KEEP_MS)
+          .map(([key]) => key),
+      );
+    },
+    reread: (key) => {
+      const entry = read(key);
+      const { [key]: _old, ...others } = get().entries;
+      set({ entries: entry ? { ...others, [key]: entry } : others });
+    },
+    forget: () => {
+      for (const key of storedKeys()) remove(key);
+      set({ entries: {}, unsaved: false, undoing: null });
+    },
+  };
+});
+
+// Two tabs on the same plan: the one that did not write follows the one that did, instead of writing over it later.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key?.startsWith(PREFIX) && event.key !== OWNER) useSeatingStore.getState().reread(event.key.slice(PREFIX.length));
+  });
+}
+
+/**
+ * Say who is signed in. The plans outlive the page, so a session that ended while the app was closed is no sign-out
+ * anybody saw: if the next person here is somebody else, they must not find the plans of the one before.
+ */
+export function claimPlans(userId: string): void {
+  try {
+    if (localStorage.getItem(OWNER) !== userId) useSeatingStore.getState().forget();
+    localStorage.setItem(OWNER, userId);
+  } catch {
+    // No storage: nothing was kept for anybody.
+  }
+}

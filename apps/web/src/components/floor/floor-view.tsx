@@ -33,7 +33,7 @@ import { FloorRoom } from "@/components/floor/floor-room";
 import { FloorServiceList, LATE_AFTER_MINUTES, shownInService } from "@/components/floor/floor-service-list";
 import { FreeTableDialog } from "@/components/floor/free-table-dialog";
 import { MoveDialog } from "@/components/floor/move-dialog";
-import { SeatingPlanDialog } from "@/components/floor/seating-plan-dialog";
+import { PlanSeatingButton, UnfinishedPlanBanner } from "@/components/seating-plan/plan-entry";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
@@ -69,7 +69,6 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   const [walkIn, setWalkIn] = useState<{ open: boolean; table: FloorTable | null }>({ open: false, table: null });
   const [printOpen, setPrintOpen] = useState(false);
   const [addingHours, setAddingHours] = useState(false);
-  const [planDate, setPlanDate] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [freeTable, setFreeTable] = useState<FloorTable | null>(null);
   const [moving, setMoving] = useState<Moving | null>(null);
@@ -172,6 +171,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                 <UserRoundCheckIcon className="size-4" />
                 {t("floor.plan.walkInNow")}
               </Button>
+              <PlanSeatingButton date={date} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" aria-label={t("floor.more")}>
@@ -179,12 +179,6 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-52">
-                  {!readOnly && (
-                    <DropdownMenuItem onSelect={() => setPlanDate(date)}>
-                      <ArrowRightLeftIcon />
-                      {t("floor.draft.open")}
-                    </DropdownMenuItem>
-                  )}
                   <DropdownMenuItem onSelect={() => setPrintOpen(true)}>
                     <PrinterIcon />
                     {t("preshift.print")}
@@ -252,7 +246,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         </div>
       </div>
 
-      <div className="print:hidden">
+      <div className="space-y-3 empty:hidden print:hidden">
+        <UnfinishedPlanBanner venueId={venueId} date={date} />
         <PlanningConflictsBanner venueId={venueId} date={date} />
       </div>
 
@@ -396,8 +391,6 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
       )}
 
       <AddOpeningHoursDialog venueId={venueId} open={addingHours} onOpenChange={setAddingHours} />
-
-      {planDate && <SeatingPlanDialog venueId={venueId} date={planDate} onClose={() => setPlanDate(null)} />}
 
       <ReservationPanel
         venueId={venueId}

@@ -232,8 +232,14 @@ never blocks Apply.
 **A join across rooms** is offered only when the party has no zone, as the engine does today, and its label
 names the rooms: "Join T3 (Main) + B1 (Bar)".
 
-Tapping a fix changes the plan only, as one undoable step. With many problems, they are listed by arrival
-time, the count is shown once at the top, and "Show first" jumps to the earliest.
+Tapping a fix changes the plan only, as one undoable step.
+
+**How a problem looks** (changed while building, after a first version was cluttered). The row says what is
+missing once. The smallest fix is one button; the others wait behind "2 other options". Labels speak from the
+party's side ("Seat at P3"), and name a party only when it is somebody else. A party that only needs a table is
+amber, because it is work to do; red is for what cannot be, such as two parties at one table. The count is in the bar
+at the bottom, and its button is the next thing to do: **Show next** while something is left, **Review and
+apply** when everything fits, **Check again** when an apply was not answered.
 
 ### Suggest tables
 

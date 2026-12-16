@@ -14,6 +14,7 @@ import pacing from "./pacing";
 import preshift from "./preshift";
 import publicprofile from "./publicprofile";
 import reservation from "./reservation";
+import seating from "./seating";
 import setup from "./setup";
 import team from "./team";
 import undo from "./undo";
@@ -38,6 +39,7 @@ export const AREAS = {
   preshift,
   publicprofile,
   reservation,
+  seating,
   setup,
   team,
   undo,
@@ -61,6 +63,7 @@ const en = {
   ...preshift.en,
   ...publicprofile.en,
   ...reservation.en,
+  ...seating.en,
   ...setup.en,
   ...team.en,
   ...undo.en,
@@ -86,6 +89,7 @@ const es: Record<MessageKey, Message> = {
   ...preshift.es,
   ...publicprofile.es,
   ...reservation.es,
+  ...seating.es,
   ...setup.es,
   ...team.es,
   ...undo.es,

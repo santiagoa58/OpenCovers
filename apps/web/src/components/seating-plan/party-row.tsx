@@ -1,0 +1,220 @@
+import { useState } from "react";
+import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon } from "lucide-react";
+import { cn } from "cn";
+import { PartySize } from "@/components/form-parts";
+import { Pill } from "@/components/pill";
+import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
+import type { PlanFix, PlanProblem } from "@/lib/api";
+import type { PlanRow } from "@/lib/seating-draft";
+import { useTimeDisplay } from "@/lib/time-format";
+import { isWaiting, type PlanMark } from "./use-plan";
+import { stayText, type PlanWords } from "./words";
+
+/** The value the plan gives, with the stored one before it when the plan changes it. */
+function Value({ now, before, missing = false }: { now: string; before?: string; missing?: boolean }) {
+  const t = useT();
+  return (
+    <span className={cn("inline-flex min-w-0 flex-wrap items-center gap-x-1", missing && "font-medium text-warning")}>
+      {before !== undefined && (
+        <>
+          <span aria-hidden="true" className="text-muted-foreground">
+            {before}
+          </span>
+          <ArrowRightIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        </>
+      )}
+      <span className={cn("break-words", before !== undefined && "font-semibold")}>{now}</span>
+      {before !== undefined && <span className="sr-only">({t("seating.was", { value: before })})</span>}
+    </span>
+  );
+}
+
+/**
+ * One party of the plan: who, how many, where and for how long, with what the plan changes shown as old to new. A tap
+ * opens everything that can be changed. What is wrong with it is said right under it, with the ways out as buttons.
+ */
+export function PartyRow({
+  row,
+  words,
+  problems,
+  mark,
+  overbooking,
+  disabled,
+  onOpen,
+  onFix,
+  onKeep,
+  onReset,
+  onAddTable,
+}: {
+  row: PlanRow;
+  words: PlanWords;
+  /** The problems told under this party. */
+  problems: PlanProblem[];
+  /** It still needs a table, or it is part of a conflict told here or under another party. */
+  mark?: PlanMark;
+  overbooking?: { guests: number; ceiling: number };
+  disabled: boolean;
+  onOpen: () => void;
+  onFix: (fix: PlanFix) => void;
+  onKeep: () => void;
+  onReset: () => void;
+  /** The way to Settings, for the person who may add a table. */
+  onAddTable?: () => void;
+}) {
+  const t = useT();
+  const displayTime = useTimeDisplay();
+  const { stored, changed } = row;
+  const was = (field: PlanRow["changed"][number]) => stored !== null && changed.includes(field);
+  const guest = words.name(row.ref);
+  const where = row.tables.length ? words.at(row.tables) : mark === "waiting" ? t("seating.needsTable") : t("seating.noTable");
+  const edited = !stored || changed.length > 0;
+
+  return (
+    <li id={`plan-party-${row.ref}`} tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onOpen}
+        className={cn(
+          "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:bg-accent disabled:opacity-60",
+          mark === "conflict" && "bg-danger-soft/50",
+        )}
+      >
+        <span className="pt-px text-sm font-semibold tabular-nums">{displayTime(row.time)}</span>
+        <span className="min-w-0 space-y-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 font-semibold break-words">{guest}</span>
+            <PartySize count={row.partySize} className="text-sm text-muted-foreground" />
+            {row.seated && <span className="text-xs text-muted-foreground">{t("common.status.seated")}</span>}
+          </span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <Value
+              now={where}
+              before={was("tables") ? ((stored?.tables ?? []).length ? words.at(stored?.tables ?? []) : t("seating.noTable")) : undefined}
+              missing={row.tables.length === 0 && !overbooking}
+            />
+            <span className="text-muted-foreground">
+              <Value
+                now={was("stay") ? stayText(row.stay, t) : t("seating.stay", { time: stayText(row.stay, t) })}
+                before={was("stay") ? t("seating.stay", { time: stayText(stored?.durationMinutes ?? 0, t) }) : undefined}
+              />
+            </span>
+            {was("time") && <span className="text-muted-foreground">{t("seating.was", { value: displayTime(stored?.time ?? "") })}</span>}
+            {was("partySize") && (
+              <span className="text-muted-foreground">
+                {t("seating.was", {
+                  value: t("common.guests", { count: stored?.partySize ?? 0 }),
+                })}
+              </span>
+            )}
+          </span>
+          {overbooking && row.tables.length === 0 && (
+            <span className="block text-sm text-muted-foreground">{t("seating.overbooking", overbooking)}</span>
+          )}
+        </span>
+        <span className="flex items-center gap-2 pt-px">
+          {row.pinned && (
+            <>
+              <PinIcon aria-hidden="true" className="size-4 text-tint" />
+              <span className="sr-only">{t("seating.kept")}</span>
+            </>
+          )}
+          {edited && <Pill tone="info">{stored ? t("seating.changed") : t("seating.new")}</Pill>}
+          {mark === "conflict" && (
+            <>
+              <TriangleAlertIcon aria-hidden="true" className="size-4 text-destructive" />
+              <span className="sr-only">{t("seating.hasConflict")}</span>
+            </>
+          )}
+        </span>
+      </button>
+
+      {row.elsewhere && (
+        <Told conflict text={t(`seating.elsewhere.${row.elsewhere}`)}>
+          {row.elsewhere === "changed" ? (
+            <>
+              <Button size="sm" variant="outline" className={WAY} disabled={disabled} onClick={onKeep}>
+                {t("seating.elsewhere.keep")}
+              </Button>
+              <Button size="sm" variant="outline" className={WAY} disabled={disabled} onClick={onReset}>
+                {t("seating.elsewhere.theirs")}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="outline" className={WAY} disabled={disabled} onClick={onReset}>
+              {t("seating.elsewhere.drop")}
+            </Button>
+          )}
+        </Told>
+      )}
+      {problems.map((problem) => (
+        <WaysOut key={problem.kind + JSON.stringify(problem.parties)} {...{ row, words, problem, disabled, onFix, onAddTable }} />
+      ))}
+    </li>
+  );
+}
+
+// A long way out wraps inside its button instead of running off a phone.
+const WAY = "h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8";
+
+/** What is wrong, when the row does not already say it, and what can be done about it. */
+function Told({ text, conflict = false, children }: { text: string | null; conflict?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={cn("space-y-2 px-4 pb-3 sm:pl-[5.5rem]", conflict && "bg-danger-soft/50")}>
+      {text && <p className={cn("text-sm", conflict ? "font-medium text-destructive" : "text-muted-foreground")}>{text}</p>}
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** The smallest change that solves it, as one button. The rest wait behind a second one, so there is one thing to decide. */
+function WaysOut({
+  row,
+  words,
+  problem,
+  disabled,
+  onFix,
+  onAddTable,
+}: {
+  row: PlanRow;
+  words: PlanWords;
+  problem: PlanProblem;
+  disabled: boolean;
+  onFix: (fix: PlanFix) => void;
+  onAddTable?: () => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [best, ...others] = problem.fixes;
+  const addTable = problem.kind === "not_enough_seats" ? onAddTable : undefined;
+  const way = (fix: PlanFix, first = false) => (
+    <Button
+      key={JSON.stringify(fix)}
+      size="sm"
+      variant={first ? "secondary" : "outline"}
+      className={WAY}
+      disabled={disabled}
+      onClick={() => onFix(fix)}
+    >
+      {words.fix(fix, row.ref)}
+    </Button>
+  );
+  return (
+    <Told text={words.problem(problem)} conflict={!isWaiting(problem)}>
+      {best ? way(best, true) : !addTable && <span className="text-sm text-muted-foreground">{t("seating.fix.none")}</span>}
+      {others.length > 0 && !open && (
+        <Button size="sm" variant="ghost" className={WAY} aria-expanded={false} onClick={() => setOpen(true)}>
+          {t("seating.options", { count: others.length })}
+          <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
+        </Button>
+      )}
+      {open && others.map((fix) => way(fix))}
+      {addTable && (
+        <Button size="sm" variant="outline" className={WAY} onClick={addTable}>
+          {t("seating.fix.addTable")}
+        </Button>
+      )}
+    </Told>
+  );
+}
