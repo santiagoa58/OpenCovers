@@ -70,7 +70,7 @@ A plain `<iframe>` keeps the height it is given. A venue that can paste a script
 <script src="https://book.example.com/w/embed.js" data-key="BOOKING_KEY" async></script>
 ```
 
-The script adds the iframe right after its own tag, loads `https://book.example.com/w/BOOKING_KEY` (the origin the script came from), and sets the iframe's height as the widget's content changes. `data-title` sets the iframe's accessible title (default `Book a table`). A `data-key` that is not a booking key (`pk_...`) adds nothing and logs a warning. Several tags on one page each get their own iframe.
+The script adds the iframe right after its own tag, loads `https://book.example.com/w/BOOKING_KEY` (the origin the script came from), and sets the iframe's height as the widget's content changes. `data-title` sets the iframe's accessible title (default `Book a table`, written in the widget's language when the page's `lang` or `data-lang` sets one). A `data-key` that is not a booking key (`pk_...`) adds nothing and logs a warning. Several tags on one page each get their own iframe.
 
 Language: the script reads the `lang` of the host page's `<html>` element, keeps the part before the first `-` or `_` (`en-GB` reads as `en`) and passes it as `?lang=` when it is one of the widget's languages (`es`, `en`, `ca`, `fr`, `de`, `it`, `pt`). `data-lang="fr"` on the tag overrides the page and forces that language. When neither gives a supported code, no `lang` is sent and the venue's `locale` applies. Only a fixed code from the script's own list reaches the URL, never the page's text. A plain `<iframe>` can add `?lang=xx` to the booking page address to do the same.
 

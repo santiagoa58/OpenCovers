@@ -110,7 +110,7 @@ export const SELF_SERVICE_TITLES: Record<string, string> = {
   pt: "A sua reserva",
 };
 
-/** The title of `/r/waitlist`, the page of a waitlist leave link (ADR-0021). ca to pt wait for native review. */
+/** The title of `/r/waitlist`, the page of a waitlist leave link (ADR-0021). No native speaker has reviewed ca to pt. */
 export const WAITLIST_TITLES: Record<string, string> = {
   es: "Tu lista de espera",
   en: "Your waitlist entry",
@@ -223,8 +223,9 @@ export function widgetHtml(opts: { lang: string; title: string; assets: WidgetAs
   );
 }
 
-// What the guest reads at an address that holds no booking page, per widget locale. ca, fr, de, it and pt are
-// machine-translated and wait for native review, like the widget catalogs (ADR-0024).
+// What the guest reads at an address that holds no booking page, per widget locale. ca, fr, de, it and pt were
+// written by the maintainers and no native speaker has reviewed them yet, like the widget catalogs (ADR-0024,
+// amendment of 2026-12-16).
 const NOT_FOUND_TEXT: Record<string, { title: string; body: string }> = {
   es: {
     title: "Esta página de reservas no existe",
@@ -235,24 +236,24 @@ const NOT_FOUND_TEXT: Record<string, { title: string; body: string }> = {
     body: "It may no longer be active. Book on the restaurant's website or call them directly.",
   },
   ca: {
-    title: "Aquesta adreça de reserves no existeix",
-    body: "No existeix o ja no està activa. Reserva des del web del restaurant o truca-hi directament.",
+    title: "Aquesta pàgina de reserves no existeix",
+    body: "Pot ser que ja no estigui activa. Reserva des del web del restaurant o truca-hi directament.",
   },
   fr: {
-    title: "Cette adresse de réservation n'existe pas",
-    body: "Elle n'existe pas ou n'est plus active. Réservez depuis le site du restaurant ou appelez-le directement.",
+    title: "Cette page de réservation n'existe pas",
+    body: "Elle n'est peut-être plus active. Réservez sur le site du restaurant ou appelez-le directement.",
   },
   de: {
-    title: "Diese Buchungsadresse gibt es nicht",
-    body: "Sie existiert nicht oder ist nicht mehr aktiv. Buche über die Website des Restaurants oder ruf direkt dort an.",
+    title: "Diese Reservierungsseite gibt es nicht",
+    body: "Vielleicht ist sie nicht mehr aktiv. Reserviere über die Website des Restaurants oder ruf dort direkt an.",
   },
   it: {
-    title: "Questo indirizzo di prenotazione non esiste",
-    body: "Non esiste o non è più attivo. Prenota dal sito del ristorante o chiamalo direttamente.",
+    title: "Questa pagina di prenotazione non esiste",
+    body: "Forse non è più attiva. Prenota dal sito del ristorante o chiamalo direttamente.",
   },
   pt: {
-    title: "Este endereço de reservas não existe",
-    body: "Não existe ou já não está ativo. Reserve no site do restaurante ou ligue diretamente.",
+    title: "Esta página de reservas não existe",
+    body: "Pode já não estar ativa. Reserve no site do restaurante ou ligue diretamente.",
   },
 };
 

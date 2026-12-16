@@ -3,6 +3,7 @@
  *   <script src="https://book.example.com/w/embed.js" data-key="pk_..." async></script>
  * Optional: data-scheme="auto" lets the widget follow the visitor's light or dark setting (it stays light otherwise).
  * Optional: data-lang="en" (one of the supported language codes below) forces the widget's language.
+ * Optional: data-title="..." names the iframe for screen readers (otherwise "Book a table" in the widget's language).
  * Puts the widget's iframe right after this tag and sets its height from the widget's height messages. It reads
  * one thing from the page: the `lang` of the <html> element, reduced to one of the fixed codes below (or dropped).
  * Nothing but a height crosses postMessage.
@@ -16,6 +17,18 @@
   // Keep in sync with LOCALES in apps/api/src/lib/online-booking.ts and CATALOGS in apps/widget/src/messages.ts
   // (apps/api/test/locales.test.ts compares them).
   var LANGS = ["es", "en", "ca", "fr", "de", "it", "pt"];
+
+  // The iframe's name, which a screen reader announces, in the language the widget is asked for. Escapes keep
+  // this file plain ASCII, so it reads the same whatever charset the host page assumes.
+  var TITLES = {
+    es: "Reserva una mesa",
+    en: "Book a table",
+    ca: "Reserva una taula",
+    fr: "R\u00e9server une table",
+    de: "Tisch reservieren",
+    it: "Prenota un tavolo",
+    pt: "Reservar uma mesa",
+  };
 
   // The base subtag (before the first - or _), lower case, as the matching fixed code or "".
   function pickLang(value) {
@@ -51,7 +64,8 @@
   var lang = pickLang(script.getAttribute("data-lang")) || pickLang(pageLang());
   if (lang) query.push("lang=" + lang);
   iframe.src = origin + "/w/" + key + (query.length ? "?" + query.join("&") : "");
-  iframe.title = script.getAttribute("data-title") || "Book a table";
+  // Without a language the widget speaks the restaurant's own, which this script cannot know: English then.
+  iframe.title = script.getAttribute("data-title") || TITLES[lang] || TITLES.en;
   iframe.setAttribute("loading", "lazy");
   iframe.style.display = "block";
   iframe.style.width = "100%";
