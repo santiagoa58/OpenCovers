@@ -34,11 +34,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const SCREENS: [string, () => ReactElement, string, string][] = [
   ["the agenda", () => <AgendaView venueId="v1" />, "Could not load the agenda", "No reservations"],
-  ["reservation details", () => <PreShiftView venueId="v1" date="2026-11-21" time="17:00" floorTables={[]} />, "Could not load reservation details", "No matching reservations"],
+  ["reservation details", () => <PreShiftView venueId="v1" date="2026-11-21" time="17:00" floorTables={[]} />, "Could not load the reservations", "No reservations at this time"],
   ["the floor plan", () => <FloorView venueId="v1" />, "Could not load the floor plan", "No tables yet"],
   ["availability", () => <AvailabilityView venueId="v1" />, "Could not load the free times", "Closed this day"],
   ["the waitlist", () => <WaitlistView venueId="v1" />, "Could not load the waitlist", "No one is waiting"],
-  ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Could not load booking load", "Closed this day"],
+  ["pacing", () => <PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />, "Could not load the busy times", "Closed this day"],
 ];
 
 describe.each(SCREENS)("%s when it cannot be loaded", (_what, view, title, emptyText) => {
@@ -82,10 +82,10 @@ describe("Try again", () => {
   it("stays on the error when the server is still down", async () => {
     const user = userEvent.setup();
     renderWithApp(<PacingView venueId="v1" date="2026-11-21" time="17:00" onSelectTime={() => {}} />);
-    await screen.findByText("Could not load booking load");
+    await screen.findByText("Could not load the busy times");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
-    expect(screen.getByText("Could not load booking load")).toBeInTheDocument();
+    expect(screen.getByText("Could not load the busy times")).toBeInTheDocument();
   });
 });
 

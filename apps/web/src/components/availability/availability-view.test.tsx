@@ -55,8 +55,8 @@ describe("AvailabilityView", () => {
     expect(screen.getByText("2 of 3 times free")).toBeInTheDocument();
     expect(screen.getByText("20:00 – 20:30")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "20:00" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "20:15, full" })).toBeEnabled();
-    expect(screen.getByRole("list", { name: "What the colours mean" })).toHaveTextContent("Full: tap to see why");
+    expect(screen.getByRole("button", { name: "20:15, not free" })).toBeEnabled();
+    expect(screen.getByRole("list", { name: "What the colors mean" })).toHaveTextContent("Not free, tap to see why");
   });
 
   it("asks again for the new party size when another size is tapped", async () => {
@@ -116,8 +116,8 @@ describe("AvailabilityView", () => {
 
   it("explains an unavailable slot with the reasons and the nearest free times", async () => {
     const { api, user } = setup2();
-    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
-    expect(await screen.findByText("Why 20:15 is not available")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
+    expect(await screen.findByText("Why 20:15 isn't free")).toBeInTheDocument();
     expect(await screen.findByText("No table fits 2 guests.")).toBeInTheDocument();
     expect(screen.getByText("Nearest free times")).toBeInTheDocument();
     const req = api.requests.find((r) => r.path.includes("/availability/explain"));
@@ -128,18 +128,18 @@ describe("AvailabilityView", () => {
 
   it("opens the new reservation dialog when a nearest time is picked", async () => {
     const { user } = setup2();
-    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
+    await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
     await user.click(await screen.findByRole("button", { name: "20:45" }));
     expect(await screen.findByText("New reservation")).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByText("Why 20:15 is not available")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Why 20:15 isn't free")).not.toBeInTheDocument(),
     );
   });
 
   it("shows an error line when the explanation cannot be loaded", async () => {
     const { user } = setup2({ status: 500, body: { code: "internal" } });
-    await user.click(await screen.findByRole("button", { name: "20:15, full" }));
-    expect(await screen.findByText("Could not load the explanation.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "20:15, not free" }));
+    expect(await screen.findByText("Couldn't load the reasons. Tap the time again.")).toBeInTheDocument();
   });
 
   it("does not ask for an explanation when a free slot is clicked", async () => {
@@ -279,7 +279,7 @@ describe("AvailabilityView", () => {
 
     it("says a service is finished when every time has gone by", async () => {
       setupAt("2026-11-20T22:00:00Z", "2026-11-20");
-      expect(await screen.findByText("Finished for today")).toBeInTheDocument();
+      expect(await screen.findByText("Over for today")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Show 3 earlier times" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "20:30" })).not.toBeInTheDocument();
     });
