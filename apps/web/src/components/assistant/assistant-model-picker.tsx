@@ -1,9 +1,15 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import type { AssistantCatalogModel } from "@/lib/assistant-api";
-import { useUiStore } from "@/stores/ui-store";
+
+// One line on what each offered model is for. A model the app has no line for is shown by its name alone.
+const HINTS: Record<string, MessageKey> = {
+  "openai/gpt-6.1-terra": "assistant.model.hint.balanced",
+  "openai/gpt-6-luna": "assistant.model.hint.quick",
+  "openai/gpt-6.2-sol": "assistant.model.hint.thorough",
+};
 
 export function AssistantModelPicker({ models, model, disabled, failed, needsPdf, onChange, onRetry }: {
   models: AssistantCatalogModel[];
@@ -15,9 +21,8 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsPdf
   onRetry: () => void;
 }) {
   const t = useT();
-  const locale = useUiStore((state) => state.locale);
   const id = useId();
-  const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+  const hint = model ? HINTS[model.id] : undefined;
   if (failed) return (
     <div role="status" className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
       <span>{t("assistant.model.failed")}</span>
@@ -33,7 +38,7 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsPdf
           {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsPdf && !entry.pdf}>{entry.name}</option>)}
         </NativeSelect>
       </div>
-      {model && <p className="mt-1 text-right text-muted-foreground">{t("assistant.model.price", { input: money.format(model.input), output: money.format(model.output) })}</p>}
+      {hint && <p className="mt-1 text-right text-muted-foreground">{t(hint)}</p>}
     </div>
   );
 }

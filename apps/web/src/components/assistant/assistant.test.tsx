@@ -13,7 +13,7 @@ const VENUE = "v1";
 const CHAT = `/v1/venues/${VENUE}/assistant/chat`;
 
 const MODELS = [`openai/first`, `openai/second`].map((id, index) => ({
-  id, name: index === 0 ? "First model" : "Second model", input: 0.2, output: 0.5, pdf: true,
+  id, name: index === 0 ? "First model" : "Second model", pdf: true,
 }));
 
 const reservation = {

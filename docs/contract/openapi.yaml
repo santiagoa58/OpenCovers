@@ -1964,16 +1964,18 @@ paths:
       operationId: assistant.models
       summary: Models available to the in-app assistant
       description: |
-        Returns eligible Vercel AI Gateway models for a staff session. They are
-        OpenAI streaming chat models with vision, tools and structured output
-        and standard input and output prices each below $1 per million tokens.
-        The server refreshes this catalog at most once per minute. An instance
-        without a gateway credential returns `assistant_unavailable` (503).
+        Returns the models the assistant offers to a staff session, in the
+        order to show them. They are a fixed list kept in the server: OpenAI
+        streaming chat models with vision, tools and structured output. The
+        server asks nothing of the Vercel AI Gateway to answer. `defaultModel`
+        is the first of the list, unless the instance prefers another one of
+        the list. An instance without a gateway credential returns
+        `assistant_unavailable` (503).
       parameters:
         - $ref: "#/components/parameters/venueId"
       responses:
         "200":
-          description: The eligible models, default model and attachment limit
+          description: The offered models, default model and attachment limit
           content:
             application/json:
               schema:
@@ -1984,13 +1986,11 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, input, output, pdf]
+                      required: [id, name, pdf]
                       properties:
                         id: { type: string }
                         name: { type: string }
-                        input: { type: number, description: Maximum standard USD price per million input tokens }
-                        output: { type: number, description: Maximum standard USD price per million output tokens }
-                        pdf: { type: boolean }
+                        pdf: { type: boolean, description: Whether the model takes a PDF as an attachment }
                   defaultModel: { type: [string, "null"] }
                   maxAttachmentBytes: { type: integer }
         default:

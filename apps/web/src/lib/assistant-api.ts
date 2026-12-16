@@ -19,8 +19,6 @@ export async function getAssistantStatus(venueId: string): Promise<{ enabled: bo
 export interface AssistantCatalogModel {
   id: string;
   name: string;
-  input: number;
-  output: number;
   pdf: boolean;
 }
 
