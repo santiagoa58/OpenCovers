@@ -134,7 +134,7 @@ describe("tables released after the visit", () => {
     if (!later.ok) throw new Error("create failed");
 
     const moved = await modifyReservation(db, "release-modify", later.id, { tableIds: ["1"] }, "k3");
-    expect(moved).toEqual({ ok: true, id: later.id, version: 2 });
+    expect(moved).toEqual({ ok: true, id: later.id, version: 2, guestDetailsChanged: false });
     expect(await allocatedTableIds(later.id)).toEqual(["1"]);
   });
 

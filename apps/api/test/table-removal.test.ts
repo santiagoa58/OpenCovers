@@ -285,7 +285,7 @@ describe("a booking and a removal at the same moment (C81)", () => {
       expect((await setStatus(db, v, reopened, "no_show", key(), null)).ok).toBe(true);
       const results = await Promise.all([
         modifyReservation(db, v, moving, { tableIds: ["t1"] }, key()),
-        applySeatingPlan(db, v, [{ id: planned, expectedVersion: 1, partySize: 2, tables: ["t1"] }], key(), null),
+        applySeatingPlan(db, v, { changes: [{ id: planned, expectedVersion: 1, partySize: 2, tables: ["t1"] }], create: [], cancel: [] }, key(), { principal: "staff", origin: null }),
         setStatus(db, v, reopened, "booked", key(), null),
         deleteTable(db, v, "t1"),
       ]);
@@ -360,7 +360,7 @@ describe("a write that is still running holds its table against removal (C81)", 
   it("a seating plan that uses the table", async () => {
     const v = await seedVenue();
     const id = await book(v, TOMORROW, ["t2"]);
-    const write = () => applySeatingPlan(db, v, [{ id, expectedVersion: 1, partySize: 2, tables: ["t1"] }], key(), PARKED);
+    const write = () => applySeatingPlan(db, v, { changes: [{ id, expectedVersion: 1, partySize: 2, tables: ["t1"] }], create: [], cancel: [] }, key(), { principal: "staff", origin: PARKED });
     expect(await removeDuring(v, write)).toEqual(refused);
   });
 
