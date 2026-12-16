@@ -17,9 +17,41 @@
       "a11y": {
         "useValidAriaRole": {
           "level": "error",
-          "options": { "ignoreNonDom": true }
+          "options": {
+            "ignoreNonDom": true
+          }
+        }
+      },
+      "style": {
+        "noNestedTernary": "error",
+        "useComponentExportOnlyModules": "error"
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "noExcessiveLinesPerFunction": "error"
+      },
+      "suspicious": {
+        "noImportCycles": "error"
+      },
+      "correctness": {
+        "noNestedComponentDefinitions": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/test/**"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off"
+          }
         }
       }
     }
-  }
+  ]
 }
