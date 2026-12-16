@@ -87,7 +87,7 @@ export function OnlineBookingAvailabilityFields({
               </fieldset>
             </Group>
 
-            <Group title={t("onlinebooking.party.title")} description={t("onlinebooking.party.description")}>
+            <Group id="settings-online-party" title={t("onlinebooking.party.title")} description={t("onlinebooking.party.description")}>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="ob-min">{t("onlinebooking.minParty")}</Label>

@@ -3,14 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Group, SaveBar, StatusPanel } from "./form-parts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Group, SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
@@ -48,7 +41,7 @@ const EMPTY_FORM: PublicProfileForm = {
 
 type TextKey = Exclude<keyof PublicProfileForm, "publicProfileEnabled">;
 
-export function PublicProfileCard({ venueId }: { venueId: string }) {
+export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** Inside a row of Extras, which shows the title. */ embedded?: boolean }) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data, isPending, isError, error: loadError, isRefetching, refetch } = usePublicProfile(venueId);
@@ -134,12 +127,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("publicprofile.title")}</CardTitle>
-        <CardDescription>{t("publicprofile.description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
+    <SettingsCard title={t("publicprofile.title")} description={t("publicprofile.description")} embedded={embedded}>
         {isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : isError && !data ? (
@@ -291,12 +279,6 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
               {t("publicprofile.clearHelp")}
             </p>
 
-            <SaveBar>
-              <Button onClick={submit} disabled={save.isPending}>
-                {save.isPending ? t("common.saving") : t("publicprofile.saveButton")}
-              </Button>
-            </SaveBar>
-
             <div className="space-y-3 border-t pt-6">
               <h3 className="font-display text-lg">{t("publicprofile.preview.title")}</h3>
               <div className="space-y-2">
@@ -322,9 +304,15 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
                 <li>{t("publicprofile.note.hours")}</li>
               </ul>
             </div>
+
+            {/* Last in the card, so it rests under the final field and never over one. */}
+            <SaveBar>
+              <Button onClick={submit} disabled={save.isPending}>
+                {save.isPending ? t("common.saving") : t("publicprofile.saveButton")}
+              </Button>
+            </SaveBar>
           </>
         )}
-      </CardContent>
-    </Card>
+    </SettingsCard>
   );
 }

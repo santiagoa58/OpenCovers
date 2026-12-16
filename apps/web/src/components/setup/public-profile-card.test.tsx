@@ -143,16 +143,21 @@ describe("PublicProfileCard", () => {
     expect(writeText).toHaveBeenCalledWith(url);
   });
 
-  it("is only shown to an admin in the Setup view", async () => {
+  it("is only shown to an admin in the Setup view, as a closed row of Extras", async () => {
+    const user = userEvent.setup();
     setup();
-    window.history.replaceState(null, "", "/?section=online");
+    window.history.replaceState(null, "", "/?section=extras");
     const { unmount } = renderWithApp(<SetupView venueId="v1" role="write" />);
-    await screen.findByText("Booking policy");
+    await screen.findByRole("tablist");
     expect(screen.queryByText("Public profile")).not.toBeInTheDocument();
     unmount();
 
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    expect(await screen.findByText("Public profile")).toBeInTheDocument();
+    const row = await screen.findByRole("button", { name: /Public profile/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("Publish the public profile")).not.toBeInTheDocument();
+    await user.click(row);
+    expect(await screen.findByLabelText("Publish the public profile")).toBeVisible();
     window.history.replaceState(null, "", "/");
   });
 });

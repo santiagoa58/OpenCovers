@@ -99,13 +99,22 @@ describe("Settings when its cards cannot be loaded", () => {
         expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
       }
     };
-    await inSection("General", ["the venue settings", "the booking policy"]);
-    await inSection("Online", ["online booking", "the public profile"]);
     await inSection("Tables & hours", ["the services"]);
     // The tables are read by the list and by the floor editor, and both say so.
     expect(screen.getAllByText("Could not load the tables")).toHaveLength(2);
-    await inSection("Developers", ["the API keys"]);
-    for (const name of ["Save settings", "Save booking policy", "Save public profile", "Save online booking"]) {
+    await inSection("Restaurant", ["the venue settings", "the booking policy"]);
+    // In Extras each row says so once it is opened; a closed row shows no state it could not read.
+    await user.click(screen.getByRole("tab", { name: "Extras" }));
+    expect(screen.queryByText("Off")).not.toBeInTheDocument();
+    for (const [row, what] of [
+      ["Online booking page", "online booking"],
+      ["Public profile", "the public profile"],
+      ["API keys", "the API keys"],
+    ]) {
+      await user.click(screen.getByRole("button", { name: new RegExp(row) }));
+      expect(await screen.findByText(`Could not load ${what}`), what).toBeInTheDocument();
+    }
+    for (const name of ["Save booking rules", "Save booking policy", "Save public profile", "Save online booking"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByText("No tables yet.")).not.toBeInTheDocument();
