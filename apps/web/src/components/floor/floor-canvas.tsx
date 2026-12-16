@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ClockAlertIcon, MaximizeIcon, MinimizeIcon, RotateCwIcon, UsersIcon } from "lucide-react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { ClockAlertIcon, MaximizeIcon, MinimizeIcon, RotateCwIcon, UsersIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
@@ -10,7 +10,7 @@ import { FloorTableCard } from "./floor-table-card";
 import { FloorItemShape } from "./floor-item-shape";
 import { FLOOR_ITEM_TYPES } from "@/lib/floor-item-types";
 import { guestsText } from "./guests-text";
-import { GRID_SNAP as SNAP, snap, shapeOf, tableSize, textRoom, chairPositions } from "./geometry";
+import { GRID_SNAP as SNAP, snap, shapeOf, tableSize, textRoom, chairPositions, type PlanRect } from "./geometry";
 
 export interface CanvasTable {
   id: string;
@@ -134,6 +134,8 @@ const HANDLE =
   "absolute -top-2 flex size-5 items-center justify-center rounded-full border border-foreground/40 bg-card text-[10px] text-foreground shadow-sm before:absolute before:-top-4 before:-bottom-2 before:content-[''] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const HANDLE_LEFT = "-left-2 z-10 before:-left-4 before:-right-2 hover:bg-accent";
 const HANDLE_RIGHT = "-right-2 before:-left-2 before:-right-4 hover:bg-destructive-solid hover:text-white";
+// A table or a piece that is held is lifted off the floor: a little larger, with a shadow, above everything else.
+const HELD = "z-20 scale-105 cursor-grabbing drop-shadow-[0_10px_12px_rgb(0_0_0/0.3)]";
 
 // The floor under the tables: a quiet grid to read the plan against, and dots to snap to while arranging it.
 const FLOOR_GRID = {
@@ -153,6 +155,8 @@ const TAG_ROOM = 28;
 type DragTarget = {
   kind: "table" | "item";
   id: string;
+  pointerId: number;
+  node: Element;
   offsetX: number;
   offsetY: number;
   scale: number;
@@ -160,6 +164,8 @@ type DragTarget = {
 };
 type ResizeTarget = {
   id: string;
+  pointerId: number;
+  node: Element;
   startX: number;
   startY: number;
   startW: number;
@@ -168,10 +174,31 @@ type ResizeTarget = {
   last?: { w: number; h: number };
 };
 
+/** What the editor asks of the plan it shows: what part of it is on the screen, and to bring a piece into view. */
+export interface FloorCanvasHandle {
+  /** The part of the plan now on the screen, in plan coordinates. `bottom` is where something lies over the screen. */
+  visibleArea: (bottom?: number) => PlanRect | null;
+  reveal: (key: string) => void;
+}
+
+/** How a table or a piece is named between the plan and its editor: its kind and its id. */
+export const nodeKey = (kind: "table" | "item", id: string) => `${kind}:${id}`;
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
 export function FloorCanvas({
   tables,
   items = [],
   mode,
+  locked = false,
+  selected: selectedProp,
+  onSelect,
+  handle,
   venueId,
   onSeat,
   onMove,
@@ -187,6 +214,18 @@ export function FloorCanvas({
   tables: CanvasTable[];
   items?: CanvasItem[];
   mode: "view" | "edit";
+  /**
+   * The plan of the editor while it is only looked at: drawn exactly as when it is arranged, but nothing can be
+   * moved and a finger on a table scrolls the page. Only read in edit mode.
+   */
+  locked?: boolean;
+  /**
+   * The table or piece that is picked out while arranging, as `nodeKey` names it: the one that shows its handles.
+   * Left out, the plan keeps track of it itself.
+   */
+  selected?: string | null;
+  onSelect?: (key: string | null) => void;
+  handle?: Ref<FloorCanvasHandle>;
   /** Enables the reservation card on occupied tables (view mode only). */
   venueId?: string;
   onSeat?: (tableId: string) => void;
@@ -201,14 +240,19 @@ export function FloorCanvas({
   moving?: boolean;
   /** Tables to point out, for instance those of the reservation under the pointer in a list. */
   highlight?: string[];
-  onTableUpdate?: (tableId: string, layout: { x?: number; y?: number; rotation?: number }) => void;
+  /** `keys` is true for a step with the arrow keys, so the editor can count a run of them as one change. */
+  onTableUpdate?: (tableId: string, layout: { x?: number; y?: number; rotation?: number }, keys?: boolean) => void;
   onItemUpdate?: (
     itemId: string,
     layout: { x?: number; y?: number; rotation?: number; width?: number; height?: number },
+    keys?: boolean,
   ) => void;
   onDeleteItem?: (itemId: string) => void;
 }) {
   const tr = useT();
+  // Arranged: tables and pieces can be dragged, turned and stepped with the keys. Otherwise the plan is a picture.
+  const arranging = mode === "edit" && !locked;
+  const hintId = useId();
   const displayTime = useTimeDisplay();
   const compactTime = useCompactTime();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -216,6 +260,16 @@ export function FloorCanvas({
   const [sizeOverrides, setSizeOverrides] = useState<Record<string, { w: number; h: number }>>({});
   const dragRef = useRef<DragTarget | null>(null);
   const resizeRef = useRef<ResizeTarget | null>(null);
+  // What is held now, so it is drawn lifted off the floor.
+  const [held, setHeld] = useState<string | null>(null);
+  // One table or piece is picked out at a time, and only that one shows its handles: a plan where every table
+  // carries a handle is hard to read on a phone, and a thumb that means to drag a table turns it instead.
+  const [ownSelected, setOwnSelected] = useState<string | null>(null);
+  const selected = selectedProp === undefined ? ownSelected : selectedProp;
+  const select = (key: string | null) => {
+    setOwnSelected(key);
+    onSelect?.(key);
+  };
   const frameRef = useRef<HTMLDivElement>(null);
   const [frameWidth, setFrameWidth] = useState(0);
   const text = useTextScale();
@@ -241,21 +295,25 @@ export function FloorCanvas({
   }
 
   const posOf = (kind: "table" | "item", id: string, x: number, y: number) =>
-    posOverrides[`${kind}:${id}`] ?? { x, y };
+    posOverrides[nodeKey(kind, id)] ?? { x, y };
   const sizeOf = (id: string, w: number, h: number) => sizeOverrides[id] ?? { w, h };
 
   function startDrag(e: React.PointerEvent, kind: "table" | "item", id: string, x: number, y: number) {
-    if (mode !== "edit") return;
+    if (!arranging || e.button > 0) return;
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
     dragRef.current = {
       kind,
       id,
+      pointerId: e.pointerId,
+      node: e.currentTarget,
       offsetX: (e.clientX - rect.left) / scale - x,
       offsetY: (e.clientY - rect.top) / scale - y,
       scale,
     };
     setHeldScale(scale);
+    setHeld(nodeKey(kind, id));
+    select(nodeKey(kind, id));
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
@@ -267,27 +325,34 @@ export function FloorCanvas({
     const x = Math.max(0, snap((e.clientX - rect.left) / drag.scale - drag.offsetX));
     const y = Math.max(0, snap((e.clientY - rect.top) / drag.scale - drag.offsetY));
     drag.last = { x, y };
-    setPosOverrides((prev) => ({ ...prev, [`${drag.kind}:${drag.id}`]: { x, y } }));
+    setPosOverrides((prev) => ({ ...prev, [nodeKey(drag.kind, drag.id)]: { x, y } }));
   }
 
-  function onPointerUp() {
+  // The place shown during a gesture is dropped when it ends: from then on the plan is drawn from what its owner
+  // passes, so a move that is undone or discarded there does not stay on the screen.
+  function endDrag(commit: boolean) {
     const drag = dragRef.current;
     if (!drag) return;
+    dragRef.current = null;
     const pos = drag.last;
-    if (pos) {
+    if (commit && pos) {
       if (drag.kind === "table") onTableUpdate?.(drag.id, { x: pos.x, y: pos.y });
       else onItemUpdate?.(drag.id, { x: pos.x, y: pos.y });
     }
-    dragRef.current = null;
+    setPosOverrides({});
+    setHeld(null);
     setHeldScale(null);
+    if (!commit && drag.node.hasPointerCapture?.(drag.pointerId)) drag.node.releasePointerCapture(drag.pointerId);
   }
 
   function startResize(e: React.PointerEvent, item: CanvasItem) {
-    if (mode !== "edit") return;
+    if (!arranging || e.button > 0) return;
     // The handle sits inside the element, which would otherwise take the same press as the start of a drag.
     e.stopPropagation();
     resizeRef.current = {
       id: item.id,
+      pointerId: e.pointerId,
+      node: e.currentTarget,
       startX: e.clientX,
       startY: e.clientY,
       startW: item.width,
@@ -295,6 +360,7 @@ export function FloorCanvas({
       scale,
     };
     setHeldScale(scale);
+    setHeld(nodeKey("item", item.id));
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
@@ -307,13 +373,51 @@ export function FloorCanvas({
     setSizeOverrides((prev) => ({ ...prev, [r.id]: { w, h } }));
   }
 
-  function onResizeUp() {
+  function endResize(commit: boolean) {
     const r = resizeRef.current;
     if (!r) return;
-    const size = r.last;
-    if (size) onItemUpdate?.(r.id, { width: size.w, height: size.h });
     resizeRef.current = null;
+    const size = r.last;
+    if (commit && size) onItemUpdate?.(r.id, { width: size.w, height: size.h });
+    setSizeOverrides({});
+    setHeld(null);
     setHeldScale(null);
+    if (!commit && r.node.hasPointerCapture?.(r.pointerId)) r.node.releasePointerCapture(r.pointerId);
+  }
+
+  // Escape puts back what is being dragged or resized. It does not leave arranging: that is the editor's Cancel.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The listener only reads refs and state setters; it is bound while something is held.
+  useEffect(() => {
+    if (!held) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || (!dragRef.current && !resizeRef.current)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      endDrag(false);
+      endResize(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [held]);
+
+  // A gesture that was under way when arranging stopped (a save started) is dropped, not sent.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Runs only when arranging stops.
+  useEffect(() => {
+    if (arranging) return;
+    endDrag(false);
+    endResize(false);
+  }, [arranging]);
+
+  /** One step on the grid with an arrow key, five with Shift, for a table or a piece that has the focus. */
+  function step(e: React.KeyboardEvent, kind: "table" | "item", id: string, x: number, y: number) {
+    const arrow = ARROWS[e.key];
+    if (!arranging || !arrow || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const by = (e.shiftKey ? 5 : 1) * SNAP;
+    const next = { x: Math.max(0, snap(x + arrow[0] * by)), y: Math.max(0, snap(y + arrow[1] * by)) };
+    if (next.x === x && next.y === y) return;
+    if (kind === "table") onTableUpdate?.(id, next, true);
+    else onItemUpdate?.(id, next, true);
   }
 
   function rotate(itemId: string, rotation: number, kind: "table" | "item") {
@@ -362,10 +466,48 @@ export function FloorCanvas({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Canvas overflow must be remeasured after geometry or zoom changes; updateMore reads live DOM dimensions.
   useEffect(updateMore, [frameWidth, naturalWidth, scale]);
 
+  useImperativeHandle(
+    handle,
+    () => ({
+      visibleArea(bottom) {
+        const canvas = canvasRef.current?.getBoundingClientRect();
+        const frame = frameRef.current?.getBoundingClientRect();
+        if (!canvas || !frame || frame.width === 0) return null;
+        const left = Math.max(frame.left, 0);
+        const right = Math.min(frame.right, window.innerWidth);
+        const top = Math.max(frame.top, 0);
+        const low = Math.min(frame.bottom, window.innerHeight, bottom ?? window.innerHeight);
+        // With the plan off the screen, the part of it its frame shows is the best answer.
+        const onScreen = right - left >= 48 && low - top >= 48;
+        const area = onScreen
+          ? { left, top, width: right - left, height: low - top }
+          : { left: frame.left, top: frame.top, width: frame.width, height: frame.height };
+        return {
+          x: (area.left - canvas.left) / scale + cropX,
+          y: (area.top - canvas.top) / scale + cropY,
+          width: area.width / scale,
+          height: area.height / scale,
+        };
+      },
+      reveal(key) {
+        const node = canvasRef.current?.querySelector(`[data-node="${CSS.escape(key)}"]`);
+        node?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      },
+    }),
+    [scale, cropX, cropY],
+  );
+
   return (
     <div className="overflow-hidden rounded-xl border bg-floor">
       <div className="relative">
-      <div ref={frameRef} data-testid="floor-frame" className="overflow-x-auto overscroll-x-contain" onScroll={updateMore}>
+      <div
+        ref={frameRef}
+        data-testid="floor-frame"
+        // While it is arranged, a tall plan scrolls inside a frame shorter than the screen: tables take the finger
+        // there, so there must always be page above or below the plan to scroll the page with.
+        className={cn("overflow-x-auto overscroll-x-contain", arranging && "max-h-[70svh] overflow-y-auto")}
+        onScroll={updateMore}
+      >
       <div style={scaled ? { width: canvasWidth * scale, height: naturalHeight * scale, overflow: "hidden" } : undefined}>
       <div
         ref={canvasRef}
@@ -375,58 +517,90 @@ export function FloorCanvas({
           ...(scaled
             ? { width: canvasWidth, height: naturalHeight, transform: `scale(${scale})` }
             : { minWidth: naturalWidth, height: naturalHeight }),
-          ...(mode === "edit" ? FLOOR_DOTS : FLOOR_GRID),
+          ...(arranging ? FLOOR_DOTS : FLOOR_GRID),
+        }}
+        onPointerDown={(e) => {
+          if (arranging && e.target === e.currentTarget) select(null);
         }}
       >
+        {arranging && (
+          <span id={hintId} className="sr-only">
+            {tr("floor.arrange.keysHint")}
+          </span>
+        )}
         {items.map((item) => {
           const pos = posOf("item", item.id, item.posX, item.posY);
           const size = sizeOf(item.id, item.width, item.height);
           const rotation = item.rotation ?? 0;
+          const key = nodeKey("item", item.id);
+          const name = FLOOR_ITEM_TYPES[item.type]?.label ?? item.type;
+          // On a piece too thin to hold both, the resize handle would sit on the delete handle: it keeps clear of it.
+          const resizeTop = Math.max(size.h - 8, 20);
+          // The two handles of a small piece would cover it, so they stand above it where the plan has the room.
+          const above = Math.min(size.w, size.h) < 48 && pos.y - cropY >= 24 && "-top-6";
           return (
+            // biome-ignore lint/a11y: While the floor is arranged a piece is a named group that takes the focus, so the arrow keys can move it and its handles have a subject.
             <div
               key={item.id}
+              data-node={key}
+              data-held={held === key ? "" : undefined}
+              data-selected={arranging && selected === key ? "" : undefined}
               style={{ left: pos.x - cropX, top: pos.y - cropY, width: size.w, height: size.h }}
-              className={cn("absolute select-none", mode === "edit" && "cursor-move touch-none")}
+              className={cn(
+                "absolute select-none rounded-sm outline-none",
+                arranging && [
+                  "cursor-move touch-none transition-[scale,filter] duration-150 motion-reduce:transition-none",
+                  "focus-visible:ring-[3px] focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-floor",
+                  selected === key && "z-[5] ring-2 ring-tint ring-offset-2 ring-offset-floor",
+                  held === key && HELD,
+                ],
+              )}
+              {...(arranging
+                ? { role: "group", tabIndex: 0, "aria-label": name, "aria-describedby": hintId }
+                : {})}
+              onFocus={arranging ? (e) => e.target === e.currentTarget && select(key) : undefined}
+              onKeyDown={(e) => step(e, "item", item.id, item.posX, item.posY)}
               onPointerDown={(e) => startDrag(e, "item", item.id, item.posX, item.posY)}
               onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
+              onPointerUp={() => endDrag(true)}
+              onPointerCancel={() => endDrag(false)}
             >
-              {/* The drawing itself is decoration. While editing, the piece is named, so Rotate and Delete next to it have a subject. */}
+              {/* The drawing itself is decoration. In the editor the piece is named: by its group while it is arranged, by the drawing while it is only looked at. */}
               <div
                 className="absolute inset-0"
                 style={{ transform: `rotate(${rotation}deg)` }}
-                {...(mode === "edit" ? { role: "img", "aria-label": FLOOR_ITEM_TYPES[item.type]?.label ?? item.type } : {})}
+                {...(mode === "edit" && !arranging ? { role: "img", "aria-label": name } : {})}
               >
                 <FloorItemShape type={item.type} />
               </div>
-              {mode === "edit" && (
+              {arranging && selected === key && (
                 <>
                   <button
                     type="button"
-                    aria-label={tr("floor.rotate")}
+                    aria-label={tr("floor.arrange.rotateNamed", { name })}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => rotate(item.id, rotation, "item")}
-                    className={cn(HANDLE, HANDLE_LEFT)}
+                    className={cn(HANDLE, HANDLE_LEFT, above)}
                   >
                     <RotateCwIcon className="size-3" />
                   </button>
                   <button
                     type="button"
-                    aria-label={tr("common.delete")}
+                    aria-label={tr("floor.arrange.removeNamed", { name })}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onDeleteItem?.(item.id)}
-                    className={cn(HANDLE, HANDLE_RIGHT)}
+                    className={cn(HANDLE, HANDLE_RIGHT, above)}
                   >
-                    ×
+                    <XIcon className="size-3" />
                   </button>
                   <div
                     title={tr("floor.resize")}
+                    style={{ top: resizeTop }}
                     onPointerDown={(e) => startResize(e, item)}
                     onPointerMove={onResizeMove}
-                    onPointerUp={onResizeUp}
-                    onPointerCancel={onResizeUp}
-                    className="absolute -bottom-1.5 -right-1.5 size-3.5 cursor-nwse-resize touch-none rounded-sm border border-foreground/40 bg-card shadow-sm before:absolute before:-left-1 before:-top-1 before:-bottom-5 before:-right-5 before:content-['']"
+                    onPointerUp={() => endResize(true)}
+                    onPointerCancel={() => endResize(false)}
+                    className="absolute -right-1.5 size-3.5 cursor-nwse-resize touch-none rounded-sm border border-foreground/40 bg-card shadow-sm before:absolute before:-left-1.5 before:-top-1.5 before:-bottom-6 before:-right-6 before:content-['']"
                   />
                 </>
               )}
@@ -448,6 +622,8 @@ export function FloorCanvas({
           const tone = toneOf(t);
           const pointedOut = highlight?.includes(t.id) ?? false;
           const shownTime = t.state === "seated" ? t.until : t.time;
+          const key = nodeKey("table", t.id);
+          const picked = arranging && selected === key;
           return (
             <FloorTableCard
               key={t.id}
@@ -459,17 +635,26 @@ export function FloorCanvas({
               onOpen={onOpen ? () => onOpen(t.id) : undefined}
               onQuickStatus={onQuickStatus ? (status) => onQuickStatus(t.id, status) : undefined}
             >
-            {/* biome-ignore lint/a11y: The canvas node is a pointer drag handle in edit mode and a keyboard-operable table target in view mode; role and label depend on mode. */}
+            {/* biome-ignore lint/a11y: The canvas node is a pointer drag handle and a named group moved with the arrow keys while the floor is arranged, and a keyboard-operable table target in view mode; role and label depend on mode. */}
             <div
+              data-node={key}
+              data-held={held === key ? "" : undefined}
+              data-selected={picked ? "" : undefined}
               style={{ left: pos.x - cropX, top: pos.y - cropY, width: NODE, height: NODE }}
               className={cn(
-                "group absolute select-none outline-none transition-opacity",
-                mode === "edit" ? "cursor-move touch-none" : "cursor-pointer",
+                "group absolute select-none outline-none",
+                arranging
+                  ? "cursor-move touch-none transition-[opacity,scale,filter] duration-150 motion-reduce:transition-none"
+                  : "transition-opacity",
+                mode === "view" && "cursor-pointer",
+                held === key && HELD,
                 moving && t.occupied && "pointer-events-none opacity-40",
               )}
               data-tone={mode === "view" ? tone : undefined}
-              role={seatable || movableInView ? "button" : undefined}
-              tabIndex={seatable || movableInView ? 0 : undefined}
+              role={seatable || movableInView ? "button" : arranging ? "group" : undefined}
+              tabIndex={seatable || movableInView || arranging ? 0 : undefined}
+              aria-describedby={arranging ? hintId : undefined}
+              onFocus={arranging ? (e) => e.target === e.currentTarget && select(key) : undefined}
               // A free table is named by its own text, so the name always contains what is drawn on it.
               aria-label={
                 seatable
@@ -485,10 +670,14 @@ export function FloorCanvas({
                         guests: guestsText(t.partySize),
                         time: shownTime ? displayTime(shownTime) : "",
                       })
-                    : undefined
+                    : arranging
+                      ? tr("floor.arrange.tableNamed", { name: t.name, seats: tr("common.seats", { count: t.seats }) })
+                      : undefined
               }
               onKeyDown={
-                seatable
+                arranging
+                  ? (e) => step(e, "table", t.id, t.posX, t.posY)
+                  : seatable
                   ? (e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
@@ -508,8 +697,8 @@ export function FloorCanvas({
               }
               onPointerDown={(e) => startDrag(e, "table", t.id, t.posX, t.posY)}
               onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
+              onPointerUp={() => endDrag(true)}
+              onPointerCancel={() => endDrag(false)}
               onDragOver={(e) => {
                 if (mode === "view" && !t.occupied) e.preventDefault();
               }}
@@ -549,7 +738,7 @@ export function FloorCanvas({
                     mode === "view" && "group-hover:ring-2 group-hover:ring-tint/50",
                     seatable && "group-hover:border-tint",
                     moving && seatable && "border-tint ring-2 ring-tint/60 motion-safe:animate-pulse",
-                    pointedOut && "ring-[3px] ring-tint ring-offset-2 ring-offset-floor",
+                    (pointedOut || picked) && "ring-[3px] ring-tint ring-offset-2 ring-offset-floor",
                   )}
                   style={{
                     left: NODE / 2 - size.w / 2,
@@ -623,10 +812,10 @@ export function FloorCanvas({
                   </span>
                 </span>
               )}
-              {mode === "edit" && (
+              {picked && (
                 <button
                   type="button"
-                  aria-label={tr("floor.rotate")}
+                  aria-label={tr("floor.arrange.rotateNamed", { name: t.name })}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => rotate(t.id, rotation, "table")}
                   className={cn(HANDLE, HANDLE_LEFT)}
