@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts";
 import { TakesFocus } from "@/components/takes-focus";
 import { PartySizeField } from "@/components/reservation/party-size-field";
@@ -9,12 +9,96 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import { COMMENTARY_MAX } from "@/lib/api";
-import { bookingMinutes } from "@/lib/planning-conflicts";
-import type { NewParty, PlanRow } from "@/lib/seating-draft";
+import type { NewParty } from "@/lib/seating-draft";
 import { ArrivalField } from "./arrival-field";
 import { PlanTablePicker } from "./plan-table-picker";
 import { StayField } from "./stay-field";
 import type { PlanState } from "./use-plan";
+import { useNewParty, type NewPartyForm } from "./use-new-party";
+
+type SectionProps = { id: string; form: NewPartyForm };
+
+/** Who is coming, how many and when: what a party cannot be added without. */
+function PartyBasics({ id, form, venueId, date }: SectionProps & { venueId: string; date: string }) {
+  const t = useT();
+  const { name, setName, partySize, setPartySize, validSize, time, setTime, tried } = form;
+  return (
+    <>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${id}-name`}>{t("reservation.guestName")}</Label>
+        <Input id={`${id}-name`} autoComplete="off" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+      </div>
+      <div className="space-y-1.5">
+        <span className="block text-sm leading-none font-medium">{t("seating.party.guests")}</span>
+        <PartySizeField id={`${id}-guests`} label={t("seating.party.guests")} value={partySize} onChange={setPartySize} invalid={!validSize} />
+        {tried && !validSize && <FieldMessage>{t("reservation.partySizeRequired")}</FieldMessage>}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${id}-time`}>{t("seating.party.time")}</Label>
+        <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={time} onChange={setTime} />
+        {tried && !time && <FieldMessage>{t("seating.addForm.time")}</FieldMessage>}
+      </div>
+    </>
+  );
+}
+
+/** The table is optional: the party can be added without one. */
+function TableChoice({ id, form, state, venueId, date }: SectionProps & { state: PlanState; venueId: string; date: string }) {
+  const t = useT();
+  const { picking, setPicking, setTried, time, draft, setTables } = form;
+  return (
+    <FormSection title={t("seating.party.table")} titleId={`${id}-table`} aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}>
+      {picking && time ? (
+        <TakesFocus>
+          <PlanTablePicker
+            venueId={venueId}
+            row={draft}
+            rows={state.rows}
+            nearby={state.nearby}
+            date={date}
+            tables={state.tables}
+            turnTimes={state.turnTimes}
+            labelledBy={`${id}-table`}
+            onChange={setTables}
+          />
+        </TakesFocus>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setPicking(true);
+            setTried(true);
+          }}
+        >
+          {t("seating.addForm.pickTable")}
+        </Button>
+      )}
+    </FormSection>
+  );
+}
+
+/** How to reach the guest and a note for the staff, both optional. */
+function GuestDetails({ id, form }: SectionProps) {
+  const t = useT();
+  const { contact, setContact, note, setNote } = form;
+  return (
+    <FormSection title={t("reservation.section.guest")} aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${id}-contact`}>{t("reservation.contact")}</Label>
+        <Input id={`${id}-contact`} autoComplete="off" maxLength={320} value={contact} onChange={(event) => setContact(event.target.value)} />
+      </div>
+      <StaffNoteField
+        id={`${id}-note`}
+        maxLength={COMMENTARY_MAX}
+        inputProps={{
+          value: note,
+          onChange: (event) => setNote(event.target.value),
+        }}
+      />
+    </FormSection>
+  );
+}
 
 /** A party for the plan. It may be added without a table, or at one that is taken: the plan says so and offers a way out. */
 export function AddPartyDialog({
@@ -32,49 +116,8 @@ export function AddPartyDialog({
 }) {
   const t = useT();
   const id = useId();
-  const [name, setName] = useState("");
-  const [contact, setContact] = useState("");
-  const [note, setNote] = useState("");
-  const [time, setTime] = useState("");
-  const [partySize, setPartySize] = useState(2);
-  const [stay, setStay] = useState<number | null>(null);
-  const [tables, setTables] = useState<string[]>([]);
-  const [picking, setPicking] = useState(false);
-  const [tried, setTried] = useState(false);
-  const validSize = Number.isInteger(partySize) && partySize >= 1;
-  const usual = bookingMinutes(state.turnTimes, validSize ? partySize : 1);
-  const draft: PlanRow = {
-    ref: id,
-    stored: null,
-    name,
-    contact,
-    note,
-    time: time || "00:00",
-    partySize: validSize ? partySize : 0,
-    stay: stay ?? usual,
-    tables,
-    pinned: false,
-    seated: false,
-    changed: [],
-    elsewhere: null,
-  };
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setTried(true);
-    if (!time || !validSize) return;
-    onAdd({
-      clientId: crypto.randomUUID(),
-      name: name.trim(),
-      ...(contact.trim() ? { contact: contact.trim() } : {}),
-      ...(note.trim() ? { note: note.trim() } : {}),
-      time,
-      partySize,
-      ...(stay === null ? {} : { stay }),
-      tables,
-      ...(tables.length ? { pinned: true as const } : {}),
-    });
-  }
+  const form = useNewParty(id, state, onAdd);
+  const { stay, setStay, usual } = form;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -83,70 +126,13 @@ export function AddPartyDialog({
           <DialogTitle>{t("seating.add")}</DialogTitle>
           <DialogDescription>{t("seating.addForm.description")}</DialogDescription>
         </DialogHeader>
-        <form noValidate onSubmit={submit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-name`}>{t("reservation.guestName")}</Label>
-            <Input id={`${id}-name`} autoComplete="off" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <span className="block text-sm leading-none font-medium">{t("seating.party.guests")}</span>
-            <PartySizeField id={`${id}-guests`} label={t("seating.party.guests")} value={partySize} onChange={setPartySize} invalid={!validSize} />
-            {tried && !validSize && <FieldMessage>{t("reservation.partySizeRequired")}</FieldMessage>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-time`}>{t("seating.party.time")}</Label>
-            <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={time} onChange={setTime} />
-            {tried && !time && <FieldMessage>{t("seating.addForm.time")}</FieldMessage>}
-          </div>
+        <form noValidate onSubmit={form.submit} className="space-y-4">
+          <PartyBasics id={id} form={form} venueId={venueId} date={date} />
           <FormSection title={t("seating.party.stay")}>
             <StayField value={stay ?? usual} usual={usual} onChange={(next) => setStay(next === usual ? null : next)} />
           </FormSection>
-          <FormSection
-            title={t("seating.party.table")}
-            titleId={`${id}-table`}
-            aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}
-          >
-            {picking && time ? (
-              <TakesFocus>
-                <PlanTablePicker
-                  venueId={venueId}
-                  row={draft}
-                  rows={state.rows}
-                  nearby={state.nearby}
-                  date={date}
-                  tables={state.tables}
-                  turnTimes={state.turnTimes}
-                  labelledBy={`${id}-table`}
-                  onChange={setTables}
-                />
-              </TakesFocus>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setPicking(true);
-                  setTried(true);
-                }}
-              >
-                {t("seating.addForm.pickTable")}
-              </Button>
-            )}
-          </FormSection>
-          <FormSection title={t("reservation.section.guest")} aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-contact`}>{t("reservation.contact")}</Label>
-              <Input id={`${id}-contact`} autoComplete="off" maxLength={320} value={contact} onChange={(event) => setContact(event.target.value)} />
-            </div>
-            <StaffNoteField
-              id={`${id}-note`}
-              maxLength={COMMENTARY_MAX}
-              inputProps={{
-                value: note,
-                onChange: (event) => setNote(event.target.value),
-              }}
-            />
-          </FormSection>
+          <TableChoice id={id} form={form} state={state} venueId={venueId} date={date} />
+          <GuestDetails id={id} form={form} />
           <StickyFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("common.cancel")}

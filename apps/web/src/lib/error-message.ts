@@ -30,6 +30,13 @@ export interface UnavailableTable {
 
 const list = (names: string[]) => new Intl.ListFormat(currentLocale(), { type: "conjunction" }).format(names);
 
+/** Which message variant tells the end: with a time, a date, both or none. */
+function endSuffix(until: string | null, untilDate: string | undefined): "Moment" | "Time" | "Date" | "" {
+  if (until && untilDate) return "Moment";
+  if (until) return "Time";
+  return untilDate ? "Date" : "";
+}
+
 /** "T4 and T5 are closed until 23:30. T1 is joined with T2." Tables with the same reason and the same end share a sentence. */
 export function unavailableText(tables: UnavailableTable[]): string {
   const groups = new Map<string, UnavailableTable[]>();
@@ -40,7 +47,7 @@ export function unavailableText(tables: UnavailableTable[]): string {
   return [...groups.values()]
     .map((group) => {
       const [{ reason, with: others, until, untilDate }] = group;
-      const end = until && untilDate ? "Moment" : until ? "Time" : untilDate ? "Date" : "";
+      const end = endSuffix(until, untilDate);
       return t(`errors.table.${reason}${end}`, {
         count: group.length,
         tables: list(group.map((table) => table.name)),

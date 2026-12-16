@@ -10,12 +10,12 @@ function retrySuffix(retryable: boolean | undefined): string {
   return retryable ? " (retryable)" : " (not retryable)";
 }
 
+function messageOf(err: unknown): string {
+  if (err instanceof ApiError) return `API error ${err.status}: ${err.code}${retrySuffix(err.retryable)}`;
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
 export function fail(err: unknown): ToolResult {
-  const message =
-    err instanceof ApiError
-      ? `API error ${err.status}: ${err.code}${retrySuffix(err.retryable)}`
-      : err instanceof Error
-        ? err.message
-        : String(err);
-  return { isError: true, content: [{ type: "text", text: message }] };
+  return { isError: true, content: [{ type: "text", text: messageOf(err) }] };
 }

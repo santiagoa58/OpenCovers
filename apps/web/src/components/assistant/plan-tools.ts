@@ -99,6 +99,60 @@ function unlocked(venueId: string, date: string) {
 const wordsFor = (rows: PlanRow[], tables: Day["tables"]) =>
   planWords(rows, tables, t, (time) => formatClockTime(time, useUiStore.getState().timeFormat));
 
+type Words = ReturnType<typeof wordsFor>;
+type TableName = (id: string) => string;
+
+/** The parties a colleague changed or took off the day, told from the day itself. */
+function changedMeanwhile(rows: PlanRow[], words: Words) {
+  // As on the worksheet: what a colleague changed is told from the day itself, which also knows who has left it.
+  const elsewhere = rows.flatMap((row) => (row.elsewhere ? [{ ...row, elsewhere: row.elsewhere }] : []));
+  return elsewhere.map((row) => ({
+    partyId: row.ref,
+    name: words.name(row.ref),
+    noLongerThisDay: row.elsewhere === "gone",
+    detail: t(`seating.elsewhere.${row.elsewhere}`),
+  }));
+}
+
+/** What does not fit, and each way out of it, in the engine's words. */
+function problemList(problems: PlanAnswer["problems"], rows: PlanRow[], words: Words, tableName: TableName) {
+  return problems.map((problem) => {
+    const refs = problem.parties.map(refOf);
+    return {
+      kind: problem.kind,
+      parties: refs.map((ref) => ({ partyId: ref, name: words.name(ref), time: rows.find((row) => row.ref === ref)?.time })),
+      detail: words.problem(problem) ?? undefined,
+      waysOut: problem.fixes.map((fix) => ({
+        does: words.fix(fix, refs[0] ?? ""),
+        change: fix.edits.map((edit) => ({
+          partyId: refOf(edit),
+          tables: edit.tables?.map(tableName),
+          time: edit.time,
+          stayMinutes: edit.durationMinutes,
+        })),
+      })),
+    };
+  });
+}
+
+/** Every party of the plan as the worksheet shows it. */
+function partyList(rows: PlanRow[], tableName: TableName) {
+  return rows.map((row) => ({
+    partyId: row.ref,
+    name: row.name,
+    time: row.time,
+    guests: row.partySize,
+    tables: row.tables.map(tableName),
+    stayMinutes: row.stay,
+    note: row.note || undefined,
+    keptAtTable: row.pinned || undefined,
+    seated: row.seated || undefined,
+    isNew: !row.stored || undefined,
+    noLongerThisDay: row.elsewhere === "gone" || undefined,
+    changed: row.changed.length ? row.changed : undefined,
+  }));
+}
+
 /** What the plan holds and what is left to settle, as the engine sees it now. */
 async function stateOf({ venueId }: Context, date: string, day: Day, parties: boolean) {
   const { plan, seatFirst } = entryOf(venueId, date);
@@ -107,8 +161,7 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
   const words = wordsFor(rows, day.tables);
   const tableName = (id: string) => day.tables.find((table) => table.id === id)?.name ?? id;
   const present = rows.filter((row) => row.elsewhere !== "gone");
-  // As on the worksheet: what a colleague changed is told from the day itself, which also knows who has left it.
-  const elsewhere = rows.flatMap((row) => (row.elsewhere ? [{ ...row, elsewhere: row.elsewhere }] : []));
+  const meanwhile = changedMeanwhile(rows, words);
   const problems = answer.problems.filter((problem) => problem.kind !== "reservation_changed");
   return {
     ok: true as const,
@@ -117,48 +170,10 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
     guests: present.reduce((sum, row) => sum + row.partySize, 0),
     changes: changedRows(rows).length,
     seatFirst,
-    toSettle: problems.length + elsewhere.length,
-    changedMeanwhile: elsewhere.map((row) => ({
-      partyId: row.ref,
-      name: words.name(row.ref),
-      noLongerThisDay: row.elsewhere === "gone",
-      detail: t(`seating.elsewhere.${row.elsewhere}`),
-    })),
-    problems: problems.map((problem) => {
-      const refs = problem.parties.map(refOf);
-      return {
-        kind: problem.kind,
-        parties: refs.map((ref) => ({ partyId: ref, name: words.name(ref), time: rows.find((row) => row.ref === ref)?.time })),
-        detail: words.problem(problem) ?? undefined,
-        waysOut: problem.fixes.map((fix) => ({
-          does: words.fix(fix, refs[0] ?? ""),
-          change: fix.edits.map((edit) => ({
-            partyId: refOf(edit),
-            tables: edit.tables?.map(tableName),
-            time: edit.time,
-            stayMinutes: edit.durationMinutes,
-          })),
-        })),
-      };
-    }),
-    ...(parties
-      ? {
-          list: rows.map((row) => ({
-            partyId: row.ref,
-            name: row.name,
-            time: row.time,
-            guests: row.partySize,
-            tables: row.tables.map(tableName),
-            stayMinutes: row.stay,
-            note: row.note || undefined,
-            keptAtTable: row.pinned || undefined,
-            seated: row.seated || undefined,
-            isNew: !row.stored || undefined,
-            noLongerThisDay: row.elsewhere === "gone" || undefined,
-            changed: row.changed.length ? row.changed : undefined,
-          })),
-        }
-      : {}),
+    toSettle: problems.length + meanwhile.length,
+    changedMeanwhile: meanwhile,
+    problems: problemList(problems, rows, words, tableName),
+    ...(parties ? { list: partyList(rows, tableName) } : {}),
   };
 }
 
@@ -174,6 +189,46 @@ function tableIds(values: string[], tables: Day["tables"]): string[] {
   ];
 }
 
+/** Takes each party of the call off the plan. A booked party cannot be taken off, unless it has left the day. */
+function removeParties(plan: Plan, input: EditInput, rowOf: (ref: string) => PlanRow): Plan {
+  let next = plan;
+  for (const ref of input.remove ?? []) {
+    const row = rowOf(ref);
+    if (row.stored && row.elsewhere !== "gone") throw new Refused("booked_party_cannot_be_removed", row.name);
+    next = resetParty(next, ref);
+  }
+  return next;
+}
+
+/** What one party of the call changes of its row. */
+function partyPatch(change: NonNullable<EditInput["change"]>[number], row: PlanRow, day: Day) {
+  const { tables, time, guests, stayMinutes, keepAtTable } = change;
+  if (row.elsewhere) throw new Refused("changed_by_a_colleague", row.name);
+  if (row.seated && time !== undefined && time !== row.time) throw new Refused("seated_party_keeps_its_time", row.name);
+  return {
+    ...(tables ? { tables: tableIds(tables, day.tables), pinned: keepAtTable ?? false } : {}),
+    ...(!tables && keepAtTable !== undefined ? { pinned: keepAtTable } : {}),
+    ...(time ? { time } : {}),
+    ...(guests ? { partySize: guests } : {}),
+    ...(stayMinutes ? { stay: stayMinutes } : {}),
+  };
+}
+
+/** A party of the call that is not on the plan yet. */
+function newParty({ name, guests, time, note, tables, stayMinutes, keepAtTable }: NonNullable<EditInput["add"]>[number], day: Day): NewParty {
+  const ids = tableIds(tables ?? [], day.tables);
+  return {
+    clientId: crypto.randomUUID(),
+    name,
+    ...(note ? { note } : {}),
+    time,
+    partySize: guests,
+    ...(stayMinutes ? { stay: stayMinutes } : {}),
+    tables: ids,
+    ...(keepAtTable && ids.length ? { pinned: true as const } : {}),
+  };
+}
+
 /** The whole call as one step, or none of it. */
 function edited(plan: Plan, input: EditInput, day: Day): Plan {
   let next = plan;
@@ -182,36 +237,12 @@ function edited(plan: Plan, input: EditInput, day: Day): Plan {
     if (!row) throw new Refused("party_not_found", ref);
     return row;
   };
-  for (const ref of input.remove ?? []) {
-    const row = rowOf(ref);
-    if (row.stored && row.elsewhere !== "gone") throw new Refused("booked_party_cannot_be_removed", row.name);
-    next = resetParty(next, ref);
+  next = removeParties(next, input, rowOf);
+  for (const change of input.change ?? []) {
+    const row = rowOf(change.partyId);
+    next = patchParty(next, row, partyPatch(change, row, day));
   }
-  for (const { partyId, tables, time, guests, stayMinutes, keepAtTable } of input.change ?? []) {
-    const row = rowOf(partyId);
-    if (row.elsewhere) throw new Refused("changed_by_a_colleague", row.name);
-    if (row.seated && time !== undefined && time !== row.time) throw new Refused("seated_party_keeps_its_time", row.name);
-    next = patchParty(next, row, {
-      ...(tables ? { tables: tableIds(tables, day.tables), pinned: keepAtTable ?? false } : {}),
-      ...(!tables && keepAtTable !== undefined ? { pinned: keepAtTable } : {}),
-      ...(time ? { time } : {}),
-      ...(guests ? { partySize: guests } : {}),
-      ...(stayMinutes ? { stay: stayMinutes } : {}),
-    });
-  }
-  const added = (input.add ?? []).map(({ name, guests, time, note, tables, stayMinutes, keepAtTable }): NewParty => {
-    const ids = tableIds(tables ?? [], day.tables);
-    return {
-      clientId: crypto.randomUUID(),
-      name,
-      ...(note ? { note } : {}),
-      time,
-      partySize: guests,
-      ...(stayMinutes ? { stay: stayMinutes } : {}),
-      tables: ids,
-      ...(keepAtTable && ids.length ? { pinned: true as const } : {}),
-    };
-  });
+  const added = (input.add ?? []).map((party) => newParty(party, day));
   return added.length ? addParties(next, added) : next;
 }
 
@@ -229,62 +260,79 @@ function planned(input: unknown): string {
   return open;
 }
 
-async function run(name: PlanTool, input: unknown, context: Context): Promise<object> {
+async function openPlan(context: Context, input: unknown): Promise<object> {
+  const { date } = input as { date: string };
+  openable(date);
+  return stateOf(context, date, await dayOf(context, date), false);
+}
+
+async function readPlan(context: Context, input: unknown): Promise<object> {
+  const date = planned(input);
+  return stateOf(context, date, await dayOf(context, date), true);
+}
+
+async function editPlan(context: Context, input: unknown): Promise<object> {
+  const { venueId } = context;
+  const date = planned(input);
+  const day = await dayOf(context, date);
+  unlocked(venueId, date);
+  useSeatingStore.getState().edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
+  return stateOf(context, date, day, false);
+}
+
+async function suggestPlan(context: Context, input: unknown): Promise<object> {
   const { venueId } = context;
   const store = useSeatingStore.getState();
+  const date = planned(input);
+  const { seatFirst } = input as { seatFirst?: SeatFirst };
+  const key = planKey(venueId, date);
+  const day = await dayOf(context, date);
+  const asked = unlocked(venueId, date);
+  const rows = day.rowsOf(asked.plan);
+  const first = seatFirst ?? asked.seatFirst;
+  const answer: PlanAnswer = await api.checkSeatingPlan(venueId, checkRequest(asked.plan, rows, date, "suggest", first));
+  if (context.closed?.()) throw new Refused("conversation_closed");
+  // The person went on working meanwhile: this answer is about a plan that is no longer there.
+  if (unlocked(venueId, date).plan !== asked.plan) throw new Refused("plan_changed_meanwhile");
+  const { moves, moved, seated, edits } = readSuggestion(answer, rows);
+  if (first !== asked.seatFirst) store.setSeatFirst(key, first);
+  store.edit(key, (plan) => applyEdits(plan, rows, edits));
+  const words = wordsFor(rows, day.tables);
+  return {
+    ...(await stateOf(context, date, day, false)),
+    moved,
+    newlySeated: seated,
+    moves: moves.map(({ row, tables }) => ({ name: words.name(row.ref), time: row.time, from: words.at(row.tables), to: words.at(tables) })),
+  };
+}
+
+function reportList({ venueId }: Context, input: unknown): object {
+  const store = useSeatingStore.getState();
+  const { forDate, ...list } = input as GuestList & { forDate?: string };
+  const date = forDate ?? openDate() ?? list.date;
+  if (!date) throw new Refused("which_day");
+  if (list.rows.length === 0) throw new Refused("no_parties_read");
+  // A list on the screen is kept until the person has finished with it: another one would take its place.
+  const open = openDate();
+  if (open && store.list?.key === planKey(venueId, open)) throw new Refused("a_list_is_being_checked");
+  unlocked(venueId, date);
+  openable(date);
+  store.showList({ key: planKey(venueId, date), list });
+  return { ok: true, date, shownToThePerson: list.rows.length, addedToThePlan: 0 };
+}
+
+async function run(name: PlanTool, input: unknown, context: Context): Promise<object> {
   switch (name) {
-    case "openSeatingPlan": {
-      const { date } = input as { date: string };
-      openable(date);
-      return stateOf(context, date, await dayOf(context, date), false);
-    }
-    case "readSeatingPlan": {
-      const date = planned(input);
-      return stateOf(context, date, await dayOf(context, date), true);
-    }
-    case "editSeatingPlan": {
-      const date = planned(input);
-      const day = await dayOf(context, date);
-      unlocked(venueId, date);
-      store.edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
-      return stateOf(context, date, day, false);
-    }
-    case "suggestSeatingPlan": {
-      const date = planned(input);
-      const { seatFirst } = input as { seatFirst?: SeatFirst };
-      const key = planKey(venueId, date);
-      const day = await dayOf(context, date);
-      const asked = unlocked(venueId, date);
-      const rows = day.rowsOf(asked.plan);
-      const first = seatFirst ?? asked.seatFirst;
-      const answer: PlanAnswer = await api.checkSeatingPlan(venueId, checkRequest(asked.plan, rows, date, "suggest", first));
-      if (context.closed?.()) throw new Refused("conversation_closed");
-      // The person went on working meanwhile: this answer is about a plan that is no longer there.
-      if (unlocked(venueId, date).plan !== asked.plan) throw new Refused("plan_changed_meanwhile");
-      const { moves, moved, seated, edits } = readSuggestion(answer, rows);
-      if (first !== asked.seatFirst) store.setSeatFirst(key, first);
-      store.edit(key, (plan) => applyEdits(plan, rows, edits));
-      const words = wordsFor(rows, day.tables);
-      return {
-        ...(await stateOf(context, date, day, false)),
-        moved,
-        newlySeated: seated,
-        moves: moves.map(({ row, tables }) => ({ name: words.name(row.ref), time: row.time, from: words.at(row.tables), to: words.at(tables) })),
-      };
-    }
-    case "reportGuestList": {
-      const { forDate, ...list } = input as GuestList & { forDate?: string };
-      const date = forDate ?? openDate() ?? list.date;
-      if (!date) throw new Refused("which_day");
-      if (list.rows.length === 0) throw new Refused("no_parties_read");
-      // A list on the screen is kept until the person has finished with it: another one would take its place.
-      const open = openDate();
-      if (open && store.list?.key === planKey(venueId, open)) throw new Refused("a_list_is_being_checked");
-      unlocked(venueId, date);
-      openable(date);
-      store.showList({ key: planKey(venueId, date), list });
-      return { ok: true, date, shownToThePerson: list.rows.length, addedToThePlan: 0 };
-    }
+    case "openSeatingPlan":
+      return openPlan(context, input);
+    case "readSeatingPlan":
+      return readPlan(context, input);
+    case "editSeatingPlan":
+      return editPlan(context, input);
+    case "suggestSeatingPlan":
+      return suggestPlan(context, input);
+    case "reportGuestList":
+      return reportList(context, input);
   }
 }
 

@@ -49,6 +49,12 @@
         "rules": {
           "complexity": {
             "noExcessiveLinesPerFunction": "off"
+          },
+          "style": {
+            "useComponentExportOnlyModules": "off"
+          },
+          "correctness": {
+            "noComponentHookFactories": "off"
           }
         }
       }

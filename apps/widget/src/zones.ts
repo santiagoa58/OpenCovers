@@ -21,7 +21,10 @@ export function groupSlots(slots: PublicSlot[]): SlotGroup[] {
   for (const slot of slots) {
     const service = slot.service ?? "";
     let group = groups.find((g) => g.service === service);
-    if (!group) groups.push((group = { service, slots: [] }));
+    if (!group) {
+      group = { service, slots: [] };
+      groups.push(group);
+    }
     group.slots.push(slot);
   }
   return groups;

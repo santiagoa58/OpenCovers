@@ -216,9 +216,9 @@ describe("opencovers MCP server", () => {
 describe("waitlist dates (C76)", () => {
   it("sends waitlist.list's optional date as the query parameter, and nothing without it", async () => {
     await client.callTool({ name: "waitlist.list", arguments: { venueId: "v" } });
-    expect(sent.at(-1)!.path).toBe("/v1/venues/v/waitlist");
+    expect(sent.at(-1)?.path).toBe("/v1/venues/v/waitlist");
     await client.callTool({ name: "waitlist.list", arguments: { venueId: "v", date: "2026-12-24" } });
-    expect(sent.at(-1)!.path).toBe("/v1/venues/v/waitlist?date=2026-12-24");
+    expect(sent.at(-1)?.path).toBe("/v1/venues/v/waitlist?date=2026-12-24");
     const before = sent.length;
     const bad = await client.callTool({ name: "waitlist.list", arguments: { venueId: "v", date: "24/12/2026" } });
     expect(bad.isError).toBe(true);
@@ -227,10 +227,11 @@ describe("waitlist dates (C76)", () => {
 
   it("describes the four entry fields and the seat rule", async () => {
     const { tools } = await client.listTools();
-    const list = tools.find((t) => t.name === "waitlist.list")!;
-    for (const word of ["windowStart", "windowEnd", "source", "date"]) expect(list.description).toContain(word);
-    expect((list.inputSchema as { required?: string[] }).required ?? []).not.toContain("date");
-    expect(tools.find((t) => t.name === "waitlist.seat")!.description).toContain("invalid_transition");
+    const list = tools.find((t) => t.name === "waitlist.list");
+    for (const word of ["windowStart", "windowEnd", "source", "date"]) expect(list?.description).toContain(word);
+    const required = (list?.inputSchema as { required?: string[] } | undefined)?.required ?? [];
+    expect(required).not.toContain("date");
+    expect(tools.find((t) => t.name === "waitlist.seat")?.description).toContain("invalid_transition");
   });
 });
 
@@ -368,13 +369,13 @@ describe("the venue switch for bookings by key (C82)", () => {
       const says = (tool.description ?? "").includes("venue_not_enabled");
       expect(says, tool.name).toBe(adds.includes(tool.name));
     }
-    expect(tools.find((t) => t.name === "reservation.create")!.description).toContain("Do not retry");
+    expect(tools.find((t) => t.name === "reservation.create")?.description).toContain("Do not retry");
   });
 
   it("says what enabled does on the config tools", async () => {
     const { tools } = await client.listTools();
     for (const name of ["venue.getConfig", "venue.setConfig"]) {
-      const description = tools.find((t) => t.name === name)!.description ?? "";
+      const description = tools.find((t) => t.name === name)?.description ?? "";
       expect(description, name).toContain("enabled");
       expect(description, name).toContain("API key");
       expect(description, name).not.toMatch(/accepts reservations|Enable or disable reservations/);

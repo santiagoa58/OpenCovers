@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, type AuditAction, type Member } from "@/lib/api";
+import { api, type AuditAction, type AuditEntry, type Member } from "@/lib/api";
 import { useDateTimeDisplay } from "@/lib/time-format";
 import { errorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
@@ -67,9 +67,84 @@ function Reference({ id }: { id: string | null }) {
   return id ? <code className="text-xs">{shortId(id)}</code> : null;
 }
 
-export function AuditLog({ venueId }: { venueId: string }) {
+function AuditTable({ entries, members }: { entries: AuditEntry[]; members: Map<string, Member> }) {
   const t = useT();
   const displayDateTime = useDateTimeDisplay();
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t("team.audit.col.action")}</TableHead>
+          <TableHead>{t("team.audit.col.by")}</TableHead>
+          <TableHead>{t("team.audit.col.person")}</TableHead>
+          <TableHead>{t("team.audit.col.role")}</TableHead>
+          <TableHead>{t("team.audit.col.reference")}</TableHead>
+          <TableHead>{t("team.audit.col.when")}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {entries.map((e) => (
+          <TableRow key={e.id}>
+            <TableCell>
+              <Pill tone={ACTION_TONE[e.action] ?? "muted"} dot>
+                {ACTION_KEYS[e.action] ? t(ACTION_KEYS[e.action]) : e.action}
+              </Pill>
+            </TableCell>
+            <TableCell>
+              <Person id={e.actorUserId} members={members} />
+            </TableCell>
+            <TableCell>
+              <Person id={e.targetUserId} members={members} />
+            </TableCell>
+            <TableCell>
+              {e.role ? <Badge variant="secondary">{t(`common.role.${e.role}` as MessageKey)}</Badge> : null}
+            </TableCell>
+            <TableCell>
+              <Reference id={e.invitationId ?? e.blocklistEntryId} />
+            </TableCell>
+            <TableCell>{displayDateTime(e.occurredAt)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** What the card holds under its title: the wait, the failure, the empty list or the table. */
+function AuditBody({
+  pending,
+  error,
+  entries,
+  members,
+  onRetry,
+}: {
+  pending: boolean;
+  error: Error | null;
+  entries: AuditEntry[];
+  members: Map<string, Member>;
+  onRetry: () => void;
+}) {
+  const t = useT();
+  if (pending) return <Skeleton className="h-24 w-full" />;
+  if (error && entries.length === 0) {
+    return (
+      <InlineAlert
+        action={
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            {t("common.tryAgain")}
+          </Button>
+        }
+      >
+        {errorMessage(error, t("team.audit.loadFailed"))}
+      </InlineAlert>
+    );
+  }
+  if (entries.length === 0) return <div className="py-2 text-sm text-muted-foreground">{t("team.audit.empty")}</div>;
+  return <AuditTable entries={entries} members={members} />;
+}
+
+export function AuditLog({ venueId }: { venueId: string }) {
+  const t = useT();
   const membersQuery = useQuery({
     queryKey: ["members", venueId],
     queryFn: () => api.listMembers(venueId),
@@ -92,58 +167,13 @@ export function AuditLog({ venueId }: { venueId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {audit.isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : audit.isError && entries.length === 0 ? (
-          <InlineAlert
-            action={
-              <Button variant="outline" size="sm" onClick={() => void audit.refetch()}>
-                {t("common.tryAgain")}
-              </Button>
-            }
-          >
-            {errorMessage(audit.error, t("team.audit.loadFailed"))}
-          </InlineAlert>
-        ) : entries.length === 0 ? (
-          <div className="py-2 text-sm text-muted-foreground">{t("team.audit.empty")}</div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("team.audit.col.action")}</TableHead>
-                <TableHead>{t("team.audit.col.by")}</TableHead>
-                <TableHead>{t("team.audit.col.person")}</TableHead>
-                <TableHead>{t("team.audit.col.role")}</TableHead>
-                <TableHead>{t("team.audit.col.reference")}</TableHead>
-                <TableHead>{t("team.audit.col.when")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {entries.map((e) => (
-                <TableRow key={e.id}>
-                  <TableCell>
-                    <Pill tone={ACTION_TONE[e.action] ?? "muted"} dot>
-                      {ACTION_KEYS[e.action] ? t(ACTION_KEYS[e.action]) : e.action}
-                    </Pill>
-                  </TableCell>
-                  <TableCell>
-                    <Person id={e.actorUserId} members={members} />
-                  </TableCell>
-                  <TableCell>
-                    <Person id={e.targetUserId} members={members} />
-                  </TableCell>
-                  <TableCell>
-                    {e.role ? <Badge variant="secondary">{t(`common.role.${e.role}` as MessageKey)}</Badge> : null}
-                  </TableCell>
-                  <TableCell>
-                    <Reference id={e.invitationId ?? e.blocklistEntryId} />
-                  </TableCell>
-                  <TableCell>{displayDateTime(e.occurredAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <AuditBody
+          pending={audit.isPending}
+          error={audit.isError ? audit.error : null}
+          entries={entries}
+          members={members}
+          onRetry={() => void audit.refetch()}
+        />
         {audit.isError && entries.length > 0 && (
           <InlineAlert>{errorMessage(audit.error, t("team.audit.loadMoreFailed"))}</InlineAlert>
         )}

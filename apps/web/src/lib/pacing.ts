@@ -28,6 +28,13 @@ export function peakSlot(slots: PacingSlot[]): PacingSlot | null {
   return peak;
 }
 
+/** How long a slot lasts: up to the next one, else since the one before, else a quarter of an hour. */
+function slotInterval(start: number, next: number | null, previous: number | null): number {
+  if (next !== null && next > start) return next - start;
+  if (previous !== null && start > previous) return start - previous;
+  return 15;
+}
+
 /** The real service-slot window covering a selected instant, even off quarter-hours. */
 export function pacingSlotAtTime(
   time: string,
@@ -43,11 +50,7 @@ export function pacingSlotAtTime(
     const start = toMinutes(slot.time);
     const next = slots[i + 1] ? toMinutes(slots[i + 1].time) : null;
     const previous = i > 0 ? toMinutes(slots[i - 1].time) : null;
-    const interval = next !== null && next > start
-      ? next - start
-      : previous !== null && start > previous
-        ? start - previous
-        : 15;
+    const interval = slotInterval(start, next, previous);
     if (selected >= start && selected < start + interval) {
       return { slot, start, end: start + interval };
     }

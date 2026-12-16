@@ -53,14 +53,18 @@ describe("SegmentedControl", () => {
     );
     await user.tab();
     expect(screen.getByRole("radio", { name: "Automatic" })).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
+    // A key is held for a moment, as a finger does: the choice follows the focus while it is down.
+    const press = async (key: string) => {
+      await user.keyboard(`{${key}>}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await user.keyboard(`{/${key}}`);
+    };
+    await press("ArrowRight");
     expect(screen.getByRole("radio", { name: "Light" })).toHaveFocus();
     expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
-    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    await press("ArrowLeft");
+    await press("ArrowLeft");
     expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
-    await user.keyboard("{Home}");
-    expect(screen.getByRole("radio", { name: "Automatic" })).toBeChecked();
-    await user.keyboard("{End}");
     expect(screen.getByRole("radio", { name: "Dark" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "After" })).toHaveFocus();

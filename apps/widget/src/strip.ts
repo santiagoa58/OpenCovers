@@ -16,6 +16,8 @@ export const visibleDays = (days: PublicDay[]): PublicDay[] => days.filter((day)
 /** `available` and `full` chips can be selected; a `full` one shows the guest there are no free times. */
 export const isSelectable = (day: PublicDay): boolean => day.status === "available" || day.status === "full";
 
+const latest = (a: string, b: string): string => (a < b ? b : a);
+
 /** Where the previous and next pages start, or null when there is no such page. */
 export function pageBounds(options: {
   from: string;
@@ -25,7 +27,7 @@ export function pageBounds(options: {
   size?: number;
 }): { prev: string | null; next: string | null } {
   const { from, today, last, size = STRIP_DAYS } = options;
-  const prev = from <= today ? null : addDays(from, -size) < today ? today : addDays(from, -size);
+  const prev = from <= today ? null : latest(addDays(from, -size), today);
   const next = addDays(from, size);
   return { prev, next: last !== undefined && next > last ? null : next };
 }

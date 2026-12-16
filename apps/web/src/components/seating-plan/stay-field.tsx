@@ -2,7 +2,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { STAY_MAX, STAY_MIN } from "@/lib/seating-draft";
-import { stayText } from "./words";
+import { stayText } from "./stay-text";
 
 const STEP = 15;
 

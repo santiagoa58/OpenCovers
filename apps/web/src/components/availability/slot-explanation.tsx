@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
-import { api } from "@/lib/api";
+import { api, type ExplainResponse } from "@/lib/api";
 import { apiErrorText } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
 import { FieldMessage } from "@/components/form-parts";
@@ -57,46 +57,75 @@ export function SlotExplanation({
       </PopoverAnchor>
       <PopoverContent aria-label={t("availability.why", { time: displayTime(time) })} className="space-y-2">
         <p className="text-sm font-medium">{t("availability.why", { time: displayTime(time) })}</p>
-        {isPending ? (
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
-          </div>
-        ) : isError ? (
-          <FieldMessage>{t("availability.explainFailed")}</FieldMessage>
-        ) : (
-          <>
-            <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-              {/* The app's own words for each reason, once: the engine can give two reasons with one code. */}
-              {[...new Set(data.reasons.map((r) => apiErrorText(r.code) ?? r.message))].map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-            {data.nearest.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                <p className="text-xs font-medium text-muted-foreground">{t("availability.nearest")}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {data.nearest.map((nearest) => (
-                    <Button
-                      key={nearest}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="tabular-nums"
-                      onClick={() => {
-                        setOpen(false);
-                        onPickNearest(nearest);
-                      }}
-                    >
-                      {displayTime(nearest)}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
-        )}
+        <ExplanationBody
+          isPending={isPending}
+          isError={isError}
+          data={data}
+          onPick={(nearest) => {
+            setOpen(false);
+            onPickNearest(nearest);
+          }}
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ExplanationBody({
+  isPending,
+  isError,
+  data,
+  onPick,
+}: {
+  isPending: boolean;
+  isError: boolean;
+  data: ExplainResponse | undefined;
+  onPick: (time: string) => void;
+}) {
+  const t = useT();
+  if (isPending) {
+    return (
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    );
+  }
+  if (isError || !data) return <FieldMessage>{t("availability.explainFailed")}</FieldMessage>;
+  return <Explanation reasons={data.reasons} nearest={data.nearest} onPick={onPick} />;
+}
+
+function Explanation({
+  reasons,
+  nearest,
+  onPick,
+}: {
+  reasons: { code: string; message: string }[];
+  nearest: string[];
+  onPick: (time: string) => void;
+}) {
+  const t = useT();
+  const displayTime = useTimeDisplay();
+  return (
+    <>
+      <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+        {/* The app's own words for each reason, once: the engine can give two reasons with one code. */}
+        {[...new Set(reasons.map((r) => apiErrorText(r.code) ?? r.message))].map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+      {nearest.length > 0 && (
+        <div className="space-y-1.5 pt-1">
+          <p className="text-xs font-medium text-muted-foreground">{t("availability.nearest")}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {nearest.map((time) => (
+              <Button key={time} type="button" size="sm" variant="outline" className="tabular-nums" onClick={() => onPick(time)}>
+                {displayTime(time)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, Trash2Icon, UserCogIcon } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -105,6 +105,117 @@ export function TeamView({ venueId }: { venueId: string }) {
   );
 }
 
+/** One member: who they are, and either what can be done with them or why nothing can. */
+function MemberRow({
+  venueId,
+  member,
+  isMe,
+  onlyAdmin,
+  onRemove,
+}: {
+  venueId: string;
+  member: Member;
+  isMe: boolean;
+  onlyAdmin: boolean;
+  onRemove: () => void;
+}) {
+  const t = useT();
+  return (
+    <li
+            data-testid="team-member"
+      className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex min-w-0 items-center gap-3 max-2xs:flex-col max-2xs:items-start max-2xs:gap-2">
+        <Avatar size="lg">
+          <AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">
+            {initials(member.name)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2 font-medium max-xs:flex-wrap">
+            <span className="truncate max-xs:break-words max-xs:whitespace-normal">{member.name}</span>
+            {isMe && <Pill tone="muted">{t("team.members.you")}</Pill>}
+          </div>
+          <div className="truncate text-sm text-muted-foreground max-xs:break-all max-xs:whitespace-normal">{member.email}</div>
+        </div>
+      </div>
+      {onlyAdmin ? (
+        <div className="flex items-center gap-2 sm:max-w-xs sm:justify-end sm:text-right">
+          <p data-testid="team-only-admin" className="text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">{t("team.members.onlyAdmin")}</span> {t("team.members.onlyAdminHelp")}
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 max-2xs:flex-wrap sm:justify-end">
+          <RoleSelect venueId={venueId} member={member} />
+          <div className="flex gap-1">
+            <MakeCreatorButton member={member} />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("team.members.removeAria", { email: member.email })}
+              onClick={onRemove}
+            >
+              <Trash2Icon className="size-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function InvitationRow({ invitation, onRevoke }: { invitation: Invitation; onRevoke: () => void }) {
+  const t = useT();
+  const displayDateTime = useDateTimeDisplay();
+  return (
+    <li
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+    >
+      <div className="min-w-0">
+        <div className="truncate font-medium">{invitation.email ?? t("team.invitations.openLink")}</div>
+        <div className="text-sm text-muted-foreground">
+          {invitationDate(invitation, displayDateTime)}
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <Badge variant="secondary">{t(`common.role.${invitation.role}`)}</Badge>
+        <Pill tone={STATUS_TONE[invitation.status]} dot>
+          {t(`team.invitations.status.${invitation.status}`)}
+        </Pill>
+        {invitation.status === "pending" && (
+          <Button variant="ghost" size="sm" onClick={onRevoke}>
+            {t("team.invitations.revoke")}
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** What a card shows under its title while its list loads, fails, is empty or is ready. */
+function CardBody({
+  pending,
+  error,
+  errorTitle,
+  retrying,
+  onRetry,
+  empty,
+  children,
+}: {
+  pending: boolean;
+  error: unknown;
+  errorTitle: string;
+  retrying: boolean;
+  onRetry: () => void;
+  empty: ReactNode;
+  children: ReactNode;
+}) {
+  if (pending) return <Skeleton className="h-24 w-full" />;
+  if (error) return <LoadError compact title={errorTitle} error={error} retrying={retrying} onRetry={onRetry} />;
+  return empty ?? children;
+}
+
 function MembersCard({ venueId }: { venueId: string }) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -136,65 +247,33 @@ function MembersCard({ venueId }: { venueId: string }) {
         <CardDescription>{t("team.members.description")}</CardDescription>
       </CardHeader>
       <CardContent>
-        {isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : isError && !data ? (
-          <LoadError compact title={t("team.members.loadError")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
-        ) : members.length === 0 ? (
-          <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-            <UserCogIcon className="size-4" /> {t("team.members.empty")}
-          </div>
-        ) : (
+        <CardBody
+          pending={isPending}
+          error={isError && !data ? error : null}
+          errorTitle={t("team.members.loadError")}
+          retrying={isRefetching}
+          onRetry={() => void refetch()}
+          empty={
+            members.length === 0 ? (
+              <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+                <UserCogIcon className="size-4" /> {t("team.members.empty")}
+              </div>
+            ) : null
+          }
+        >
           <ul className="-my-2 divide-y">
-            {members.map((m) => {
-              const onlyAdmin = m.role === "admin" && adminCount === 1;
-              return (
-              <li
+            {members.map((m) => (
+              <MemberRow
                 key={m.userId}
-                data-testid="team-member"
-                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex min-w-0 items-center gap-3 max-2xs:flex-col max-2xs:items-start max-2xs:gap-2">
-                  <Avatar size="lg">
-                    <AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">
-                      {initials(m.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-2 font-medium max-xs:flex-wrap">
-                      <span className="truncate max-xs:break-words max-xs:whitespace-normal">{m.name}</span>
-                      {m.userId === me && <Pill tone="muted">{t("team.members.you")}</Pill>}
-                    </div>
-                    <div className="truncate text-sm text-muted-foreground max-xs:break-all max-xs:whitespace-normal">{m.email}</div>
-                  </div>
-                </div>
-                {onlyAdmin ? (
-                  <div className="flex items-center gap-2 sm:max-w-xs sm:justify-end sm:text-right">
-                    <p data-testid="team-only-admin" className="text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">{t("team.members.onlyAdmin")}</span> {t("team.members.onlyAdminHelp")}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 max-2xs:flex-wrap sm:justify-end">
-                    <RoleSelect venueId={venueId} member={m} />
-                    <div className="flex gap-1">
-                      <MakeCreatorButton member={m} />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("team.members.removeAria", { email: m.email })}
-                        onClick={() => setTarget(m)}
-                      >
-                        <Trash2Icon className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </li>
-              );
-            })}
+                venueId={venueId}
+                member={m}
+                isMe={m.userId === me}
+                onlyAdmin={m.role === "admin" && adminCount === 1}
+                onRemove={() => setTarget(m)}
+              />
+            ))}
           </ul>
-        )}
+        </CardBody>
         <details className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">{t("team.roles.title")}</summary>
           <dl className="mt-2 space-y-1 text-muted-foreground">
@@ -235,7 +314,6 @@ function MembersCard({ venueId }: { venueId: string }) {
 
 function InvitationsCard({ venueId }: { venueId: string }) {
   const t = useT();
-  const displayDateTime = useDateTimeDisplay();
   const queryClient = useQueryClient();
   const { data, isPending, isError, error, isRefetching, refetch } = useQuery({
     queryKey: ["invitations", venueId],
@@ -263,40 +341,20 @@ function InvitationsCard({ venueId }: { venueId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : isError && !data ? (
-          <LoadError compact title={t("team.invitations.loadError")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
-        ) : invitations.length === 0 ? (
-          <div className="py-2 text-sm text-muted-foreground">{t("team.invitations.empty")}</div>
-        ) : (
+        <CardBody
+          pending={isPending}
+          error={isError && !data ? error : null}
+          errorTitle={t("team.invitations.loadError")}
+          retrying={isRefetching}
+          onRetry={() => void refetch()}
+          empty={invitations.length === 0 ? <div className="py-2 text-sm text-muted-foreground">{t("team.invitations.empty")}</div> : null}
+        >
           <ul className="-my-2 divide-y">
             {invitations.map((i) => (
-              <li
-                key={i.id}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{i.email ?? t("team.invitations.openLink")}</div>
-                  <div className="text-sm text-muted-foreground">
-                    {invitationDate(i, displayDateTime)}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{t(`common.role.${i.role}`)}</Badge>
-                  <Pill tone={STATUS_TONE[i.status]} dot>
-                    {t(`team.invitations.status.${i.status}`)}
-                  </Pill>
-                  {i.status === "pending" && (
-                    <Button variant="ghost" size="sm" onClick={() => setRevoking(i)}>
-                      {t("team.invitations.revoke")}
-                    </Button>
-                  )}
-                </div>
-              </li>
+              <InvitationRow key={i.id} invitation={i} onRevoke={() => setRevoking(i)} />
             ))}
           </ul>
-        )}
+        </CardBody>
       </CardContent>
       <ConfirmDialog
         open={revoking !== null}

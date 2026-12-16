@@ -84,7 +84,8 @@ describe("the zone choice", () => {
   it("is shown with two or more zones, Any zone by default, and sends no zone", async () => {
     const { availability } = setup();
     await time(/13:00/);
-    const group = zoneGroup()!;
+    const group = zoneGroup();
+    if (!group) throw new Error("The zone picker is not shown.");
     const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => r.value)).toEqual(["", "Sala", "Terraza"]);
     expect(within(group).getByRole("radio", { name: t("zone.any") })).toHaveProperty("checked", true);

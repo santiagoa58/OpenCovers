@@ -3,13 +3,16 @@ import { keepPreviousData, type QueryClient, useQueries, useQuery, useQueryClien
 import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { t } from "@/i18n";
-import { api, ApiError, type PlanApply, type PlanProblem, type Reservation } from "@/lib/api";
+import { api, ApiError, type PlanApply, type Reservation, type SeatFirst } from "@/lib/api";
 import { shiftIso } from "@/lib/date";
-import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, type PlanRow } from "@/lib/seating-draft";
+import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, type Plan, type PlanRow } from "@/lib/seating-draft";
 import { toast } from "@/lib/toast";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { readUrlParam, setUrlParams } from "@/lib/url-state";
 import { NO_ENTRY, planKey, useSeatingStore, type SentPlan } from "@/stores/seating-store";
+import { countProblems, planMarks, sawChange, shownProblems } from "./plan-problems";
+
+type TurnTimes = Parameters<typeof planRows>[2];
 
 /** A colleague's booking reaches an open worksheet within this time, without anybody pressing anything. */
 const REFRESH_MS = 20_000;
@@ -29,28 +32,18 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
-/** A party that only needs a table is work to do. Anything else is something that cannot be: two things at once, or a rule. */
-export const isWaiting = (problem: PlanProblem) => problem.kind === "no_table" || problem.kind === "not_enough_seats" || problem.kind === "table_unavailable";
-export type PlanMark = "waiting" | "conflict";
-
 /** The reservations that could be read. Outside the hook, so the list stays the same one while nothing changes. */
 const readOnes = (results: { data?: Reservation }[]): Reservation[] => results.flatMap(({ data }) => (data ? [data] : []));
 
-/** One day's plan as it stands: the draft over the stored day, and what the engine says about it. */
-export function usePlan(venueId: string, date: string) {
-  const key = planKey(venueId, date);
-  const entry = useSeatingStore((state) => state.entries[key]) ?? NO_ENTRY;
+/** The stored day with its neighbours, and the rows of the plan drawn over it. */
+function useDayRows(venueId: string, date: string, plan: Plan, turnTimes: TurnTimes) {
   const day = useQuery({
     queryKey: dayKey(venueId, date),
     queryFn: () => readDay(venueId, date),
     staleTime: 0,
     refetchInterval: REFRESH_MS,
   });
-  const tables = useTables(venueId);
-  const config = useVenueConfig(venueId);
   const nearby = useMemo(() => day.data?.reservations ?? [], [day.data]);
-  const turnTimes = config.data?.turnTimes;
-  const { plan, seatFirst } = entry;
   const stored = useMemo(() => nearby.filter((row) => row.date === date), [nearby, date]);
   const left = useQueries({
     queries: (day.data ? leftDay(plan, stored) : []).map((id) => ({
@@ -60,13 +53,16 @@ export function usePlan(venueId: string, date: string) {
     combine: readOnes,
   });
   const rows = useMemo(() => (day.data ? planRows(plan, stored, turnTimes, left) : []), [plan, stored, turnTimes, left, day.data]);
+  return { day, nearby, rows };
+}
 
-  const ready = Boolean(day.data && tables.data && config.data);
+/** What the engine says about the rows as they stand, asked once a run of changes has settled. */
+function useCheck(venueId: string, date: string, plan: Plan, rows: PlanRow[], seatFirst: SeatFirst, ready: boolean, dayReadAt: number) {
   const body = useMemo(() => JSON.stringify(checkRequest(plan, rows, date, "check", seatFirst)), [plan, rows, date, seatFirst]);
   const asked = useSettled(body, SETTLE_MS);
   const check = useQuery({
     // Asked again whenever the day was read again: a table may have been taken although the plan is the same.
-    queryKey: ["seating-check", venueId, date, asked, day.dataUpdatedAt],
+    queryKey: ["seating-check", venueId, date, asked, dayReadAt],
     queryFn: ({ signal }) => api.checkSeatingPlan(venueId, JSON.parse(asked), signal),
     enabled: ready,
     placeholderData: keepPreviousData,
@@ -74,34 +70,34 @@ export function usePlan(venueId: string, date: string) {
     gcTime: 60_000,
   });
   const fresh = ready && asked === body && check.isSuccess && !check.isPlaceholderData;
+  return { check, fresh };
+}
+
+/** The first thing that went wrong while reading, for a part that has nothing to show yet. */
+const readError = (...reads: { data?: unknown; error: unknown }[]) => reads.map((read) => (read.data ? null : read.error)).find(Boolean) || null;
+
+/** One day's plan as it stands: the draft over the stored day, and what the engine says about it. */
+export function usePlan(venueId: string, date: string) {
+  const key = planKey(venueId, date);
+  const entry = useSeatingStore((state) => state.entries[key]) ?? NO_ENTRY;
+  const tables = useTables(venueId);
+  const config = useVenueConfig(venueId);
+  const turnTimes = config.data?.turnTimes;
+  const { plan, seatFirst } = entry;
+  const { day, nearby, rows } = useDayRows(venueId, date, plan, turnTimes);
+  const ready = Boolean(day.data && tables.data && config.data);
+  const { check, fresh } = useCheck(venueId, date, plan, rows, seatFirst, ready, day.dataUpdatedAt);
 
   const byRef = new Map(rows.map((row) => [row.ref, row]));
   const elsewhere = rows.filter((row) => row.elsewhere !== null);
-  // What a colleague changed is said from the day on screen, which also knows what they changed it to.
-  const problems = (check.data?.problems ?? []).filter(
-    (problem) => problem.kind !== "reservation_changed" && problem.parties.every((party) => byRef.has(refOf(party))),
-  );
-  const unread = fresh && (check.data?.problems ?? []).some((problem) => problem.kind === "reservation_changed") && elsewhere.length === 0;
+  const problems = shownProblems(check.data, byRef);
+  const unread = fresh && sawChange(check.data) && elsewhere.length === 0;
   const { refetch } = day;
   useEffect(() => {
     if (unread) void refetch();
   }, [unread, refetch]);
 
-  const marks = new Map<string, PlanMark>();
-  for (const problem of problems.filter(isWaiting)) for (const party of problem.parties) marks.set(refOf(party), "waiting");
-  for (const problem of problems) if (!isWaiting(problem)) for (const party of problem.parties) marks.set(refOf(party), "conflict");
-  for (const row of elsewhere) marks.set(row.ref, "conflict");
-  // A floor layout can leave parties without their table that the plan has not touched. They are shown with their ways
-  // out, and the rest of the plan can be saved without them.
-  const untouched = ({ kind, parties }: PlanProblem) =>
-    (kind === "table_unavailable" || kind === "table_too_small") &&
-    parties.every((party) => {
-      const row = byRef.get(refOf(party));
-      return row?.stored && row.changed.length === 0 && !row.pinned;
-    });
-  const inTheWay = problems.filter((problem) => !untouched(problem));
-  const waiting = inTheWay.filter(isWaiting).length;
-
+  const { waiting, conflicts, needTable } = countProblems(problems, elsewhere, byRef);
   const present = rows.filter((row) => row.elsewhere !== "gone");
   return {
     key,
@@ -114,12 +110,12 @@ export function usePlan(venueId: string, date: string) {
     changed: changedRows(rows),
     problems,
     elsewhere,
-    marks,
+    marks: planMarks(problems, elsewhere),
     /** Parties that need a table, and what cannot be as it is. The plan can be applied when both are 0. */
     waiting,
-    conflicts: inTheWay.length - waiting + elsewhere.length,
+    conflicts,
     /** Parties the plan has not touched that need a new table. They do not keep the plan from being saved. */
-    needTable: problems.length - inTheWay.length,
+    needTable,
     overbooking: new Map((check.data?.parties ?? []).flatMap((party) => (party.overbooking ? [[refOf(party), party.overbooking] as const] : []))),
     parties: present.length,
     guests: present.reduce((sum, row) => sum + row.partySize, 0),
@@ -128,7 +124,7 @@ export function usePlan(venueId: string, date: string) {
     checkError: check.isError ? check.error : null,
     recheck: () => void check.refetch(),
     pending: day.isPending || tables.isPending || config.isPending,
-    error: (!day.data && day.error) || (!tables.data && tables.error) || (!config.data && config.error) || null,
+    error: readError(day, tables, config),
     reload: () => void Promise.all([day.refetch(), tables.refetch(), config.refetch()]),
     reloading: day.isRefetching || tables.isRefetching || config.isRefetching,
   };
@@ -216,3 +212,5 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
     again: () => (state.entry.sent ? send(state.entry.sent) : Promise.resolve()),
   };
 }
+
+export type Applying = ReturnType<typeof useApplyPlan>;

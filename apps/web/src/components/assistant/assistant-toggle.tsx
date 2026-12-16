@@ -4,7 +4,7 @@ import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
-import { ASSISTANT_PANEL_ID, ASSISTANT_TOGGLE_ID } from "./assistant-panel";
+import { ASSISTANT_PANEL_ID, ASSISTANT_TOGGLE_ID } from "./panel-ids";
 
 /** Opens and closes the assistant. Only a member who may change reservations has it. */
 export function AssistantToggle() {

@@ -9,7 +9,9 @@ import { FilterChips } from "@/components/ui/filter-chips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT, type MessageKey } from "@/i18n";
 import type { FloorTable } from "@/lib/api";
-import { FloorCanvas, toneOf, type CanvasItem, type CanvasTable, type TableTone } from "./floor-canvas";
+import type { CanvasItem, CanvasTable, TableTone } from "./canvas-model";
+import { roomCounts } from "./room-counts";
+import { FloorCanvas } from "./floor-canvas";
 
 interface FloorRoomProps {
   venueId: string;
@@ -43,6 +45,82 @@ const LEGEND: { tone: TableTone; labelKey: MessageKey; swatch: string }[] = [
 // Room elements have no area of their own: with one area shown, those near its tables stay.
 const NEAR = 96;
 
+function itemsNear(items: CanvasItem[], tables: CanvasTable[]): CanvasItem[] {
+  return items.filter((item) => {
+    const left = Math.min(...tables.map((table) => table.posX)) - NEAR;
+    const right = Math.max(...tables.map((table) => table.posX)) + NEAR;
+    const top = Math.min(...tables.map((table) => table.posY)) - NEAR;
+    const bottom = Math.max(...tables.map((table) => table.posY)) + NEAR;
+    return item.posX >= left && item.posX + item.width <= right + NEAR && item.posY >= top && item.posY + item.height <= bottom + NEAR;
+  });
+}
+
+/** The legend over the plan, and the people seated. */
+function FloorLegend({ tables }: { tables: CanvasTable[] }) {
+  const t = useT();
+  const { counts, closed, covers } = roomCounts(tables);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {/* The key to the colours, as a count of each: "8 free, 2 late". Every state is always listed, so it stays put.
+          On a phone it is one line that scrolls sideways rather than two that push the tables down. */}
+      <ul
+        className="flex items-center gap-x-3.5 gap-y-1.5 text-sm max-sm:w-full max-sm:overflow-x-auto max-sm:pr-6 max-sm:whitespace-nowrap max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:text-[0.8125rem] max-sm:[scrollbar-width:none] sm:flex-wrap"
+        data-testid="floor-legend"
+        aria-label={t("floor.legend.label")}
+      >
+        {LEGEND.map(({ tone, labelKey, swatch }) => {
+          const count = counts.get(tone) ?? 0;
+          return (
+            <li key={tone} data-tone={tone} className={cn("inline-flex shrink-0 items-center gap-1.5", count === 0 && "text-muted-foreground")}>
+              <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-[5px]", swatch)} />
+              <span className="font-semibold tabular-nums">{count}</span>
+              <span>{t(labelKey)}</span>
+            </li>
+          );
+        })}
+        {closed > 0 && (
+          <li data-tone="closed" className="inline-flex shrink-0 items-center gap-1.5">
+            <span aria-hidden="true" className="size-3.5 shrink-0 rounded-[5px] border border-dashed border-foreground/60 bg-muted" />
+            <span className="font-semibold tabular-nums">{closed}</span>
+            <span>{t("floor.legend.closed", { count: closed })}</span>
+          </li>
+        )}
+      </ul>
+      <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">{t("floor.seatedCovers", { count: covers })}</span>
+    </div>
+  );
+}
+
+/** The areas of the room, as chips: one shown at a time, or all of them. */
+function AreaChips({
+  areas,
+  tables,
+  shown,
+  onChange,
+}: {
+  areas: string[];
+  tables: CanvasTable[];
+  shown: string | null;
+  onChange: (area: string | null) => void;
+}) {
+  const t = useT();
+  return (
+    <FilterChips
+      label={t("floor.area.label")}
+      data-testid="floor-areas"
+      className="-mx-1 gap-1.5 px-1 pb-0.5"
+      // An empty value stands for every area: an area always has a name.
+      value={shown ?? ""}
+      onChange={(zone) => onChange(zone || null)}
+      options={[null, ...areas].map((zone) => ({
+        value: zone ?? "",
+        label: <span className="inline-block first-letter:uppercase">{zone ?? t("floor.area.all")}</span>,
+        count: zone === null ? tables.length : tables.filter((table) => table.zone === zone).length,
+      }))}
+    />
+  );
+}
+
 /** The room at the chosen instant: what each table is doing, by color, and the actions on it. */
 export function FloorRoom({
   venueId,
@@ -70,20 +148,7 @@ export function FloorRoom({
   // An area that no longer exists (the tables were renamed elsewhere) shows the whole room again.
   const shownArea = area !== null && areas.includes(area) ? area : null;
   const shownTables = shownArea === null ? bookingTables : bookingTables.filter((table) => table.zone === shownArea);
-  const shownItems =
-    shownArea === null
-      ? items
-      : items.filter((item) => {
-          const left = Math.min(...shownTables.map((table) => table.posX)) - NEAR;
-          const right = Math.max(...shownTables.map((table) => table.posX)) + NEAR;
-          const top = Math.min(...shownTables.map((table) => table.posY)) - NEAR;
-          const bottom = Math.max(...shownTables.map((table) => table.posY)) + NEAR;
-          return item.posX >= left && item.posX + item.width <= right + NEAR && item.posY >= top && item.posY + item.height <= bottom + NEAR;
-        });
-  const counts = new Map<TableTone, number>();
-  const closed = shownTables.filter((table) => table.closed && !table.occupied).length;
-  for (const table of shownTables) if (!table.closed || table.occupied) counts.set(toneOf(table), (counts.get(toneOf(table)) ?? 0) + 1);
-  const covers = shownTables.reduce((count, table) => count + (toneOf(table) === "seated" || toneOf(table) === "overdue" ? (table.partySize ?? 0) : 0), 0);
+  const shownItems = shownArea === null ? items : itemsNear(items, shownTables);
 
   return (
     <section aria-labelledby="floor-room-title" data-testid="floor-room" className="min-w-0 scroll-mt-20 space-y-3 print:hidden">
@@ -91,52 +156,9 @@ export function FloorRoom({
         {t("floor.room.title")}
       </h2>
 
-      {tables.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* The key to the colours, as a count of each: "8 free, 2 late". Every state is always listed, so it stays put.
-              On a phone it is one line that scrolls sideways rather than two that push the tables down. */}
-          <ul
-            className="flex items-center gap-x-3.5 gap-y-1.5 text-sm max-sm:w-full max-sm:overflow-x-auto max-sm:pr-6 max-sm:whitespace-nowrap max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:text-[0.8125rem] max-sm:[scrollbar-width:none] sm:flex-wrap"
-            data-testid="floor-legend"
-            aria-label={t("floor.legend.label")}
-          >
-            {LEGEND.map(({ tone, labelKey, swatch }) => {
-              const count = counts.get(tone) ?? 0;
-              return (
-                <li key={tone} data-tone={tone} className={cn("inline-flex shrink-0 items-center gap-1.5", count === 0 && "text-muted-foreground")}>
-                  <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-[5px]", swatch)} />
-                  <span className="font-semibold tabular-nums">{count}</span>
-                  <span>{t(labelKey)}</span>
-                </li>
-              );
-            })}
-            {closed > 0 && (
-              <li data-tone="closed" className="inline-flex shrink-0 items-center gap-1.5">
-                <span aria-hidden="true" className="size-3.5 shrink-0 rounded-[5px] border border-dashed border-foreground/60 bg-muted" />
-                <span className="font-semibold tabular-nums">{closed}</span>
-                <span>{t("floor.legend.closed", { count: closed })}</span>
-              </li>
-            )}
-          </ul>
-          <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">{t("floor.seatedCovers", { count: covers })}</span>
-        </div>
-      )}
+      {tables.length > 0 && <FloorLegend tables={shownTables} />}
 
-      {areas.length > 1 && (
-        <FilterChips
-          label={t("floor.area.label")}
-          data-testid="floor-areas"
-          className="-mx-1 gap-1.5 px-1 pb-0.5"
-          // An empty value stands for every area: an area always has a name.
-          value={shownArea ?? ""}
-          onChange={(zone) => setArea(zone || null)}
-          options={[null, ...areas].map((zone) => ({
-            value: zone ?? "",
-            label: <span className="inline-block first-letter:uppercase">{zone ?? t("floor.area.all")}</span>,
-            count: zone === null ? bookingTables.length : bookingTables.filter((table) => table.zone === zone).length,
-          }))}
-        />
-      )}
+      {areas.length > 1 && <AreaChips areas={areas} tables={bookingTables} shown={shownArea} onChange={setArea} />}
 
       {availabilityError && (
         <p role="status" className="text-sm text-destructive">{t("floor.planning.availabilityError")}</p>

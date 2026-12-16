@@ -1,9 +1,5 @@
-import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
-import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Controller, useForm } from "react-hook-form";
-import { toast } from "@/lib/toast";
+import { Controller, type Control, type FieldError } from "react-hook-form";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,21 +13,39 @@ import {
 import { Input } from "@/components/ui/input";
 import { TimeField } from "@/components/time-field";
 import { Label } from "@/components/ui/label";
-import { api, type Service } from "@/lib/api";
-import { ALL_WEEKDAYS, WEEKDAYS } from "@/lib/weekdays";
+import type { Service } from "@/lib/api";
 import { FieldMessage } from "@/components/form-parts";
-
-interface ServiceFormValues {
-  name: string;
-  openStart: string;
-  openEnd: string;
-}
+import { submitLabel } from "./dialog-submit-label";
+import { ServiceDaysField } from "./service-days-field";
+import { useServiceForm, type ServiceFormValues } from "./use-service-form";
 
 interface ServiceFormDialogProps {
   venueId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: Service | null;
+}
+
+/** The opening or closing time of a service. */
+function ServiceTimeField({ id, name, label, requiredText, control, error }: {
+  id: string;
+  name: "openStart" | "openEnd";
+  label: string;
+  requiredText: string;
+  control: Control<ServiceFormValues>;
+  error?: FieldError;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Controller name={name} control={control} rules={{ required: requiredText }}
+        render={({ field }) => (
+          <TimeField id={id} label={label} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
+        )}
+      />
+      {error && <FieldMessage>{error.message}</FieldMessage>}
+    </div>
+  );
 }
 
 export function ServiceFormDialog({
@@ -41,60 +55,8 @@ export function ServiceFormDialog({
   initial,
 }: ServiceFormDialogProps) {
   const t = useT();
-  const queryClient = useQueryClient();
-  const editing = Boolean(initial);
-  const [days, setDays] = useState<number[]>(ALL_WEEKDAYS);
-  const [daysError, setDaysError] = useState(false);
-
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm<ServiceFormValues>();
-
-  useEffect(() => {
-    if (open) {
-      setDays(initial?.days?.length ? initial.days : ALL_WEEKDAYS);
-      setDaysError(false);
-      reset({
-        name: initial?.name ?? "",
-        openStart: initial?.openStart ?? "12:00",
-        openEnd: initial?.openEnd ?? "16:00",
-      });
-    }
-  }, [open, initial, reset]);
-
-  function toggleDay(day: number, on: boolean) {
-    setDaysError(false);
-    setDays((current) =>
-      on ? [...new Set([...current, day])].sort((a, b) => a - b) : current.filter((d) => d !== day),
-    );
-  }
-
-  async function onSubmit(values: ServiceFormValues) {
-    if (days.length === 0) {
-      setDaysError(true);
-      return;
-    }
-    try {
-      await api.upsertService(venueId, {
-        name: editing ? (initial as Service).name : values.name,
-        openStart: values.openStart,
-        openEnd: values.openEnd,
-        days,
-      });
-      await queryClient.invalidateQueries({ queryKey: ["services", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(editing ? t("setup.service.updated") : t("setup.service.added"));
-      onOpenChange(false);
-    } catch (err) {
-      // The dialog stays open, so the reason stays in it, next to the button, until the next try.
-      setError("root", { message: errorMessage(err, t("setup.service.saveFailed")) }); // i18n-ok
-    }
-  }
+  const { form, editing, days, daysError, toggleDay, submit } = useServiceForm({ venueId, open, initial, onOpenChange });
+  const { register, control, formState: { errors, isSubmitting } } = form;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -106,7 +68,7 @@ export function ServiceFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="service-name">{t("setup.form.name")}</Label>
             <Input
@@ -115,61 +77,15 @@ export function ServiceFormDialog({
               disabled={editing}
               {...register("name", { required: t("setup.form.nameRequired") })}
             />
-            {errors.name && (
-              <FieldMessage>{errors.name.message}</FieldMessage>
-            )}
+            {errors.name && <FieldMessage>{errors.name.message}</FieldMessage>}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="service-open">{t("setup.service.opens")}</Label>
-              <Controller name="openStart" control={control} rules={{ required: t("setup.service.openRequired") }}
-                render={({ field }) => (
-                  <TimeField id="service-open" label={t("setup.service.opens")} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
-                )}
-              />
-              {errors.openStart && (
-                <FieldMessage>{errors.openStart.message}</FieldMessage>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="service-close">{t("setup.service.closes")}</Label>
-              <Controller name="openEnd" control={control} rules={{ required: t("setup.service.closeRequired") }}
-                render={({ field }) => (
-                  <TimeField id="service-close" label={t("setup.service.closes")} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
-                )}
-              />
-              {errors.openEnd && (
-                <FieldMessage>{errors.openEnd.message}</FieldMessage>
-              )}
-            </div>
+            <ServiceTimeField id="service-open" name="openStart" label={t("setup.service.opens")} requiredText={t("setup.service.openRequired")} control={control} error={errors.openStart} />
+            <ServiceTimeField id="service-close" name="openEnd" label={t("setup.service.closes")} requiredText={t("setup.service.closeRequired")} control={control} error={errors.openEnd} />
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t("setup.service.days")}</legend>
-            <div className="flex flex-wrap gap-2">
-              {WEEKDAYS.map((d) => (
-                <label
-                  key={d.value}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm has-[:checked]:bg-primary has-[:checked]:text-primary-foreground"
-                >
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    aria-label={d.long}
-                    checked={days.includes(d.value)}
-                    onChange={(e) => toggleDay(d.value, e.target.checked)}
-                  />
-                  {d.short}
-                </label>
-              ))}
-            </div>
-            {daysError && (
-              <FieldMessage>
-                {t("setup.service.daysRequired")}
-              </FieldMessage>
-            )}
-          </fieldset>
+          <ServiceDaysField days={days} error={daysError} onToggle={toggleDay} />
 
           {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 
@@ -178,7 +94,7 @@ export function ServiceFormDialog({
               {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? t("common.saving") : editing ? t("setup.form.saveChanges") : t("setup.services.add")}
+              {submitLabel(t, { isSubmitting, editing }, "setup.services.add")}
             </Button>
           </DialogFooter>
         </form>

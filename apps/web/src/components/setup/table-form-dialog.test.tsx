@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { freeTableCell } from "@/components/floor/geometry";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { TableFormDialog, tableIdFrom } from "./table-form-dialog";
+import { TableFormDialog } from "./table-form-dialog";
+import { tableIdFrom } from "./table-id";
 
 const table = (id: string, posX: number, posY: number) => ({ id, name: id, seats: 2, zone: "main", shape: "round", posX, posY, rotation: 0 });
 

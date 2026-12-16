@@ -121,11 +121,16 @@ export function watchTheme(theme: unknown, win: { document: ThemeDocument; match
   stopWatching = () => query.removeEventListener("change", again);
 }
 
+/** Whether the text has a space or a control character, which no address the widget uses may carry. */
+function hasBlankOrControl(text: string): boolean {
+  return /\s/.test(text) || Array.from(text).some((char) => char.charCodeAt(0) <= 0x1f || char.charCodeAt(0) === 0x7f);
+}
+
 /** The logo address when it is an `https` URL with a host and no credentials, as the URL parser writes it. */
 export function logoSrc(theme: unknown): string | null {
   if (!isObject(theme) || typeof theme.logoUrl !== "string") return null;
   const raw = theme.logoUrl;
-  if (raw.length > MAX_LOGO_URL || /[\s\x00-\x1f\x7f]/.test(raw)) return null;
+  if (raw.length > MAX_LOGO_URL || hasBlankOrControl(raw)) return null;
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.hostname === "" || url.username !== "" || url.password !== "") return null;
@@ -140,7 +145,7 @@ export function logoSrc(theme: unknown): string | null {
  * writes it, or null. The widget links to it only through this, so a bad value shows no link.
  */
 export function noticeHref(raw: unknown): string | null {
-  if (typeof raw !== "string" || raw.length > 2048 || /[\s\x00-\x1f\x7f]/.test(raw)) return null;
+  if (typeof raw !== "string" || raw.length > 2048 || hasBlankOrControl(raw)) return null;
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.hostname === "" || url.username !== "" || url.password !== "") return null;

@@ -2,7 +2,8 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import type { PublicApi } from "./api";
 import { explainResend } from "./errors";
 import type { MessageId, Translate } from "./messages";
-import { Field, inputClass, secondaryButton } from "./ui";
+import { Field } from "./ui";
+import { inputClass, secondaryButton } from "./ui-classes";
 import { emailLooksValid } from "./validate";
 
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "answered"; message: MessageId };

@@ -62,6 +62,13 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/** Where the hue sits on the color wheel, in sixths of a turn: the channel that is largest decides. */
+function hueSector(r: number, g: number, b: number, max: number, d: number): number {
+  if (max === r) return ((g - b) / d) % 6;
+  if (max === g) return (b - r) / d + 2;
+  return (r - g) / d + 4;
+}
+
 /** Hue in degrees, saturation and lightness from 0 to 1. */
 function toHsl(hex: string): [h: number, s: number, l: number] {
   const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
@@ -71,16 +78,25 @@ function toHsl(hex: string): [h: number, s: number, l: number] {
   const d = max - min;
   if (d === 0) return [0, 0, l];
   const s = d / (1 - Math.abs(2 * l - 1));
-  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  h *= 60;
+  const h = hueSector(r, g, b, max, d) * 60;
   return [h < 0 ? h + 360 : h, s, l];
+}
+
+/** The base color channels for the sixth of the wheel the hue falls in. */
+function rgbOfSector(h: number, c: number, x: number): [number, number, number] {
+  if (h < 60) return [c, x, 0];
+  if (h < 120) return [x, c, 0];
+  if (h < 180) return [0, c, x];
+  if (h < 240) return [0, x, c];
+  if (h < 300) return [x, 0, c];
+  return [c, 0, x];
 }
 
 function fromHsl(h: number, s: number, l: number): string {
   const c = (1 - Math.abs(2 * l - 1)) * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
   const m = l - c / 2;
-  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  const [r, g, b] = rgbOfSector(h, c, x);
   const hex = (v: number) => Math.round(Math.min(1, Math.max(0, v + m)) * 255).toString(16).padStart(2, "0");
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }

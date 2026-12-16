@@ -1,19 +1,15 @@
 import { useState } from "react";
 import { ArrowRightLeftIcon, PencilLineIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { useNavigation } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-import { todayIso } from "@/lib/date";
 import { countChanges } from "@/lib/seating-draft";
-import { setUrlParams } from "@/lib/url-state";
 import { planKey, useSeatingStore } from "@/stores/seating-store";
+import { openPlan, usePlanning } from "./open-plan";
 import { usePlan } from "./use-plan";
 
-export const openPlan = (date: string) => setUrlParams({ plan: date });
-
-/** A day that is over has nothing left to plan, and a person who can only view cannot plan it. */
-const usePlanning = (date: string) => useNavigation()?.role !== "read" && date >= todayIso();
+// Kept for the assistant and the layouts, which still open the worksheet from here.
+export { openPlan } from "./open-plan";
 
 /** The way into the worksheet of the day on screen. */
 export function PlanSeatingButton({ date, className }: { date: string; className?: string }) {

@@ -110,7 +110,10 @@ describe("one Idempotency-Key per guest action", () => {
     const server = scriptedServer(answers);
     const api = selfServiceApi(TOKEN as SelfServiceToken, server.fetcher);
     let n = 0;
-    const newKey = () => `key-${(n += 1)}`;
+    const newKey = () => {
+      n += 1;
+      return `key-${n}`;
+    };
     const cancel = createKeyedAction({ newKey, send: (key) => api.cancel(key) });
     const modify = createKeyedAction({
       newKey,

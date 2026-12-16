@@ -1,29 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { SparklesIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-
-export const ASSISTANT_PANEL_ID = "assistant-panel";
-export const ASSISTANT_TOGGLE_ID = "assistant-toggle";
-
-/**
- * From this width there is room for the panel as a column beside the screen, which stays in use. Below it the panel
- * would cover live controls (the bottom bar, the tables on the right, a row's actions), so it is a dialog: the whole
- * screen on a phone, a drawer on the right with the screen dimmed behind it on a tablet.
- */
-const BESIDE = "(min-width: 1280px)";
-
-export function useBeside(): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const media = window.matchMedia?.(BESIDE);
-      media?.addEventListener("change", notify);
-      return () => media?.removeEventListener("change", notify);
-    },
-    () => window.matchMedia?.(BESIDE).matches ?? true,
-  );
-}
+import { ASSISTANT_PANEL_ID, ASSISTANT_TOGGLE_ID } from "./panel-ids";
+import { useBeside } from "./use-beside";
 
 /**
  * The frame of the assistant. On a wide screen it is a column on the right that leaves the floor plan and the agenda

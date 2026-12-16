@@ -33,43 +33,8 @@ export interface TightTurnover {
   later: Reservation;
 }
 
-/** One reservation ends exactly when the next starts: no time for clearing or guests staying late. */
-export function tightTurnovers(
-  reservations: Reservation[],
-  tables: Table[],
-  turnTimes: { upTo: number; minutes: number }[] | undefined,
-): TightTurnover[] {
-  const names = new Map(tables.map((t) => [t.id, t.name]));
-  const byTable = new Map<string, Reservation[]>();
-  for (const r of reservations) {
-    if (!ACTIVE.has(r.status)) continue;
-    for (const id of r.tables ?? []) {
-      const rows = byTable.get(id) ?? [];
-      rows.push(r);
-      byTable.set(id, rows);
-    }
-  }
-  const result: TightTurnover[] = [];
-  for (const [id, entries] of byTable) {
-    entries.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-    for (let i = 0; i + 1 < entries.length; i++) {
-      const earlier = entries[i];
-      const later = entries[i + 1];
-      const dayOffset = Math.round((Date.parse(later.date + "T00:00:00Z") - Date.parse(earlier.date + "T00:00:00Z")) / 60_000);
-      if (toMinutes(earlier.time) + allocatedMinutes(earlier, turnTimes) === dayOffset + toMinutes(later.time)) {
-        result.push({ tableId: id, tableName: names.get(id) ?? id, earlier, later });
-      }
-    }
-  }
-  return result.sort((a, b) => a.later.time.localeCompare(b.later.time) || a.tableName.localeCompare(b.tableName));
-}
-
-export function planningConflicts(
-  reservations: Reservation[],
-  tables: Table[],
-  turnTimes: { upTo: number; minutes: number }[] | undefined,
-): PlanningConflict[] {
-  const names = new Map(tables.map((table) => [table.id, table.name]));
+/** The active reservations of each table, earliest first. A reservation on several tables is in each of them. */
+function activeByTable(reservations: Reservation[]): Map<string, Reservation[]> {
   const byTable = new Map<string, Reservation[]>();
   for (const reservation of reservations) {
     if (!ACTIVE.has(reservation.status)) continue;
@@ -79,29 +44,61 @@ export function planningConflicts(
       byTable.set(table, entries);
     }
   }
-  const result: PlanningConflict[] = [];
-  for (const [tableId, entries] of byTable) {
+  for (const entries of byTable.values()) {
     entries.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-    for (let i = 0; i < entries.length; i++) {
-      const current = entries[i];
-      const start = toMinutes(current.time);
-      const end = start + allocatedMinutes(current, turnTimes);
-      for (let j = i + 1; j < entries.length; j++) {
-        const later = entries[j];
-        const dayOffset = Math.round((Date.parse(later.date + "T00:00:00Z") - Date.parse(current.date + "T00:00:00Z")) / 60000);
-        const laterStart = dayOffset + toMinutes(later.time);
-        if (laterStart >= end) break;
-        result.push({
-          tableId,
-          tableName: names.get(tableId) ?? tableId,
-          earlier: current,
-          later,
-          overlapMinutes: end - laterStart,
-        });
+  }
+  return byTable;
+}
+
+/** Minutes from the start of one reservation's day to the start of the other's day. */
+function dayOffsetMinutes(from: Reservation, to: Reservation): number {
+  return Math.round((Date.parse(`${to.date}T00:00:00Z`) - Date.parse(`${from.date}T00:00:00Z`)) / 60_000);
+}
+
+function byLaterThenTable(a: { later: Reservation; tableName: string }, b: { later: Reservation; tableName: string }): number {
+  return a.later.time.localeCompare(b.later.time) || a.tableName.localeCompare(b.tableName);
+}
+
+/** One reservation ends exactly when the next starts: no time for clearing or guests staying late. */
+export function tightTurnovers(
+  reservations: Reservation[],
+  tables: Table[],
+  turnTimes: { upTo: number; minutes: number }[] | undefined,
+): TightTurnover[] {
+  const names = new Map(tables.map((t) => [t.id, t.name]));
+  const result: TightTurnover[] = [];
+  for (const [id, entries] of activeByTable(reservations)) {
+    for (let i = 0; i + 1 < entries.length; i++) {
+      const earlier = entries[i];
+      const later = entries[i + 1];
+      const laterStart = dayOffsetMinutes(earlier, later) + toMinutes(later.time);
+      if (toMinutes(earlier.time) + allocatedMinutes(earlier, turnTimes) === laterStart) {
+        result.push({ tableId: id, tableName: names.get(id) ?? id, earlier, later });
       }
     }
   }
-  return result.sort((a, b) => a.later.time.localeCompare(b.later.time) || a.tableName.localeCompare(b.tableName));
+  return result.sort(byLaterThenTable);
+}
+
+export function planningConflicts(
+  reservations: Reservation[],
+  tables: Table[],
+  turnTimes: { upTo: number; minutes: number }[] | undefined,
+): PlanningConflict[] {
+  const names = new Map(tables.map((table) => [table.id, table.name]));
+  const result: PlanningConflict[] = [];
+  for (const [tableId, entries] of activeByTable(reservations)) {
+    for (let i = 0; i < entries.length; i++) {
+      const current = entries[i];
+      const end = toMinutes(current.time) + allocatedMinutes(current, turnTimes);
+      for (const later of entries.slice(i + 1)) {
+        const laterStart = dayOffsetMinutes(current, later) + toMinutes(later.time);
+        if (laterStart >= end) break;
+        result.push({ tableId, tableName: names.get(tableId) ?? tableId, earlier: current, later, overlapMinutes: end - laterStart });
+      }
+    }
+  }
+  return result.sort(byLaterThenTable);
 }
 
 // Counts simultaneous parties, not guests: a venue cannot seat more separate parties than tables
@@ -117,7 +114,7 @@ export function busiestMoment(
   const events = reservations
     .filter((r) => ACTIVE.has(r.status))
     .flatMap((reservation) => {
-      const start = Date.parse(reservation.date + "T00:00:00Z") / 60000 + toMinutes(reservation.time);
+      const start = Date.parse(`${reservation.date}T00:00:00Z`) / 60000 + toMinutes(reservation.time);
       return [
         { minute: start, arrives: true, reservation },
         { minute: start + allocatedMinutes(reservation, turnTimes), arrives: false, reservation },

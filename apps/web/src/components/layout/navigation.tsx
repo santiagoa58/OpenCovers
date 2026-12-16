@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect } from "react";
 import type { Role } from "@/lib/api";
-import type { ViewId } from "./sidebar";
+import type { ViewId } from "./nav-items";
 
 export interface Navigation {
   /** Opens a screen, and scrolls to one of its sections when it has them (the ids of Settings). */

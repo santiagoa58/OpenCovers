@@ -1,10 +1,9 @@
-import { useState } from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WaitlistEntry } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { AddWaitlistDialog } from "./add-waitlist-dialog";
+import { AddWaitlistHost } from "@/test/add-waitlist-host";
 
 const entry = (id: string, name: string, minutesAgo: number): WaitlistEntry => ({
   id,
@@ -26,21 +25,6 @@ const TABLES = {
 };
 const ADD = "/v1/venues/v1/waitlist";
 
-/** The dialog closes for real, as it does on the screen, so the toast under it can be used. */
-function Host({ venueId, onClose }: { venueId: string; onClose: (open: boolean) => void }) {
-  const [open, setOpen] = useState(true);
-  return (
-    <AddWaitlistDialog
-      venueId={venueId}
-      open={open}
-      onOpenChange={(next) => {
-        onClose(next);
-        setOpen(next);
-      }}
-    />
-  );
-}
-
 function setup(tables = TABLES) {
   const api = mockApi({
     "GET /v1/venues/v1/tables": { body: tables },
@@ -48,7 +32,7 @@ function setup(tables = TABLES) {
     "POST /v1/venues/v1/waitlist/w2/cancel": { body: { entries: [entry("w1", "Older", 12)] } },
   });
   const close = vi.fn();
-  renderWithApp(<Host venueId="v1" onClose={close} />);
+  renderWithApp(<AddWaitlistHost venueId="v1" onClose={close} />);
   return { api, close, user: userEvent.setup() };
 }
 
@@ -105,7 +89,7 @@ describe("AddWaitlistDialog", () => {
       [`POST ${ADD}`]: () => (refuse ? { status: 409, body: { code: "waitlist_unavailable" } } : { body: { entries: [entry("w2", "Lee", 0)] } }),
     });
     const close = vi.fn();
-    renderWithApp(<Host venueId="v1" onClose={close} />);
+    renderWithApp(<AddWaitlistHost venueId="v1" onClose={close} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Add 2 guests" }));
     const alert = await within(screen.getByRole("dialog")).findByRole("alert");

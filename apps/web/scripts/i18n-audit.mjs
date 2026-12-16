@@ -1,7 +1,7 @@
 // Lists the places in the staff app's source where text for people is written in English instead of coming from the
 // catalog: JSX text, string attributes that people read, toasts, error messages and validation messages.
 // A heuristic, not a parser: it finds what is almost always a miss, and `// i18n-ok` at the end of a line silences it.
-//   node scripts/i18n-audit.mjs [files or folders]   (default: src, tests and the ui folder excluded)
+//   node scripts/i18n-audit.mjs [files or folders]   (default: src; tests, their helpers in src/test and the ui folder excluded)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,7 +13,7 @@ function walk(path, out = []) {
   const st = statSync(path);
   if (st.isDirectory()) {
     for (const name of readdirSync(path)) walk(join(path, name), out);
-  } else if (/\.(tsx?)$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.includes("/i18n/") && !path.includes("/components/ui/")) out.push(path);
+  } else if (/\.(tsx?)$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.includes("/i18n/") && !path.includes("/src/test/") && !path.includes("/components/ui/")) out.push(path);
   return out;
 }
 

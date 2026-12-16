@@ -7,7 +7,8 @@ import { LOCALES, LOCALE_NAMES, useLocale, useT } from "@/i18n";
 import { APP_THEMES } from "@/lib/app-themes";
 import { useTheme } from "@/lib/theme";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { ANCHOR, Group } from "./form-parts";
+import { ANCHOR } from "./form-anchor";
+import { Group } from "./form-parts";
 import { TimeFormatSettings } from "./time-format-settings";
 
 /**

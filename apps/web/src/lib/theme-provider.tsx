@@ -1,8 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_APP_THEME, isAppTheme, type AppTheme } from "./app-themes";
-
-export type Theme = "light" | "dark";
-export type ThemePreference = Theme | "system";
+import { ThemeContext, type Theme, type ThemePreference } from "./theme-context";
 
 const STORAGE_KEY = "theme";
 /** The colour theme is kept on the device, like light and dark: it is a matter of taste and of the room's light. */
@@ -31,22 +29,16 @@ function systemPrefersDark(): boolean {
   return window.matchMedia?.(MEDIA_QUERY).matches ?? false;
 }
 
-interface ThemeContextValue {
-  theme: ThemePreference;
-  resolvedTheme: Theme;
-  setTheme: (theme: ThemePreference) => void;
-  /** The colour theme: one named set of colours with a light and a dark palette. */
-  colors: AppTheme;
-  setColors: (colors: AppTheme) => void;
+function resolveTheme(preference: ThemePreference, systemDark: boolean): Theme {
+  if (preference !== "system") return preference;
+  return systemDark ? "dark" : "light";
 }
-
-const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemePreference>(readPreference);
   const [colors, setColorsState] = useState<AppTheme>(readColors);
   const [systemDark, setSystemDark] = useState(systemPrefersDark);
-  const resolvedTheme: Theme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
+  const resolvedTheme = resolveTheme(theme, systemDark);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
@@ -89,10 +81,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [theme, resolvedTheme, setTheme, colors, setColors],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
-}
-
-export function useTheme(): ThemeContextValue {
-  const value = useContext(ThemeContext);
-  if (!value) throw new Error("useTheme must be used inside ThemeProvider");
-  return value;
 }

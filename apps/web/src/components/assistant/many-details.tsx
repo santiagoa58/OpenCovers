@@ -1,40 +1,15 @@
 import { useState } from "react";
-import { useQueries } from "@tanstack/react-query";
 import { LoaderCircleIcon } from "lucide-react";
 import { StatusBadge } from "@/components/agenda/status-badge";
 import { FieldMessage } from "@/components/form-parts";
 import { Button } from "@/components/ui/button";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { useT } from "@/i18n";
-import { api, type Reservation } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
-import { changeKind, reservationIdsOf, shortDate, type ToolCall } from "./changes";
+import { changeKind, shortDate, type ToolCall } from "./changes";
 import { useAssistantSession } from "./session";
-
-/** Every reservation of a bulk change as it is now, the earliest first, read from the staff API and not from the chat. */
-export function useManyReservations(call: ToolCall) {
-  const { venueId } = useAssistantSession();
-  const results = useQueries({
-    queries: (call.name === "changeManyReservations" ? reservationIdsOf(call) : []).map((id) => ({
-      queryKey: ["reservation", venueId, id],
-      queryFn: () => api.getReservation(venueId, id),
-    })),
-  });
-  const reservations = results
-    .map((result) => result.data)
-    .filter((row): row is Reservation => row !== undefined)
-    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || (a.guest.name ?? "").localeCompare(b.guest.name ?? ""));
-  return {
-    reservations,
-    loading: results.some((result) => !result.data && result.isFetching),
-    missing: results.filter((result) => result.isError && !result.data).length,
-    error: results.find((result) => result.isError && !result.data)?.error,
-    again: () => {
-      for (const result of results) if (!result.data) void result.refetch();
-    },
-  };
-}
+import type { useManyReservations } from "./use-many-reservations";
 
 /** A longer list starts with its first few, so the buttons of the card stay on a phone's screen. */
 const SHOWN = 5;

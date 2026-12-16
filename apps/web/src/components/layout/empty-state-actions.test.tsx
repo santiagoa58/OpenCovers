@@ -10,29 +10,24 @@ import { FloorView } from "../floor/floor-view";
 import { PacingView } from "../pacing/pacing-view";
 import { NavigationProvider } from "./navigation";
 
+const EMPTY_BODIES: [path: (url: string) => boolean, body: unknown][] = [
+  [(u) => u.includes("/layouts"), { version: 0, layouts: [], schedules: [], extraTables: [], choices: [], on: { layoutId: null, changed: false, reason: "normal", until: null }, needTable: [], undo: null }],
+  [(u) => u.includes("/floor-items"), { items: [] }],
+  [(u) => u.includes("/floor"), { tables: [] }],
+  [(u) => u.includes("/pacing"), { pacing: [] }],
+  [(u) => u.includes("/availability"), { availability: {} }],
+  [(u) => u.includes("/services"), { services: [] }],
+  [(u) => u.includes("/reservations"), { reservations: [] }],
+  [(u) => u.endsWith("/venues"), { venues: [] }],
+];
+
 // Every call answers with an empty venue: no tables, no floor items, no opening hours.
 function emptyVenue() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       const u = String(url);
-      const body = u.includes("/layouts")
-        ? { version: 0, layouts: [], schedules: [], extraTables: [], choices: [], on: { layoutId: null, changed: false, reason: "normal", until: null }, needTable: [], undo: null }
-        : u.includes("/floor-items")
-        ? { items: [] }
-        : u.includes("/floor")
-          ? { tables: [] }
-          : u.includes("/pacing")
-            ? { pacing: [] }
-            : u.includes("/availability")
-              ? { availability: {} }
-              : u.includes("/services")
-                ? { services: [] }
-                : u.includes("/reservations")
-                  ? { reservations: [] }
-                  : u.endsWith("/venues")
-                    ? { venues: [] }
-                    : {};
+      const body = EMPTY_BODIES.find(([matches]) => matches(u))?.[1] ?? {};
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }),
   );

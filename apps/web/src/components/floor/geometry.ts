@@ -38,53 +38,67 @@ export function textRoom(shape: string, size: { w: number; h: number }, rotation
 
 const CHAIR_GAP = 8;
 
+type Chair = { x: number; y: number };
+
+/** A rectangular or long table: half the chairs along each long side, the first half on top. */
+function sideChairs(seats: number, size: { w: number; h: number }): Chair[] {
+  const pts: Chair[] = [];
+  const perSide = Math.ceil(seats / 2);
+  const span = size.w - 14;
+  for (let i = 0; i < seats; i++) {
+    if (i < perSide) {
+      pts.push({ x: -span / 2 + ((i + 0.5) / perSide) * span, y: -(size.h / 2 + CHAIR_GAP) });
+    } else {
+      pts.push({ x: span / 2 - ((i - perSide + 0.5) / perSide) * span, y: size.h / 2 + CHAIR_GAP });
+    }
+  }
+  return pts;
+}
+
+/** Chairs evenly round an ellipse, the first at the top. A circle is an ellipse with equal radii. */
+function ringChairs(seats: number, rx: number, ry: number): Chair[] {
+  const pts: Chair[] = [];
+  for (let i = 0; i < seats; i++) {
+    const a = (i / seats) * 2 * Math.PI - Math.PI / 2;
+    pts.push({ x: Math.cos(a) * rx, y: Math.sin(a) * ry });
+  }
+  return pts;
+}
+
+/** A chair `along` a side of a square table, `half` from its middle: top, right, bottom or left. */
+function onSide(side: number, along: number, half: number): Chair {
+  if (side === 0) return { x: along, y: -half };
+  if (side === 1) return { x: half, y: along };
+  if (side === 2) return { x: -along, y: half };
+  return { x: -half, y: -along };
+}
+
+// Spread the chairs over the four sides (top, bottom, right, left first), centered on each side.
+function squareChairs(seats: number, size: { w: number; h: number }): Chair[] {
+  const pts: Chair[] = [];
+  const half = size.w / 2 + CHAIR_GAP;
+  const span = size.w - 12;
+  const order = [0, 2, 1, 3];
+  for (const side of order) {
+    const count = Math.floor(seats / 4) + (order.indexOf(side) < seats % 4 ? 1 : 0);
+    for (let k = 0; k < count; k++) {
+      pts.push(onSide(side, -span / 2 + ((k + 0.5) / count) * span, half));
+    }
+  }
+  return pts;
+}
+
 export function chairPositions(
   shape: string | undefined,
   seats: number,
   size: { w: number; h: number },
 ): { x: number; y: number }[] {
-  const pts: { x: number; y: number }[] = [];
-  if (shape === "rectangle" || shape === "long") {
-    const perSide = Math.ceil(seats / 2);
-    const span = size.w - 14;
-    for (let i = 0; i < seats; i++) {
-      if (i < perSide) {
-        pts.push({ x: -span / 2 + ((i + 0.5) / perSide) * span, y: -(size.h / 2 + CHAIR_GAP) });
-      } else {
-        pts.push({ x: span / 2 - ((i - perSide + 0.5) / perSide) * span, y: size.h / 2 + CHAIR_GAP });
-      }
-    }
-  } else if (shape === "oval") {
-    // Chairs go round the outline, a little off the ellipse so they sit beside the table edge.
-    const rx = size.w / 2 + CHAIR_GAP;
-    const ry = size.h / 2 + CHAIR_GAP;
-    for (let i = 0; i < seats; i++) {
-      const a = (i / seats) * 2 * Math.PI - Math.PI / 2;
-      pts.push({ x: Math.cos(a) * rx, y: Math.sin(a) * ry });
-    }
-  } else if (shape === "square") {
-    // Spread the chairs over the four sides (top, bottom, right, left first), centered on each side.
-    const half = size.w / 2 + CHAIR_GAP;
-    const span = size.w - 12;
-    const order = [0, 2, 1, 3];
-    for (const side of order) {
-      const count = Math.floor(seats / 4) + (order.indexOf(side) < seats % 4 ? 1 : 0);
-      for (let k = 0; k < count; k++) {
-        const along = -span / 2 + ((k + 0.5) / count) * span;
-        if (side === 0) pts.push({ x: along, y: -half });
-        else if (side === 1) pts.push({ x: half, y: along });
-        else if (side === 2) pts.push({ x: -along, y: half });
-        else pts.push({ x: -half, y: -along });
-      }
-    }
-  } else {
-    const radius = size.w / 2 + CHAIR_GAP;
-    for (let i = 0; i < seats; i++) {
-      const a = (i / seats) * 2 * Math.PI - Math.PI / 2;
-      pts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius });
-    }
-  }
-  return pts;
+  if (shape === "rectangle" || shape === "long") return sideChairs(seats, size);
+  // Chairs go round the outline, a little off the ellipse so they sit beside the table edge.
+  if (shape === "oval") return ringChairs(seats, size.w / 2 + CHAIR_GAP, size.h / 2 + CHAIR_GAP);
+  if (shape === "square") return squareChairs(seats, size);
+  const radius = size.w / 2 + CHAIR_GAP;
+  return ringChairs(seats, radius, radius);
 }
 
 /**

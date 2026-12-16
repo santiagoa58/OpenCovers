@@ -1,0 +1,95 @@
+import { Redo2Icon, Undo2Icon } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
+import { useSeatingStore } from "@/stores/seating-store";
+import type { PlanScreen } from "./use-plan-screen";
+
+/** What the plan is waiting for: the engine's answer, what is left to settle, or that everything fits. */
+function StatusDetail({ screen }: { screen: PlanScreen }) {
+  const t = useT();
+  const { state, unknown, left } = screen;
+  if (unknown) return null;
+  if (!state.fresh) return state.checkError ? null : <span className="block text-muted-foreground">{t("seating.checking")}</span>;
+  if (left > 0) {
+    return <span className={cn("block", state.conflicts > 0 ? "text-destructive" : "text-warning")}>{t("seating.toSettle", { count: left })}</span>;
+  }
+  const needsTable = state.needTable > 0;
+  if (needsTable) return <span className="block text-warning">{t("layouts.need", { count: state.needTable })}</span>;
+  return state.changed.length > 0 ? <span className="block text-success">{t("seating.fits")}</span> : null;
+}
+
+/** How many changes the plan holds, with what it is waiting for under it. */
+function PlanStatus({ screen }: { screen: PlanScreen }) {
+  const t = useT();
+  const { state, unknown, edits } = screen;
+  const { changed } = state;
+  const headline = changed.length ? t("seating.changes", { count: changed.length }) : t("seating.noChanges");
+  return (
+    <p ref={edits.statusRef} tabIndex={-1} className="min-w-0 text-sm outline-none" role="status" data-testid="plan-status">
+      <span className={cn("font-semibold", unknown && "text-warning")}>{unknown ? t("seating.unknown.status") : headline}</span>
+      <StatusDetail screen={screen} />
+    </p>
+  );
+}
+
+/** Undo and redo of the steps made in the plan. */
+function History({ screen }: { screen: PlanScreen }) {
+  const t = useT();
+  const { key, entry } = screen.state;
+  const { undo, redo } = useSeatingStore.getState();
+  return (
+    <div className="ml-auto flex items-center gap-1">
+      <Button variant="ghost" size="icon" aria-label={t("seating.undo")} disabled={screen.locked || entry.past.length === 0} onClick={() => undo(key)}>
+        <Undo2Icon />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label={t("seating.redo")} disabled={screen.locked || entry.future.length === 0} onClick={() => redo(key)}>
+        <Redo2Icon />
+      </Button>
+    </div>
+  );
+}
+
+/** Saving is always in sight. While something is left to fix it waits, and the button beside it leads there. */
+function SaveButtons({ screen }: { screen: PlanScreen }) {
+  const t = useT();
+  const { state, applying, view, locked, toSettle, left, showNext } = screen;
+  if (locked) {
+    return (
+      <Button disabled={applying.sending} onClick={() => void applying.again()}>
+        {applying.sending ? t("seating.applying") : t("seating.unknown.again")}
+      </Button>
+    );
+  }
+  return (
+    <>
+      {toSettle.length > 0 && (
+        <Button variant="outline" onClick={showNext}>
+          {t("seating.showNext")}
+        </Button>
+      )}
+      <Button
+        disabled={state.changed.length === 0 || !state.fresh || left > 0}
+        onClick={() => {
+          applying.clearFailure();
+          view.setDialog("review");
+        }}
+      >
+        {t("seating.review")}
+      </Button>
+    </>
+  );
+}
+
+/** Above the bottom bar of a phone, so the state of the plan and the way out are always in reach. */
+export function PlanStatusBar({ screen }: { screen: PlanScreen }) {
+  return (
+    <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-background/95 p-2 pl-3 shadow-lg backdrop-blur lg:bottom-4">
+      <PlanStatus screen={screen} />
+      <History screen={screen} />
+      <div className="flex items-center gap-2 max-sm:basis-full max-sm:*:flex-1">
+        <SaveButtons screen={screen} />
+      </div>
+    </div>
+  );
+}

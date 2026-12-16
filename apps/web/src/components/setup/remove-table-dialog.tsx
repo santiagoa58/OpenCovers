@@ -1,24 +1,14 @@
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useT } from "@/i18n";
-import { ApiError } from "@/lib/api";
+import { useT, type Translate } from "@/i18n";
+import type { TableInUse } from "./table-in-use";
 import { longDate } from "@/lib/date";
 import { apiErrorText } from "@/lib/error-message";
 
-/** Reservations still hold the table: how many, and the date of the first. Both missing when the answer did not say. */
-export interface TableInUse {
-  reservations?: number;
-  nextDate?: string;
-}
-
-/** The refusal of a table removal, or null for any other failure. */
-export function tableInUse(err: unknown): TableInUse | null {
-  if (!(err instanceof ApiError) || err.code !== "table_in_use") return null;
-  const { reservations, nextDate } = err.details ?? {};
-  const counted = typeof reservations === "number" && Number.isInteger(reservations) && reservations > 0;
-  const dated = typeof nextDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(nextDate);
-  return counted && dated ? { reservations, nextDate } : {};
+function refusalText(inUse: TableInUse, t: Translate): string | null {
+  if (inUse.reservations === undefined || inUse.nextDate === undefined) return apiErrorText("table_in_use");
+  return t("setup.tables.inUse", { count: inUse.reservations, date: longDate(inUse.nextDate) });
 }
 
 /**
@@ -41,12 +31,7 @@ export function RemoveTableDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const refusal =
-    inUse === null
-      ? null
-      : inUse.reservations !== undefined && inUse.nextDate !== undefined
-        ? t("setup.tables.inUse", { count: inUse.reservations, date: longDate(inUse.nextDate) })
-        : apiErrorText("table_in_use");
+  const refusal = inUse === null ? null : refusalText(inUse, t);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>

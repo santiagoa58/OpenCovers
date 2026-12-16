@@ -142,7 +142,7 @@ describe("the privacy notice link", () => {
   it("accepts only https with a host", () => {
     expect(noticeHref("https://casa.example/privacy?x=1")).toBe("https://casa.example/privacy?x=1");
     expect(noticeHref("HTTPS://Casa.Example/")).toBe("https://casa.example/");
-    for (const bad of ["", "casa.example", "data:text/html,x", "https://" + "a".repeat(2050), 5, null]) {
+    for (const bad of ["", "casa.example", "data:text/html,x", `https://${"a".repeat(2050)}`, 5, null]) {
       expect(noticeHref(bad)).toBeNull();
     }
   });
