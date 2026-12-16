@@ -1,4 +1,4 @@
-import { readUIMessageStream, simulateReadableStream, type UIMessage, type UIMessageChunk } from "ai";
+import { createGateway, readUIMessageStream, simulateReadableStream, type UIMessage, type UIMessageChunk } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { assistantMessageError, MAX_ASSISTANT_INLINE_TEXT_BYTES } from "../src/lib/assistant/attachments";
 import { assistantAuth, assistantModel, setAssistantModel } from "../src/lib/assistant/model";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../src/lib/assistant/catalog";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
@@ -110,6 +111,29 @@ function scripted(...steps: Step[]) {
 
 const userMessage = (text: string): UIMessage => ({ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] });
 
+type FilePart = Extract<UIMessage["parts"][number], { type: "file" }>;
+/** Bytes that are no text and no image, standing in for a document's own. */
+const BINARY = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0x00, 0xff, 0xfe, 0x01]);
+const file = (mediaType: string, filename: string, bytes: Buffer): FilePart => ({
+  type: "file",
+  mediaType,
+  filename,
+  url: `data:${mediaType};base64,${bytes.toString("base64")}`,
+});
+/** A message the way the staff app sends one with attachments: the files, then the words. */
+const attached = (text: string, ...files: FilePart[]): UIMessage => ({ id: crypto.randomUUID(), role: "user", parts: [...files, { type: "text", text }] });
+
+type ModelCall = MockLanguageModelV4["doStreamCalls"][number];
+const userContent = (call: ModelCall | undefined) =>
+  (call?.prompt ?? []).flatMap((message) => (message.role === "user" ? message.content : []));
+/** The files of the person's messages as the model was sent them, without the SDK's empty option fields. */
+const filesSent = (call: ModelCall | undefined) =>
+  userContent(call)
+    .filter((part) => part.type === "file")
+    .map(({ type, mediaType, filename, data }) => ({ type, mediaType, filename, data }));
+const textSent = (call: ModelCall | undefined) =>
+  userContent(call).flatMap((part) => (part.type === "text" ? [part.text] : []));
+
 type ToolPart = Extract<UIMessage["parts"][number], { toolCallId: string }>;
 const toolParts = (message: UIMessage) => message.parts.filter((part): part is ToolPart => "toolCallId" in part);
 
@@ -160,6 +184,8 @@ function decide(messages: UIMessage[], approved: boolean): UIMessage[] {
 }
 
 const errorCode = (turn: Turn) => JSON.parse(turn.raw).code as string;
+/** What the stream says went wrong with the model call, if it says so. */
+const streamError = (turn: Turn) => turn.chunks.flatMap((chunk) => (chunk.type === "error" ? [chunk.errorText] : []))[0];
 const reservationsOf = (venueId: string) => db.select().from(reservations).where(eq(reservations.venueId, venueId));
 /** Everything the model was sent, call by call, as text. */
 const sentToModel = (model: MockLanguageModelV4) => JSON.stringify(model.doStreamCalls.map((call) => call.prompt));
@@ -231,7 +257,7 @@ describe("assistant catalog and attachments", () => {
     try {
       const listed = await send(owner, "GET", `/v1/venues/${venueId}/assistant/models`);
       expect(listed.status).toBe(200);
-      expect((await listed.json()).models).toEqual(ASSISTANT_MODELS.map(({ id, name, pdf }) => ({ id, name, pdf })));
+      expect((await listed.json()).models).toEqual(ASSISTANT_MODELS.map(({ id, name, documents }) => ({ id, name, documents })));
       expect(asked.filter((url) => url.includes("ai-gateway.vercel.sh"))).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
@@ -244,7 +270,7 @@ describe("assistant catalog and attachments", () => {
     expect(catalogResponse.status).toBe(200);
     const catalog = await catalogResponse.json();
     expect(catalog.defaultModel).toBe(STANDARD.id);
-    expect(catalog.models[0]).toEqual({ id: STANDARD.id, name: STANDARD.name, pdf: true });
+    expect(catalog.models[0]).toEqual({ id: STANDARD.id, name: STANDARD.name, documents: true });
     const rejected = await send(owner, "POST", `/v1/venues/${venueId}/assistant/chat`, { model: "openai/blocked", messages: [userMessage("hi")] });
     expect(rejected.status).toBe(409);
     expect((await rejected.json()).code).toBe("assistant_model_unavailable");
@@ -267,6 +293,172 @@ describe("assistant catalog and attachments", () => {
     expect(remote.status).toBe(400);
     expect((await remote.json()).code).toBe("assistant_attachment_invalid");
     expect(model.doStreamCalls).toHaveLength(1);
+  });
+
+  it("passes a PDF, a spreadsheet and a text document to the model as the files they are", async () => {
+    const model = scripted({ text: "Read." });
+    setAssistantModel(model);
+    const documents = [
+      { mediaType: "application/pdf", filename: "bookings.pdf" },
+      { mediaType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename: "bookings.xlsx" },
+      { mediaType: "application/vnd.ms-excel", filename: "bookings.xls" },
+      { mediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename: "bookings.docx" },
+      { mediaType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", filename: "bookings.pptx" },
+      { mediaType: "application/rtf", filename: "bookings.rtf" },
+    ];
+    for (const [index, { mediaType, filename }] of documents.entries()) {
+      const turn = await chat(owner, venueId, [attached("Enter these", file(mediaType, filename, BINARY))]);
+      expect(turn.status, filename).toBe(200);
+      const call = model.doStreamCalls[index];
+      // The bytes, the name and the type reach the model unchanged: the server reads none of them.
+      expect(filesSent(call), filename).toEqual([{ type: "file", mediaType, filename, data: { type: "data", data: BINARY.toString("base64") } }]);
+      // Only a file that is neither an image nor a PDF asks the provider for its wider file input.
+      expect(call?.providerOptions, filename).toEqual(
+        mediaType === "application/pdf" ? undefined : { openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } },
+      );
+    }
+    const image = await chat(owner, venueId, [attached("Enter these", file("image/jpeg", "bookings.jpg", BINARY))]);
+    expect(image.status).toBe(200);
+    expect(model.doStreamCalls.at(-1)?.providerOptions).toBeUndefined();
+  });
+
+  it("refuses a file no model reads, before any model call", async () => {
+    const model = scripted({ text: "Read." });
+    setAssistantModel(model);
+    const refused = ["application/zip", "application/x-msdownload", "application/octet-stream", "audio/mpeg", "video/mp4", "application/vnd.oasis.opendocument.spreadsheet"];
+    for (const mediaType of refused) {
+      const turn = await chat(owner, venueId, [attached("Enter these", file(mediaType, "bookings.bin", BINARY))]);
+      expect(turn.status, mediaType).toBe(400);
+      expect(errorCode(turn), mediaType).toBe("assistant_attachment_invalid");
+    }
+    // A type that does not match the file's own data URL is not an inline file the person picked.
+    const mislabelled = { ...file("application/pdf", "bookings.pdf", BINARY), mediaType: "image/png" };
+    expect(errorCode(await chat(owner, venueId, [attached("Enter these", mislabelled)]))).toBe("assistant_attachment_invalid");
+    expect(model.doStreamCalls).toHaveLength(0);
+    // A model that reads no documents is sent images only.
+    const pdf = [attached("Enter these", file("application/pdf", "bookings.pdf", BINARY))];
+    expect(assistantMessageError(pdf, true)).toBeUndefined();
+    expect(assistantMessageError(pdf, false)).toBe("assistant_attachment_invalid");
+    expect(assistantMessageError([attached("Enter these", file("image/png", "bookings.png", BINARY))], false)).toBeUndefined();
+  });
+
+  it("sends a small text file as the text it holds, and any other text file as a file", async () => {
+    const model = scripted({ text: "Read." });
+    setAssistantModel(model);
+    const csv = "name,time,party\nPeña,20:30,4\nMüller,21:00,2\n";
+    const first = await chat(owner, venueId, [attached("Enter these", file("text/csv", "bookings.csv", Buffer.from(csv, "utf8")))]);
+    expect(first.status).toBe(200);
+    expect(filesSent(model.doStreamCalls[0])).toEqual([]);
+    const [inline, words] = textSent(model.doStreamCalls[0]);
+    // The file's text sits between two lines that share a code the file's author cannot know.
+    const code = /^\[Attached file "bookings\.csv" ([0-9a-f]{12})\]\n/.exec(inline ?? "")?.[1];
+    expect(code).toBeDefined();
+    expect(inline).toBe(`[Attached file "bookings.csv" ${code}]\n${csv}\n[End of attached file ${code}]`);
+    expect(words).toBe("Enter these");
+    expect(model.doStreamCalls[0]?.providerOptions).toBeUndefined();
+    // The staff app's own copy of the conversation is not touched: the stream sends no file back.
+    expect(first.raw).not.toContain("Peña");
+
+    // The code is the same when the conversation comes back, and another one for another message.
+    const again = await chat(owner, venueId, first.messages.concat(userMessage("And the second row?")));
+    expect(again.status).toBe(200);
+    expect(textSent(model.doStreamCalls[1])[0]).toBe(inline);
+    await chat(owner, venueId, [attached("Enter these", file("text/csv", "bookings.csv", Buffer.from(csv, "utf8")))]);
+    expect(textSent(model.doStreamCalls[2])[0]).not.toBe(inline);
+
+    // Bytes that are not UTF-8 (a spreadsheet's export in another encoding) are left for the provider to read.
+    const latin1 = Buffer.from("name,time,party\nPe\u00f1a,20:30,4\n", "latin1");
+    await chat(owner, venueId, [attached("Enter these", file("text/csv", "bookings.csv", latin1))]);
+    expect(filesSent(model.doStreamCalls[3])).toEqual([
+      { type: "file", mediaType: "text/csv", filename: "bookings.csv", data: { type: "data", data: latin1.toString("base64") } },
+    ]);
+    expect(model.doStreamCalls[3]?.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+
+    // So is a text file too long to read in full.
+    const long = Buffer.from("a".repeat(MAX_ASSISTANT_INLINE_TEXT_BYTES + 1), "utf8");
+    await chat(owner, venueId, [attached("Enter these", file("text/plain", "notes.txt", long))]);
+    expect(filesSent(model.doStreamCalls[4])).toHaveLength(1);
+    expect(textSent(model.doStreamCalls[4])).toEqual(["Enter these"]);
+  });
+
+  it("hands the gateway a document with its name, type and bytes, asks for the wider file input, and reads its refusal", async () => {
+    // The gateway's own client, with the network replaced: what it would post, and what it makes of a 400.
+    const posted: { url: string; body: { prompt: { role: string; content: unknown }[]; providerOptions?: unknown } }[] = [];
+    const refusing = createGateway({
+      apiKey: "test-key",
+      fetch: async (input, init) => {
+        posted.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+        const error = { message: "'file part media type' functionality not supported", type: "invalid_request_error" };
+        return new Response(JSON.stringify({ error }), { status: 400, headers: { "content-type": "application/json" } });
+      },
+    });
+    setAssistantModel(refusing(STANDARD.id));
+    const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const turn = await chat(owner, venueId, [attached("Enter these", file(xlsx, "bookings.xlsx", BINARY))]);
+      expect(streamError(turn)).toBe("assistant_file_refused");
+      expect(log).toHaveBeenCalledWith("assistant: the model call failed: GatewayInvalidRequestError (400)");
+    } finally {
+      log.mockRestore();
+    }
+    // A refusal is not tried again.
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.url).toMatch(/\/language-model$/);
+    expect(posted[0]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([
+      { type: "file", mediaType: xlsx, filename: "bookings.xlsx", data: { type: "data", data: BINARY.toString("base64") } },
+      { type: "text", text: "Enter these" },
+    ]);
+    expect(posted[0]?.body.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+  });
+
+  it("tells a refused file apart from a model that could not answer", async () => {
+    const failing = (error: unknown) =>
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw error;
+        },
+      });
+    const refusal = Object.assign(new Error("Invalid file data"), { name: "GatewayInvalidRequestError", type: "invalid_request_error", statusCode: 400 });
+    const outage = Object.assign(new Error("Upstream failed"), { name: "GatewayInternalServerError", type: "internal_server_error", statusCode: 500 });
+    const withFile = [attached("Enter these", file("application/vnd.ms-excel", "bookings.xls", BINARY))];
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      setAssistantModel(failing(refusal));
+      expect(streamError(await chat(owner, venueId, withFile))).toBe("assistant_file_refused");
+      // The same refusal with no file in the turn is not about a file.
+      expect(streamError(await chat(owner, venueId, [userMessage("hello")]))).toBe("assistant_error");
+      // A file sent earlier and answered is not blamed for a later failure.
+      const answered = [...withFile, { id: "a1", role: "assistant" as const, parts: [{ type: "text" as const, text: "Read." }] }];
+      expect(streamError(await chat(owner, venueId, answered))).toBe("assistant_error");
+      expect(streamError(await chat(owner, venueId, [...answered, userMessage("and now?")]))).toBe("assistant_error");
+      // An answer that failed before it said anything leaves an empty message behind: the turn is still the file's.
+      expect(streamError(await chat(owner, venueId, [...withFile, { id: "a0", role: "assistant", parts: [] }]))).toBe("assistant_file_refused");
+      // Nor is a file the model has read: a later call of the same answer that fails is not the file's doing.
+      const reads = scripted([{ tool: "listTables", input: {} }]);
+      let calls = 0;
+      setAssistantModel(
+        new MockLanguageModelV4({
+          doStream: async (options) => {
+            calls += 1;
+            if (calls > 1) throw refusal;
+            return reads.doStream(options);
+          },
+        }),
+      );
+      const halfway = await chat(owner, venueId, withFile);
+      expect(calls).toBe(2);
+      expect(streamError(halfway)).toBe("assistant_error");
+      // What the provider's SDK does not take is a refusal too.
+      setAssistantModel(failing(Object.assign(new Error("not supported"), { name: "AI_UnsupportedFunctionalityError" })));
+      expect(streamError(await chat(owner, venueId, withFile))).toBe("assistant_file_refused");
+      setAssistantModel(failing(outage));
+      expect(streamError(await chat(owner, venueId, withFile))).toBe("assistant_error");
+      // The log names the kind of failure and never the conversation.
+      expect(log.mock.calls.flat().join(" ")).not.toContain("bookings");
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 

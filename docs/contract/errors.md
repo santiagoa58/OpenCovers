@@ -33,7 +33,7 @@ The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assista
 
 - `assistant_unavailable`: the instance has no AI Gateway credential. Assistant model catalog and chat only. `503`. Not retryable. Configure a gateway credential first.
 - `assistant_model_unavailable`: the selected model is absent from the eligible catalog or the catalog has no eligible models. Assistant chat only. `409`. Choose a model from the refreshed catalog. Not retryable.
-- `assistant_attachment_invalid`: an assistant attachment is not an inline image or supported PDF, or exceeds the attachment or request size limit. Assistant chat only. `400`. Change the attachment before retrying. Not retryable.
+- `assistant_attachment_invalid`: an assistant attachment is not an inline image or an inline document of a type the selected model reads (PDF, Word, Excel, PowerPoint, OpenDocument text, RTF, JSON, `text/*`), or exceeds the attachment or request size limit. Assistant chat only. `400`. Change the attachment before retrying. Not retryable.
 
 ## Auth
 

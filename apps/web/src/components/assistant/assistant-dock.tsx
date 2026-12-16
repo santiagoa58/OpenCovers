@@ -9,7 +9,16 @@ import { useVenues } from "@/hooks/use-venues";
 import { toast } from "@/lib/toast";
 import { t as say, useT } from "@/i18n";
 import { api, type Reservation, type Venue } from "@/lib/api";
-import { assistantChatPath, getAssistantCatalog, getAssistantStatus, refreshVenueData } from "@/lib/assistant-api";
+import {
+  assistantChatPath,
+  ATTACHMENT_REFUSED,
+  chatErrorCode,
+  FILE_UNREADABLE,
+  getAssistantCatalog,
+  getAssistantStatus,
+  refreshVenueData,
+} from "@/lib/assistant-api";
+import { isDocumentType } from "@/lib/assistant-files";
 import { venueNow } from "@/lib/date";
 import { undoWindow } from "@/lib/deferred";
 import { errorMessage } from "@/lib/error-message";
@@ -61,6 +70,17 @@ function overHistoryBudget(messages: UIMessage[], maxAttachmentBytes: number): b
   }));
   return attachmentBytes > maxAttachmentBytes || JSON.stringify(textHistory).length > SENT_CHARACTERS;
 }
+
+/** The last thing the person said, when it carries a file and nothing has been answered since. */
+function unansweredTurn(messages: UIMessage[]): { message: UIMessage; index: number } | undefined {
+  const index = messages.map((message) => message.role).lastIndexOf("user");
+  const message = messages[index];
+  if (!message?.parts.some((part) => part.type === "file")) return undefined;
+  return messages.slice(index + 1).some((later) => later.parts.length > 0) ? undefined : { message, index };
+}
+
+const fileNames = (message: UIMessage | undefined): string[] =>
+  (message?.parts ?? []).flatMap((part) => (part.type === "file" ? [part.filename ?? ""] : []));
 
 /** Rewrite the tool calls of a conversation that `change` returns something for. */
 function rewriteCalls(messages: UIMessage[], change: (part: Extract<UIMessage["parts"][number], { toolCallId: string }>) => object | null): UIMessage[] {
@@ -136,13 +156,36 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
 
-  const needsPdf = draft.attachments.some(({ part }) => part.mediaType === "application/pdf") ||
-    messages.some((message) => message.parts.some((part) => part.type === "file" && part.mediaType === "application/pdf"));
+  const needsDocuments = draft.attachments.some(({ part }) => isDocumentType(part.mediaType)) ||
+    messages.some((message) => message.parts.some((part) => part.type === "file" && isDocumentType(part.mediaType)));
   const models = catalog.data?.models ?? [];
-  const eligible = needsPdf ? models.filter((model) => model.pdf) : models;
+  const eligible = needsDocuments ? models.filter((model) => model.documents) : models;
   const model = eligible.find((entry) => entry.id === selectedModel) ??
     eligible.find((entry) => entry.id === catalog.data?.defaultModel) ?? eligible[0];
   requestSettings.current = { model: model?.id, maxAttachmentBytes };
+
+  // A file the server would not take, or the model could not read, would fail every later message too. So it leaves
+  // the conversation with the message that brought it, unless that message also said something. Its name stays in
+  // the notice. Only the turn that failed is touched: a file an earlier answer rests on stays.
+  const errorCode = error ? chatErrorCode(error) : null;
+  const fileProblem = errorCode === ATTACHMENT_REFUSED || errorCode === FILE_UNREADABLE;
+  const [dropped, setDropped] = useState<{ error: Error; names: string[] }>();
+  useEffect(() => {
+    if (!error || !fileProblem || dropped?.error === error) return;
+    const turn = unansweredTurn(messages);
+    setDropped({ error, names: fileNames(turn?.message) });
+    if (!turn) return;
+    const parts = turn.message.parts.filter((part) => part.type !== "file");
+    const said = parts.some((part) => part.type === "text" && part.text.trim());
+    // The answer that failed left an empty message behind: it goes too.
+    setMessages((current) =>
+      current[turn.index] !== turn.message ? current : [...current.slice(0, turn.index), ...(said ? [{ ...turn.message, parts }] : [])],
+    );
+  }, [error, fileProblem, dropped, messages, setMessages]);
+  // Until the effect has run, the names are still in the conversation.
+  const unreadNames = dropped && dropped.error === error ? dropped.names : fileNames(unansweredTurn(messages)?.message);
+  // With no file in the turn that failed, the failure is told like any other and can be tried again.
+  const unreadFiles = fileProblem && (unreadNames.length > 0 || errorCode === ATTACHMENT_REFUSED) ? unreadNames : null;
 
   const [before, setBefore] = useState<Record<string, Reservation>>({});
   const remember = useCallback((callId: string, reservation: Reservation) => {
@@ -337,14 +380,15 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
             messages={messages}
             status={status}
             error={error}
+            unreadFiles={unreadFiles}
             outbox={outbox}
             draft={draft}
             controls={catalog.isPending ? <Skeleton className="m-3 h-9" /> : (
               <AssistantModelPicker models={models} model={model} disabled={working || unsettled || held.length > 0 || outbox !== null}
-                failed={catalog.isError} needsPdf={needsPdf} onChange={setSelectedModel} onRetry={() => void catalog.refetch()} />
+                failed={catalog.isError} needsDocuments={needsDocuments} onChange={setSelectedModel} onRetry={() => void catalog.refetch()} />
             )}
             maxBytes={model && !catalog.isError ? maxAttachmentBytes : 0}
-            pdf={model?.pdf ?? false}
+            documents={model?.documents ?? false}
             onSend={send}
             onStop={() => void stop()}
             onRetry={retry}

@@ -11,7 +11,14 @@ import {
 } from "ai";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { assistantMessageError, MAX_ASSISTANT_ATTACHMENT_BYTES, MAX_ASSISTANT_BODY } from "../lib/assistant/attachments";
+import {
+  assistantMessageError,
+  needsDocumentInput,
+  lastTurnHasFile,
+  MAX_ASSISTANT_ATTACHMENT_BYTES,
+  MAX_ASSISTANT_BODY,
+  withTextFilesInline,
+} from "../lib/assistant/attachments";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../lib/assistant/catalog";
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
@@ -27,6 +34,20 @@ const MAX_STEPS = 8;
 const MAX_OUTPUT_TOKENS = 4000;
 
 /**
+ * Images and PDFs are file input wherever the offered models run. A spreadsheet or a text document is file input of
+ * the models' own provider, which its SDK passes on only when asked to. A conversation that holds one asks for that
+ * and puts that provider first among those serving the model.
+ */
+const DOCUMENT_INPUT = { openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } };
+
+/**
+ * What the chat stream says when the model call fails. The staff app has words for both. A refused file is told
+ * apart so the person hears which file it was and what to send instead.
+ */
+const MODEL_FAILED = "assistant_error";
+const FILE_REFUSED = "assistant_file_refused";
+
+/**
  * The in-app assistant (ADR-0027). It registers under the venue auth middleware, so a caller is a member of the
  * venue and the chat, a POST, is refused to the `read` role. Session only: an API key has the MCP server.
  */
@@ -36,7 +57,7 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
     c.header("Cache-Control", "no-store");
     return c.json({
-      models: ASSISTANT_MODELS.map(({ id, name, pdf }) => ({ id, name, pdf })),
+      models: ASSISTANT_MODELS.map(({ id, name, documents }) => ({ id, name, documents })),
       defaultModel: defaultAssistantModel()?.id ?? null,
       maxAttachmentBytes: MAX_ASSISTANT_ATTACHMENT_BYTES,
     });
@@ -61,22 +82,29 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     const choice = selected ? ASSISTANT_MODELS.find((entry) => entry.id === selected) : defaultAssistantModel();
     if (!choice) return sendError(c, "assistant_model_unavailable");
     const messages = validated.data;
-    const invalid = assistantMessageError(messages, choice.pdf);
+    const invalid = assistantMessageError(messages, choice.documents);
     if (invalid) return sendError(c, invalid);
+    const sent = withTextFilesInline(messages);
+    // Once a model call has ended well, the model has taken the conversation, files included.
+    let taken = false;
 
     const result = streamText({
       model: assistantModel(choice.id),
       instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, locale, timeFormat }),
       // A tool call cut short by Stop has no result, and a model rejects a history that holds one.
-      messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
+      messages: await convertToModelMessages(sent, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       toolApproval: assistantToolApproval,
       stopWhen: isStepCount(MAX_STEPS),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // Staff are mid-service: a short think is enough to look a party up and propose one change.
       reasoning: choice.lowReasoning ? "low" : undefined,
+      providerOptions: needsDocumentInput(sent) ? DOCUMENT_INPUT : undefined,
       maxRetries: 1,
       abortSignal: c.req.raw.signal,
+      onStepEnd: ({ finishReason }) => {
+        if (finishReason !== "error") taken = true;
+      },
       onError: ({ error }) => logFailure(error),
     });
 
@@ -89,7 +117,7 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
         sendReasoning: false,
         // The model reads a failed tool call's own text on the next turn, so the client keeps that text as it is.
         redactToolErrors: false,
-        onError: () => "assistant_error",
+        onError: (error) => (!taken && lastTurnHasFile(sent) && refusedInput(error) ? FILE_REFUSED : MODEL_FAILED),
       }),
     });
   });
@@ -101,6 +129,22 @@ function logFailure(error: unknown) {
   const name = error instanceof Error ? error.name : typeof error;
   const status = typeof error === "object" && error !== null && "statusCode" in error ? ` (${String(error.statusCode)})` : "";
   console.error(`assistant: the model call failed: ${name}${status}`);
+}
+
+/**
+ * Whether a failed model call reads as the provider turning down what it was sent, not as being down, busy or out of
+ * credit: the gateway's invalid-request error, an input the provider's SDK does not take, or a status that says the
+ * same. Retries that ran out carry the failure they ended on.
+ */
+function refusedInput(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  if ("lastError" in error && error.lastError !== error) return refusedInput(error.lastError);
+  const { name, type, statusCode } = error as { name?: unknown; type?: unknown; statusCode?: unknown };
+  return (
+    name === "AI_UnsupportedFunctionalityError" ||
+    type === "invalid_request_error" ||
+    (typeof statusCode === "number" && [400, 413, 415, 422].includes(statusCode))
+  );
 }
 
 /** The session's credentials, and nothing else of the request, for the calls the assistant makes on its behalf. */
