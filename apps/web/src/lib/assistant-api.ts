@@ -19,7 +19,8 @@ export async function getAssistantStatus(venueId: string): Promise<{ enabled: bo
 export interface AssistantCatalogModel {
   id: string;
   name: string;
-  pdf: boolean;
+  /** Reads documents (a PDF, a spreadsheet, a text document), besides the images every model reads. */
+  documents: boolean;
 }
 
 export interface AssistantCatalog {
@@ -43,4 +44,22 @@ const VENUE_DATA = ["agenda", "floor", "availability", "preshift", "waitlist", "
 /** Reload every screen's view of the venue after a change was applied or undone. */
 export function refreshVenueData(queryClient: QueryClient, venueId: string): Promise<unknown> {
   return Promise.all(VENUE_DATA.map((key) => queryClient.invalidateQueries({ queryKey: [key, venueId] })));
+}
+
+/** The chat's two ways of saying a file is the problem: the server would not take it, or the model could not read it. */
+export const ATTACHMENT_REFUSED = "assistant_attachment_invalid";
+export const FILE_UNREADABLE = "assistant_file_refused";
+
+/**
+ * The code a failed chat carries, or null when it carries none. A request the server refuses answers with an API
+ * error body; a model call that fails mid-answer leaves a bare code in the stream.
+ */
+export function chatErrorCode(error: Error): string | null {
+  try {
+    const code = (JSON.parse(error.message) as { code?: unknown } | null)?.code;
+    if (typeof code === "string") return code;
+  } catch {
+    // Not an API error body.
+  }
+  return /^[a-z][a-z_]*$/.test(error.message) ? error.message : null;
 }

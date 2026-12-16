@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FileUIPart } from "ai";
 import { useT } from "@/i18n";
+import { attachmentType } from "@/lib/assistant-files";
 
 export interface AssistantSubmission {
   text: string;
@@ -20,11 +21,15 @@ export function useAssistantDraft() {
   const [error, setError] = useState<string>();
   const [reading, setReading] = useState(false);
 
-  async function add(files: File[], maxBytes: number, pdf: boolean) {
+  /** `documents` is whether the model in use reads documents; every model reads images. */
+  async function add(files: File[], maxBytes: number, documents: boolean) {
     if (!files.length) return;
     setError(undefined);
-    if (files.some((file) => !file.type.startsWith("image/") && !(pdf && file.type === "application/pdf"))) {
-      setError(t(pdf ? "assistant.attachment.fileType" : "assistant.attachment.imageType"));
+    const types = files.map((file) => attachmentType(file, documents));
+    if (types.includes(null)) {
+      // A document in front of a model that reads only images is another problem than a file nothing can read.
+      const readable = files.every((file) => attachmentType(file, true) !== null);
+      setError(t(readable ? "assistant.attachment.imageType" : "assistant.attachment.fileType"));
       return;
     }
     const bytes = [...attachments, ...files.map((file) => ({ bytes: file.size }))].reduce((sum, item) => sum + item.bytes, 0);
@@ -34,7 +39,7 @@ export function useAssistantDraft() {
     }
     setReading(true);
     try {
-      const added = await Promise.all(files.map(readAttachment));
+      const added = await Promise.all(files.map((file, index) => readAttachment(file, types[index] ?? file.type)));
       setAttachments((previous) => [...previous, ...added]);
     } catch {
       setError(t("assistant.attachment.readFailed"));
@@ -61,13 +66,17 @@ export function useAssistantDraft() {
 
 export type AssistantDraft = ReturnType<typeof useAssistantDraft>;
 
-function readAttachment(file: File): Promise<Attachment> {
+/** The file as it is, in the form the chat carries it: its bytes untouched, under the type the assistant is told. */
+function readAttachment(file: File, mediaType: string): Promise<Attachment> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
     reader.onload = () => {
-      if (typeof reader.result !== "string") return reject(new Error("Invalid attachment data"));
-      resolve({ id: crypto.randomUUID(), bytes: file.size, part: { type: "file", mediaType: file.type, filename: file.name, url: reader.result } });
+      const comma = typeof reader.result === "string" ? reader.result.indexOf(",") : -1;
+      if (typeof reader.result !== "string" || comma < 0) return reject(new Error("Invalid attachment data"));
+      // The browser writes the type it guessed into the data URL; the server checks it against the type sent.
+      const url = `data:${mediaType};base64,${reader.result.slice(comma + 1)}`;
+      resolve({ id: crypto.randomUUID(), bytes: file.size, part: { type: "file", mediaType, filename: file.name, url } });
     };
     reader.readAsDataURL(file);
   });

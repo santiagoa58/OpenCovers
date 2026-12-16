@@ -11,12 +11,13 @@ const HINTS: Record<string, MessageKey> = {
   "openai/gpt-6.2-sol": "assistant.model.hint.thorough",
 };
 
-export function AssistantModelPicker({ models, model, disabled, failed, needsPdf, onChange, onRetry }: {
+export function AssistantModelPicker({ models, model, disabled, failed, needsDocuments, onChange, onRetry }: {
   models: AssistantCatalogModel[];
   model: AssistantCatalogModel | undefined;
   disabled: boolean;
   failed: boolean;
-  needsPdf: boolean;
+  /** The conversation holds a file that is not an image, so only a model that reads documents can go on with it. */
+  needsDocuments: boolean;
   onChange: (id: string) => void;
   onRetry: () => void;
 }) {
@@ -34,8 +35,8 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsPdf
       <div className="flex items-center gap-2">
         <label htmlFor={id} className="shrink-0 font-medium">{t("assistant.model.label")}</label>
         <NativeSelect id={id} size="sm" className="flex-1" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
-          {!model && <option value="">{t(models.length ? "assistant.model.pdfNeeded" : "assistant.model.none")}</option>}
-          {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsPdf && !entry.pdf}>{entry.name}</option>)}
+          {!model && <option value="">{t(models.length ? "assistant.model.documentNeeded" : "assistant.model.none")}</option>}
+          {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsDocuments && !entry.documents}>{entry.name}</option>)}
         </NativeSelect>
       </div>
       {hint && <p className="mt-1 text-right text-muted-foreground">{t(hint)}</p>}

@@ -13,7 +13,7 @@ const VENUE = "v1";
 const CHAT = `/v1/venues/${VENUE}/assistant/chat`;
 
 const MODELS = [`openai/first`, `openai/second`].map((id, index) => ({
-  id, name: index === 0 ? "First model" : "Second model", pdf: true,
+  id, name: index === 0 ? "First model" : "Second model", documents: true,
 }));
 
 const reservation = {
@@ -90,7 +90,7 @@ interface Sent {
 }
 
 /** The API as these tests need it: JSON for the staff routes, and one scripted stream for each chat request. */
-function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] } = {}) {
+function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][], models = MODELS, refusal = "" } = {}) {
   const sent: Sent[] = [];
   const queue = [...answers];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -100,6 +100,8 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] 
       const path = String(input).split("?")[0];
       const method = init?.method ?? "GET";
       sent.push({ method, path, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+      // `refusal` is the code of a chat the server turns down before any answer.
+      if (method === "POST" && path === CHAT && refusal) return json({ code: refusal, message: refusal, retryable: false }, 400);
       if (method === "POST" && path === CHAT) return stream(queue.shift() ?? []);
       if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/modify`) return json({ ...reservation, version: 3 });
       if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/cancel`) return json({ ...reservation, status: "cancelled" });
@@ -108,7 +110,7 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][] 
       if (path === `/v1/venues/${VENUE}/waitlist`) return json({ entries: [] });
       if (path === "/v1/venues") return json({ venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] });
       if (path === `/v1/venues/${VENUE}/assistant`) return json({ enabled });
-      if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models: MODELS, defaultModel: MODELS[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
+      if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models, defaultModel: models[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
       if (path === `/v1/venues/${VENUE}/tables`) return json({ tables });
       if (path === `/v1/venues/${VENUE}/reservations/r1`) return json(reservation);
       return json({ code: "not_found" }, 404);
@@ -552,4 +554,130 @@ it("keeps the chosen model and selected image in the proposal and approval reque
       { type: "file", mediaType: "image/webp", filename: "schedule.webp", url: "data:image/webp;base64,AQID" },
     ]) });
   }
+});
+
+describe("a file for the assistant", () => {
+  const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const picker = (container: HTMLElement) => {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error("The attachment picker is missing");
+    return input;
+  };
+  const sentFiles = (request: Sent) =>
+    (request.body as { messages: UIMessage[] }).messages.flatMap((message) => message.parts.filter((part) => part.type === "file"));
+
+  it("can be a photo, a PDF, a spreadsheet or a document, and goes as it is under the type its name says", async () => {
+    const { chats } = mockServer({ answers: [[]] });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    const input = picker(container);
+    // Images by type, so a phone still offers its camera and photos; documents by the ending of their name.
+    const accept = input.accept.split(",");
+    expect(accept[0]).toBe("image/*");
+    expect(accept).toEqual(expect.arrayContaining([".pdf", ".xlsx", ".xls", ".csv", ".docx", ".txt", XLSX, "text/csv"]));
+
+    await user.upload(input, [
+      // A device with a spreadsheet program calls a CSV that program's file; another gives a file no type at all.
+      new File([new Uint8Array([1, 2, 3])], "Bookings May.CSV", { type: "application/vnd.ms-excel" }),
+      new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: "" }),
+      new File([new Uint8Array([1, 2, 3])], "menu.pdf", { type: "application/pdf" }),
+    ]);
+    const chips = within(await screen.findByRole("list", { name: "Attachments" })).getAllByRole("listitem");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Bookings May.CSV", "bookings.xlsx", "menu.pdf"]);
+    // What leaves the device is said where the files are, before they are sent.
+    expect(screen.getByText("Files go to the assistant's provider as they are. Leave out guests' phone numbers and emails.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chats()).toHaveLength(1));
+    expect(sentFiles(chats()[0])).toEqual([
+      { type: "file", mediaType: "text/csv", filename: "Bookings May.CSV", url: "data:text/csv;base64,AQID" },
+      { type: "file", mediaType: XLSX, filename: "bookings.xlsx", url: `data:${XLSX};base64,AQID` },
+      { type: "file", mediaType: "application/pdf", filename: "menu.pdf", url: "data:application/pdf;base64,AQID" },
+    ]);
+    expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+  });
+
+  it("is turned down with what to send instead when nothing can read it", async () => {
+    mockServer();
+    const { container } = renderWithApp(<AssistantDock />);
+    // A file dropped on the picker, or picked on a device that ignores the list of types, still gets an answer.
+    const user = userEvent.setup({ applyAccept: false });
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "backup.zip", { type: "application/zip" }));
+    expect(await screen.findByText("The assistant can't read this kind of file. Try a photo, a PDF, a spreadsheet or a document.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+  });
+
+  it("needs a model that reads documents, unless it is an image", async () => {
+    const models = [
+      { id: "openai/first", name: "First model", documents: false },
+      { id: "openai/second", name: "Second model", documents: true },
+    ];
+    mockServer({ models });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup({ applyAccept: false });
+    await screen.findByRole("option", { name: "First model" });
+    const input = picker(container);
+    expect(input.accept).toBe("image/*");
+    await user.upload(input, new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    expect(await screen.findByText("This model only reads images.")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Model" }), "openai/second");
+    await user.upload(input, new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    await screen.findByRole("button", { name: "Remove bookings.xlsx" });
+    // With a document in hand, the model that cannot read it is no longer a choice.
+    expect(screen.getByRole("option", { name: "First model" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("openai/second");
+  });
+
+  it("that the assistant could not read is named, with what to try, and leaves the conversation", async () => {
+    const REFUSED: Chunk[] = [{ type: "start", messageId: "m1" }, { type: "error", errorText: "assistant_file_refused" }];
+    const ANSWER: Chunk[] = [
+      { type: "start", messageId: "m2" },
+      { type: "start-step" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Two reservations tonight." },
+      { type: "text-end", id: "t1" },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    ];
+    const { chats } = mockServer({ answers: [REFUSED, ANSWER] });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    await screen.findByRole("button", { name: "Remove bookings.xlsx" });
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "Enter these{Enter}");
+
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(alert).toHaveTextContent("The assistant couldn't read bookings.xlsx. Try a photo, a PDF or paste the text."));
+    // The same file would end the same way, so there is nothing to press: the person sends something else.
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Attachment: bookings.xlsx")).not.toBeInTheDocument();
+    expect(screen.getByText("Enter these")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "Who comes tonight?{Enter}");
+    expect(await screen.findByText("Two reservations tonight.")).toBeInTheDocument();
+    expect(sentFiles(chats()[0])).toHaveLength(1);
+    // The file that could not be read does not ride along with every later message.
+    expect(sentFiles(chats()[1])).toEqual([]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("the server would not take is answered in the same way", async () => {
+    const { chats } = mockServer({ refusal: "assistant_attachment_invalid" });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
+    await screen.findByRole("button", { name: "Remove bookings.xlsx" });
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't send the file. Try a photo, a PDF, a spreadsheet or a document, and check its size.");
+    // It was the only thing in the message, so the message goes with it.
+    await waitFor(() => expect(screen.queryByText("Attachment: bookings.xlsx")).not.toBeInTheDocument());
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
+    expect(chats()).toHaveLength(1);
+  });
 });
