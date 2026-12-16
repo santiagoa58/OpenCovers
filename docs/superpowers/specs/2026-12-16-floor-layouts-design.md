@@ -63,8 +63,11 @@ terrace table. If the seats differ, the smaller number counts.
 4. Normal.
 
 Normal can itself be chosen, to switch a schedule off for a while. When a choice ends or is taken away, the next
-match is on. Switching now always takes effect now: it ends whatever choice is on at that moment. Choices planned for
-later stay, and the confirmation names the next one. Undo restores what was ended. So an event planned for Saturday still gets its layout while Rain is on "until I change it".
+match is on: Rain for tonight gives way to the Winter that was on "until I change it".
+
+Switching now always takes effect now, so it ends a choice with an end that is on at that moment. Choices planned for
+later stay, and the confirmation names the next one: an event planned for Saturday still gets its layout while Rain
+is on "until I change it". Undo restores what was ended.
 
 **What a layout holds.** Differences from Normal, never a copy:
 
@@ -96,9 +99,8 @@ table when it still fits, as today, and otherwise gets a free one from the layou
 layouts.
 
 **Parties already there.** Switching is never blocked. Before it is confirmed, staff see how many booked parties
-would need a new table, by day. Afterwards they are marked
-on the Floor screen and in the agenda, and "Find tables" opens the seating plan of the first date concerned with them
-listed. The plan covers one calendar date, so parties after midnight are in the next date's plan, and the count by day
+would need a new table, by day. Afterwards they are marked on the Floor screen and in the agenda, and
+"Find tables" opens the seating plan of the first date concerned with them listed. The plan covers one calendar date, so parties after midnight are in the next date's plan, and the count by day
 says so. The seating plan reports only parties the plan changed today; it needs a new kind of problem for a booked
 party whose table the layout does not offer. Seated parties stay put and are not listed.
 
