@@ -121,6 +121,10 @@ export default defineMessages({
     "setup.tables.confirmDescription": "It comes off the floor plan and can't be booked any more. You can undo this right after.",
     "setup.tables.confirmLabel": "Remove table",
     "setup.tables.keepLabel": "Keep table",
+    "setup.tables.inUse": {
+      one: "This table has {count} reservation, on {date}. Move it to another table first.",
+      other: "This table has {count} reservations, the next on {date}. Move them to another table first.",
+    },
 
     // Services
     "setup.services.title": "Opening hours",
@@ -406,6 +410,10 @@ export default defineMessages({
     "setup.tables.confirmDescription": "Desaparece del plano de la sala y ya no se puede reservar. Podrás deshacerlo justo después.",
     "setup.tables.confirmLabel": "Quitar mesa",
     "setup.tables.keepLabel": "Conservar mesa",
+    "setup.tables.inUse": {
+      one: "Esta mesa tiene {count} reserva, el {date}. Cámbiala antes a otra mesa.",
+      other: "Esta mesa tiene {count} reservas, la próxima el {date}. Cámbialas antes a otra mesa.",
+    },
 
     "setup.services.title": "Horarios de apertura",
     "setup.services.description": "Cuándo aceptas reservas. Añade un horario para cada comida del día, como el almuerzo o la cena.",
