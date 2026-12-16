@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { GripVerticalIcon, MinusIcon, PencilLineIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { api, type Reservation, type SeatingPlanChange, type Table } from "@/lib/api";
 import { dateTime, longDate, shiftIso } from "@/lib/date";
@@ -298,17 +299,17 @@ function SeatingPlanEditor({ venueId, date, live, tables, onClose, reload, loadE
                           {tableName(id)}<XIcon className="size-3.5 text-muted-foreground" aria-hidden />
                         </button>
                       ))}
-                      <select className={cn(fieldClass, "min-h-8 max-w-36 text-xs font-medium")} disabled={busy} value="" aria-label={t("floor.draft.move", { name: guest })}
+                      <NativeSelect size="sm" className="w-auto max-w-36 font-medium" disabled={busy} value="" aria-label={t("floor.draft.move", { name: guest })}
                         onChange={event => patch(row.id, { tables: [event.target.value] })}>
                         <option value="" disabled>{t("floor.draft.moveShort")}</option>
                         {tableOptions()}
-                      </select>
+                      </NativeSelect>
                       {!!assigned.length && (
-                        <select className={cn(fieldClass, "min-h-8 max-w-36 text-xs font-medium")} disabled={busy} value="" aria-label={t("floor.draft.add", { name: guest })}
+                        <NativeSelect size="sm" className="w-auto max-w-36 font-medium" disabled={busy} value="" aria-label={t("floor.draft.add", { name: guest })}
                           onChange={event => patch(row.id, { tables: [...assigned, event.target.value] })}>
                           <option value="" disabled>{t("floor.draft.addShort")}</option>
                           {tableOptions(assigned)}
-                        </select>
+                        </NativeSelect>
                       )}
                     </div>
                   </div>

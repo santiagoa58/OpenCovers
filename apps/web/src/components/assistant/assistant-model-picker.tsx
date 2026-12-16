@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import type { AssistantCatalogModel } from "@/lib/assistant-api";
 import { useUiStore } from "@/stores/ui-store";
@@ -27,11 +28,10 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsPdf
     <div className="border-b px-3 py-2 text-xs">
       <div className="flex items-center gap-2">
         <label htmlFor={id} className="shrink-0 font-medium">{t("assistant.model.label")}</label>
-        <select id={id} value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}
-          className="h-9 min-w-0 flex-1 truncate rounded-md border bg-card px-2 text-sm disabled:opacity-70">
+        <NativeSelect id={id} size="sm" className="flex-1" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
           {!model && <option value="">{t(models.length ? "assistant.model.pdfNeeded" : "assistant.model.none")}</option>}
           {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsPdf && !entry.pdf}>{entry.name}</option>)}
-        </select>
+        </NativeSelect>
       </div>
       {model && <p className="mt-1 text-right text-muted-foreground">{t("assistant.model.price", { input: money.format(model.input), output: money.format(model.output) })}</p>}
     </div>

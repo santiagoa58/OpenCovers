@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/api";
 
 interface KeyFormValues {
@@ -114,14 +115,10 @@ export function CreateKeyDialog({
 
             <div className="space-y-2">
               <Label htmlFor="key-role">{t("setup.keys.role")}</Label>
-              <select
-                id="key-role"
-                {...register("role")}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
+              <NativeSelect id="key-role" {...register("role")}>
                 <option value="read">{t("setup.keys.roleRead")}</option>
                 <option value="write">{t("setup.keys.roleWrite")}</option>
-              </select>
+              </NativeSelect>
               <p className="text-sm text-muted-foreground">
                 {t("setup.keys.roleHelp")}
               </p>

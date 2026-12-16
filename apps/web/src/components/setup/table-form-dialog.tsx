@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { freeTableCell } from "@/components/floor/geometry";
 import { useTables } from "@/hooks/use-tables";
 import { api, type Table } from "@/lib/api";
@@ -154,17 +155,13 @@ export function TableFormDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="table-shape">{t("setup.table.shape")}</Label>
-              <select
-                id="table-shape"
-                {...register("shape")}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
+              <NativeSelect id="table-shape" {...register("shape")}>
                 <option value="round">{t("setup.table.shape.round")}</option>
                 <option value="oval">{t("setup.table.shape.oval")}</option>
                 <option value="square">{t("setup.table.shape.square")}</option>
                 <option value="rectangle">{t("setup.table.shape.rectangle")}</option>
                 <option value="long">{t("setup.table.shape.long")}</option>
-              </select>
+              </NativeSelect>
             </div>
           </div>
 

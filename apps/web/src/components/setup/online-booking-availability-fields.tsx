@@ -2,6 +2,7 @@ import { Group } from "./form-parts";
 import { Chip } from "./online-booking-chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { LOCALES, LOCALE_NAMES, type OnlineBookingForm, type FormErrors } from "@/lib/online-booking";
 import { WEEKDAYS } from "@/lib/weekdays";
@@ -121,18 +122,17 @@ export function OnlineBookingAvailabilityFields({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="ob-locale">{t("common.language")}</Label>
-                  <select
+                  <NativeSelect
                     id="ob-locale"
                     value={form.locale}
                     onChange={(e) => setForm({ ...form, locale: e.target.value })}
-                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                   >
                     {LOCALES.map((l) => (
                       <option key={l} value={l}>
                         {LOCALE_NAMES[l]}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
             </Group>

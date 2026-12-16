@@ -1,5 +1,6 @@
-import { ChevronDownIcon, ClockIcon } from "lucide-react";
+import { ClockIcon } from "lucide-react";
 import { cn } from "cn";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { formatClockTime } from "@/lib/time-format";
 import { useUiStore } from "@/stores/ui-store";
@@ -40,7 +41,6 @@ export function everyMinutes(step: number): TimeOptionGroup[] {
 const MINUTES = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"));
 const HOURS_24 = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
 const HOURS_12 = Array.from({ length: 12 }, (_, hour) => String(hour + 1));
-const SELECT_CLASS = "h-10 min-w-0 bg-transparent px-1.5 text-sm tabular-nums outline-none focus-visible:rounded-sm focus-visible:bg-accent disabled:opacity-50 sm:h-8";
 
 /** Browser-independent time control. Only HH:mm values reach state and the API. */
 export function TimeField({ id, label, value, onChange, onBlur, disabled, className, options, step }: TimeFieldProps) {
@@ -57,20 +57,20 @@ export function TimeField({ id, label, value, onChange, onBlur, disabled, classN
       <div
         data-slot="time-field"
         className={cn(
-          "relative flex h-11 w-full min-w-0 items-center rounded-md border border-input bg-transparent text-base shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 sm:h-9 md:text-sm dark:bg-input/30",
-          disabled && "opacity-50",
+          "flex h-11 w-full min-w-0 items-center rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-[select:disabled]:opacity-50 sm:h-9 dark:bg-input/30",
           className,
         )}
       >
-        <ClockIcon aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-        <select
+        <NativeSelect
+          variant="bare"
+          leading={<ClockIcon />}
+          className="font-medium tabular-nums"
           id={id}
           aria-label={label}
           value={valid ? value : ""}
           disabled={disabled}
           onBlur={onBlur}
           onChange={(event) => event.target.value && onChange(event.target.value)}
-          className="size-full min-w-0 cursor-pointer appearance-none rounded-md bg-transparent pr-8 pl-9 font-medium tabular-nums outline-none disabled:cursor-not-allowed"
         >
           {!valid && <option value="">--:--</option>}
           {valid && !listed && <option value={value}>{formatClockTime(value, format)}</option>}
@@ -84,8 +84,7 @@ export function TimeField({ id, label, value, onChange, onBlur, disabled, classN
               group.times.map((time) => <option key={`${index}-${time.value}`} value={time.value}>{text(time)}</option>)
             ),
           )}
-        </select>
-        <ChevronDownIcon aria-hidden="true" className="pointer-events-none absolute right-2.5 size-4 text-muted-foreground" />
+        </NativeSelect>
       </div>
     );
   }
@@ -104,11 +103,21 @@ export function TimeField({ id, label, value, onChange, onBlur, disabled, classN
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: the parts of one time, shown as one inline field; a fieldset does not lay out that way in every browser
-    <div role="group" aria-label={label} className={cn("flex h-11 w-fit max-w-full items-center gap-1 rounded-md border border-input bg-background px-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 sm:h-9", className)}>
-      <select
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        // One box for the parts of a time. Each part lights up on its own when the keyboard is on it.
+        "flex h-11 w-fit max-w-full items-center rounded-md border border-input bg-background p-0.5 tabular-nums shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-[select:disabled]:opacity-50 sm:h-9 [&_select]:rounded-sm [&_select:focus-visible]:bg-accent",
+        className,
+      )}
+    >
+      <NativeSelect
+        variant="bare"
+        size="sm"
+        className="w-auto"
         id={id}
         aria-label={`${label} ${t("dates.time.hour")}`}
-        className={cn(SELECT_CLASS, "w-[3.25rem]")}
         value={hour}
         disabled={disabled}
         onBlur={onBlur}
@@ -116,11 +125,13 @@ export function TimeField({ id, label, value, onChange, onBlur, disabled, classN
       >
         {!valid && <option value="">--</option>}
         {(format === "12h" ? HOURS_12 : HOURS_24).map((h) => <option key={h} value={h}>{h}</option>)}
-      </select>
-      <span aria-hidden="true" className="text-muted-foreground">:</span>
-      <select
+      </NativeSelect>
+      <span aria-hidden="true" className="px-0.5 text-muted-foreground">:</span>
+      <NativeSelect
+        variant="bare"
+        size="sm"
+        className="w-auto"
         aria-label={`${label} ${t("dates.time.minute")}`}
-        className={cn(SELECT_CLASS, "w-[3.5rem]")}
         value={minute}
         disabled={disabled}
         onBlur={onBlur}
@@ -128,19 +139,24 @@ export function TimeField({ id, label, value, onChange, onBlur, disabled, classN
       >
         {!valid && <option value="">--</option>}
         {MINUTES.map((m) => <option key={m} value={m}>{m}</option>)}
-      </select>
+      </NativeSelect>
       {format === "12h" && (
-        <select
-          aria-label={`${label} ${t("dates.time.period")}`}
-          className={cn(SELECT_CLASS, "w-[4rem] border-l border-border pl-2")}
-          value={period}
-          disabled={disabled}
-          onBlur={onBlur}
-          onChange={(e) => change(hour || "12", minute || "00", e.target.value)}
-        >
-          <option value="AM">AM</option>
-          <option value="PM">PM</option>
-        </select>
+        <>
+          <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border" />
+          <NativeSelect
+            variant="bare"
+            size="sm"
+            className="w-auto"
+            aria-label={`${label} ${t("dates.time.period")}`}
+            value={period}
+            disabled={disabled}
+            onBlur={onBlur}
+            onChange={(e) => change(hour || "12", minute || "00", e.target.value)}
+          >
+            <option value="AM">AM</option>
+            <option value="PM">PM</option>
+          </NativeSelect>
+        </>
       )}
     </div>
   );
