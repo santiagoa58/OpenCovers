@@ -1,5 +1,6 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import { api, type Reservation, type Role, type Service, type Table, type VenueConfig } from "@/lib/api";
+import { api, ApiError, type Reservation, type Role, type Service, type Table, type VenueConfig } from "@/lib/api";
+import { todayIso } from "@/lib/date";
 import type { OnlineBookingUpdate } from "@/lib/online-booking";
 import type { ProfileUpdate } from "@/lib/public-profile";
 import { currentLocale, t, type MessageKey } from "@/i18n";
@@ -37,13 +38,20 @@ export interface ToolCall {
   output: Record<string, unknown> | null;
   approvalId?: string;
   approved?: boolean;
+  errorText?: string;
 }
 
 /**
- * Where a proposed change stands: `draft` (still arriving), `pending` (waiting for the person), `queued` (approved,
- * not yet run), `dismissed`, `applied`, `undone` or `failed`.
+ * What the model is told of a change whose approval was sent and whose answer never came, once the person has moved
+ * on. It also marks the call, so the card says the same. Not shown to the person.
  */
-export type ChangePhase = "draft" | "pending" | "queued" | "dismissed" | "applied" | "undone" | "failed";
+export const OUTCOME_UNKNOWN = "The person approved this change, but its answer was lost. It may or may not have been applied. Look it up before saying or doing anything about it."; // i18n-ok
+
+/**
+ * Where a proposed change stands: `draft` (still arriving), `pending` (waiting for the person), `queued` (approved,
+ * not yet run), `dismissed`, `applied`, `undone`, `failed`, or `unknown` (approved, and its answer was lost).
+ */
+export type ChangePhase = "draft" | "pending" | "queued" | "dismissed" | "applied" | "undone" | "failed" | "unknown";
 
 type Part = UIMessage["parts"][number];
 
@@ -62,6 +70,7 @@ export function toToolCall(part: Part): ToolCall | null {
     output: part.state === "output-available" ? record(part.output) : null,
     approvalId: approval?.id,
     approved: approval?.approved,
+    errorText: part.state === "output-error" ? part.errorText : undefined,
   };
 }
 
@@ -81,7 +90,7 @@ export function changePhase(call: ToolCall): ChangePhase {
       if (call.output?.ok !== true) return "failed";
       return call.output.undone === true ? "undone" : "applied";
     case "output-error":
-      return "failed";
+      return call.errorText === OUTCOME_UNKNOWN ? "unknown" : "failed";
     default:
       return "draft";
   }
@@ -259,6 +268,8 @@ function changedOnes(call: ToolCall): { id: string; previousStatus: string }[] {
   return Array.isArray(changed) ? changed.map(record).map((row) => ({ id: String(row.id ?? ""), previousStatus: String(row.previousStatus ?? "") })) : [];
 }
 export const changedCount = (call: ToolCall): number => changedOnes(call).length;
+/** The reservations of a bulk change that Undo has already put back, when some of them could not be. */
+export const undoneIds = (call: ToolCall): string[] => names(call.output?.undoneIds) ?? [];
 
 /** The reservations of a bulk change the server left as they were. */
 export function refusedOnes(call: ToolCall): { name?: string; code: string }[] {
@@ -291,8 +302,9 @@ export function modifyRows(call: ToolCall, reservation: Reservation, tables: Tab
   }
   const name = text(call.input.guestName);
   if (name && name !== (reservation.guest.name ?? "")) rows.push({ field: "name", before: reservation.guest.name ?? "", after: name });
-  const note = text(call.input.note);
-  if (note !== undefined && note !== (reservation.commentary ?? "")) rows.push({ field: "note", before: reservation.commentary ?? "", after: note });
+  // An empty note is a change too: it clears the one that is there.
+  const { note } = call.input;
+  if (typeof note === "string" && note !== (reservation.commentary ?? "")) rows.push({ field: "note", before: reservation.commentary ?? "", after: note });
   return rows;
 }
 
@@ -356,7 +368,7 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
     case "seatFromWaitlist":
       return Boolean(waitlistEntryIdOf(call));
     case "changeManyReservations":
-      return call.input.action !== "cancel" && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
+      return call.input.action !== "cancel" && changedCount(call) > 0 && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
     case "removeMember":
       return false;
     default:
@@ -379,12 +391,6 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
     else await api.unseatWaitlist(venueId, id);
     return;
   }
-  if (call.name === "changeManyReservations") {
-    const results = await Promise.allSettled(changedOnes(call).map((row) => api.setStatus(venueId, row.id, row.previousStatus)));
-    const failed = results.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
-    return;
-  }
   if (isSetup(call)) {
     await undoSetup(venueId, call);
     return;
@@ -401,8 +407,30 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
     partySize: before.partySize,
     ...(before.tables?.length ? { tables: before.tables } : {}),
     ...(text(call.input.guestName) && before.guest.name ? { guest: { name: before.guest.name } } : {}),
-    ...(text(call.input.note) !== undefined ? { commentary: before.commentary ?? "" } : {}),
+    ...(typeof call.input.note === "string" ? { commentary: before.commentary ?? "" } : {}),
   });
+}
+
+/**
+ * Take a bulk change back, one reservation at a time, and answer the ids that are back. Those an earlier try put back
+ * are left alone, so trying again finishes the rest.
+ */
+export async function undoMany(venueId: string, call: ToolCall): Promise<string[]> {
+  const done = undoneIds(call);
+  const back = await Promise.all(
+    changedOnes(call).map(async ({ id, previousStatus }) => {
+      if (done.includes(id)) return id;
+      try {
+        await api.setStatus(venueId, id, previousStatus);
+        return id;
+      } catch {
+        // The answer may be what was lost, and not the change.
+        const now = await api.getReservation(venueId, id).catch(() => null);
+        return now?.status === previousStatus ? id : null;
+      }
+    }),
+  );
+  return back.filter((id) => id !== null);
 }
 
 /** Put the restaurant back as the server said it was `before`. What the change added is removed. */
@@ -443,37 +471,51 @@ async function undoSetup(venueId: string, call: ToolCall): Promise<void> {
   }
 }
 
+type KnownReservation = (id: string) => Reservation | undefined;
+
 /**
- * Send a held change through the staff API, for when the conversation that would carry its approval is going away.
- * The requests outlive the page.
+ * Send a held change through the staff API, for when the chat cannot carry its approval, and answer what the
+ * assistant's own tool would have answered. The requests outlive the page. `known` is a reservation already read.
  */
-export async function sendFinalChange(venueId: string, call: ToolCall): Promise<void> {
+export async function sendFinalChange(venueId: string, call: ToolCall, known: KnownReservation): Promise<Record<string, unknown>> {
   const keepalive = { keepalive: true };
-  switch (changeKind(call)) {
-    case "cancel":
-      await api.cancelReservation(venueId, reservationIdOf(call) ?? "", keepalive);
-      return;
-    case "cancelMany": {
-      // All at once: a page that is closing has no time to send one after the other.
-      const results = await Promise.allSettled(reservationIdsOf(call).map((id) => api.cancelReservation(venueId, id, keepalive)));
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed) throw failed.reason;
-      return;
+  const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : "transient");
+  try {
+    switch (changeKind(call)) {
+      case "cancel":
+        await api.cancelReservation(venueId, reservationIdOf(call) ?? "", keepalive);
+        return { ok: true };
+      case "cancelMany": {
+        // All at once: a page that is closing has no time to send one after the other.
+        const ids = reservationIdsOf(call);
+        const results = await Promise.allSettled(ids.map((id) => api.cancelReservation(venueId, id, keepalive)));
+        const refused = results.flatMap((result, index) => {
+          const id = ids[index] as string;
+          return result.status === "rejected" ? [{ reservationId: id, guestName: known(id)?.guest.name, code: codeOf(result.reason) }] : [];
+        });
+        const changed = ids.filter((id) => !refused.some((row) => row.reservationId === id)).map((id) => ({ id }));
+        return changed.length > 0 ? { ok: true, changed, refused } : { ok: false, code: refused[0]?.code, refused };
+      }
+      case "waitlistRemove":
+        await api.cancelWaitlist(venueId, text(call.input.entryId) ?? "", keepalive);
+        return { ok: true };
+      case "memberRemove":
+        await api.removeMember(venueId, text(call.input.userId) ?? "", keepalive);
+        return { ok: true };
+      default:
+        throw new Error("not a held change");
     }
-    case "waitlistRemove":
-      await api.cancelWaitlist(venueId, text(call.input.entryId) ?? "", keepalive);
-      return;
-    case "memberRemove":
-      await api.removeMember(venueId, text(call.input.userId) ?? "", keepalive);
-      return;
-    default:
-      throw new Error("not a held change");
+  } catch (error) {
+    return { ok: false, code: codeOf(error) };
   }
 }
 
-/** "Wed, Dec 16" or "mié, 16 dic", in the language of the app. */
+/** "Wed, Dec 16" or "mié, 16 dic", in the language of the app, with the year when it is not this one. */
 export function shortDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   if (!year || !month || !day) return iso;
-  return new Intl.DateTimeFormat(currentLocale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(year, month - 1, day));
+  const otherYear = iso.slice(0, 4) !== todayIso().slice(0, 4);
+  return new Intl.DateTimeFormat(currentLocale(), { weekday: "short", day: "numeric", month: "short", ...(otherYear ? { year: "numeric" } : {}) }).format(
+    new Date(year, month - 1, day),
+  );
 }

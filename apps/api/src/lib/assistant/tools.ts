@@ -76,9 +76,11 @@ export function assistantTools({ api, today }: ToolsContext) {
   }
 
   /** The names of the opening hours the restaurant has now. A reservation keeps the name of hours that were removed. */
-  async function hoursNow(): Promise<Set<string> | null> {
+  async function hoursNow(): Promise<Set<string> | { code: string }> {
     const answer = await api.get("/services");
-    return answer.ok ? new Set(list(record(answer.data).services).map((service) => String(record(service).name ?? ""))) : null;
+    return answer.ok
+      ? new Set(list(record(answer.data).services).map((service) => String(record(service).name ?? "")))
+      : { code: answer.code };
   }
 
   return {
@@ -113,11 +115,13 @@ export function assistantTools({ api, today }: ToolsContext) {
           tableIds(input.tables),
         ]);
         if (!answer.ok) return fail(answer.code);
+        // Without them nothing could be marked, and "none were left behind" would be a guess.
+        if ("code" in hours) return fail(hours.code);
         const statuses: readonly string[] = input.statuses ?? STATUSES.filter((status) => status !== "cancelled");
         const rows = list(record(answer.data).reservations)
           .map((raw) => {
             const row = reservationView(raw, known);
-            return hours && row.service && !hours.has(row.service) ? { ...row, hoursRemoved: true } : row;
+            return row.service && !hours.has(row.service) ? { ...row, hoursRemoved: true } : row;
           })
           .filter(
             (row) =>
@@ -345,7 +349,7 @@ export function assistantTools({ api, today }: ToolsContext) {
       }),
       execute: async ({ action, reservationIds }, { toolCallId }) => {
         const known = await tableCatalog();
-        const changed: (ReservationView & { previousStatus: string })[] = [];
+        const changed: (ReservationView & { previousStatus?: string })[] = [];
         const refused: { reservationId: string; guestName?: string; date?: string; time?: string; code: string }[] = [];
         // One after the other: each takes the locks of its own tables and guest.
         for (const id of new Set(reservationIds)) {
@@ -358,7 +362,11 @@ export function assistantTools({ api, today }: ToolsContext) {
           const was = reservationView(before.data, known);
           const key = `${toolCallId}/${id}`;
           const answer = action === "cancel" ? await api.post(`${path}/cancel`, key) : await api.post(`${path}/status`, key, { status: action });
-          if (answer.ok) changed.push({ ...reservationView(answer.data, known), previousStatus: was.status });
+          if (answer.ok) {
+            const now = reservationView(answer.data, known);
+            // An approval sent again finds the new status already there. What it was before is then not known.
+            changed.push({ ...now, previousStatus: was.status === now.status ? undefined : was.status });
+          }
           else refused.push({ reservationId: id, guestName: was.guestName, date: was.date, time: was.time, code: answer.code });
         }
         const [first] = refused;
@@ -416,9 +424,12 @@ export function assistantTools({ api, today }: ToolsContext) {
 
     removeFromWaitlist: tool({
       description: "Take a waiting party off the waitlist. The person approves it in the app before it is applied.",
-      inputSchema: z.object({ entryId: id.describe("Waitlist entry id, taken from listWaitlist") }),
+      inputSchema: z.object({
+        entryId: id.describe("Waitlist entry id, taken from listWaitlist"),
+        date: date.optional().describe("The day whose waitlist the party is on. Default: today"),
+      }),
       execute: async (input, { toolCallId }) => {
-        const waiting = await api.get("/waitlist");
+        const waiting = await api.get("/waitlist", { date: input.date });
         const entry = waiting.ok ? list(record(waiting.data).entries).find((row) => record(row).id === input.entryId) : undefined;
         const answer = await api.post(`/waitlist/${segment(input.entryId)}/cancel`, toolCallId);
         return answer.ok ? { ok: true as const, entry: entry && waitlistView(entry) } : fail(answer.code);

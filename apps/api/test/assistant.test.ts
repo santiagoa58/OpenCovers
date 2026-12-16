@@ -968,6 +968,11 @@ describe("reading a list of parties", () => {
     expect(JSON.stringify(call?.prompt)).toContain("Ruiz x4 21h T5");
   });
 
+  it("takes a photo larger than the other routes allow", async () => {
+    setAssistantModel(reader(LIST));
+    expect((await read(owner, [file("image/png", "list.png", Buffer.alloc(400 * 1024, 1))])).status).toBe(200);
+  });
+
   it("says a list was not read when there is no party in it, or the answer has another shape", async () => {
     for (const input of [{ rows: [] }, { rows: [{ name: "Ruiz" }] }, { rows: Array.from({ length: MAX_LIST_ROWS + 1 }, () => LIST.rows[0]) }, "no"]) {
       setAssistantModel(reader(input));
@@ -1059,6 +1064,13 @@ describe("finding reservations without being told where", () => {
     expect((await find({ hours: "dinner" })).reservations[0]).not.toHaveProperty("hoursRemoved");
   });
 
+  it("says it could not tell when the opening hours cannot be read", async () => {
+    const api: VenueApi = { ...NO_API, get: async (path) => (path === "/services" ? { ok: false, code: "transient" } : { ok: true, data: {} }) };
+    const { findReservations } = assistantTools({ api, today: DATE });
+    const answer = await findReservations.execute?.({ onlyRemovedHours: true }, { toolCallId: "x", messages: [], context: {} });
+    expect(answer).toEqual({ ok: false, code: "transient" });
+  });
+
   it("narrows by size, time, table and range, in any mix", async () => {
     expect(namesOf(await find({ minPartySize: 3 }))).toEqual(["Lunch Two", "Dinner"]);
     expect(namesOf(await find({ minPartySize: 3, toTime: "16:00" }))).toEqual(["Lunch Two"]);
@@ -1101,6 +1113,17 @@ describe("one change to many reservations", () => {
 });
 
 describe("the setup, by role", () => {
+  /** One call approved twice: the app sends the approval again when the first answer was lost. */
+  const twice = async (tool: string, input: object) => {
+    setAssistantModel(scripted([{ tool, input, id: `call-${crypto.randomUUID()}` }], { text: "ok" }));
+    const asked = await chat(owner, venueId, [userMessage("do it")]);
+    const outputs = [];
+    for (let sent = 0; sent < 2; sent++) {
+      const turn = await chat(owner, venueId, decide(asked.messages, true));
+      outputs.push(toolParts(turn.assistant)[0]?.output as Record<string, unknown>);
+    }
+    return outputs;
+  };
   /** Let the model call one tool, approve it, and answer its result. */
   const run = async (tool: string, input: object, who = owner) => {
     setAssistantModel(scripted([{ tool, input, id: `call-${crypto.randomUUID()}` }], { text: "ok" }));
@@ -1161,6 +1184,42 @@ describe("the setup, by role", () => {
     await book(owner, venueId, { name: "Ana" });
     expect((await run("removeTable", { table: "T1" })).output).toEqual({ ok: false, code: "table_in_use", reservations: 1, nextDate: DATE });
     expect((await run("removeTable", { table: "T5" })).output).toMatchObject({ ok: true, before: { id: "t5", seats: 4 } });
+  });
+
+  it("offers nothing to undo for a table that was already there, and says which limits hours did not have", async () => {
+    const same = await run("saveTable", { name: "T5", seats: 4 });
+    expect(same.output).toMatchObject({ ok: true, now: { id: "t5" } });
+    expect(same.output).not.toHaveProperty("before");
+    const limited = await run("saveOpeningHours", { name: "dinner", maxPartySize: 6 });
+    expect(limited.output).toMatchObject({ before: { minPartySize: null, maxPartySize: null }, now: { minPartySize: null, maxPartySize: 6 } });
+    await send(owner, "POST", `/v1/venues/${venueId}/services`, limited.output.before);
+    expect((await hoursOf())[0]).not.toHaveProperty("maxPartySize");
+  });
+
+  it("answers an approval sent twice as done, and does not make up what was there before", async () => {
+    const waiter = await signUp();
+    await addMembership(db, waiter.id, venueId, "write");
+    const calls: [string, object][] = [
+      ["saveOpeningHours", { name: "brunch", openStart: "10:00", openEnd: "13:00" }],
+      ["saveTable", { table: "T5", seats: 8 }],
+      ["updateBookingRules", { leadTimeMinutes: 45, turnTimes: [{ upTo: 2, minutes: 90 }] }],
+      ["changeMemberRole", { userId: waiter.id, role: "read" }],
+      ["removeOpeningHours", { name: "brunch" }],
+      ["removeTable", { table: "T5" }],
+      ["removeMember", { userId: waiter.id }],
+    ];
+    for (const [tool, input] of calls) {
+      const [first, second] = await twice(tool, input);
+      expect(first, tool).toMatchObject({ ok: true });
+      expect(first, tool).toHaveProperty("before");
+      expect(second, tool).toMatchObject({ ok: true });
+      expect(second, tool).not.toHaveProperty("before");
+    }
+    const seated = await book(owner, venueId, { name: "Ana" });
+    const [first, second] = await twice("changeManyReservations", { action: "seated", reservationIds: [seated] });
+    expect(first?.changed).toMatchObject([{ status: "seated", previousStatus: "booked" }]);
+    expect(second?.changed).toMatchObject([{ status: "seated" }]);
+    expect(JSON.stringify(second)).not.toContain("previousStatus");
   });
 
   it("changes settings, keeps the rest, and never shows a secret or an email address", async () => {

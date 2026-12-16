@@ -20,7 +20,13 @@ export interface AssistantSession {
   held: string[];
   /** Undo on a held change: nothing was sent, and the change waits for a decision again. */
   release: (callId: string) => void;
-  markUndone: (callId: string) => void;
+  /** The held changes that went through the staff API and not the chat, by call id. */
+  sentHere: string[];
+  /** Whether the card of each change has shown all it has to show, and found something to apply. */
+  ready: Record<string, boolean>;
+  reportReady: (callId: string, ready: boolean) => void;
+  /** The change is taken back: all of it, or only the reservations named. */
+  markUndone: (callId: string, only?: string[]) => void;
   /** Send the conversation again, for an approved change whose request did not finish. */
   retry: () => void;
   /** A request is on its way or an answer is arriving. */

@@ -707,8 +707,8 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  listWaitlist: (venueId: string) =>
-    request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist`),
+  listWaitlist: (venueId: string, date?: string) =>
+    request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist${date ? `?date=${encodeURIComponent(date)}` : ""}`),
 
   addWaitlist: (
     venueId: string,

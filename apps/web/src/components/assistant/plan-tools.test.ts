@@ -35,6 +35,7 @@ function setup(answer: (asked: PlanCheck) => Partial<PlanAnswer> = () => ({})) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return {
     api,
+    day,
     call: (name: PlanTool, input: object, closed?: () => boolean) =>
       // Each call names the day of the plan, as the server has the assistant do. A list names its own.
       runPlanTool(name, name === "reportGuestList" ? input : { date: DATE, ...input }, { venueId: "v1", queryClient, closed }),
@@ -101,6 +102,18 @@ describe("the assistant's seating plan tools", () => {
     ];
     for (const [input, code] of refused) expect(await call("editSeatingPlan", input)).toMatchObject({ ok: false, code });
     expect(plan()).toBeUndefined();
+  });
+
+  it("says who has left the day since the plan changed them, and can take them out of the plan", async () => {
+    const { day, call } = setup();
+    await call("editSeatingPlan", { change: [{ partyId: "lee", tables: ["T3"] }] });
+    day.body.reservations = [];
+    expect(await call("readSeatingPlan", {})).toMatchObject({
+      toSettle: 1,
+      changedMeanwhile: [{ partyId: "lee", noLongerThisDay: true }],
+      list: [{ partyId: "lee", noLongerThisDay: true }],
+    });
+    expect(await call("editSeatingPlan", { remove: ["lee"] })).toMatchObject({ ok: true, toSettle: 0, changedMeanwhile: [] });
   });
 
   it("hands over what is wrong with the ways out as changes it can make", async () => {

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { tool } from "ai";
 import { z } from "zod";
 import { BLOCKED_DATES_MAX, MAX_ACTIVE_PER_GUEST_MAX, MAX_ADVANCE_DAYS_MAX } from "../booking-policy";
@@ -7,7 +8,9 @@ import { list, record } from "./views";
 
 /**
  * The tools that set the restaurant up: opening hours, tables, booking rules, online booking, the public profile and
- * the team (ADR-0027). Each write answers with what was there `before`, so the staff app can offer Undo.
+ * the team (ADR-0027). Each write answers with what was there `before`, so the staff app can offer Undo: null for
+ * something new, and nothing at all when the call found things as it wanted them. That is also what an approval sent
+ * again finds after its first answer was lost, and by then nobody knows what was there before.
  *
  * Kept out on purpose, because it would pass through the model's provider: API keys, invitation links and the email
  * account (secrets), and the email addresses of the team. The app shows those on their own screens.
@@ -112,8 +115,20 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 const segment = (value: string) => encodeURIComponent(value);
 const fail = (code: string) => ({ ok: false as const, code });
 
-const hoursFields = ["name", "openStart", "openEnd", "days", "minPartySize", "maxPartySize"];
+/** The API leaves out a party size without a limit. It is said here, or Undo would keep the limit that was added. */
+const hoursView = (value: unknown) => ({
+  minPartySize: null,
+  maxPartySize: null,
+  ...pick(value, ["name", "openStart", "openEnd", "days", "minPartySize", "maxPartySize"]),
+});
 const tableFields = ["id", "name", "seats", "zone", "shape", "posX", "posY", "rotation"];
+
+/** What a write changed. `before` is left out when it changed nothing. */
+function changeOf(before: Record<string, unknown> | null, now: Record<string, unknown>) {
+  return { ok: true as const, ...(isDeepStrictEqual(before, now) ? {} : { before }), now };
+}
+/** What was to be removed is not there: it is what the person wanted, and there is nothing to put back. */
+const alreadyRemoved = { ok: true as const, alreadyRemoved: true as const };
 
 /** The first free place of the plan, row by row, so that new tables do not land on one another (as the app's own form does). */
 function freePlace(taken: Record<string, unknown>[]): { x: number; y: number } {
@@ -152,12 +167,6 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
     return answer.ok ? list(record(answer.data)[key]).map(record) : { code: answer.code };
   }
 
-  async function memberOf(id: string) {
-    const members = await rowsOf("/members", "members");
-    const member = "code" in members ? undefined : members.find((row) => row.userId === id);
-    return member && memberView(member);
-  }
-
   /** Change some of the settings of one route, and answer what those settings were. */
   async function update(path: string, toolCallId: string, input: Record<string, unknown>) {
     const current = await api.get(path);
@@ -166,11 +175,11 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
     const answer = await api.put(path, toolCallId, input);
     if (!answer.ok) return fail(answer.code);
     // Booking lengths are left out of the settings when the restaurant has none of its own.
-    const before = {
-      ...pick(current.data, names),
-      ...(names.includes("turnTimes") ? { turnTimes: list(record(current.data).turnTimes) } : {}),
-    };
-    return { ok: true as const, before, now: pick(answer.data, names) };
+    const settings = (data: unknown) => ({
+      ...pick(data, names),
+      ...(names.includes("turnTimes") ? { turnTimes: list(record(data).turnTimes) } : {}),
+    });
+    return changeOf(settings(current.data), settings(answer.data));
   }
 
   return {
@@ -216,11 +225,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         });
         if (!answer.ok) return fail(answer.code);
         const saved = list(record(answer.data).services).find((row) => record(row).name === (current?.name ?? input.name));
-        return {
-          ok: true as const,
-          before: current ? pick(current, hoursFields) : null,
-          now: pick(saved, hoursFields),
-        };
+        return changeOf(current ? hoursView(current) : null, hoursView(saved));
       },
     }),
 
@@ -232,7 +237,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         const all = await rowsOf("/services", "services");
         if ("code" in all) return fail(all.code);
         const current = all.find((row) => same(String(row.name), name));
-        if (!current) return fail("opening_hours_not_found");
+        if (!current) return alreadyRemoved;
         const answer = await api.delete(`/services/${segment(String(current.name))}`, toolCallId);
         if (!answer.ok) return fail(answer.code);
         const later = await api.get("/reservations/search", {
@@ -243,7 +248,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         const left = later.ok ? list(record(later.data).reservations).filter((row) => record(row).service === current.name).length : undefined;
         return {
           ok: true as const,
-          before: pick(current, hoursFields),
+          before: hoursView(current),
           reservationsStillBooked: left,
         };
       },
@@ -271,16 +276,11 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         if (table !== undefined && !current) return fail("table_not_found");
         if (!current) {
           const twin = all.find((row) => same(String(row.name), input.name ?? ""));
-          // The same approval sent twice finds the table it added. Any other table of that name is another one.
+          // A table just like the one asked for may be the one this approval added the first time it was sent, or one
+          // that was always there. Either way there is nothing left to add, and Undo must not take it away.
           if (twin) {
-            const added = Object.entries(input).every(([name, value]) => value === undefined || twin[name] === value);
-            return added
-              ? {
-                  ok: true as const,
-                  before: null,
-                  now: pick(twin, tableFields),
-                }
-              : fail("table_name_taken");
+            const alike = Object.entries(input).every(([name, value]) => value === undefined || twin[name] === value);
+            return alike ? { ok: true as const, now: pick(twin, tableFields) } : fail("table_name_taken");
           }
         }
         const id = current
@@ -302,11 +302,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
             rotation: 0,
           });
         const saved = list(record(answer.data).tables).find((row) => record(row).id === id);
-        return {
-          ok: true as const,
-          before: current ? pick(current, tableFields) : null,
-          now: pick(saved, tableFields),
-        };
+        return changeOf(current ? pick(current, tableFields) : null, pick(saved, tableFields));
       },
     }),
 
@@ -318,7 +314,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         const all = await rowsOf("/tables", "tables");
         if ("code" in all) return fail(all.code);
         const current = all.find((row) => row.id === table) ?? all.find((row) => same(String(row.name), table));
-        if (!current) return fail("table_not_found");
+        if (!current) return alreadyRemoved;
         const answer = await api.delete(`/tables/${segment(String(current.id))}`, toolCallId);
         if (!answer.ok)
           return {
@@ -363,9 +359,13 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
       description: "Change what a member of the team can do. The person approves it in the app before it is applied.",
       inputSchema: z.object({ userId, role }),
       execute: async (input, { toolCallId }) => {
-        const before = await memberOf(input.userId);
+        const members = await rowsOf("/members", "members");
+        if ("code" in members) return fail(members.code);
+        const member = members.find((row) => row.userId === input.userId);
+        if (!member) return fail("member_not_found");
+        const before = memberView(member);
         const answer = await api.patch(`/members/${segment(input.userId)}`, toolCallId, { role: input.role });
-        return answer.ok ? { ok: true as const, before, now: { role: input.role } } : fail(answer.code);
+        return answer.ok ? changeOf(before, { ...before, role: input.role }) : fail(answer.code);
       },
     }),
 
@@ -374,9 +374,12 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         "Take away a member's access to this restaurant. It cannot be undone: they would need a new invitation. The person approves it in the app, which gives them a few seconds to take the approval back.",
       inputSchema: z.object({ userId }),
       execute: async (input, { toolCallId }) => {
-        const before = await memberOf(input.userId);
+        const members = await rowsOf("/members", "members");
+        if ("code" in members) return fail(members.code);
+        const member = members.find((row) => row.userId === input.userId);
+        if (!member) return alreadyRemoved;
         const answer = await api.delete(`/members/${segment(input.userId)}`, toolCallId);
-        return answer.ok ? { ok: true as const, before } : fail(answer.code);
+        return answer.ok ? { ok: true as const, before: memberView(member) } : fail(answer.code);
       },
     }),
   };

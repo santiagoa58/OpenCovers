@@ -165,8 +165,8 @@ app.use("*", createRateLimiter(rateLimitConfigFromEnv()).middleware);
 const bodyTooLarge = (c: Context<AppEnv>) => error(c, "invalid_request");
 app.use("/v1/public/*", bodyLimit({ maxSize: 16 * 1024, onError: bodyTooLarge }));
 const generalBodyLimit = bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge });
-// Only the authenticated assistant chat route accepts a larger body for inline attachments.
-app.use("*", (c, next) => c.req.method === "POST" && /^\/v1\/venues\/[^/]+\/assistant\/chat$/.test(c.req.path) ? next() : generalBodyLimit(c, next));
+// The two assistant routes that take files have a larger limit of their own, set below their authentication.
+app.use("*", (c, next) => c.req.method === "POST" && /^\/v1\/venues\/[^/]+\/assistant\/(chat|guest-list)$/.test(c.req.path) ? next() : generalBodyLimit(c, next));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));

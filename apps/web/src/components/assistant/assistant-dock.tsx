@@ -32,8 +32,8 @@ import { AssistantModelPicker } from "./assistant-model-picker";
 import { useAssistantDraft, type AssistantSubmission } from "./assistant-draft";
 import { AssistantThread } from "./assistant-thread";
 import { isAppTool, runAppTool, showsScreen } from "./app-tools";
-import { changeKind, changePhase, changesOf, isFinal, sendFinalChange, toToolCall, type ToolCall } from "./changes";
-import { heldWords } from "./held";
+import { changeKind, changePhase, changesOf, isFinal, OUTCOME_UNKNOWN, sendFinalChange, toToolCall, type ToolCall } from "./changes";
+import { heldWords, sentWords } from "./held";
 import { AssistantSessionContext, type AssistantSession } from "./session";
 
 /** How much of a long conversation goes back to the server with each message (it reads at most 60). */
@@ -96,11 +96,11 @@ const runningHere = (messages: UIMessage[]): string[] =>
     .map(toToolCall)
     .flatMap((call) => (call && isAppTool(call.name) && call.state === "input-available" ? [call.id] : []));
 
-/** The last step asked for something that runs here, and everything it asked for has its result. */
-function appToolsAnswered({ messages }: { messages: UIMessage[] }): boolean {
+/** The last step asked for something that was done here, and everything it asked for has its result. */
+function answeredHere(messages: UIMessage[], toTell: ReadonlySet<string>): boolean {
   if (!lastAssistantMessageIsCompleteWithToolCalls({ messages })) return false;
   const parts = messages.at(-1)?.parts ?? [];
-  return parts.slice(parts.map((part) => part.type).lastIndexOf("step-start") + 1).some((part) => isToolUIPart(part) && isAppTool(getToolName(part)));
+  return parts.slice(parts.map((part) => part.type).lastIndexOf("step-start") + 1).some((part) => isToolUIPart(part) && (isAppTool(getToolName(part)) || toTell.has(part.toolCallId)));
 }
 
 /** Rewrite the tool calls of a conversation that `change` returns something for. */
@@ -173,6 +173,10 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const maxAttachmentBytes = catalog.data?.maxAttachmentBytes ?? 0;
   const requestSettings = useRef({ model: selectedModel, maxAttachmentBytes });
 
+  // The held changes that were sent through the staff API, and those of them whose answer the model has not been sent.
+  const [sentHere, setSentHere] = useState<string[]>([]);
+  const toTell = useRef(new Set<string>());
+
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
@@ -181,6 +185,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
         prepareSendMessagesRequest: ({ id, messages }) => {
           const { locale, timeFormat } = useUiStore.getState();
           const { model, maxAttachmentBytes } = requestSettings.current;
+          // This request tells it, once, however it ends.
+          toTell.current.clear();
           return { body: { id, messages: recent(messages, maxAttachmentBytes), locale, timeFormat, model } };
         },
       }),
@@ -190,8 +196,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const { messages, status, error, sendMessage, setMessages, stop, clearError, addToolApprovalResponse, addToolOutput } = useChat({
     transport,
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
-    // The same goes for the tools that run here: the answer goes on once each has its result.
-    sendAutomaticallyWhen: (chat) => lastAssistantMessageIsCompleteWithApprovalResponses(chat) || appToolsAnswered(chat),
+    // The same goes for what was done here: the answer goes on once each has its result.
+    sendAutomaticallyWhen: (chat) => lastAssistantMessageIsCompleteWithApprovalResponses(chat) || answeredHere(chat.messages, toTell.current),
     onToolCall: ({ toolCall }) => {
       const { toolName: name, toolCallId, input } = toolCall;
       if (!isAppTool(name)) return;
@@ -242,9 +248,14 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     setBefore((known) => (known[callId] === reservation ? known : { ...known, [callId]: reservation }));
   }, []);
 
-  // The SDK's answer function is a new one on every render; the timers of held changes need the current one.
-  const respond = useRef(addToolApprovalResponse);
-  respond.current = addToolApprovalResponse;
+  const [ready, setReady] = useState<Record<string, boolean>>({});
+  const reportReady = useCallback((callId: string, isReady: boolean) => {
+    setReady((known) => (known[callId] === isReady ? known : { ...known, [callId]: isReady }));
+  }, []);
+
+  // The SDK's functions and the conversation are new ones on every render; the timers of held changes need the current.
+  const chat = useRef({ messages, respond: addToolApprovalResponse, answer: addToolOutput });
+  chat.current = { messages, respond: addToolApprovalResponse, answer: addToolOutput };
 
   // An approved change with no way back waits here for a few seconds before its approval is sent: Undo in that window costs
   // nothing, because nothing has happened on the server. The same window as a cancel made on the screens.
@@ -261,13 +272,43 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     return entry.call;
   }, []);
 
-  /** The window closed (or something flushed it): the approval goes to the server, which makes the change. */
+  /**
+   * Make a held change through the staff API. Its answer goes into the conversation, as if the server had run the
+   * call; `notify` says it on the screen instead, for when the conversation is going away.
+   */
+  const sendDirectly = useCallback(
+    async (callId: string, notify: boolean) => {
+      const call = letGo(callId);
+      if (!call) return;
+      toTell.current.add(callId);
+      setSentHere((ids) => [...ids, callId]);
+      const output = await sendFinalChange(venueId, call, (id) => queryClient.getQueryData<Reservation>(["reservation", venueId, id]));
+      if (notify) {
+        const { ok, words } = sentWords({ ...call, output });
+        if (ok) toast.success(words);
+        else toast.error(words);
+        void refreshVenueData(queryClient, venueId);
+      }
+      if (!gone.current) void chat.current.answer({ tool: call.name, toolCallId: callId, output });
+    },
+    [letGo, queryClient, venueId],
+  );
+
+  /**
+   * The window closed: the change is made now, as its card said. The chat carries the approval, except while another
+   * change of the step still waits for the person: its request would not leave before that one is decided.
+   */
   const commit = useCallback(
     (callId: string) => {
+      const waits = changesOf(chat.current.messages).some((call) => call.id !== callId && changePhase(call) === "pending");
+      if (waits) {
+        void sendDirectly(callId, false);
+        return;
+      }
       const call = letGo(callId);
-      if (call?.approvalId) void respond.current({ id: call.approvalId, approved: true });
+      if (call?.approvalId) void chat.current.respond({ id: call.approvalId, approved: true });
     },
-    [letGo],
+    [letGo, sendDirectly],
   );
   const commitAll = useCallback(() => {
     for (const callId of [...holding.current.keys()]) commit(callId);
@@ -288,7 +329,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
           setHeld((ids) => [...ids, call.id]);
           continue;
         }
-        void respond.current({ id: call.approvalId, approved });
+        void chat.current.respond({ id: call.approvalId, approved });
       }
     },
     [commit],
@@ -323,44 +364,28 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     };
     // When the conversation itself goes away (the page, a new chat, another venue) there is no chat left to carry
     // the approval, so the change the person applied is sent through the staff API instead.
-    const sendDirectly = (): Promise<void> => {
-      const sent: Promise<void>[] = [];
-      for (const [callId, { call, timer }] of holding.current) {
-        if (timer) clearTimeout(timer);
-        toast.dismiss(holdToast(callId));
-        const words = heldWords(call);
-        sent.push(
-          sendFinalChange(venueId, call)
-            .then(() => void toast.success(words.sent))
-            .catch((err) => void toast.error(errorMessage(err, words.failed)))
-            .finally(() => void refreshVenueData(queryClient, venueId)),
-        );
-      }
-      holding.current.clear();
-      return Promise.all(sent).then(() => undefined);
-    };
-    const onPageHide = () => void sendDirectly();
+    const sendAll = (notify: boolean) => Promise.all([...holding.current.keys()].map((callId) => sendDirectly(callId, notify))).then(() => undefined);
+    // The browser may keep the page and show it again: the cards then say what became of each change.
+    const onPageHide = () => void sendAll(false);
     // Signing out ends the session the change needs, so it is sent first, while the person may still send it.
-    const stopWaitingForSignOut = onBeforeSignOut(() => {
-      setHeld([]);
-      return sendDirectly();
-    });
+    const stopWaitingForSignOut = onBeforeSignOut(() => sendAll(true));
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onPageHide);
       stopWaitingForSignOut();
-      void sendDirectly();
+      void sendAll(true);
     };
-  }, [commitAll, queryClient, venueId]);
+  }, [commitAll, sendDirectly]);
 
   const markUndone = useCallback(
-    (callId: string) => {
+    (callId: string, only?: string[]) => {
+      const undone = only ? { undoneIds: only } : { undone: true };
       // The assistant reads this on its next turn, so it does not go on believing the change is in place.
       setMessages((current) =>
         rewriteCalls(current, (part) =>
-          part.toolCallId === callId && part.state === "output-available" ? { ...part, output: { ...(part.output as object), undone: true } } : null,
+          part.toolCallId === callId && part.state === "output-available" ? { ...part, output: { ...(part.output as object), ...undone } } : null,
         ),
       );
     },
@@ -373,10 +398,11 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   }, [clearError, sendMessage]);
 
   const changes = changesOf(messages);
-  const undecided = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id)).length;
+  const pending = changes.filter((call) => changePhase(call) === "pending");
+  const undecided = pending.filter((call) => !held.includes(call.id) && !sentHere.includes(call.id)).length;
   // A call that runs here counts too: its answer goes on by itself, and a message in between would overtake it.
   const here = runningHere(messages);
-  const working = status === "submitted" || status === "streaming" || here.length > 0;
+  const working = status === "submitted" || status === "streaming" || here.length > 0 || pending.some((call) => sentHere.includes(call.id));
 
   const stopAll = () => {
     for (const id of here) stopped.current.add(id);
@@ -394,15 +420,19 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     seen.current = settled;
   }, [settled, queryClient, venueId]);
 
-  /** Send what the person wrote. Changes left undecided are dismissed for them, never applied behind a new request. */
+  /**
+   * Send what the person wrote. Changes left undecided are dismissed for them, never applied behind a new request. One
+   * they approved whose answer never came may be in place, so it is not called dismissed.
+   */
   const sendNow = useCallback(
     (value: AssistantSubmission) => {
       setMessages((current) =>
-        rewriteCalls(current, (part) =>
-          part.state === "approval-requested" || part.state === "approval-responded"
+        rewriteCalls(current, (part) => {
+          if (part.state === "approval-responded" && part.approval.approved) return { ...part, state: "output-error", errorText: OUTCOME_UNKNOWN };
+          return part.state === "approval-requested" || part.state === "approval-responded"
             ? { ...part, state: "output-denied", approval: { ...part.approval, approved: false, reason: MOVED_ON } }
-            : null,
-        ),
+            : null;
+        }),
       );
       void sendMessage(value);
     },
@@ -424,12 +454,11 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     clearError();
     if (holding.current.size > 0) {
       setOutbox(value);
-      // The rest of that step is dismissed, as a new message always does, so the step can be answered.
-      decide(
-        changes.filter((call) => changePhase(call) === "pending" && !holding.current.has(call.id)),
-        false,
-      );
-      commitAll();
+      // The rest of that step is dismissed, as a new message always does, so the step can be answered by the chat.
+      for (const call of pending) {
+        const approved = letGo(call.id) !== undefined;
+        if (call.approvalId) void chat.current.respond({ id: call.approvalId, approved });
+      }
       return;
     }
     sendNow(value);
@@ -437,8 +466,8 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
 
   const today = venueNow(venue.timezone).date;
   const session = useMemo<AssistantSession>(
-    () => ({ venueId, role: venue.role, today, before, remember, decide, held, release, markUndone, retry, working, undecided }),
-    [venueId, venue.role, today, before, remember, decide, held, release, markUndone, retry, working, undecided],
+    () => ({ venueId, role: venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, retry, working, undecided }),
+    [venueId, venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, retry, working, undecided],
   );
 
   if (!open) return null;

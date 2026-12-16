@@ -27,9 +27,12 @@ export function useManyReservations(call: ToolCall) {
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || (a.guest.name ?? "").localeCompare(b.guest.name ?? ""));
   return {
     reservations,
-    loading: results.some((result) => result.isPending),
+    loading: results.some((result) => !result.data && result.isFetching),
     missing: results.filter((result) => result.isError && !result.data).length,
     error: results.find((result) => result.isError && !result.data)?.error,
+    again: () => {
+      for (const result of results) if (!result.data) void result.refetch();
+    },
   };
 }
 
@@ -84,9 +87,14 @@ export function ManyDetails({ call, many }: { call: ToolCall; many: ReturnType<t
         </Button>
       )}
       {missing > 0 && (
-        <FieldMessage className="mt-2">
-          {reservations.length === 0 ? errorMessage(many.error, t("assistant.card.loadManyFailed")) : t("assistant.card.missing", { count: missing })}
-        </FieldMessage>
+        <>
+          <FieldMessage className="mt-2">
+            {reservations.length === 0 ? errorMessage(many.error, t("assistant.card.loadManyFailed")) : t("assistant.card.missing", { count: missing })}
+          </FieldMessage>
+          <Button size="sm" variant="outline" className="mt-2" onClick={many.again}>
+            {t("common.tryAgain")}
+          </Button>
+        </>
       )}
       {cancels && emails && <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.cancelEmails")}</p>}
     </>

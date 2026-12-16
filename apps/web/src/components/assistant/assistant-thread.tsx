@@ -77,7 +77,7 @@ export function AssistantThread({
   onRetry: () => void;
 }) {
   const t = useT();
-  const { decide, working, undecided, held } = useAssistantSession();
+  const { decide, working, undecided, held, sentHere, ready } = useAssistantSession();
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // Follow the conversation only while the person is at its end: scrolling up to read stops the following.
@@ -124,7 +124,7 @@ export function AssistantThread({
   };
 
   const changes = changesOf(messages);
-  const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id));
+  const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id) && !sentHere.includes(call.id));
   const queued = changes.some((call) => changePhase(call) === "queued");
   const last = messages.at(-1);
   const tail = last?.role === "assistant" ? last.parts.at(-1) : undefined;
@@ -213,7 +213,8 @@ export function AssistantThread({
             {t("assistant.review")}
           </Button>
           {waiting.length > 1 && (
-            <Button size="sm" disabled={working} onClick={() => decide(waiting, true)}>
+            // Only once every card has shown what it would do: nothing is applied that the person could not see.
+            <Button size="sm" disabled={working || !waiting.every((call) => ready[call.id])} onClick={() => decide(waiting, true)}>
               {t("assistant.applyAll", { count: waiting.length })}
             </Button>
           )}

@@ -69,4 +69,4 @@ Files: `apps/web/src/lib/{seating-draft,seating-draft-store}.ts`, `apps/web/src/
 - [x] File, photo or text to the model, `reportGuestList` only, zero data retention, review table, failure states.
 
 ### 8. Verify
-- [ ] Full test suite, typecheck, lint; the app driven in a browser at 390 px and desktop, both palettes, both languages; whole-branch review.
+- [x] Full test suite, typecheck, lint; the app driven in a browser at 390 px and desktop, both palettes, both languages; whole-branch review.

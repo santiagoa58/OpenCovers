@@ -1,5 +1,6 @@
 import type { MessageKey, Translate } from "@/i18n";
 import type { Member, Service, Table } from "@/lib/api";
+import { shiftIso } from "@/lib/date";
 import { formatDays } from "@/lib/weekdays";
 import { changeKind, record, shortDate, tableId, text, type ToolCall } from "./changes";
 
@@ -27,7 +28,11 @@ export interface SetupRow {
 export interface SetupChange {
   /** The opening hours, the table or the person it is about. Settings have none. */
   subject?: string;
+  /** The person a change to the team is about, as the team has them now. */
+  member?: Member;
   rows: SetupRow[];
+  /** Why it cannot be applied as things are now. */
+  blocked?: MessageKey;
 }
 
 interface Words {
@@ -141,19 +146,42 @@ function changedRows(fields: Fields, sent: Record<string, unknown>, current: obj
 
 type Dates = { from: string; to: string };
 
+/** The same days as few ranges, in order: ranges that touch or overlap become one. */
+function joined(ranges: Dates[]): Dates[] {
+  const out: Dates[] = [];
+  for (const { from, to } of [...ranges].sort((a, b) => a.from.localeCompare(b.from))) {
+    const last = out.at(-1);
+    if (!last || from > shiftIso(last.to, 1)) out.push({ from, to });
+    else if (to > last.to) last.to = to;
+  }
+  return out;
+}
+
+/** The days of `ranges` that are in none of `taken`. */
+function without(ranges: Dates[], taken: Dates[]): Dates[] {
+  let left = joined(ranges);
+  for (const cut of joined(taken)) {
+    left = left.flatMap((range) => {
+      if (cut.to < range.from || cut.from > range.to) return [range];
+      const before = { from: range.from, to: shiftIso(cut.from, -1) };
+      const after = { from: shiftIso(cut.to, 1), to: range.to };
+      return [before, after].filter((part) => part.from <= part.to);
+    });
+  }
+  return left;
+}
+
 /** Closed dates are sent as the whole list, so the card says only which days close and which open again. */
 function closedDates(sent: unknown, current: object | undefined, { t }: Words): SetupRow[] {
   if (!Array.isArray(sent)) return [];
-  const key = ({ from, to }: Dates) => `${from}:${to}`;
   const after = sent as Dates[];
   const before = (record(current).blockedDates as Dates[] | undefined) ?? [];
-  const missing = (from: Dates[], other: Dates[]) => from.filter((range) => !other.some((one) => key(one) === key(range)));
   const say = (ranges: Dates[]) =>
     ranges
       .map(({ from, to }) => (from === to ? shortDate(from) : t("setup.policy.blockedRange", { from: shortDate(from), to: shortDate(to) })))
       .join("; ");
-  const closing = missing(after, before);
-  const opening = missing(before, after);
+  const closing = without(after, before);
+  const opening = without(before, after);
   return [
     ...(closing.length ? [{ label: t("assistant.field.closes"), after: say(closing) }] : []),
     ...(opening.length ? [{ label: t("assistant.field.opensAgain"), after: say(opening) }] : []),
@@ -170,16 +198,26 @@ export function setupChange(call: ToolCall, now: SetupNow, words: Words): SetupC
       const name = text(input.name) ?? "";
       const current = now.services?.find((service) => sameName(service.name, name));
       const sent = call.name === "removeOpeningHours" ? {} : current ? input : { ...input, days: input.days ?? null };
-      return { subject: current?.name ?? name, rows: changedRows(HOURS, sent, current, words) };
+      const removes = call.name === "removeOpeningHours";
+      const incomplete = !removes && !current && !(input.openStart && input.openEnd);
+      return {
+        subject: current?.name ?? name,
+        rows: changedRows(HOURS, sent, current, words),
+        blocked: removes && !current ? "assistant.refused.hoursNotFound" : incomplete ? "assistant.refused.bothTimes" : undefined,
+      };
     }
     case "tableSave":
     case "tableRemove": {
       const asked = text(input.table);
-      const current = asked && now.tables?.find((table) => table.id === tableId(asked, now.tables ?? []));
-      const subject = (current && current.name) || asked || text(input.name);
+      const current = asked ? now.tables?.find((table) => table.id === tableId(asked, now.tables ?? [])) : undefined;
+      const subject = current?.name || asked || text(input.name);
+      if (asked && !current) return { subject, rows: [], blocked: "assistant.refused.tableNotFound" };
       if (call.name === "removeTable") return { subject, rows: [] };
+      if (!asked && now.tables?.some((table) => sameName(table.name, text(input.name) ?? ""))) {
+        return { subject, rows: [], blocked: "assistant.refused.tableNameTaken" };
+      }
       const { name, ...rest } = input;
-      return { subject, rows: changedRows(TABLE, current ? { name, ...rest } : rest, current || undefined, words) };
+      return { subject, rows: changedRows(TABLE, current ? { name, ...rest } : rest, current, words) };
     }
     case "bookingRules":
       return { rows: [...closedDates(input.blockedDates, now.settings, words), ...changedRows(RULES, input, now.settings, words)] };
@@ -190,7 +228,8 @@ export function setupChange(call: ToolCall, now: SetupNow, words: Words): SetupC
     case "memberRole":
     case "memberRemove": {
       const member = now.members?.find((one) => one.userId === input.userId);
-      return { subject: member?.name, rows: changedRows({ role: ["assistant.field.role", role] }, input, member, words) };
+      if (!member) return { rows: [], blocked: "errors.api.member_not_found" };
+      return { subject: member.name, member, rows: changedRows({ role: ["assistant.field.role", role] }, input, member, words) };
     }
     default:
       return { rows: [] };

@@ -35,7 +35,7 @@ import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT, type MessageKey } from "@/i18n";
 import { FieldMessage } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
-import { api, type Reservation, type Table } from "@/lib/api";
+import { api, type Reservation, type Table, type WaitlistEntry } from "@/lib/api";
 import { refreshVenueData } from "@/lib/assistant-api";
 import { undoWindow } from "@/lib/deferred";
 import { apiErrorText, errorMessage, isApiError } from "@/lib/error-message";
@@ -61,6 +61,8 @@ import {
   tableNames,
   text,
   undoChange,
+  undoMany,
+  undoneIds,
   type ChangeKind,
   type ModifyRow,
   type ToolCall,
@@ -134,7 +136,6 @@ const FINAL_NOTE: Partial<Record<ChangeKind, MessageKey>> = {
 /** The answers of the assistant's own tools that are not codes of the API. */
 const REFUSED: Record<string, MessageKey> = {
   opening_hours_need_both_times: "assistant.refused.bothTimes",
-  opening_hours_not_found: "assistant.refused.hoursNotFound",
   table_not_found: "assistant.refused.tableNotFound",
   table_name_taken: "assistant.refused.tableNameTaken",
 };
@@ -145,16 +146,16 @@ const REFUSED: Record<string, MessageKey> = {
  * while the engine can still take the change back, Undo.
  */
 export function ChangeCard({ call }: { call: ToolCall }) {
-  const { held } = useAssistantSession();
+  const { held, sentHere } = useAssistantSession();
   const phase = changePhase(call);
   if (phase === "draft") return null;
-  if (phase !== "pending") return <Outcome call={call} />;
+  if (phase !== "pending" || sentHere.includes(call.id)) return <Outcome call={call} />;
   return held.includes(call.id) ? <Holding call={call} /> : <Preview call={call} />;
 }
 
 function Preview({ call }: { call: ToolCall }) {
   const t = useT();
-  const { venueId, remember, decide, working } = useAssistantSession();
+  const { venueId, remember, reportReady, decide, working } = useAssistantSession();
   const kind = changeKind(call);
   const Icon = KIND_ICON[kind];
   const destructive = isRemoval(kind);
@@ -172,11 +173,23 @@ function Preview({ call }: { call: ToolCall }) {
     if (reservation.data) remember(call.id, reservation.data);
   }, [call.id, reservation.data, remember]);
 
-  const error = setup.error ?? (reservationId && !reservation.data ? reservation.error : null);
+  const onWaitlist = kind === "waitlistSeat" || kind === "waitlistRemove";
+  const waitlist = useWaitlist(onWaitlist ? venueId : null, text(call.input.date));
+  const entry = waitlist.data?.entries.find((item) => item.id === text(call.input.entryId));
+
+  const read = reservationId ? reservation : onWaitlist ? waitlist : null;
+  const error = setup.error ?? (read && !read.data && !read.isFetching ? read.error : null);
   const missing = Boolean(error);
-  const waiting = !missing && (!setup.ready || (Boolean(reservationId) && reservation.isPending));
+  const waiting = !missing && (!setup.ready || (read !== null && (!read.data || (onWaitlist && !entry && read.isFetching))));
+  const blocked = setup.blocked ?? (onWaitlist && !waiting && !entry ? "assistant.refused.notOnWaitlist" : undefined);
   const bulk = call.name === "changeManyReservations";
-  const nothingToDo = setup.changesNothing || (bulk && (many.loading || many.reservations.length === 0));
+  const edits = kind === "modify" || kind === "move";
+  const nothingToDo =
+    setup.changesNothing ||
+    (bulk && (many.loading || many.missing > 0 || many.reservations.length === 0)) ||
+    (edits && reservation.data !== undefined && modifyRows(call, reservation.data, tables).length === 0);
+  const ready = !waiting && !missing && !blocked && !nothingToDo;
+  useEffect(() => reportReady(call.id, ready), [call.id, ready, reportReady]);
   const headingId = `assistant-change-${call.id}`;
 
   return (
@@ -221,17 +234,23 @@ function Preview({ call }: { call: ToolCall }) {
             {isSetup(call) ? t("common.loading") : t("assistant.card.loading")}
           </p>
         ) : missing ? (
-          <FieldMessage>
-            {errorMessage(error, isSetup(call) ? t("assistant.card.loadSetupFailed") : t("assistant.card.loadFailed"))}
-          </FieldMessage>
+          <>
+            <FieldMessage>
+              {errorMessage(error, t(isSetup(call) ? "assistant.card.loadSetupFailed" : onWaitlist ? "assistant.card.loadWaitlistFailed" : "assistant.card.loadFailed"))}
+            </FieldMessage>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => (read ? void read.refetch() : setup.again())}>
+              {t("common.tryAgain")}
+            </Button>
+          </>
         ) : isSetup(call) ? (
           <SetupDetails call={call} change={setup} />
         ) : bulk ? (
           <ManyDetails call={call} many={many} />
         ) : (
-          <Details call={call} kind={kind} reservation={reservation.data} tables={tables} />
+          !blocked && <Details call={call} kind={kind} reservation={reservation.data} entry={entry} tables={tables} />
         )}
-        {isFinal(kind) && !waiting && !missing && <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.cancelNote")}</p>}
+        {blocked && <FieldMessage className={setup.subject && "mt-2"}>{t(blocked)}</FieldMessage>}
+        {isFinal(kind) && !waiting && !missing && !blocked && <p className="mt-2 text-xs text-muted-foreground">{t("assistant.card.cancelNote")}</p>}
       </div>
 
       <div className="grid grid-cols-2 gap-2 border-t bg-muted/40 px-3.5 py-2.5 sm:flex sm:justify-end">
@@ -241,7 +260,7 @@ function Preview({ call }: { call: ToolCall }) {
         <Button
           variant={destructive ? "destructive" : "default"}
           size="sm"
-          disabled={working || waiting || missing || nothingToDo}
+          disabled={working || !ready}
           onClick={() => decide([call], true)}
         >
           {t("assistant.apply")}
@@ -251,11 +270,18 @@ function Preview({ call }: { call: ToolCall }) {
   );
 }
 
-function Details({ call, kind, reservation, tables }: { call: ToolCall; kind: ChangeKind; reservation?: Reservation; tables: Table[] }) {
+interface DetailsProps {
+  call: ToolCall;
+  kind: ChangeKind;
+  reservation?: Reservation;
+  entry?: WaitlistEntry;
+  tables: Table[];
+}
+
+function Details({ call, kind, reservation, entry, tables }: DetailsProps) {
   const t = useT();
   const time = useTimeDisplay();
-  const { venueId, today } = useAssistantSession();
-  const waitlist = useWaitlist(kind === "waitlistSeat" || kind === "waitlistRemove" ? venueId : null);
+  const { today } = useAssistantSession();
   const auto = <span className="text-muted-foreground">{t("assistant.value.autoTables")}</span>;
   const picked = names(call.input.tables);
   const guest = text(call.input.guestName) ?? <span className="text-muted-foreground">{t("assistant.value.unnamed")}</span>;
@@ -290,14 +316,14 @@ function Details({ call, kind, reservation, tables }: { call: ToolCall; kind: Ch
     );
   }
 
-  if (kind === "waitlistSeat" || kind === "waitlistRemove") {
-    const entry = waitlist.data?.entries.find((item) => item.id === text(call.input.entryId));
+  if (entry) {
     return (
       <dl className="space-y-1.5">
         <Row label={t("assistant.field.guest")}>
-          {entry?.guestName || <span className="text-muted-foreground">{t("assistant.value.unnamed")}</span>}
+          {entry.guestName || <span className="text-muted-foreground">{t("assistant.value.unnamed")}</span>}
         </Row>
-        {entry && <Row label={t("assistant.field.party")}>{t("common.guests", { count: entry.partySize })}</Row>}
+        {entry.date && entry.date !== today && <Row label={t("assistant.field.date")}>{shortDate(entry.date)}</Row>}
+        <Row label={t("assistant.field.party")}>{t("common.guests", { count: entry.partySize })}</Row>
         {kind === "waitlistSeat" && <Row label={t("assistant.field.tables")}>{auto}</Row>}
       </dl>
     );
@@ -398,8 +424,11 @@ function Outcome({ call }: { call: ToolCall }) {
   const tables = useTables(venueId).data?.tables ?? [];
   const [undoing, setUndoing] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
-  const phase = changePhase(call);
+  const told = changePhase(call);
+  // Sent through the staff API, and its answer is on the way.
+  const phase = told === "pending" ? "queued" : told;
   const kind = changeKind(call);
+  const back = undoneIds(call).length;
   const snapshot = before[call.id];
   const result = resultReservation(call);
   const setup = useSetupChange(call);
@@ -449,6 +478,7 @@ function Outcome({ call }: { call: ToolCall }) {
 
   /** What the person should know about a change that is in place, when there is something. */
   const afterwards = (): string | undefined => {
+    if (back > 0) return t("assistant.undoSome", { done: back, total: changedCount(call) });
     const refused = refusedOnes(call);
     if (refused.length > 0) {
       const named = [...new Set(refused.map((row) => row.name ?? t("assistant.value.unnamed")))].join(", ");
@@ -474,8 +504,14 @@ function Outcome({ call }: { call: ToolCall }) {
     setUndoing(true);
     setUndoError(null);
     try {
-      await undoChange(venueId, call, snapshot);
-      markUndone(call.id);
+      if (call.name === "changeManyReservations") {
+        const ids = await undoMany(venueId, call);
+        markUndone(call.id, ids.length < changedCount(call) ? ids : undefined);
+        if (ids.length === 0) setUndoError(t("assistant.undoFailed"));
+      } else {
+        await undoChange(venueId, call, snapshot);
+        markUndone(call.id);
+      }
     } catch (err) {
       const tooLate = kind === "waitlistSeat" && isApiError(err, "invalid_transition");
       setUndoError(tooLate ? t("waitlist.unseatTooLate") : errorMessage(err, t("assistant.undoFailed")));
@@ -514,6 +550,19 @@ function Outcome({ call }: { call: ToolCall }) {
         title={title}
         who={who}
         note={working ? undefined : undecided > 0 ? t("assistant.card.queued") : t("assistant.card.queuedWithHold")}
+      />
+    );
+  }
+
+  if (phase === "unknown") {
+    return (
+      <ChangeRecord
+        tone="warning"
+        icon={CircleSlashIcon}
+        status={t("assistant.status.notFinished")}
+        title={title}
+        who={who}
+        note={t("assistant.card.outcomeUnknown")}
       />
     );
   }

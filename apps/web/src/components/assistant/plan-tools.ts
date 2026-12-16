@@ -107,6 +107,9 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
   const words = wordsFor(rows, day.tables);
   const tableName = (id: string) => day.tables.find((table) => table.id === id)?.name ?? id;
   const present = rows.filter((row) => row.elsewhere !== "gone");
+  // As on the worksheet: what a colleague changed is told from the day itself, which also knows who has left it.
+  const elsewhere = rows.flatMap((row) => (row.elsewhere ? [{ ...row, elsewhere: row.elsewhere }] : []));
+  const problems = answer.problems.filter((problem) => problem.kind !== "reservation_changed");
   return {
     ok: true as const,
     date,
@@ -114,8 +117,14 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
     guests: present.reduce((sum, row) => sum + row.partySize, 0),
     changes: changedRows(rows).length,
     seatFirst,
-    toSettle: answer.problems.length,
-    problems: answer.problems.map((problem) => {
+    toSettle: problems.length + elsewhere.length,
+    changedMeanwhile: elsewhere.map((row) => ({
+      partyId: row.ref,
+      name: words.name(row.ref),
+      noLongerThisDay: row.elsewhere === "gone",
+      detail: t(`seating.elsewhere.${row.elsewhere}`),
+    })),
+    problems: problems.map((problem) => {
       const refs = problem.parties.map(refOf);
       return {
         kind: problem.kind,
@@ -145,6 +154,7 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
             keptAtTable: row.pinned || undefined,
             seated: row.seated || undefined,
             isNew: !row.stored || undefined,
+            noLongerThisDay: row.elsewhere === "gone" || undefined,
             changed: row.changed.length ? row.changed : undefined,
           })),
         }
@@ -174,7 +184,7 @@ function edited(plan: Plan, input: EditInput, day: Day): Plan {
   };
   for (const ref of input.remove ?? []) {
     const row = rowOf(ref);
-    if (row.stored) throw new Refused("booked_party_cannot_be_removed", row.name);
+    if (row.stored && row.elsewhere !== "gone") throw new Refused("booked_party_cannot_be_removed", row.name);
     next = resetParty(next, ref);
   }
   for (const { partyId, tables, time, guests, stayMinutes, keepAtTable } of input.change ?? []) {

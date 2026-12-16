@@ -88,7 +88,7 @@ export const planTools = {
         )
         .max(500)
         .optional(),
-      remove: z.array(partyId).max(MAX_LIST_ROWS).optional().describe("Parties the plan added that should leave it again. Not for booked reservations"),
+      remove: z.array(partyId).max(MAX_LIST_ROWS).optional().describe("Parties to take out of the plan: ones the plan added, and ones marked `noLongerThisDay`. Not for other booked reservations"),
     }),
   }),
   suggestSeatingPlan: tool({
