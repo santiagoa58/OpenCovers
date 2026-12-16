@@ -48,7 +48,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - A change to the contract needs `docs/contract/openapi.yaml`, `docs/contract/conformance.md` and `conformance-status.md` updated together.
 - Decisions that change architecture, contract or security go in `docs/adr/` (start from `TEMPLATE.md`).
 - TypeScript strict, ESM (`"type": "module"`). LF line endings (`.gitattributes`), 2-space indent (`.editorconfig`).
-- Public docs (README, CONTRIBUTING, contract) are in English. The staff app speaks English and Spanish: every visible string lives in `apps/web/src/i18n/catalog/` in both.
+- Public docs (README, CONTRIBUTING, contract) are in English. The staff app speaks English and Spanish: every visible string lives in `apps/web/src/i18n/catalog/` in both. Read `apps/web/src/i18n/README.md` before writing one: it holds the style and the words to use.
 - The staff app is phone-first: check a new screen at 390 px wide, in the light and the dark palette, before it ships.
 
 ## External services

@@ -12,11 +12,15 @@ import { cn } from "cn";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
-import { ATTACHMENT_REFUSED, chatErrorCode } from "@/lib/assistant-api";
+import { ATTACHMENT_REFUSED, chatErrorCode, FILE_KEPT } from "@/lib/assistant-api";
 import { apiErrorText } from "@/lib/error-message";
+import { readUrlParam } from "@/lib/url-state";
+import { useAssistantStore } from "@/stores/assistant-store";
 import { ChangeCard } from "./change-card";
 import { changePhase, changesOf, isWrite, shortDate, text, toToolCall, type ToolCall } from "./changes";
+import { isPlanTool } from "./plan-tools";
 import { useAssistantSession } from "./session";
+import { useBeside } from "./assistant-panel";
 import { AssistantComposer } from "./assistant-composer";
 import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
 
@@ -35,6 +39,11 @@ const ACTIVITY: Record<string, MessageKey> = {
   listTables: "assistant.activity.listTables",
   listServices: "assistant.activity.listServices",
   listWaitlist: "assistant.activity.listWaitlist",
+  openSeatingPlan: "assistant.activity.openSeatingPlan",
+  readSeatingPlan: "assistant.activity.readSeatingPlan",
+  editSeatingPlan: "assistant.activity.editSeatingPlan",
+  suggestSeatingPlan: "assistant.activity.suggestSeatingPlan",
+  reportGuestList: "assistant.activity.reportGuestList",
 };
 
 /** The conversation: what was said, what the assistant looked up, the changes it proposes, and the box to write in. */
@@ -149,6 +158,8 @@ export function AssistantThread({
               <InlineAlert>
                 {chatErrorCode(error) === ATTACHMENT_REFUSED
                   ? t("assistant.error.attachment")
+                  : chatErrorCode(error) === FILE_KEPT
+                    ? chatErrorText(error, t("assistant.error.generic"))
                   : unreadFiles.length === 1 && unreadFiles[0]
                     ? t("assistant.error.fileUnreadable", { name: unreadFiles[0] })
                     : t("assistant.error.filesUnreadable")}
@@ -272,11 +283,15 @@ function Said({ text: value, files = [], waiting = false }: { text: string; file
 }
 
 function Message({ message, live }: { message: UIMessage; live: boolean }) {
+  const t = useT();
+  const beside = useBeside();
+  const setOpen = useAssistantStore((state) => state.setOpen);
   if (message.role === "user") return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} />;
   if (message.role !== "assistant") return null;
 
   // Lookups that follow each other read as one short list, not as separate blocks.
   const blocks: ReactNode[] = [];
+  const planned = message.parts.map(toToolCall).some((call) => call !== null && isPlanTool(call.name) && call.output?.ok === true);
   let lookups: ToolCall[] = [];
   const flush = (key: string) => {
     if (lookups.length === 0) return;
@@ -302,6 +317,14 @@ function Message({ message, live }: { message: UIMessage; live: boolean }) {
     else if (part.type === "text" && part.text.trim()) blocks.push(<Prose key={key} text={part.text} />);
   });
   flush(`${message.id}-lookups`);
+  // The worksheet is behind the panel on a phone or a tablet, so the answer about it carries the way there.
+  if (planned && !live && !beside && readUrlParam("plan")) {
+    blocks.push(
+      <Button key="plan" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setOpen(false)}>
+        {t("assistant.showPlan")}
+      </Button>,
+    );
+  }
 
   return blocks.length > 0 ? <div className="space-y-2.5">{blocks}</div> : null;
 }
@@ -334,7 +357,7 @@ function Lookup({ call, live }: { call: ToolCall; live: boolean }) {
   if (running && !live) return null;
 
   const label = (): string => {
-    if (failed) return t("assistant.activity.failed");
+    if (failed) return t(isPlanTool(call.name) ? "assistant.activity.planFailed" : "assistant.activity.failed");
     if (call.name === "listReservations") {
       const date = text(call.input.date);
       return !date || date === today ? t("assistant.activity.listReservationsToday") : t("assistant.activity.listReservations", { date: shortDate(date) });

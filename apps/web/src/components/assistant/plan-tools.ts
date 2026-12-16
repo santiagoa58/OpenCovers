@@ -1,0 +1,274 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { dayKey, readDay } from "@/components/seating-plan/use-plan";
+import { readSuggestion } from "@/components/seating-plan/suggestion-dialog";
+import { planWords } from "@/components/seating-plan/words";
+import { t } from "@/i18n";
+import { api, ApiError, type PlanAnswer, type SeatFirst } from "@/lib/api";
+import { todayIso } from "@/lib/date";
+import type { GuestList } from "@/lib/guest-list";
+import {
+  addParties,
+  applyEdits,
+  changedRows,
+  checkRequest,
+  patchParty,
+  planRows,
+  refOf,
+  resetParty,
+  type NewParty,
+  type Plan,
+  type PlanRow,
+} from "@/lib/seating-draft";
+import { formatClockTime } from "@/lib/time-format";
+import { readUrlParam, setUrlParams, validDate } from "@/lib/url-state";
+import { NO_ENTRY, planKey, useSeatingStore } from "@/stores/seating-store";
+import { useUiStore } from "@/stores/ui-store";
+import { tableId } from "./changes";
+
+/**
+ * The assistant's hands on the seating plan. Each tool does what a button of the worksheet does, through the same
+ * functions, on the draft of this device: one call is one step that Undo takes back. Where parties sit and what does
+ * not fit is always the engine's answer. Nothing here applies a plan, and no answer carries a guest's contact.
+ */
+
+export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList"] as const;
+export type PlanTool = (typeof PLAN_TOOLS)[number];
+export const isPlanTool = (name: string): name is PlanTool => (PLAN_TOOLS as readonly string[]).includes(name);
+
+/** The inputs, in the shape the server checked them against (`apps/api/src/lib/assistant/plan-tools.ts`). */
+interface PartyFields {
+  tables?: string[];
+  stayMinutes?: number;
+  keepAtTable?: boolean;
+}
+interface EditInput {
+  add?: ({ name: string; guests: number; time: string; note?: string } & PartyFields)[];
+  change?: ({ partyId: string; time?: string; guests?: number } & PartyFields)[];
+  remove?: string[];
+}
+
+interface Context {
+  venueId: string;
+  queryClient: QueryClient;
+}
+
+/** A call the plan cannot follow. The assistant reads the code and says it in its own words. */
+class Refused extends Error {
+  constructor(
+    readonly code: string,
+    readonly about?: string,
+  ) {
+    super(code);
+  }
+}
+
+const openDate = () => {
+  const date = readUrlParam("plan");
+  return validDate(date) ? date : null;
+};
+
+/** The day's data as the worksheet has it, read again so an answer never rests on an old screen. */
+async function dayOf({ venueId, queryClient }: Context, date: string) {
+  const [day, { tables }, config] = await Promise.all([
+    queryClient.fetchQuery({ queryKey: dayKey(venueId, date), queryFn: () => readDay(venueId, date), staleTime: 0 }),
+    queryClient.fetchQuery({ queryKey: ["tables", venueId], queryFn: () => api.listTables(venueId) }),
+    queryClient.fetchQuery({ queryKey: ["config", venueId], queryFn: () => api.getConfig(venueId) }),
+  ]);
+  const stored = day.reservations.filter((row) => row.date === date);
+  return { tables, rowsOf: (plan: Plan) => planRows(plan, stored, config.turnTimes) };
+}
+type Day = Awaited<ReturnType<typeof dayOf>>;
+
+const entryOf = (venueId: string, date: string) => useSeatingStore.getState().entries[planKey(venueId, date)] ?? NO_ENTRY;
+
+/** A plan that was sent and not answered is settled by the person first. */
+function unlocked(venueId: string, date: string) {
+  const entry = entryOf(venueId, date);
+  if (entry.sent) throw new Refused("plan_sent_and_not_confirmed");
+  return entry;
+}
+
+const wordsFor = (rows: PlanRow[], tables: Day["tables"]) =>
+  planWords(rows, tables, t, (time) => formatClockTime(time, useUiStore.getState().timeFormat));
+
+/** What the plan holds and what is left to settle, as the engine sees it now. */
+async function stateOf({ venueId }: Context, date: string, day: Day, parties: boolean) {
+  const { plan, seatFirst } = entryOf(venueId, date);
+  const rows = day.rowsOf(plan);
+  const answer = await api.checkSeatingPlan(venueId, checkRequest(plan, rows, date, "check", seatFirst));
+  const words = wordsFor(rows, day.tables);
+  const tableName = (id: string) => day.tables.find((table) => table.id === id)?.name ?? id;
+  const present = rows.filter((row) => row.elsewhere !== "gone");
+  return {
+    ok: true as const,
+    date,
+    parties: present.length,
+    guests: present.reduce((sum, row) => sum + row.partySize, 0),
+    changes: changedRows(rows).length,
+    seatFirst,
+    toSettle: answer.problems.length,
+    problems: answer.problems.map((problem) => {
+      const refs = problem.parties.map(refOf);
+      return {
+        kind: problem.kind,
+        parties: refs.map((ref) => ({ partyId: ref, name: words.name(ref), time: rows.find((row) => row.ref === ref)?.time })),
+        detail: words.problem(problem) ?? undefined,
+        waysOut: problem.fixes.map((fix) => ({
+          does: words.fix(fix, refs[0] ?? ""),
+          change: fix.edits.map((edit) => ({
+            partyId: refOf(edit),
+            tables: edit.tables?.map(tableName),
+            time: edit.time,
+            stayMinutes: edit.durationMinutes,
+          })),
+        })),
+      };
+    }),
+    ...(parties
+      ? {
+          list: rows.map((row) => ({
+            partyId: row.ref,
+            name: row.name,
+            time: row.time,
+            guests: row.partySize,
+            tables: row.tables.map(tableName),
+            stayMinutes: row.stay,
+            note: row.note || undefined,
+            keptAtTable: row.pinned || undefined,
+            seated: row.seated || undefined,
+            isNew: !row.stored || undefined,
+            changed: row.changed.length ? row.changed : undefined,
+          })),
+        }
+      : {}),
+  };
+}
+
+function tableIds(values: string[], tables: Day["tables"]): string[] {
+  return [
+    ...new Set(
+      values.map((value) => {
+        const id = tableId(value, tables);
+        if (!tables.some((table) => table.id === id)) throw new Refused("table_not_found", value);
+        return id;
+      }),
+    ),
+  ];
+}
+
+/** The whole call as one step, or none of it. */
+function edited(plan: Plan, input: EditInput, day: Day): Plan {
+  let next = plan;
+  const rowOf = (ref: string) => {
+    const row = day.rowsOf(next).find((one) => one.ref === ref);
+    if (!row) throw new Refused("party_not_found", ref);
+    return row;
+  };
+  for (const ref of input.remove ?? []) {
+    const row = rowOf(ref);
+    if (row.stored) throw new Refused("booked_party_cannot_be_removed", row.name);
+    next = resetParty(next, ref);
+  }
+  for (const { partyId, tables, time, guests, stayMinutes, keepAtTable } of input.change ?? []) {
+    const row = rowOf(partyId);
+    if (row.elsewhere) throw new Refused("changed_by_a_colleague", row.name);
+    if (row.seated && time !== undefined && time !== row.time) throw new Refused("seated_party_keeps_its_time", row.name);
+    next = patchParty(next, row, {
+      ...(tables ? { tables: tableIds(tables, day.tables), pinned: keepAtTable ?? false } : {}),
+      ...(!tables && keepAtTable !== undefined ? { pinned: keepAtTable } : {}),
+      ...(time ? { time } : {}),
+      ...(guests ? { partySize: guests } : {}),
+      ...(stayMinutes ? { stay: stayMinutes } : {}),
+    });
+  }
+  const added = (input.add ?? []).map(({ name, guests, time, note, tables, stayMinutes, keepAtTable }): NewParty => {
+    const ids = tableIds(tables ?? [], day.tables);
+    return {
+      clientId: crypto.randomUUID(),
+      name,
+      ...(note ? { note } : {}),
+      time,
+      partySize: guests,
+      ...(stayMinutes ? { stay: stayMinutes } : {}),
+      tables: ids,
+      ...(keepAtTable && ids.length ? { pinned: true as const } : {}),
+    };
+  });
+  return added.length ? addParties(next, added) : next;
+}
+
+function openable(date: string) {
+  if (date < todayIso()) throw new Refused("day_is_over");
+  if (openDate() !== date) setUrlParams({ plan: date });
+}
+
+function planned(): string {
+  const date = openDate();
+  if (!date) throw new Refused("no_plan_is_open");
+  return date;
+}
+
+async function run(name: PlanTool, input: unknown, context: Context): Promise<object> {
+  const { venueId } = context;
+  const store = useSeatingStore.getState();
+  switch (name) {
+    case "openSeatingPlan": {
+      const { date } = input as { date: string };
+      openable(date);
+      return stateOf(context, date, await dayOf(context, date), false);
+    }
+    case "readSeatingPlan": {
+      const date = planned();
+      return stateOf(context, date, await dayOf(context, date), true);
+    }
+    case "editSeatingPlan": {
+      const date = planned();
+      const day = await dayOf(context, date);
+      unlocked(venueId, date);
+      store.edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
+      return stateOf(context, date, day, false);
+    }
+    case "suggestSeatingPlan": {
+      const date = planned();
+      const { seatFirst } = input as { seatFirst?: SeatFirst };
+      const key = planKey(venueId, date);
+      const day = await dayOf(context, date);
+      const asked = unlocked(venueId, date);
+      const rows = day.rowsOf(asked.plan);
+      const first = seatFirst ?? asked.seatFirst;
+      const answer: PlanAnswer = await api.checkSeatingPlan(venueId, checkRequest(asked.plan, rows, date, "suggest", first));
+      // The person went on working meanwhile: this answer is about a plan that is no longer there.
+      if (unlocked(venueId, date).plan !== asked.plan) throw new Refused("plan_changed_meanwhile");
+      const { moves, moved, seated, edits } = readSuggestion(answer, rows);
+      if (first !== asked.seatFirst) store.setSeatFirst(key, first);
+      store.edit(key, (plan) => applyEdits(plan, rows, edits));
+      const words = wordsFor(rows, day.tables);
+      return {
+        ...(await stateOf(context, date, day, false)),
+        moved,
+        newlySeated: seated,
+        moves: moves.map(({ row, tables }) => ({ name: words.name(row.ref), time: row.time, from: words.at(row.tables), to: words.at(tables) })),
+      };
+    }
+    case "reportGuestList": {
+      const { forDate, ...list } = input as GuestList & { forDate?: string };
+      const date = forDate ?? openDate() ?? list.date;
+      if (!date) throw new Refused("which_day");
+      if (list.rows.length === 0) throw new Refused("no_parties_read");
+      unlocked(venueId, date);
+      openable(date);
+      store.showList({ key: planKey(venueId, date), list });
+      return { ok: true, date, shownToThePerson: list.rows.length, addedToThePlan: 0 };
+    }
+  }
+}
+
+/** Run a call and answer it. A refusal is an answer too: the assistant explains it and goes on. */
+export async function runPlanTool(name: PlanTool, input: unknown, context: Context): Promise<object> {
+  try {
+    return await run(name, input, context);
+  } catch (error) {
+    if (error instanceof Refused) return { ok: false, code: error.code, about: error.about };
+    return { ok: false, code: error instanceof ApiError ? error.code : "transient" };
+  }
+}

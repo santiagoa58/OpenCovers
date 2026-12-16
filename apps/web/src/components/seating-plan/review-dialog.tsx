@@ -1,7 +1,7 @@
 import { MailIcon } from "lucide-react";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import { mailedRows } from "@/lib/seating-draft";
 import type { PlanState } from "./use-plan";
@@ -26,10 +26,9 @@ export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanSt
   const namesOf = (rows: typeof changed) => rows.map((row) => words.name(row.ref)).join(", ");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{t("seating.review.title")}</DialogTitle>
-          <DialogDescription>{t("seating.changes", { count: changed.length })}</DialogDescription>
+          <DialogTitle>{t("seating.review.title", { count: changed.length })}</DialogTitle>
         </DialogHeader>
         <dl className="divide-y rounded-xl border text-sm">
           {groups.map(({ key, rows }) => (
@@ -49,13 +48,14 @@ export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanSt
             <p className="text-muted-foreground">{t("seating.review.noEmails")}</p>
           )}
         </div>
-        {fresh && problemCount > 0 && <InlineAlert>{t("seating.review.blocked", { count: problemCount })}</InlineAlert>}
+        {/* A colleague can take a table while this is open. */}
+        {fresh && problemCount > 0 && <InlineAlert>{t("seating.toSettle", { count: problemCount })}</InlineAlert>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t("seating.review.back")}
           </Button>
           <Button type="button" disabled={!fresh || problemCount > 0} onClick={onApply}>
-            {fresh ? t("seating.apply") : t("seating.checking")}
+            {fresh ? t("seating.review") : t("seating.checking")}
           </Button>
         </DialogFooter>
       </DialogContent>

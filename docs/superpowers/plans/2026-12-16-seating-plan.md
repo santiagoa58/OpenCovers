@@ -41,32 +41,32 @@
 
 ### 1. Contract
 Files: `docs/adr/0031-seating-plan.md`, `docs/contract/{openapi.yaml,conformance.md,conformance-status.md}`.
-- [ ] ADR-0031; both routes in OpenAPI; C83 (check and suggestion), C84 (apply), C85 (who is emailed).
+- [x] ADR-0031; both routes in OpenAPI; C83 (check and suggestion), C84 (apply), C85 (who is emailed).
 
 ### 2. Table picking and the check
 Files: `apps/api/src/lib/{table-pick,seating-check,seating-fixes,seating-suggest}.ts`, route in `app.ts`, tests beside `apps/api/test/`.
 Produces: `pickTables(free, size): string[] | null`; `checkSeatingPlan(db, venueId, input): Promise<CheckResult>`; `suggestTables(parties, tables, taken, seatFirst): { tables: Map<string, string[]>; complete: boolean }`.
-- [ ] `pickTables` agrees with the old search on random rooms; a room of 60 tables that cannot seat the party answers at once.
-- [ ] Every problem kind, every fix kind and their order; every fix, once applied, removes its problem.
-- [ ] The suggestion equals brute force on small random days; request order never changes it; pinned and seated parties never move; a party with a valid table keeps one; 60 tables and 300 parties answer in under one second.
+- [x] `pickTables` agrees with the old search on random rooms; a room of 60 tables that cannot seat the party answers at once.
+- [x] Every problem kind, every fix kind and their order; every fix, once applied, removes its problem.
+- [x] The suggestion equals brute force on small random days; request order never changes it; pinned and seated parties never move; a party with a valid table keeps one; 60 tables and 300 parties answer in under one second.
 
 ### 3. Apply and the email rule
 Files: `apps/api/src/lib/{seating-plan,reservations}.ts`, `app.ts`.
 Produces: `applySeatingPlan(...)` returning `changed`, `created`, `cancelled` with versions.
-- [ ] Time, stay, create, cancel, empty tables; all or nothing; repeat returns the same answer; email only by the rule, on the modify route too.
+- [x] Time, stay, create, cancel, empty tables; all or nothing; repeat returns the same answer; email only by the rule, on the modify route too.
 
 ### 4. Worksheet
 Files: `apps/web/src/lib/{seating-draft,seating-draft-store}.ts`, `apps/web/src/components/seating-plan/*`, catalog `seating.ts`.
-- [ ] Draft store (per venue and date; 7 days; past date; sign-out), undo and redo, problems and fixes, party sheet, add party, suggestion preview, review, apply, undo after apply.
+- [x] Draft store (per venue and date; 7 days; past date; sign-out), undo and redo, problems and fixes, party sheet, add party, suggestion preview, review, apply, undo after apply.
 
 ### 5. Timeline and entry points
-- [ ] Table rows against time, drag to another table, phone tab; Plan seating button on floor and agenda; unfinished-plan banner. The old dialog is removed.
+- [x] Table rows against time, drag to another table, phone tab; Plan seating button on floor and agenda; unfinished-plan banner. The old dialog is removed.
 
 ### 6. Assistant client tools
-- [ ] `openSeatingPlan`, `readSeatingPlan`, `editSeatingPlan`, `suggestSeatingPlan`, `reportGuestList`, declared on the server and answered by the app.
+- [x] `openSeatingPlan`, `readSeatingPlan`, `editSeatingPlan`, `suggestSeatingPlan`, `reportGuestList`, declared on the server and answered by the app.
 
 ### 7. Add a list
-- [ ] File, photo or text to the model, `reportGuestList` only, zero data retention, review table, failure states.
+- [x] File, photo or text to the model, `reportGuestList` only, zero data retention, review table, failure states.
 
 ### 8. Verify
 - [ ] Full test suite, typecheck, lint; the app driven in a browser at 390 px and desktop, both palettes, both languages; whole-branch review.

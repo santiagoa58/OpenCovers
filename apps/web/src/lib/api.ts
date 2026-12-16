@@ -1,3 +1,5 @@
+import type { FileUIPart } from "ai";
+import type { GuestList } from "@/lib/guest-list";
 import type { OnlineBooking, OnlineBookingSaved, OnlineBookingUpdate } from "@/lib/online-booking";
 import type { PublicProfile } from "@/lib/public-profile";
 import type { ReservationTraceDto } from "@/lib/reservation-trace";
@@ -644,6 +646,14 @@ export const api = {
       method: "POST",
       headers: { "Idempotency-Key": key },
       body: JSON.stringify(body),
+    }),
+
+  /** What the assistant's model reads in a photo, a file or a text. It writes nothing. */
+  readGuestList: (venueId: string, body: { model?: string; files: FileUIPart[] }, signal?: AbortSignal) =>
+    request<GuestList>(`/v1/venues/${venueId}/assistant/guest-list`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal,
     }),
 
   modifyReservation: (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { DefaultChatTransport, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
+import { DefaultChatTransport, getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from "ai";
 import { PlugZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,6 +13,7 @@ import {
   assistantChatPath,
   ATTACHMENT_REFUSED,
   chatErrorCode,
+  FILE_KEPT,
   FILE_UNREADABLE,
   getAssistantCatalog,
   getAssistantStatus,
@@ -25,11 +26,12 @@ import { errorMessage } from "@/lib/error-message";
 import { onBeforeSignOut } from "@/lib/forget";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
-import { AssistantPanel } from "./assistant-panel";
+import { AssistantPanel, useBeside } from "./assistant-panel";
 import { AssistantModelPicker } from "./assistant-model-picker";
 import { useAssistantDraft, type AssistantSubmission } from "./assistant-draft";
 import { AssistantThread } from "./assistant-thread";
 import { changeKind, changePhase, changesOf, reservationIdOf, type ToolCall } from "./changes";
+import { isPlanTool, runPlanTool } from "./plan-tools";
 import { AssistantSessionContext, type AssistantSession } from "./session";
 
 /** How much of a long conversation goes back to the server with each message (it reads at most 60). */
@@ -83,6 +85,13 @@ function unansweredTurn(messages: UIMessage[]): { message: UIMessage; index: num
 const fileNames = (message: UIMessage | undefined): string[] =>
   (message?.parts ?? []).flatMap((part) => (part.type === "file" ? [part.filename ?? ""] : []));
 
+/** The last step asked for something of the seating plan, and everything it asked for has its result. */
+function planToolsAnswered({ messages }: { messages: UIMessage[] }): boolean {
+  if (!lastAssistantMessageIsCompleteWithToolCalls({ messages })) return false;
+  const parts = messages.at(-1)?.parts ?? [];
+  return parts.slice(parts.map((part) => part.type).lastIndexOf("step-start") + 1).some((part) => isToolUIPart(part) && isPlanTool(getToolName(part)));
+}
+
 /** Rewrite the tool calls of a conversation that `change` returns something for. */
 function rewriteCalls(messages: UIMessage[], change: (part: Extract<UIMessage["parts"][number], { toolCallId: string }>) => object | null): UIMessage[] {
   return messages.map((message) => {
@@ -119,7 +128,11 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const queryClient = useQueryClient();
   const venueId = venue.id;
   const draft = useAssistantDraft();
-  const [selectedModel, setSelectedModel] = useState<string>();
+  const beside = useBeside();
+  const besideRef = useRef(beside);
+  besideRef.current = beside;
+  const selectedModel = useAssistantStore((state) => state.model);
+  const setSelectedModel = useAssistantStore((state) => state.setModel);
   const assistantStatus = useQuery({
     queryKey: ["assistant", venueId],
     queryFn: () => getAssistantStatus(venueId),
@@ -151,10 +164,21 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     [venueId],
   );
 
-  const { messages, status, error, sendMessage, setMessages, stop, clearError, addToolApprovalResponse } = useChat({
+  const { messages, status, error, sendMessage, setMessages, stop, clearError, addToolApprovalResponse, addToolOutput } = useChat({
     transport,
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    // The same goes for the seating plan's tools, which run here: the answer goes on once each has its result.
+    sendAutomaticallyWhen: (chat) => lastAssistantMessageIsCompleteWithApprovalResponses(chat) || planToolsAnswered(chat),
+    onToolCall: ({ toolCall }) => {
+      const { toolName: name, toolCallId, input } = toolCall;
+      if (!isPlanTool(name)) return;
+      // Not waited for: the answer may be given only after the stream that asked has gone on.
+      void runPlanTool(name, input, { venueId, queryClient }).then((output) => {
+        // The list is checked on the worksheet, which the panel covers where it is not beside it.
+        if (name === "reportGuestList" && "ok" in output && output.ok === true && !besideRef.current) setOpen(false);
+        return addToolOutput({ tool: name, toolCallId, output });
+      });
+    },
   });
 
   const needsDocuments = draft.attachments.some(({ part }) => isDocumentType(part.mediaType)) ||
@@ -169,7 +193,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   // the conversation with the message that brought it, unless that message also said something. Its name stays in
   // the notice. Only the turn that failed is touched: a file an earlier answer rests on stays.
   const errorCode = error ? chatErrorCode(error) : null;
-  const fileProblem = errorCode === ATTACHMENT_REFUSED || errorCode === FILE_UNREADABLE;
+  const fileProblem = errorCode === ATTACHMENT_REFUSED || errorCode === FILE_UNREADABLE || errorCode === FILE_KEPT;
   const [dropped, setDropped] = useState<{ error: Error; names: string[] }>();
   useEffect(() => {
     if (!error || !fileProblem || dropped?.error === error) return;

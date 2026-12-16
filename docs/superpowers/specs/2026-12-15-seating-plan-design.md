@@ -1,6 +1,6 @@
 # Seating plan: fit a whole day, with suggestions
 
-Status: approved 2026-12-16, not built yet. Written 2026-12-15. Pull request #15, which it builds on, is merged.
+Status: built 2026-12-16 on `feat/seating-plan`. Written 2026-12-15. Where the build differs, "As built" at the end counts.
 
 ## Intent and why
 
@@ -237,9 +237,10 @@ Tapping a fix changes the plan only, as one undoable step.
 **How a problem looks** (changed while building, after a first version was cluttered). The row says what is
 missing once. The smallest fix is one button; the others wait behind "2 other options". Labels speak from the
 party's side ("Seat at P3"), and name a party only when it is somebody else. A party that only needs a table is
-amber, because it is work to do; red is for what cannot be, such as two parties at one table. The count is in the bar
-at the bottom, and its button is the next thing to do: **Show next** while something is left, **Review and
-apply** when everything fits, **Check again** when an apply was not answered.
+amber, because it is work to do; red is for what cannot be, such as two parties at one table. The bar
+at the bottom says how much is not saved and how many problems are left. **Save changes** is always there and
+waits until they are fixed, with **Show problem** beside it; **Check again** takes their place when saving was not
+answered.
 
 ### Suggest tables
 
@@ -510,3 +511,22 @@ the default (ADR-0027, amended 2026-12-16). The list is plain code and is not re
 15. Contact details on a list are not taken into the plan (they are still in the file the model reads).
 16. The review table stays even though the model answers through a tool: the tool guarantees the shape of
     the answer, not that a photo was read correctly.
+
+## As built
+
+- **Words on screen.** The worksheet uses the words of the rest of the app (`apps/web/src/i18n/README.md`), not those of
+  this document: "Save changes" for Apply, "{count} changes not saved" for the draft, "Visit" for the stay, "No table",
+  and "problem" for a conflict.
+- **The list tool** gives `guests` and `time` as null when the list does not show them, names tables in an array
+  (`tableNames`), and has `forDate` for a day the person asked for. That day comes first, then the open plan's, then
+  the one the list states.
+- **Add a list** has its own route, `POST /v1/venues/{venueId}/assistant/guest-list`, so it needs no chat. It answers
+  with what was read and writes nothing. Pasted text is sent as a text file.
+- **Zero data retention** is asked for in every assistant request that carries a file, the chat's included, because
+  the app cannot know beforehand that a file is a guest list. The gateway grants it only to accounts with a paid plan or
+  bought credits. On any other, a file is refused with a message.
+- **In the check of the list**, a party that is already on the day starts unticked, a table name the restaurant does not
+  have is said and left empty, and a row without guests or a time keeps the list from being added until it is filled in or
+  unticked.
+- **Not tried with a real gateway key**: which file types each model takes, whether each has a provider with zero
+  retention, and how well real lists are read.

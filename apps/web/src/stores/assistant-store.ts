@@ -4,6 +4,9 @@ interface AssistantState {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
+  /** The model picked last, for the chat and for reading a list. Undefined: the server's default. */
+  model: string | undefined;
+  setModel: (model: string) => void;
 }
 
 /**
@@ -14,4 +17,6 @@ export const useAssistantStore = create<AssistantState>()((set) => ({
   open: false,
   setOpen: (open) => set({ open }),
   toggle: () => set((state) => ({ open: !state.open })),
+  model: undefined,
+  setModel: (model) => set({ model }),
 }));

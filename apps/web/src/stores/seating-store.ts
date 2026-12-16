@@ -2,6 +2,7 @@ import { z } from "zod";
 import { create } from "zustand";
 import type { PlanApply, SeatFirst } from "@/lib/api";
 import { todayIso } from "@/lib/date";
+import type { GuestList } from "@/lib/guest-list";
 import { EMPTY_PLAN, isEmptyPlan, planSchema, type Plan } from "@/lib/seating-draft";
 
 /**
@@ -58,12 +59,21 @@ export interface PendingUndo {
   emails: string[];
 }
 
+/** A list the assistant read, waiting for a person to check it. Kept in memory only: it is gone with the page. */
+export interface ReadList {
+  /** The plan it is for (`planKey`). */
+  key: string;
+  list: GuestList;
+}
+
 interface SeatingState {
   entries: Record<string, PlanEntry>;
   /** Local storage refused the last write: the plan is kept only while this page is open. */
   unsaved: boolean;
   undoing: PendingUndo | null;
   askUndo: (undo: PendingUndo | null) => void;
+  list: ReadList | null;
+  showList: (list: ReadList | null) => void;
   /** One undoable step. */
   edit: (key: string, change: (plan: Plan) => Plan) => void;
   undo: (key: string) => void;
@@ -157,6 +167,8 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     unsaved: false,
     undoing: null,
     askUndo: (undoing) => set({ undoing }),
+    list: null,
+    showList: (list) => set({ list }),
     edit: (key, change) =>
       put(key, (entry) => {
         const plan = change(entry.plan);
@@ -198,7 +210,7 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     },
     forget: () => {
       for (const key of storedKeys()) remove(key);
-      set({ entries: {}, unsaved: false, undoing: null });
+      set({ entries: {}, unsaved: false, undoing: null, list: null });
     },
   };
 });

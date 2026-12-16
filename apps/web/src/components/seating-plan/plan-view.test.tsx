@@ -27,7 +27,11 @@ function setup({
   problems = () => [],
   suggest,
   apply = { body: { applied: true, changed: [{ id: "lee", version: 2 }], created: [], cancelled: [] } },
+  assistant = { body: { models: [{ id: "m", name: "M", documents: true }], defaultModel: "m", maxAttachmentBytes: 1_000_000 } },
+  list = { body: { rows: [] } },
 }: {
+  assistant?: MockResponse;
+  list?: MockResponse | (() => MockResponse);
   day?: () => unknown[];
   problems?: (asked: PlanCheck) => PlanProblem[];
   suggest?: { id: string; tables: string[] }[];
@@ -56,6 +60,8 @@ function setup({
       };
     },
     "POST /v1/venues/v1/seating-plan": apply,
+    "GET /v1/venues/v1/assistant/models": assistant,
+    "POST /v1/venues/v1/assistant/guest-list": list,
   });
   renderWithApp(<SeatingPlanView venueId="v1" date={DATE} />);
   return { api, user: userEvent.setup() };
@@ -108,8 +114,9 @@ describe("SeatingPlanView", () => {
     await user.click(lee.getByRole("button", { name: "2 other options" }));
     expect(lee.getByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeInTheDocument();
     expect(lee.getByRole("button", { name: "Change the time to 20:00, at T1" })).toBeInTheDocument();
-    expect(status()).toHaveTextContent("1 without a table");
-    expect(screen.queryByRole("button", { name: "Review and apply" })).toBeNull();
+    expect(status()).toHaveTextContent("Fix 1 problem to save");
+    // How to save is never hidden, and what stands in the way is said beside it.
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
     await user.click(lee.getByRole("button", { name: "Seat at T3" }));
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
@@ -135,9 +142,9 @@ describe("SeatingPlanView", () => {
     expect(await lee.findByText("Shares T1 with Ruiz from 19:30 to 21:00.")).toBeInTheDocument();
     expect(lee.getByRole("button", { name: "Move Ruiz to T3" })).toBeInTheDocument();
     const ruiz = await row("ruiz");
-    expect(ruiz.getByText("Has a conflict")).toBeInTheDocument();
+    expect(ruiz.getByText("Has a problem")).toBeInTheDocument();
     expect(ruiz.queryByText(/Shares/)).toBeNull();
-    expect(status()).toHaveTextContent("1 conflict");
+    expect(status()).toHaveTextContent("Fix 1 problem to save");
   });
 
   it("seats the biggest groups first unless told otherwise, and uses a suggestion as one step", async () => {
@@ -159,7 +166,7 @@ describe("SeatingPlanView", () => {
 
     await user.selectOptions(screen.getByLabelText("Seat first"), "Most parties");
     await user.click(screen.getByRole("button", { name: "Suggest tables" }));
-    await user.click(await screen.findByRole("button", { name: "Use this" }));
+    await user.click(await screen.findByRole("button", { name: "Use these tables" }));
     expect(asked()[1]?.seatFirst).toBe("most_parties");
     expect(status()).toHaveTextContent("2 changes");
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -170,12 +177,12 @@ describe("SeatingPlanView", () => {
     move("lee", ["T3"]);
     const { api, user } = setup();
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
-    await user.click(screen.getByRole("button", { name: "Review and apply" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     const review = within(screen.getByRole("dialog"));
     expect(review.getByText("1 table change")).toBeInTheDocument();
-    expect(review.getByText("No guest gets an email.")).toBeInTheDocument();
-    await user.click(review.getByRole("button", { name: "Apply plan" }));
-    expect(await screen.findByText("Seating plan applied")).toBeInTheDocument();
+    expect(review.getByText("No emails will be sent.")).toBeInTheDocument();
+    await user.click(review.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Seating plan saved")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/seating-plan")[0]?.body).toMatchObject({
       date: DATE,
       changes: [{ id: "lee", expectedVersion: 1, tables: ["T3"] }],
@@ -189,17 +196,17 @@ describe("SeatingPlanView", () => {
     useSeatingStore.getState().edit(KEY, (plan) => ({ ...plan, edits: { lee: { version: 1, time: "20:00" } } }));
     const { user } = setup();
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
-    await user.click(screen.getByRole("button", { name: "Review and apply" }));
-    expect(screen.getByTestId("plan-emails")).toHaveTextContent("1 guest gets an email: Lee");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByTestId("plan-emails")).toHaveTextContent("1 guest will get an email: Lee");
   });
 
   it("keeps the plan and says why when the server refuses it", async () => {
     move("lee", ["T3"]);
     const { user } = setup({ apply: { status: 409, body: { code: "table_unavailable", message: "table_unavailable" } } });
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
-    await user.click(screen.getByRole("button", { name: "Review and apply" }));
-    await user.click(screen.getByRole("button", { name: "Apply plan" }));
-    expect(await screen.findByText("Couldn't apply the plan. Nothing was changed.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Couldn't save the seating plan. Nothing was changed.")).toBeInTheDocument();
     expect(status()).toHaveTextContent("1 change");
   });
 
@@ -213,12 +220,12 @@ describe("SeatingPlanView", () => {
           : { body: { applied: true, changed: [{ id: "lee", version: 2 }], created: [], cancelled: [] } },
     });
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
-    await user.click(screen.getByRole("button", { name: "Review and apply" }));
-    await user.click(screen.getByRole("button", { name: "Apply plan" }));
-    await waitFor(() => expect(status()).toHaveTextContent("Not confirmed"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(status()).toHaveTextContent("May not be saved"));
     expect(screen.getByRole("button", { name: "Add party" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Check again" }));
-    expect(await screen.findByText("Seating plan applied")).toBeInTheDocument();
+    expect(await screen.findByText("Seating plan saved")).toBeInTheDocument();
     const [first, second] = api.calls("POST", "/v1/venues/v1/seating-plan");
     expect(second?.body).toEqual(first?.body);
     expect(second?.headers["Idempotency-Key"]).toBe(first?.headers["Idempotency-Key"]);
@@ -228,8 +235,8 @@ describe("SeatingPlanView", () => {
     move("lee", ["T3"]);
     const { user } = setup({ day: () => [party("lee", "Lee", "19:00", 3, ["T1"], 2)] });
     const lee = await row("lee");
-    expect(lee.getByText("A colleague changed this reservation after you started.")).toBeInTheDocument();
-    await user.click(lee.getByRole("button", { name: "Keep my edit" }));
+    expect(lee.getByText("This reservation changed while you were planning.")).toBeInTheDocument();
+    await user.click(lee.getByRole("button", { name: "Keep my change" }));
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
     expect(useSeatingStore.getState().entries[KEY]?.plan.edits.lee).toMatchObject({ version: 2, tables: ["T3"] });
   });
@@ -246,5 +253,91 @@ describe("SeatingPlanView", () => {
     expect(status()).toHaveTextContent("1 change");
     expect(screen.getByText("Sato", { selector: "li *" })).toBeInTheDocument();
     expect(api.writes().every((call) => call.path.endsWith("/check"))).toBe(true);
+  });
+
+  describe("Add a list", () => {
+    const line = (name: string, guests: number | null, time: string | null, more: object = {}) => ({
+      asWritten: `${name} as written`,
+      name,
+      guests,
+      time,
+      ...more,
+    });
+    async function paste(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole("button", { name: "Add a list" }));
+      await user.type(await screen.findByLabelText("Or paste the list"), "Sato 2 20h");
+      await user.click(screen.getByRole("button", { name: "Read the list" }));
+    }
+
+    it("adds what a person checked, as one step, and writes nothing", async () => {
+      const { api, user } = setup({
+        list: {
+          body: {
+            rows: [
+              line("Sato", 2, "20:00", { tableNames: ["t3"], unsure: ["guests"] }),
+              line("Okafor", null, "20:00", { tableNames: ["T9"] }),
+              line("Lee", 4, "19:00"),
+            ],
+            skipped: ["SATURDAY"],
+          },
+        },
+      });
+      await paste(user);
+      const check = within(await screen.findByRole("dialog", { name: "Check the list" }));
+      expect(api.calls("POST", "/v1/venues/v1/assistant/guest-list")[0]?.body).toEqual({
+        model: "m",
+        files: [{ type: "file", mediaType: "text/plain", filename: "list.txt", url: `data:text/plain;base64,${btoa("Sato 2 20h")}` }],
+      });
+      // Lee is booked at that time already, so that line starts unticked.
+      expect(check.getByText("Already on this day. Tick it to add it again.")).toBeInTheDocument();
+      expect(check.getByText("Hard to read: Guests")).toBeInTheDocument();
+      expect(check.getByText("You have no table called T9.")).toBeInTheDocument();
+      await user.click(check.getByRole("button", { name: "Add 2 parties to the plan" }));
+      expect(check.getByText("Enter the number of guests.")).toBeInTheDocument();
+      expect(status()).toHaveTextContent("No changes");
+
+      const guests = check.getAllByLabelText("Guests")[1] as HTMLElement;
+      expect(guests).toHaveFocus();
+      await user.type(guests, "5");
+      await user.click(check.getByRole("button", { name: "Add 2 parties to the plan" }));
+      const { plan, past } = useSeatingStore.getState().entries[KEY] ?? {};
+      // A table the list names was somebody's choice, so it is kept.
+      expect(plan?.added).toMatchObject([
+        { name: "Sato", partySize: 2, time: "20:00", tables: ["T3"], pinned: true },
+        { name: "Okafor", partySize: 5, tables: [] },
+      ]);
+      expect(past).toHaveLength(1);
+      expect(api.calls("POST", "/v1/venues/v1/seating-plan")).toHaveLength(0);
+    });
+
+    it("says first when the list is for another day, and can plan that one", async () => {
+      const other = shiftIso(DATE, 1);
+      const { user } = setup({ list: { body: { rows: [line("Sato", 2, "20:00")], date: other } } });
+      await paste(user);
+      await user.click(await screen.findByRole("button", { name: "Plan that day instead" }));
+      expect(window.location.search).toBe(`?plan=${other}`);
+      expect(useSeatingStore.getState().list?.key).toBe(planKey("v1", other));
+    });
+
+    it("keeps the text when it could not be read, and offers to add by hand", async () => {
+      const { api, user } = setup({ list: { status: 400, body: { code: "assistant_list_unreadable", message: "x" } } });
+      await paste(user);
+      expect(await screen.findByText("Couldn't read this list")).toBeInTheDocument();
+      expect(screen.getByLabelText("Or paste the list")).toHaveValue("Sato 2 20h");
+      expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: "Add parties one by one" }));
+      expect(screen.getByRole("dialog", { name: "Add party" })).toBeInTheDocument();
+      // Going on by hand does not send the list again.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.calls("POST", "/v1/venues/v1/assistant/guest-list")).toHaveLength(1);
+    });
+
+    it("says why when the assistant is off", async () => {
+      const { user } = setup({ assistant: { status: 503, body: { code: "assistant_unavailable", message: "x" } } });
+      await user.click(await screen.findByRole("button", { name: "Add a list" }));
+      expect(await screen.findByText("Lists can't be read right now")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Read the list" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Add parties one by one" })).toBeInTheDocument();
+    });
   });
 });

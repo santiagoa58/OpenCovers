@@ -1,5 +1,16 @@
 import { useRef, useState } from "react";
-import { CalendarPlusIcon, ChevronDownIcon, LayoutGridIcon, PlusIcon, Redo2Icon, SparklesIcon, Undo2Icon, UsersIcon, XIcon } from "lucide-react";
+import {
+  CalendarPlusIcon,
+  ChevronDownIcon,
+  ClipboardListIcon,
+  LayoutGridIcon,
+  PlusIcon,
+  Redo2Icon,
+  SparklesIcon,
+  Undo2Icon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
 import { cn } from "cn";
 import { AsyncContent } from "@/components/async-content";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -35,9 +46,11 @@ import {
 import { ALL_DAY, groupByService, type ServiceGroup } from "@/lib/seating-services";
 import { formatClockRange } from "@/lib/time-format";
 import { setUrlParams } from "@/lib/url-state";
-import { useSeatingStore } from "@/stores/seating-store";
+import { planKey, useSeatingStore } from "@/stores/seating-store";
 import { useUiStore } from "@/stores/ui-store";
+import { AddListDialog } from "./add-list-dialog";
 import { AddPartyDialog } from "./add-party-dialog";
+import { CheckListDialog } from "./check-list-dialog";
 import { PartyRow } from "./party-row";
 import { PartySheet } from "./party-sheet";
 import { PlanTimeline } from "./plan-timeline";
@@ -63,16 +76,17 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   const nav = useNavigation();
   const state = usePlan(venueId, date);
   const services = useServices(venueId);
-  const { key, entry, rows, problems, elsewhere, waiting, conflicts, changed, fresh } = state;
-  const { edit, undo, redo, discard, setSeatFirst } = useSeatingStore.getState();
+  const { key, entry, rows, problems, waiting, conflicts, changed, fresh } = state;
+  const { edit, undo, redo, discard, setSeatFirst, showList } = useSeatingStore.getState();
   const unsaved = useSeatingStore((store) => store.unsaved);
+  const read = useSeatingStore((store) => store.list);
   const applying = useApplyPlan(venueId, date, state);
   const [pane, setPane] = useState<"parties" | "tables">("parties");
   const [service, setService] = useState(ALL_DAY);
   const [folded, setFolded] = useState<string[]>([]);
   const shownRef = useRef<string | null>(null);
   const [openRef, setOpenRef] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"add" | "review" | "discard" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "list" | "review" | "discard" | null>(null);
   const [suggestion, setSuggestion] = useState<{
     plan: Plan;
     read: Suggestion;
@@ -194,7 +208,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
         <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>
         {unsaved && <InlineAlert tone="warning">{t("seating.unsaved")}</InlineAlert>}
         {unknown && (
-          <InlineAlert className="scroll-mt-24" reveal={entry.sent} title={t("seating.unknown.title")}>
+          <InlineAlert tone="warning" className="scroll-mt-24" reveal={entry.sent} title={t("seating.unknown.title")}>
             {t("seating.unknown.reason")}
           </InlineAlert>
         )}
@@ -216,9 +230,13 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
         )}
 
         <div className="grid grid-cols-2 items-center gap-2 max-2xs:grid-cols-1 @3xl:flex">
-          <Button variant="outline" className="@max-3xl:order-1" disabled={locked} onClick={() => setDialog("add")}>
+          <Button variant="outline" disabled={locked} onClick={() => setDialog("add")}>
             <PlusIcon aria-hidden="true" />
             {t("seating.add")}
+          </Button>
+          <Button variant="outline" disabled={locked} onClick={() => setDialog("list")}>
+            <ClipboardListIcon aria-hidden="true" />
+            {t("seating.list.add")}
           </Button>
           {/* Who goes first is a question of tonight, so it is asked where tables are suggested and not in Settings. */}
           <div className="col-span-full flex flex-wrap items-center justify-between gap-2 @3xl:ml-auto @3xl:flex-nowrap">
@@ -241,7 +259,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
           </div>
           <Button
             variant="secondary"
-            className="@max-3xl:order-1"
+            className="@max-3xl:col-span-full"
             disabled={locked || suggesting || rows.length === 0}
             onClick={() => void suggest()}
           >
@@ -350,18 +368,14 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
         {/* Above the bottom bar of a phone, so the state of the plan and the way out are always in reach. */}
         <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-background/95 p-2 pl-3 shadow-lg backdrop-blur lg:bottom-4">
           <p className="min-w-0 text-sm" role="status" data-testid="plan-status">
-            <span className="font-semibold">{changed.length ? t("seating.changes", { count: changed.length }) : t("seating.noChanges")}</span>
-            {unknown ? (
-              <span className="block text-destructive">{t("seating.unknown.status")}</span>
-            ) : !fresh ? (
-              !state.checkError && <span className="block text-muted-foreground">{t("seating.checking")}</span>
-            ) : (
-              <>
-                {left === 0 && changed.length > 0 && <span className="block text-success">{t("seating.fits")}</span>}
-                {conflicts > 0 && <span className="block text-destructive">{t("seating.conflicts", { count: conflicts })}</span>}
-                {waiting > 0 && <span className="block text-warning">{t("seating.needTable", { count: waiting })}</span>}
-              </>
+            <span className={cn("font-semibold", unknown && "text-warning")}>
+              {unknown ? t("seating.unknown.status") : changed.length ? t("seating.changes", { count: changed.length }) : t("seating.noChanges")}
+            </span>
+            {!unknown && !fresh && !state.checkError && <span className="block text-muted-foreground">{t("seating.checking")}</span>}
+            {!unknown && fresh && left > 0 && (
+              <span className={cn("block", conflicts > 0 ? "text-destructive" : "text-warning")}>{t("seating.toSettle", { count: left })}</span>
             )}
+            {!unknown && fresh && left === 0 && changed.length > 0 && <span className="block text-success">{t("seating.fits")}</span>}
           </p>
           <div className="ml-auto flex items-center gap-1">
             <Button variant="ghost" size="icon" aria-label={t("seating.undo")} disabled={locked || entry.past.length === 0} onClick={() => undo(key)}>
@@ -376,23 +390,30 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
             >
               <Redo2Icon />
             </Button>
-            {/* One thing to do at a time: what is left to settle first, and the review once everything fits. */}
+          </div>
+          {/* Saving is always in sight. While something is left to fix it waits, and the button beside it leads there. */}
+          <div className="flex items-center gap-2 max-sm:basis-full max-sm:*:flex-1">
             {locked ? (
               <Button disabled={applying.sending} onClick={() => void applying.again()}>
                 {applying.sending ? t("seating.applying") : t("seating.unknown.again")}
               </Button>
-            ) : toSettle.length > 0 ? (
-              <Button onClick={showNext}>{t("seating.showNext")}</Button>
             ) : (
-              <Button
-                disabled={changed.length === 0}
-                onClick={() => {
-                  applying.clearFailure();
-                  setDialog("review");
-                }}
-              >
-                {t("seating.review")}
-              </Button>
+              <>
+                {toSettle.length > 0 && (
+                  <Button variant="outline" onClick={showNext}>
+                    {t("seating.showNext")}
+                  </Button>
+                )}
+                <Button
+                  disabled={changed.length === 0 || !fresh || left > 0}
+                  onClick={() => {
+                    applying.clearFailure();
+                    setDialog("review");
+                  }}
+                >
+                  {t("seating.review")}
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -425,6 +446,36 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
           }}
         />
       )}
+      {dialog === "list" && (
+        <AddListDialog
+          venueId={venueId}
+          onClose={() => setDialog(null)}
+          onAddByHand={() => setDialog("add")}
+          onRead={(list) => {
+            setDialog(null);
+            showList({ key, list });
+          }}
+        />
+      )}
+      {/* Opened by Add a list, or by the assistant when it read one in the chat. */}
+      {read?.key === key && !state.pending && !locked && (
+        <CheckListDialog
+          list={read.list}
+          state={state}
+          words={words}
+          venueId={venueId}
+          date={date}
+          onClose={() => showList(null)}
+          onAdd={(parties) => {
+            change((plan) => addParties(plan, parties));
+            showList(null);
+          }}
+          onChangeDay={(day) => {
+            showList({ key: planKey(venueId, day), list: read.list });
+            setUrlParams({ plan: day });
+          }}
+        />
+      )}
       {suggestion && (
         <SuggestionDialog
           suggestion={suggestion.read}
@@ -451,7 +502,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
       )}
       <ConfirmDialog
         open={dialog === "discard"}
-        title={t("seating.discard.title")}
+        title={t("seating.discard.title", { count: Math.max(changed.length, 1) })}
         description={t("seating.discard.description")}
         confirmLabel={t("seating.discard")}
         keepLabel={t("seating.review.back")}

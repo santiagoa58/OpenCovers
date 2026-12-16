@@ -116,6 +116,9 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][],
       if (path === "/v1/venues") return json({ venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] });
       if (path === `/v1/venues/${VENUE}/assistant`) return json({ enabled });
       if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models, defaultModel: models[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
+      if (method === "POST" && path === `/v1/venues/${VENUE}/seating-plan/check`) return json({ parties: [], problems: [], summary: { parties: 1, guests: 4, busiest: null }, suggestion: null });
+      if (path === `/v1/venues/${VENUE}/reservations/search`) return json({ reservations: [reservation] });
+      if (path === `/v1/venues/${VENUE}/config`) return json({ slotIntervalMinutes: 15 });
       if (path === `/v1/venues/${VENUE}/tables`) return json({ tables });
       if (path === `/v1/venues/${VENUE}/reservations/r1`) return json(reservation);
       return json({ code: "not_found" }, 404);
@@ -140,12 +143,12 @@ async function ask(question: string) {
 
 beforeEach(() => {
   useUiStore.setState({ venueId: VENUE, timeFormat: "24h" });
-  useAssistantStore.setState({ open: true });
+  useAssistantStore.setState({ open: true, model: undefined });
 });
 
 afterEach(() => {
   resetApiMocks();
-  useAssistantStore.setState({ open: false });
+  useAssistantStore.setState({ open: false, model: undefined });
 });
 
 describe("the assistant panel", () => {
@@ -189,7 +192,7 @@ describe("the assistant panel", () => {
 
   it("opens and closes from its button", async () => {
     mockServer();
-    useAssistantStore.setState({ open: false });
+    useAssistantStore.setState({ open: false, model: undefined });
     renderWithApp(
       <>
         <AssistantToggle />
@@ -419,7 +422,7 @@ describe("a cancellation the assistant proposes", () => {
     await within(card).findByText("Patel");
     await user.click(within(card).getByRole("button", { name: "Apply" }));
     await screen.findByText("Cancelling in a moment…");
-    act(() => useAssistantStore.setState({ open: false }));
+    act(() => useAssistantStore.setState({ open: false, model: undefined }));
 
     // Closing sent nothing: the window the card promised is still open, and Undo is on the screen.
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
@@ -440,11 +443,11 @@ describe("a cancellation the assistant proposes", () => {
     await within(card).findByText("Patel");
     await user.click(within(card).getByRole("button", { name: "Apply" }));
     await screen.findByText("Cancelling in a moment…");
-    act(() => useAssistantStore.setState({ open: false }));
+    act(() => useAssistantStore.setState({ open: false, model: undefined }));
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Reservation kept")).toBeInTheDocument();
-    act(() => useAssistantStore.setState({ open: true }));
+    act(() => useAssistantStore.setState({ open: true, model: undefined }));
     const again = await screen.findByRole("region", { name: "Cancel reservation" });
     expect(within(again).getByRole("button", { name: "Apply" })).toBeEnabled();
     expect(server.chats()).toHaveLength(1);
@@ -718,5 +721,47 @@ describe("a file for the assistant", () => {
     await waitFor(() => expect(screen.queryByText("Attachment: bookings.xlsx")).not.toBeInTheDocument());
     expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
     expect(chats()).toHaveLength(1);
+  });
+});
+
+describe("the seating plan in a chat", () => {
+  const planCall = (toolName: string, input: Chunk): Chunk[] => [
+    { type: "start", messageId: "m1" },
+    { type: "start-step" },
+    { type: "tool-input-available", toolCallId: "p1", toolName, input },
+    { type: "finish-step" },
+    { type: "finish", finishReason: "tool-calls" },
+  ];
+  const says = (words: string): Chunk[] => [
+    { type: "start", messageId: "m1" },
+    { type: "start-step" },
+    { type: "text-start", id: "t9" },
+    { type: "text-delta", id: "t9", delta: words },
+    { type: "text-end", id: "t9" },
+    { type: "finish-step" },
+    { type: "finish", finishReason: "stop" },
+  ];
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is run here without asking, and the answer goes on with the result once", async () => {
+    const server = mockServer({ answers: [planCall("openSeatingPlan", { date: "2030-05-10" }), says("Everything fits.")] });
+    renderWithApp(<AssistantDock />);
+    await ask("plan the tenth of May");
+    expect(await screen.findByText("Everything fits.")).toBeInTheDocument();
+    expect(screen.getByText("Opened the seating plan")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+    expect(window.location.search).toBe("?plan=2030-05-10");
+    expect(server.chats()).toHaveLength(2);
+    expect(sentCall(server.chats()[1], "p1")).toMatchObject({ state: "output-available", output: { ok: true, parties: 1, toSettle: 0 } });
+    expect(JSON.stringify(server.chats()[1]?.body)).not.toContain("patel@example.com");
+  });
+
+  it("tells the assistant why a call could not be followed", async () => {
+    const server = mockServer({ answers: [planCall("readSeatingPlan", {}), says("Which day?")] });
+    renderWithApp(<AssistantDock />);
+    await ask("does it fit?");
+    expect(await screen.findByText("Which day?")).toBeInTheDocument();
+    expect(sentCall(server.chats()[1], "p1")).toMatchObject({ output: { ok: false, code: "no_plan_is_open" } });
+    expect(screen.getByText("Couldn't do that in the seating plan")).toBeInTheDocument();
   });
 });

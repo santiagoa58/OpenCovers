@@ -12,6 +12,7 @@ export function ArrivalField({
   date,
   value,
   onChange,
+  className = "sm:w-48",
 }: {
   id: string;
   label: string;
@@ -19,6 +20,7 @@ export function ArrivalField({
   date: string;
   value: string;
   onChange: (time: string) => void;
+  className?: string;
 }) {
   const { data } = useAvailability(venueId, date, 1);
   const { data: config } = useVenueConfig(venueId);
@@ -34,7 +36,7 @@ export function ArrivalField({
       onChange={onChange}
       options={options.length ? options : undefined}
       step={config?.slotIntervalMinutes || 15}
-      className="sm:w-48"
+      className={className}
     />
   );
 }
