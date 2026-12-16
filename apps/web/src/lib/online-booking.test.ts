@@ -5,9 +5,9 @@ describe("the embed code", () => {
   it("has a title of its own for every language the booking page speaks", () => {
     const titles = LOCALES.map(embedTitle);
     for (const title of titles) expect(title.trim()).not.toBe("");
-    // Spanish and Portuguese say it with the same two words; every other language differs from English.
-    expect(new Set(titles).size).toBe(LOCALES.length - 1);
-    expect(embedTitle("es")).toBe("Reservar mesa");
+    // The same words the booking script uses for each language, so both snippets name the frame alike.
+    expect(new Set(titles).size).toBe(LOCALES.length);
+    expect(embedTitle("es")).toBe("Reserva una mesa");
     expect(embedTitle("en")).toBe("Book a table");
     expect(embedTitle("fr")).toBe("Réserver une table");
   });
