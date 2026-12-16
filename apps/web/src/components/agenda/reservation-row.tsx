@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { ArmchairIcon, CheckCheckIcon, MoreHorizontalIcon } from "lucide-react";
 import { PartySize } from "@/components/form-parts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -193,8 +193,6 @@ function ReservationTables({
   if (tableIds.length !== 0) return <TableTags names={tableIds.map((id) => tableNames.get(id) ?? id)} />;
   if (!canAssign) return <span className="text-muted-foreground">—</span>;
   return (
-    <Badge variant="outline" className="border-transparent bg-danger-soft text-destructive">
-      {t("agenda.unassigned")}
-    </Badge>
+    <Pill tone="danger" className="px-2 py-0.5">{t("agenda.unassigned")}</Pill>
   );
 }
