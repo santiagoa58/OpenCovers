@@ -30,7 +30,7 @@ import { assistantChatSchema, assistantGuestListSchema } from "./assistant-schem
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
-/** Model calls one message of the person may cost: lookups, the proposed changes, and the answer. */
+/** Model calls one request may cost: lookups, the proposed changes, and the answer, which the last call has to give. */
 const MAX_STEPS = 12;
 /**
  * The same budget across requests. A tool the staff app runs ends the request, and its result starts another with steps
@@ -118,7 +118,9 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       tools,
       activeTools: offeredTools(tools, venue.role),
       toolApproval: assistantToolApproval,
-      prepareStep: ({ stepNumber }) => ({ toolChoice: spent + stepNumber >= MAX_TURN_STEPS ? "none" : "auto" }),
+      prepareStep: ({ stepNumber }) => ({
+        toolChoice: stepNumber >= MAX_STEPS - 1 || spent + stepNumber >= MAX_TURN_STEPS ? "none" : "auto",
+      }),
       stopWhen: isStepCount(MAX_STEPS),
       maxOutputTokens: MAX_ANSWER_TOKENS,
       // Staff are mid-service: a short think is enough to look a party up and propose one change.

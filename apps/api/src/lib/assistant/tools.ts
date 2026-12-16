@@ -88,7 +88,7 @@ export function assistantTools({ api, today }: ToolsContext) {
     openScreen,
     findReservations: tool({
       description:
-        "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on. Says how many match and for how many guests, and lists them earliest first. Each one names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
+        "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on. Says how many match and for how many guests, in all and per day, and lists them earliest first. Each one names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
       inputSchema: z.object({
         dateFrom: date.optional().describe("First day. Default: today, or yesterday when looking for a name"),
         dateTo: date.optional().describe("Last day, inclusive. Default: no last day"),
@@ -136,17 +136,21 @@ export function assistantTools({ api, today }: ToolsContext) {
               (!at || row.tables.some((table) => at.includes(table.id))) &&
               (!input.withoutTable || row.tables.length === 0),
           );
-        const perDay = new Map<string, number>();
-        for (const row of rows) perDay.set(row.date, (perDay.get(row.date) ?? 0) + 1);
+        // Every day's totals, so nobody has to add them up, and a list that was cut still says what it leaves out.
+        const perDay: Record<string, { count: number; guests: number }> = {};
+        for (const row of rows) {
+          const { count, guests } = perDay[row.date] ?? { count: 0, guests: 0 };
+          perDay[row.date] = { count: count + 1, guests: guests + row.partySize };
+        }
         return {
           ok: true as const,
           dateFrom: from,
           dateTo: to,
           count: rows.length,
           guests: rows.reduce((sum, row) => sum + row.partySize, 0),
+          perDay,
           reservations: rows.slice(0, MAX_ROWS),
-          // A list that was cut still says what it leaves out, day by day, so the rest can be asked for.
-          ...(rows.length > MAX_ROWS ? { truncated: true, perDay: Object.fromEntries(perDay) } : {}),
+          ...(rows.length > MAX_ROWS ? { truncated: true } : {}),
         };
       },
     }),

@@ -908,6 +908,13 @@ describe("the seating plan's tools", () => {
     expect(model.doStreamCalls[1]?.toolChoice).toEqual({ type: "none" });
   });
 
+  it("has to answer on the last call of a request, so a search that goes on and on never ends in silence", async () => {
+    const model = scripted([{ tool: "listTables", input: {} }]);
+    setAssistantModel(model);
+    await chat(owner, venueId, [userMessage("does it fit?")]);
+    expect(model.doStreamCalls.map((call) => call.toolChoice?.type)).toEqual([...Array.from({ length: 11 }, () => "auto"), "none"]);
+  });
+
   it("count the calls of one request and of the requests before it together", async () => {
     const model = scripted([{ tool: "listTables", input: {} }]);
     setAssistantModel(model);
@@ -1031,7 +1038,7 @@ describe("finding reservations without being told where", () => {
     setAssistantModel(scripted([{ tool: "findReservations", input }], { text: "ok" }));
     const turn = await chat(owner, venueId, [userMessage("look")]);
     return toolParts(turn.assistant)[0]?.output as {
-      ok: boolean; count: number; guests: number; truncated?: boolean; perDay?: Record<string, number>;
+      ok: boolean; count: number; guests: number; truncated?: boolean; perDay: Record<string, { count: number; guests: number }>;
       reservations: { guestName: string; service: string; hoursRemoved?: boolean }[];
     };
   };
@@ -1053,6 +1060,7 @@ describe("finding reservations without being told where", () => {
     const all = await find({});
     expect(namesOf(all)).toEqual(["Lunch One", "Lunch Two", "Dinner"]);
     expect(all).toMatchObject({ count: 3, guests: 9 });
+    expect(all.perDay).toEqual({ [DATE]: { count: 1, guests: 2 }, [addDays(DATE, 7)]: { count: 1, guests: 3 }, [addDays(DATE, 30)]: { count: 1, guests: 4 } });
     expect(all).not.toHaveProperty("truncated");
   });
 
