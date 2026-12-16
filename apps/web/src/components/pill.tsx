@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
-export type PillTone = "info" | "success" | "warning" | "danger" | "muted";
+export type PillTone = "info" | "success" | "warning" | "danger" | "muted" | "primary";
 
 const TONES: Record<PillTone, { pill: string; dot: string }> = {
   info: { pill: "bg-info-soft text-info", dot: "bg-info" },
@@ -9,6 +9,8 @@ const TONES: Record<PillTone, { pill: string; dot: string }> = {
   warning: { pill: "bg-warning-soft text-warning", dot: "bg-warning" },
   danger: { pill: "bg-danger-soft text-destructive", dot: "bg-destructive" },
   muted: { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground" },
+  // Solid, for the one pill of a list that is the next thing to act on.
+  primary: { pill: "bg-primary text-primary-foreground", dot: "bg-primary-foreground" },
 };
 
 /** Small rounded label whose color carries the meaning (the text still says it). */
