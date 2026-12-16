@@ -1080,6 +1080,14 @@ paths:
       description: |
         C87 and C88, docs/adr/0032-floor-layouts.md. Every role and key may
         read it. Not exposed through MCP.
+      parameters:
+        - name: date
+          in: query
+          description: With `time`, the venue-local moment `on` is about. Without both it is now.
+          schema: { type: string, format: date }
+        - name: time
+          in: query
+          schema: { type: string, example: "20:00" }
       responses:
         "200":
           description: The layouts
@@ -4956,7 +4964,7 @@ components:
 
     Layouts:
       type: object
-      required: [version, layouts, schedules, extraTables, choices, now, needTable, undo]
+      required: [version, layouts, schedules, extraTables, choices, "on", needTable, undo]
       properties:
         version: { type: integer }
         layouts: { type: array, items: { $ref: "#/components/schemas/Layout" } }
@@ -4977,9 +4985,10 @@ components:
               startsAt: { type: string, format: date-time }
               endsAt: { type: string, format: date-time, nullable: true }
               by: { type: string }
-        now:
+        "on":
           type: object
-          required: [layoutId, changes, changed, reason, choiceId, scheduleId, until, by]
+          description: The layout on at the moment asked about, or now.
+          required: [layoutId, changes, changed, reason, choiceId, scheduleId, until, by, otherwise]
           properties:
             layoutId: { type: string, nullable: true }
             changes: { $ref: "#/components/schemas/LayoutChanges" }
@@ -4989,6 +4998,14 @@ components:
             scheduleId: { type: string, nullable: true }
             until: { type: string, format: date-time, nullable: true }
             by: { type: string, nullable: true }
+            otherwise:
+              type: object
+              nullable: true
+              description: What would be on without the choice. Null when the layout on is not a choice.
+              required: [layoutId, changed]
+              properties:
+                layoutId: { type: string, nullable: true }
+                changed: { type: boolean }
         needTable:
           type: array
           description: Booked reservations to come whose tables the layout does not offer, by date.

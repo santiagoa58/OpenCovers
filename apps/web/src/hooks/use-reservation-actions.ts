@@ -88,7 +88,7 @@ function overlayWaitingCancels(queryClient: QueryClient) {
 function useInvalidateReservations(venueId: string) {
   const queryClient = useQueryClient();
   return useCallback(() => {
-    for (const key of ["agenda", "floor", "availability", "table-availability", "preshift", "reservation", "pacing", "waitlist"]) {
+    for (const key of ["agenda", "floor", "availability", "table-availability", "preshift", "reservation", "pacing", "waitlist", "layouts"]) {
       void queryClient.invalidateQueries({ queryKey: [key, venueId] });
     }
   }, [queryClient, venueId]);

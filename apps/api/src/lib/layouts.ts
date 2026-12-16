@@ -17,7 +17,7 @@ import {
   type Unavailable,
 } from "./layout-room";
 import { lockPlanner } from "./table-locks";
-import { formatTime, isCalendarDate, localDateTime } from "./time";
+import { formatTime, isCalendarDate, localDateTime, toTimestamp } from "./time";
 
 type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Exec = Pick<Db, "select">;
@@ -165,7 +165,8 @@ export interface LayoutsView {
   extraTables: Omit<TableRow, "venueId" | "layoutOnly">[];
   /** On now or still to come, the first to begin first. */
   choices: { id: string; layoutId: string | null; changes: LayoutChanges | null; startsAt: string; endsAt: string | null; by: string }[];
-  now: {
+  /** The layout on at the moment asked about. */
+  on: {
     layoutId: string | null;
     changes: LayoutChanges;
     /** Changes made just for now, not the layout as it is kept. */
@@ -175,6 +176,8 @@ export interface LayoutsView {
     scheduleId: string | null;
     until: string | null;
     by: string | null;
+    /** What would be on without the choice. Null when the layout on is not a choice. */
+    otherwise: { layoutId: string | null; changed: boolean } | null;
   };
   /** Booked parties to come whose tables the layout on at their time does not offer. */
   needTable: { date: string; parties: LayoutParty[] }[];
@@ -190,7 +193,13 @@ async function namesOf(exec: Exec, emails: string[]): Promise<(email: string) =>
   return (email) => names.get(email) || email;
 }
 
-export async function layoutsView(exec: Exec, venueId: string, now: Date): Promise<LayoutsView | null> {
+/** `moment` is the venue-local date and time to tell the layout of. Left out, it is now. */
+export async function layoutsView(
+  exec: Exec,
+  venueId: string,
+  now: Date,
+  moment?: { date: string; time: string },
+): Promise<LayoutsView | null> {
   const [venue] = await exec.select({ timezone: venues.timezone }).from(venues).where(eq(venues.id, venueId));
   if (!venue) return null;
   const room = await loadLayoutRoom(exec, venueId, venue.timezone, now);
@@ -202,8 +211,10 @@ export async function layoutsView(exec: Exec, venueId: string, now: Date): Promi
     .where(and(eq(tables.venueId, venueId), eq(tables.layoutOnly, true)))
     .orderBy(tables.name, tables.id);
   const nameOf = await namesOf(exec, [...book.choices.map((choice) => choice.by), stored?.changedBy ?? ""]);
-  const on = room.at(now);
+  const at = moment ? toTimestamp(moment.date, moment.time, venue.timezone) : now;
+  const on = room.at(at);
   const chosen = book.choices.find((choice) => choice.id === on.choiceId);
+  const otherwise = chosen && room.without(chosen.id, at);
   return {
     version: stored?.version ?? 0,
     layouts: book.layouts.map((layout) => ({ ...layout, changes: tidyChanges(layout.changes, book.tables) })),
@@ -219,7 +230,7 @@ export async function layoutsView(exec: Exec, venueId: string, now: Date): Promi
         endsAt: endsAt?.toISOString() ?? null,
         by: nameOf(by),
       })),
-    now: {
+    on: {
       layoutId: on.layoutId,
       changes: tidyChanges(on.changes, book.tables),
       changed: !!chosen?.changes,
@@ -228,6 +239,9 @@ export async function layoutsView(exec: Exec, venueId: string, now: Date): Promi
       scheduleId: on.scheduleId ?? null,
       until: on.endsAt?.toISOString() ?? null,
       by: chosen ? nameOf(chosen.by) : null,
+      otherwise: otherwise
+        ? { layoutId: otherwise.layoutId, changed: book.choices.some((choice) => choice.id === otherwise.choiceId && choice.changes !== null) }
+        : null,
     },
     needTable: await partiesWithoutTable(exec, venueId, room, now),
     undo: stored?.undo ? { by: nameOf(stored.changedBy) } : null,

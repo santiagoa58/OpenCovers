@@ -194,8 +194,17 @@ export class LayoutRoom {
 
   /** The layout that is on at `at`: a choice with an end, then one without, then a schedule, then the normal plan. */
   at(at: Date): LayoutOn {
+    return this.among(this.book.choices, at);
+  }
+
+  /** The layout that would be on at `at` if nobody had made the choice. */
+  without(choiceId: string, at: Date): LayoutOn {
+    return this.among(this.book.choices.filter((choice) => choice.id !== choiceId), at);
+  }
+
+  private among(choices: LayoutChoice[], at: Date): LayoutOn {
     if (this.fixed) return NORMAL;
-    const chosen = this.book.choices
+    const chosen = choices
       .filter((choice) => choice.startsAt <= at && (choice.endsAt === null || choice.endsAt > at))
       .sort((a, b) => Number(a.endsAt === null) - Number(b.endsAt === null) || b.madeAt.getTime() - a.madeAt.getTime())[0];
     if (chosen) {

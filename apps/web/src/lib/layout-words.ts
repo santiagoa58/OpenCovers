@@ -1,0 +1,95 @@
+import { currentLocale, t } from "@/i18n";
+import type { LayoutChanges, LayoutChoice, Layouts, LayoutSchedule, Table } from "@/lib/api";
+import { shiftIso, venueMoment } from "@/lib/date";
+import { formatClockTime } from "@/lib/time-format";
+import { formatDays } from "@/lib/weekdays";
+import { useUiStore } from "@/stores/ui-store";
+
+const clock = (time: string) => formatClockTime(time, useUiStore.getState().timeFormat);
+
+/** "Sat, Dec 20", with the year only when it is not this one. */
+export function shortDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const thisYear = Number(venueMoment(new Date().toISOString()).date.slice(0, 4));
+  return new Intl.DateTimeFormat(currentLocale(), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(year === thisYear ? {} : { year: "numeric" }),
+  }).format(new Date(year, month - 1, day));
+}
+
+/** The name staff gave a layout, or "Normal". With changes made just for a time it says so. */
+export function layoutName(view: Pick<Layouts, "layouts">, layoutId: string | null, changed = false): string {
+  const name = view.layouts.find((layout) => layout.id === layoutId)?.name ?? t("layouts.normal");
+  return changed ? t("layouts.withChanges", { name }) : name;
+}
+
+/** "until 23:30", or with its date when that is a day or more away. Null when nobody has said. */
+function untilParts(until: string): { time: string; date: string | null } {
+  const { date, time } = venueMoment(until);
+  const far = Date.parse(until) - Date.now() >= 24 * 60 * 60 * 1000;
+  // A layout that ends at midnight is over with the day before.
+  return { time: clock(time), date: far ? shortDate(time === "00:00" ? shiftIso(date, -1) : date) : null };
+}
+
+/** What is on, as a sentence: "Rain is on until 23:30." */
+export function onNowText(view: Layouts): string {
+  const { layoutId, changed, until, reason } = view.on;
+  const name = layoutName(view, layoutId, changed);
+  if (!until) return reason === "choice" ? t("layouts.said.open", { name }) : t("layouts.said.on", { name });
+  const { time, date } = untilParts(until);
+  return date ? t("layouts.said.untilDate", { name, date }) : t("layouts.said.untilTime", { name, time });
+}
+
+/** Why the layout is on and until when, for the line beside its name. Nothing for the normal plan when nobody chose it. */
+export function whyText({ on }: Layouts): string | null {
+  if (on.reason === "normal") return null;
+  const ends = on.until ? untilParts(on.until) : null;
+  if (on.reason === "schedule") {
+    if (!ends) return t("layouts.why.scheduled");
+    return ends.date ? t("layouts.why.scheduledDate", { date: ends.date }) : t("layouts.why.scheduledTime", { time: ends.time });
+  }
+  const name = on.by ?? "";
+  if (!ends) return t("layouts.why.open", { name });
+  return ends.date ? t("layouts.why.untilDate", { date: ends.date, name }) : t("layouts.why.untilTime", { time: ends.time, name });
+}
+
+/** What a layout changes, in a few words: "3 tables closed · T1 + T2 joined". */
+export function changesText(changes: LayoutChanges, tables: Table[]): string {
+  const names = new Map(tables.map((table) => [table.id, table.name]));
+  const parts = [
+    changes.closed.length > 0 && t("layouts.has.closed", { count: changes.closed.length }),
+    ...changes.joins.map((join) => t("layouts.has.joined", { tables: join.tables.map((id) => names.get(id) ?? "").join(" + ") })),
+    changes.extra.length > 0 && t("layouts.has.extra", { count: changes.extra.length }),
+    changes.moved.length > 0 && t("layouts.has.moved", { count: changes.moved.length }),
+  ].filter((part): part is string => Boolean(part));
+  return parts.length ? parts.join(" · ") : t("layouts.has.nothing");
+}
+
+/** When a schedule applies: "Dec 1 to Mar 15 · Sat, Sun · 18:00 to 23:00". */
+export function scheduleText({ from, until, days, start, end }: LayoutSchedule): string {
+  const dates =
+    from && until
+      ? from === until
+        ? shortDate(from)
+        : t("layouts.dates.between", { from: shortDate(from), until: shortDate(until) })
+      : from
+        ? t("layouts.dates.from", { from: shortDate(from) })
+        : until
+          ? t("layouts.dates.until", { until: shortDate(until) })
+          : null;
+  const hours = start && end ? t("layouts.hours.between", { start: clock(start), end: clock(end) }) : null;
+  const weekdays = from && from === until ? null : formatDays(days);
+  return [dates, weekdays, hours].filter(Boolean).join(" · ");
+}
+
+/** When a choice that is still to come applies: "Sat, Dec 20 · 18:00 to 23:30". */
+export function plannedText({ startsAt, endsAt }: LayoutChoice): string {
+  const start = venueMoment(startsAt);
+  const date = shortDate(start.date);
+  if (!endsAt) return date;
+  const end = venueMoment(endsAt);
+  if (start.time === "00:00") return date;
+  return `${date} · ${t("layouts.hours.between", { start: clock(start.time), end: clock(end.time) })}`;
+}

@@ -9,6 +9,7 @@ import elements from "./elements";
 import errors from "./errors";
 import floor from "./floor";
 import layout from "./layout";
+import layouts from "./layouts";
 import onlinebooking from "./onlinebooking";
 import pacing from "./pacing";
 import preshift from "./preshift";
@@ -34,6 +35,7 @@ export const AREAS = {
   errors,
   floor,
   layout,
+  layouts,
   onlinebooking,
   pacing,
   preshift,
@@ -58,6 +60,7 @@ const en = {
   ...errors.en,
   ...floor.en,
   ...layout.en,
+  ...layouts.en,
   ...onlinebooking.en,
   ...pacing.en,
   ...preshift.en,
@@ -84,6 +87,7 @@ const es: Record<MessageKey, Message> = {
   ...errors.es,
   ...floor.es,
   ...layout.es,
+  ...layouts.es,
   ...onlinebooking.es,
   ...pacing.es,
   ...preshift.es,

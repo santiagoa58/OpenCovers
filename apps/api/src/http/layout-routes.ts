@@ -2,9 +2,11 @@ import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { db } from "../db/client";
 import { chooseLayout, dropChoice, layoutChoiceSchema, layoutsSchema, layoutsView, saveLayouts, undoLayouts, type LayoutsResult } from "../lib/layouts";
+import { isCalendarDate } from "../lib/time";
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const versionSchema = z.strictObject({ expectedVersion: z.number().int().min(0) });
 
 /** Floor layouts (ADR-0032). Anyone on the team reads them; Admin and Can edit change them, signed in and never with a key. */
@@ -19,7 +21,10 @@ export function registerLayoutRoutes(app: Hono<AppEnv>, staffSessionOnly: Middle
   };
 
   app.get("/v1/venues/:venueId/layouts", async (c) => {
-    const view = await db.transaction((tx) => layoutsView(tx, c.req.param("venueId"), new Date()), {
+    const { date, time } = c.req.query();
+    const asked = date !== undefined || time !== undefined;
+    if (asked && !(isCalendarDate(date ?? "") && TIME.test(time ?? ""))) return sendError(c, "invalid_request");
+    const view = await db.transaction((tx) => layoutsView(tx, c.req.param("venueId"), new Date(), asked ? { date, time } : undefined), {
       isolationLevel: "repeatable read",
       accessMode: "read only",
     });

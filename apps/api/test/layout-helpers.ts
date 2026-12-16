@@ -45,7 +45,7 @@ export async function layoutVenue(venue: Partial<typeof venues.$inferInsert> = {
   const send = async (method: string, path: string, body?: unknown, who: Record<string, string> = ana) => {
     const res = await app.request(`/v1/venues/${id}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: "http://localhost:3000", "Idempotency-Key": `lay-key-${++count}`, ...who },
+      headers: { "content-type": "application/json", origin: "http://localhost:3000", "Idempotency-Key": crypto.randomUUID(), ...who },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, body: (await res.json()) as Json };

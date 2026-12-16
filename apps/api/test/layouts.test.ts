@@ -19,7 +19,7 @@ describe("keeping layouts (C87)", () => {
     const v = await layoutVenue();
     expect(await v.layouts()).toEqual({
       version: 0, layouts: [], schedules: [], extraTables: [], choices: [], needTable: [], undo: null,
-      now: { layoutId: null, changes: changes(), changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null },
+      on: { layoutId: null, changes: changes(), changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null, otherwise: null },
     });
   });
 
@@ -97,7 +97,7 @@ describe("putting a layout on (C88)", () => {
     const v = await layoutVenue();
     await v.save({ layouts: [RAIN] });
     const { body } = await v.choose({ layoutId: "rain", when: { now: true, until: null } });
-    expect(body.now).toMatchObject({ layoutId: "rain", reason: "choice", until: null, by: "Ana", changed: false, changes: RAIN.changes });
+    expect(body.on).toMatchObject({ layoutId: "rain", reason: "choice", until: null, by: "Ana", changed: false, changes: RAIN.changes });
     expect(body.undo).toEqual({ by: "Ana" });
   });
 
@@ -109,7 +109,7 @@ describe("putting a layout on (C88)", () => {
     const result = await chooseLayout(
       db, v.id, { expectedVersion: 1, dryRun: false, layoutId: "rain", extraTables: [], when: { now: true, until: "today" } }, "ana", lateNight,
     );
-    expect(result.ok && result.view.now.until).toBe(toTimestamp(DAY, "01:00", ZONE).toISOString());
+    expect(result.ok && result.view.on.until).toBe(toTimestamp(DAY, "01:00", ZONE).toISOString());
   });
 
   it("takes a time that has passed today as tomorrow's", async () => {
@@ -118,8 +118,8 @@ describe("putting a layout on (C88)", () => {
     const until = (time: string) =>
       chooseLayout(db, v.id, { expectedVersion: 0, dryRun: true, layoutId: null, extraTables: [], when: { now: true, until: time } }, "ana", evening);
     const [later, next] = [await until("23:15"), await until("02:00")];
-    expect(later.ok && later.view.now.until).toBe(toTimestamp(DAY, "23:15", ZONE).toISOString());
-    expect(next.ok && next.view.now.until).toBe(toTimestamp(addDays(DAY, 1), "02:00", ZONE).toISOString());
+    expect(later.ok && later.view.on.until).toBe(toTimestamp(DAY, "23:15", ZONE).toISOString());
+    expect(next.ok && next.view.on.until).toBe(toTimestamp(addDays(DAY, 1), "02:00", ZONE).toISOString());
   });
 
   it("gives way again to the layout kept until changed, and leaves a planned one alone", async () => {
@@ -128,9 +128,12 @@ describe("putting a layout on (C88)", () => {
     await v.choose({ layoutId: "groups", when: { now: true, until: null } });
     await v.choose({ layoutId: null, when: { date: DAY, start: "19:00", end: "21:00" } });
     const { body } = await v.choose({ layoutId: "rain", when: { now: true, until: "today" } });
-    expect(body.now.layoutId).toBe("rain");
+    expect(body.on).toMatchObject({ layoutId: "rain", otherwise: { layoutId: "groups", changed: false } });
+    const asked = (await v.send("GET", `/layouts?date=${DAY}&time=20:00`)).body.on;
+    expect(asked).toMatchObject({ layoutId: null, reason: "choice", otherwise: { layoutId: "groups" } });
+    expect((await v.send("GET", `/layouts?date=${DAY}`)).body.code).toBe("invalid_request");
     const at = async (date: string, time: string) =>
-      (await db.transaction((tx) => layoutsView(tx, v.id, toTimestamp(date, time, ZONE))))!.now;
+      (await db.transaction((tx) => layoutsView(tx, v.id, toTimestamp(date, time, ZONE))))!.on;
     expect(await at(addDays(TODAY, 2), "20:00")).toMatchObject({ layoutId: "groups", reason: "choice" });
     expect(await at(DAY, "20:00")).toMatchObject({ layoutId: null, reason: "choice" });
     expect(await at(DAY, "21:00")).toMatchObject({ layoutId: "groups" });
@@ -144,7 +147,7 @@ describe("putting a layout on (C88)", () => {
     expect(second.choices).toHaveLength(1);
     const back = await v.send("POST", "/layouts/undo", { expectedVersion: second.version });
     expect(back.body.choices).toEqual(first.choices);
-    expect(back.body.now.layoutId).toBe("rain");
+    expect(back.body.on.layoutId).toBe("rain");
     expect(back.body.undo).toBeNull();
     expect((await v.send("POST", "/layouts/undo", { expectedVersion: back.body.version })).body.code).toBe("invalid_request");
   });
@@ -156,17 +159,17 @@ describe("putting a layout on (C88)", () => {
     await v.save({ layouts: [party], schedules, extraTables: [X1] });
     const before = (await v.choose({ layoutId: "groups", when: { now: true, until: null } })).body;
     const gone = (await v.save({ layouts: [] })).body;
-    expect(gone).toMatchObject({ layouts: [], choices: [], extraTables: [], now: { reason: "normal" } });
+    expect(gone).toMatchObject({ layouts: [], choices: [], extraTables: [], on: { reason: "normal" } });
     const back = (await v.send("POST", "/layouts/undo", { expectedVersion: gone.version })).body;
-    for (const field of ["layouts", "schedules", "extraTables", "choices", "now"]) expect(back[field]).toEqual(before[field]);
+    for (const field of ["layouts", "schedules", "extraTables", "choices", "on"]) expect(back[field]).toEqual(before[field]);
   });
 
   it("goes back to what comes next when a choice is taken away", async () => {
     const v = await layoutVenue();
     await v.save({ layouts: [RAIN] });
     const on = (await v.choose({ layoutId: "rain", when: { now: true, until: null } })).body;
-    const off = (await v.send("DELETE", `/layouts/choices/${on.now.choiceId}`, { expectedVersion: on.version })).body;
-    expect(off).toMatchObject({ choices: [], now: { reason: "normal" } });
+    const off = (await v.send("DELETE", `/layouts/choices/${on.on.choiceId}`, { expectedVersion: on.version })).body;
+    expect(off).toMatchObject({ choices: [], on: { reason: "normal" } });
   });
 
   it("keeps changes made just for now apart from the layout they started from", async () => {
@@ -174,9 +177,9 @@ describe("putting a layout on (C88)", () => {
     await v.save({ layouts: [RAIN] });
     const own = changes({ closed: ["p1"], extra: ["x1"] });
     const now = (await v.choose({ layoutId: "rain", changes: own, extraTables: [X1], when: { now: true, until: "today" } })).body;
-    expect(now.now).toMatchObject({ layoutId: "rain", changed: true, changes: own });
+    expect(now.on).toMatchObject({ layoutId: "rain", changed: true, changes: own });
     const after = (await v.save({ layouts: [], extraTables: [X1] })).body;
-    expect(after.now).toMatchObject({ layoutId: null, changed: true, changes: own });
+    expect(after.on).toMatchObject({ layoutId: null, changed: true, changes: own });
   });
 
   it("refuses a day that is over and a layout there is not", async () => {

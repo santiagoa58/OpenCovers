@@ -21,6 +21,11 @@ export function todayIso(): string {
   return venueTimezone ? venueNow(venueTimezone).date : toIsoDate(new Date());
 }
 
+/** The date and the time of day of an instant, read the same way as `todayIso`. */
+export function venueMoment(iso: string): { date: string; time: string } {
+  return venueNow(venueTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, new Date(iso));
+}
+
 /** The time now (HH:MM), read the same way as `todayIso`. */
 export function nowTime(): string {
   if (venueTimezone) return venueNow(venueTimezone).time;
