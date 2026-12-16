@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Layouts } from "./api";
 import { setVenueTimezone } from "./date";
-import { whyText } from "./layout-words";
+import { plannedText, whyText } from "./layout-words";
 
-const until = (iso: string) => ({ on: { layoutId: null, changed: true, reason: "choice", by: "Ana", until: iso } }) as unknown as Layouts;
+const until = (iso: string, lastDate = iso.slice(0, 10)) => ({ on: { layoutId: null, changed: true, reason: "choice", by: "Ana", until: iso, lastDate } }) as unknown as Layouts;
 
 describe("whyText for a day that is not today", () => {
   beforeEach(() => setVenueTimezone("UTC"));
@@ -17,6 +17,19 @@ describe("whyText for a day that is not today", () => {
   });
 
   it("gives the last day when it goes on after that", () => {
-    expect(whyText(until("2030-05-07T00:00:00Z"), at)).toBe("Until Mon, May 6, 2030 · set by Ana");
+    expect(whyText(until("2030-05-07T00:00:00Z", "2030-05-06"), at)).toBe("Until Mon, May 6, 2030 · set by Ana");
+    // A restaurant that closes at one in the morning.
+    expect(whyText(until("2030-05-07T01:00:00Z", "2030-05-06"), at)).toBe("Until Mon, May 6, 2030 · set by Ana");
+  });
+});
+
+describe("plannedText", () => {
+  beforeEach(() => setVenueTimezone("UTC"));
+  afterEach(() => setVenueTimezone(undefined));
+  const choice = { id: "c", layoutId: null, changes: null, by: "Ana", date: "2030-05-04", startsAt: "2030-05-04T01:00:00Z", endsAt: "2030-05-05T01:00:00Z" };
+
+  it("gives hours only when it is not the whole day", () => {
+    expect(plannedText({ ...choice, allDay: true })).toBe("Sat, May 4, 2030");
+    expect(plannedText({ ...choice, allDay: false, startsAt: "2030-05-04T18:00:00Z" })).toBe("Sat, May 4, 2030 · 18:00 to 01:00");
   });
 });

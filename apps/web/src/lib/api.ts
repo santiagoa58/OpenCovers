@@ -116,6 +116,9 @@ export interface LayoutChoice {
   startsAt: string;
   endsAt: string | null;
   by: string;
+  /** The day of the restaurant it begins in, and whether it lasts for exactly that day. */
+  date: string;
+  allDay: boolean;
 }
 
 export interface LayoutParty {
@@ -141,6 +144,8 @@ export interface Layouts {
     choiceId: string | null;
     scheduleId: string | null;
     until: string | null;
+    /** The last day of the restaurant it is on. Null with `until`. */
+    lastDate: string | null;
     by: string | null;
     otherwise: { layoutId: string | null; changed: boolean } | null;
   };

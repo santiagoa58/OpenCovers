@@ -55,8 +55,7 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
       case "table_removed":
         return t("seating.problem.table_removed");
       case "table_unavailable": {
-        // Midnight ends whole days, which can be weeks from now, so it is not said as a time.
-        const until = issue.until && issue.until !== "00:00" ? displayTime(issue.until) : null;
+        const until = issue.until && displayTime(issue.until);
         return unavailableText(issue.tables.map((id) => ({ id, name: at([id]), reason: issue.reason, with: issue.with, until })));
       }
       case "not_bookable":

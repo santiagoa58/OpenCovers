@@ -23,7 +23,7 @@ import type { Origin } from "./origin";
 import { ratingColumns, type Rating } from "./rating";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { heldSeats, loadLayoutRoom, unavailableDetails } from "./layouts";
-import type { LayoutRoom, Unavailable, Unit } from "./layout-room";
+import { NO_CHANGES, withinDay, type LayoutRoom, type Unavailable, type Unit } from "./layout-room";
 import { linkWorks, mintLink, revokeForCancel, rotateLink } from "./self-service";
 import { lockPlanner, tablesExist } from "./table-locks";
 import { pickTables } from "./table-pick";
@@ -594,7 +594,7 @@ async function tableReasons(
       ),
     );
   const units = layout.unitsDuring(startsAt, endsAt).filter((unit) => !zone || unit.zone === zone);
-  return fitTables(units, new Set(busy.map((b) => b.tableId)), partySize, zone);
+  return fitTables(units, largestParty(layout, zone), new Set(busy.map((b) => b.tableId)), partySize, zone);
 }
 
 /**
@@ -615,10 +615,14 @@ async function namedSeats(tx: DbTx, venue: VenueRow, tableIds: string[], startsA
 
 type TableFit = { ok: true; tableIds: string[] } | { ok: false; reason: Reason };
 
+/** The seats of the room as it normally is. A layout that closes tables makes the room full sooner, not the restaurant smaller. */
+const largestParty = (layout: LayoutRoom, zone: string) =>
+  layout.unitsWith(NO_CHANGES).filter((unit) => !zone || unit.zone === zone).reduce((sum, unit) => sum + unit.seats, 0);
+
 /** The tables a party gets out of `allTables`, the tables and joins its zone allows, while `busyIds` are held. */
-function fitTables(allTables: Unit[], busyIds: ReadonlySet<string>, partySize: number, zone: string): TableFit {
+function fitTables(allTables: Unit[], normally: number, busyIds: ReadonlySet<string>, partySize: number, zone: string): TableFit {
   const zoneDetail = zone ? { zone } : {};
-  const totalCapacity = allTables.reduce((sum, t) => sum + t.seats, 0);
+  const totalCapacity = Math.max(normally, allTables.reduce((sum, t) => sum + t.seats, 0));
   if (partySize > totalCapacity) {
     return {
       ok: false,
@@ -685,6 +689,7 @@ function reasonsIn(room: RoomSpan, venue: ChannelVenue, serviceRows: ServiceRow[
   reasons.push(...serviceReasons(service, request));
   const fit = fitTables(
     room.layout.unitsDuring(startsAt, endsAt).filter((unit) => !request.zone || unit.zone === request.zone),
+    largestParty(room.layout, request.zone),
     new Set(room.holds.filter((hold) => during(hold, startsAt, endsAt)).map((hold) => hold.tableId)),
     request.partySize,
     request.zone,
@@ -1217,9 +1222,10 @@ export async function modifyReservation(
           if (tableIds === undefined && !(await tablesExist(tx, venueId, assigned))) {
             throw new ReservationError("table_required");
           }
-          // A party that already sits stays at its tables, whatever the layout (ADR-0032).
-          const staysSeated = current.status === "seated" && !tablesChanged;
-          const seats = staysSeated
+          // A party that already sits stays at its tables, whatever the layout (ADR-0032). So does one whose guest
+          // changes it: it keeps them as long as they seat it, and no guest is told about layouts.
+          const keepsTables = !tablesChanged && (current.status === "seated" || guest !== undefined);
+          const seats = keepsTables
             ? heldSeats(await loadLayoutRoom(tx, venueId, venue.timezone, nextStartsAt), assigned, nextStartsAt, nextEndsAt)
             : await namedSeats(tx, venue, assigned, nextStartsAt, nextEndsAt);
           if (seats < (input.partySize ?? current.partySize)) throw new ReservationError("party_size_too_large");
@@ -1564,7 +1570,8 @@ export async function getTableAvailability(
       // An extra table that is not out is not in the room at all.
       if (layoutOnly) return [];
       const [why] = layout.whyUnavailable([id], startsAt, endsAt);
-      return [{ id, available: false, unavailable: { reason: why?.reason ?? "closed", until: why?.until ? formatTime(why.until, venue.timezone) : null } }];
+      const until = withinDay(layout.book.services, why?.until ?? null, startsAt, venue.timezone);
+      return [{ id, available: false, unavailable: { reason: why?.reason ?? "closed", until: until && formatTime(until, venue.timezone) } }];
     }
     const joined = unit.members.length > 1 ? { joined: { tables: unit.members, seats: unit.seats } } : {};
     // Joined tables are free together or not at all. Who holds them is said on the table that is held.

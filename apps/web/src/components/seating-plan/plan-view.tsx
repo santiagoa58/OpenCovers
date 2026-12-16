@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarPlusIcon,
   ChevronDownIcon,
@@ -100,6 +100,10 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   // Read by Add a list while one from the assistant was being checked: it comes next.
   const [nextList, setNextList] = useState<GuestList | null>(null);
   const [listsChecked, setListsChecked] = useState(0);
+  const latestRows = useRef(rows);
+  useEffect(() => {
+    latestRows.current = rows;
+  }, [rows]);
   const statusRef = useRef<HTMLParagraphElement>(null);
 
   const words = planWords(rows, state.tables, t, displayTime);
@@ -167,10 +171,13 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   }
 
   /** Drop a party on another table. Tables that the floor layout joins at its time are left and taken together. */
-  async function move(party: PlanRow, from: string, to: string) {
-    const joins = layouts.data && [...layouts.data.layouts, ...layouts.data.choices].some((one) => one.changes?.joins.length);
-    const room = joins ? await api.getTableAvailability(venueId, date, party.time, party.partySize).catch(() => null) : null;
-    const together = (id: string) => room?.tables.find((table) => table.id === id)?.joined?.tables ?? [id];
+  async function move(dropped: PlanRow, from: string, to: string) {
+    const some = layouts.data && [...layouts.data.layouts, ...layouts.data.choices].some((one) => one.changes?.joins.length);
+    const joins = some ? await api.getLayouts(venueId, { date, time: dropped.time }).then((view) => view.on.changes.joins, () => []) : [];
+    const together = (id: string) => joins.find((join) => join.tables.includes(id))?.tables ?? [id];
+    // Another move may have been made while this one was looked up, and it stays.
+    const party = latestRows.current.find((row) => row.ref === dropped.ref);
+    if (!party) return;
     const left = together(from);
     const taken = to ? together(to) : [];
     const tables = [...party.tables.filter((id) => !left.includes(id) && !taken.includes(id)), ...taken];

@@ -5,10 +5,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { layoutError } from "@/hooks/use-layouts";
 import { useT } from "@/i18n";
 import type { Layouts } from "@/lib/api";
+import { layoutName, plannedText } from "@/lib/layout-words";
+import { newlyWithoutTable } from "@/lib/layouts";
 import { NeedTableList } from "./need-table";
 
 /** Who a change would leave without a table, asked before it is made. `body` is the change, and `ask` sends it as a trial. */
-export function LayoutPreview({ venueId, body, ask }: { venueId: string; body: unknown; ask: () => Promise<Layouts> }) {
+export function LayoutPreview({ venueId, view, body, ask }: { venueId: string; view: Layouts; body: unknown; ask: () => Promise<Layouts> }) {
   const t = useT();
   // Asked once for each change: the key keeps it out of what is refreshed when the layouts change, which they do when
   // this one is made.
@@ -33,12 +35,21 @@ export function LayoutPreview({ venueId, body, ask }: { venueId: string; body: u
       </InlineAlert>
     );
   }
-  const days = preview.data.needTable;
-  return days.length ? (
-    <NeedTableList days={days} hint={t("layouts.use.needHint")} />
-  ) : (
-    <p role="status" className="text-sm text-muted-foreground">
-      {t("layouts.use.nobody")}
-    </p>
+  const { choices } = preview.data;
+  const days = newlyWithoutTable(view, preview.data);
+  const replaced = view.choices
+    .filter((choice) => Date.parse(choice.startsAt) > Date.now() && !choices.some((other) => other.id === choice.id))
+    .map((choice) => t("layouts.schedule.entry", { name: layoutName(view, choice.layoutId, Boolean(choice.changes)), when: plannedText(choice) }));
+  return (
+    <>
+      {replaced.length > 0 && <InlineAlert tone="info">{t("layouts.use.replaces", { names: replaced.join(", ") })}</InlineAlert>}
+      {days.length ? (
+        <NeedTableList days={days} hint={t("layouts.use.needHint")} />
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t(preview.data.needTable.length ? "layouts.use.nobodyElse" : "layouts.use.nobody")}
+        </p>
+      )}
+    </>
   );
 }

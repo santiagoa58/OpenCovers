@@ -29,19 +29,18 @@ export function layoutName(view: Pick<Layouts, "layouts">, layoutId: string | nu
 type Moment = ReturnType<typeof venueMoment>;
 
 /** "until 23:30", or with its date when that is a day or more after the moment looked at, which is now unless `from` says. */
-function untilParts(until: string, from: Moment = venueMoment(new Date().toISOString())): { time: string; date: string | null; midnight: boolean } {
+function untilParts(until: string, lastDate: string | null, from: Moment = venueMoment(new Date().toISOString())): { time: string; date: string | null; midnight: boolean } {
   const { date, time } = venueMoment(until);
   const near = date <= from.date || (date === shiftIso(from.date, 1) && time <= from.time);
-  // A layout that ends at midnight is over with the day before.
-  return { time: clock(time), midnight: time === "00:00", date: near ? null : shortDate(time === "00:00" ? shiftIso(date, -1) : date) };
+  return { time: clock(time), midnight: time === "00:00", date: near ? null : shortDate(lastDate ?? date) };
 }
 
 /** What is on, as a sentence: "Rain is on until 23:30." */
 export function onNowText(view: Layouts): string {
-  const { layoutId, changed, until, reason } = view.on;
+  const { layoutId, changed, until, lastDate, reason } = view.on;
   const name = layoutName(view, layoutId, changed);
   if (!until) return reason === "choice" ? t("layouts.said.open", { name }) : t("layouts.said.on", { name });
-  const { time, date, midnight } = untilParts(until);
+  const { time, date, midnight } = untilParts(until, lastDate);
   if (date) return t("layouts.said.untilDate", { name, date });
   return midnight ? t("layouts.said.untilMidnight", { name }) : t("layouts.said.untilTime", { name, time });
 }
@@ -52,7 +51,7 @@ export function onNowText(view: Layouts): string {
  */
 export function whyText({ on }: Layouts, at?: Moment): string | null {
   if (on.reason === "normal") return null;
-  const ends = on.until ? untilParts(on.until, at) : null;
+  const ends = on.until ? untilParts(on.until, on.lastDate, at) : null;
   if (on.reason === "schedule") {
     if (!ends) return t("layouts.why.scheduled");
     if (ends.date) return t("layouts.why.scheduledDate", { date: ends.date });
@@ -94,11 +93,8 @@ export function scheduleText({ from, until, days, start, end }: LayoutSchedule):
 }
 
 /** When a choice that is still to come applies: "Sat, Dec 20 · 18:00 to 23:30". */
-export function plannedText({ startsAt, endsAt }: LayoutChoice): string {
-  const start = venueMoment(startsAt);
-  const date = shortDate(start.date);
-  if (!endsAt) return date;
-  const end = venueMoment(endsAt);
-  if (start.time === "00:00") return date;
-  return `${date} · ${t("layouts.hours.between", { start: clock(start.time), end: clock(end.time) })}`;
+export function plannedText({ date, allDay, startsAt, endsAt }: LayoutChoice): string {
+  if (allDay || !endsAt) return shortDate(date);
+  const [start, end] = [venueMoment(startsAt), venueMoment(endsAt)];
+  return `${shortDate(start.date)} · ${t("layouts.hours.between", { start: clock(start.time), end: clock(end.time) })}`;
 }

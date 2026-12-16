@@ -25,8 +25,6 @@ export const isWhole = (choice: TableChoice, selected: string[]) => idsOf(choice
  */
 export function tableChoices(tables: Table[], availability: TableAvailability[] | undefined, selected: string[], keeps: string[] = []): TableChoice[] {
   const entries = new Map((availability ?? []).map((entry) => [entry.id, entry]));
-  // Only the time of day is known. Midnight ends whole days, which can be weeks from now, so it is not said.
-  const ending = ({ reason, until }: NonNullable<TableChoice["unavailable"]>) => ({ reason, until: until === "00:00" ? null : until });
   const inJoin = new Set<string>();
   return tables.flatMap((table): TableChoice[] => {
     if (inJoin.has(table.id)) return [];
@@ -43,7 +41,7 @@ export function tableChoices(tables: Table[], availability: TableAvailability[] 
       for (const member of members) inJoin.add(member.id);
       return [{ id, name: members.map((member) => member.name).join(" + "), seats: joined.seats, zone, members }];
     }
-    return [{ id, name, seats, zone, ...(entry?.unavailable && !keeps.includes(id) ? { unavailable: ending(entry.unavailable) } : {}) }];
+    return [{ id, name, seats, zone, ...(entry?.unavailable && !keeps.includes(id) ? { unavailable: entry.unavailable } : {}) }];
   });
 }
 

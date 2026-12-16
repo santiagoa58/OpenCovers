@@ -1188,7 +1188,9 @@ describe("a change of the floor layouts", () => {
     await ask("rain also closes T5");
     const card = await screen.findByRole("region", { name: "Change a layout" });
     expect(await within(card).findByText("T1 becomes T1, T5")).toBeInTheDocument();
-    expect(within(card).getByText("On by itself").parentElement).toHaveTextContent("Sat · 18:00 to 23:00");
+    expect(within(card).getByText("Rain is saved. Rain will come on by itself: Sat · 18:00 to 23:00.")).toBeInTheDocument();
+    // Said once.
+    expect(within(card).queryByText("On by itself")).not.toBeInTheDocument();
     expect(within(card).getByText("When both apply, Rain is used instead of Terrace.")).toBeInTheDocument();
   });
 

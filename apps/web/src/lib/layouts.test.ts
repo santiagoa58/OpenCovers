@@ -35,7 +35,7 @@ describe("a layout's tables", () => {
   it("keeps an extra table that a layout or changes for a time still put out", () => {
     const view = {
       layouts: [{ id: "a", name: "A", changes: { ...NO_CHANGES, extra: ["x1"] } }],
-      choices: [{ id: "c", layoutId: null, changes: { ...NO_CHANGES, extra: ["x2"] }, startsAt: "", endsAt: null, by: "" }],
+      choices: [{ id: "c", layoutId: null, changes: { ...NO_CHANGES, extra: ["x2"] }, startsAt: "", endsAt: null, by: "", date: "2026-12-16", allDay: false }],
     };
     expect(extrasInUse(view, [table("x1"), table("x2"), table("x3")]).map(({ id }) => id)).toEqual(["x1", "x2"]);
   });

@@ -73,6 +73,8 @@ function tableLines(changes: LayoutChanges, view: Layouts, tables: Table[]) {
       .join(", "),
     extra: changes.extra.map((id) => t("assistant.value.joined", { tables: name(id), seats: t("common.seats", { count: byId.get(id)?.seats ?? 0 }) })).join(", "),
     moved: changes.moved.map((place) => name(place.id)).join(", "),
+    // Where an extra table is and how it looks, to tell when only that changes.
+    looks: JSON.stringify(changes.extra.map((id) => byId.get(id))),
   };
 }
 
@@ -82,10 +84,11 @@ function tableRows(after: LayoutChanges, view: Layouts, tables: Table[], before?
   const row = (label: string, key: keyof typeof now) => changed(label, then?.[key] ?? "", now[key], !then);
   // A table moved again keeps its name on the line, so only the place tells.
   const movedAgain = before && now.moved !== "" && then?.moved === now.moved && JSON.stringify(before.changes.moved) !== JSON.stringify(after.moved);
+  const extraAgain = then && now.extra !== "" && then.extra === now.extra && then.looks !== now.looks;
   return [
     ...row(t("layouts.edit.closed"), "closed"),
     ...row(t("assistant.field.joined"), "joined"),
-    ...row(t("assistant.field.extraTables"), "extra"),
+    ...(extraAgain ? [{ label: t("assistant.field.extraTables"), after: now.extra }] : row(t("assistant.field.extraTables"), "extra")),
     ...(movedAgain ? [{ label: t("assistant.field.moved"), after: now.moved }] : row(t("assistant.field.moved"), "moved")),
   ];
 }
@@ -134,10 +137,12 @@ export function layoutRows(outcome: LayoutOutcome, tables: Table[]): SetupRow[] 
     case "saved": {
       const before = was.layouts.find((layout) => layout.id === subject.layoutId);
       const after = changesOf(view, subject.layoutId);
+      const whenBefore = whenOf(schedulesOf(was, subject.layoutId));
       return [
         ...(before ? changed(t("assistant.field.name"), before.name, layoutName(view, subject.layoutId ?? null)) : []),
         ...tableRows(after, view, tables, before && { changes: before.changes, view: was }),
-        ...changed(t("layouts.list.schedules"), whenOf(schedulesOf(was, subject.layoutId)), whenOf(schedulesOf(view, subject.layoutId))),
+        // The sentence on top says when it will be on. What it was before is only here.
+        ...(whenBefore ? changed(t("layouts.list.schedules"), whenBefore, whenOf(schedulesOf(view, subject.layoutId))) : []),
       ];
     }
     default:
@@ -176,14 +181,11 @@ export function layoutNotes({ subject, was, view }: LayoutOutcome): string[] {
 
 /** Why a change of the layouts cannot be applied, or was not, and what to do. */
 export function layoutRefusal({ code, details }: { code?: unknown; details?: unknown }, applied: boolean): string {
-  const { by, reservations, nextDate } = record(details);
-  const name = text(by);
+  const name = text(record(details).by);
   if (code === "layouts_changed") {
     if (!name) return t(applied ? "assistant.layout.changedApplied" : "assistant.layout.changed");
     return t(applied ? "assistant.layout.changedByApplied" : "assistant.layout.changedBy", { name });
   }
-  const date = text(nextDate);
-  if (code === "table_in_use" && date) return t("layouts.error.inUse", { count: count(reservations) ?? 0, date: shortDate(date) });
   if (code === "nothing_changes") return t("assistant.card.nothingChanges");
   return t(applied ? "assistant.card.failed" : "assistant.layout.notPossible");
 }

@@ -1102,8 +1102,8 @@ paths:
       description: |
         Needs a signed-in member with the `admin` or `write` role (C87). It
         fails with `layouts_changed` when `expectedVersion` is not the current
-        version, and with `table_in_use` when an extra table it leaves out is
-        held by a reservation. Not exposed through MCP.
+        version. An extra table it leaves out stays while a reservation holds
+        it. Not exposed through MCP.
       requestBody:
         required: true
         content:
@@ -3795,7 +3795,7 @@ components:
                   - type: object
                   - { type: string, enum: [closed, joined] }
               with: { type: array, items: { type: string }, description: "`table_unavailable` with the reason `joined`: the names of the tables it is joined with." }
-              until: { type: string, nullable: true, description: "`table_unavailable`: the time the floor layout ends, or null when nobody has said." }
+              until: { type: string, nullable: true, description: "`table_unavailable`: the time the floor layout ends, or null when nobody has said or it is not that day." }
               fixes:
                 type: array
                 description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time."
@@ -5039,7 +5039,7 @@ components:
           description: On now or still to come, the first to begin first.
           items:
             type: object
-            required: [id, layoutId, changes, startsAt, endsAt, by]
+            required: [id, layoutId, changes, startsAt, endsAt, by, date, allDay]
             properties:
               id: { type: string }
               layoutId: { type: string, nullable: true }
@@ -5049,10 +5049,12 @@ components:
               startsAt: { type: string, format: date-time }
               endsAt: { type: string, format: date-time, nullable: true }
               by: { type: string }
+              date: { type: string, format: date, description: "The day of the restaurant it begins in. A day lasts until its last opening hours close." }
+              allDay: { type: boolean, description: "It lasts for exactly that day." }
         "on":
           type: object
           description: The layout on at the moment asked about, or now.
-          required: [layoutId, changes, changed, reason, choiceId, scheduleId, until, by, otherwise]
+          required: [layoutId, changes, changed, reason, choiceId, scheduleId, until, lastDate, by, otherwise]
           properties:
             layoutId: { type: string, nullable: true }
             changes: { $ref: "#/components/schemas/LayoutChanges" }
@@ -5061,6 +5063,7 @@ components:
             choiceId: { type: string, nullable: true }
             scheduleId: { type: string, nullable: true }
             until: { type: string, format: date-time, nullable: true }
+            lastDate: { type: string, format: date, nullable: true, description: "The last day of the restaurant it is on. Null with `until`." }
             by: { type: string, nullable: true }
             otherwise:
               type: object

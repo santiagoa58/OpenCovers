@@ -2,7 +2,7 @@ import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import { reservations, services, tableAllocations, venues } from "../db/schema";
 import { lacksTable, loadLayoutRoom, unavailableDetails } from "./layouts";
-import type { Unit } from "./layout-room";
+import { withinDay, type Unit } from "./layout-room";
 import { ACTIVE_STATUSES, serviceReasons, timeReasons, type Db, type Reason } from "./reservations";
 import { DayRoom, fixesFor, type DayParty, type FixEdit, type FixKind, type Slot } from "./seating-fixes";
 import { PLAN_PARTIES, planClientId, planDate, planPartySize, planStay, planTables, planTime } from "./seating-plan";
@@ -245,11 +245,13 @@ export async function checkSeatingPlan(
     const stranded = !stays && gone.length === 0 && lacksTable(layout, entry.tables, { startsAt, endsAt, partySize: entry.size });
     const offered = layout.seatsDuring(entry.tables, startsAt, endsAt);
     if (stranded && offered === null) {
-      const { tables: refused } = unavailableDetails(layout, layout.whyUnavailable(entry.tables, startsAt, endsAt));
+      const why = layout.whyUnavailable(entry.tables, startsAt, endsAt);
+      const { tables: refused } = unavailableDetails(layout, why);
+      const until = withinDay(layout.book.services, why[0].until, startsAt, layout.book.timezone);
       report(entry, {
         kind: "table_unavailable", parties, tables: refused.map((table) => table.id), reason: refused[0].reason,
         ...(refused[0].with ? { with: refused[0].with } : {}),
-        until: refused[0].until && clock(Date.parse(refused[0].until)),
+        until: until && clock(until.getTime()),
       });
     }
     const seats = offered ?? layout.book.tables.filter((table) => entry.tables.includes(table.id)).reduce((sum, table) => sum + table.seats, 0);

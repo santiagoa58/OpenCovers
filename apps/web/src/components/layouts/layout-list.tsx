@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, CalendarClockIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InlineAlert } from "@/components/inline-alert";
 import { LoadError } from "@/components/load-error";
 import { Group, SettingsCard } from "@/components/setup/form-parts";
@@ -25,6 +26,7 @@ export function LayoutList({ venueId, readOnly }: { venueId: string; readOnly: b
   const actions = useLayoutActions(venueId);
   const [edit, setEdit] = useState<LayoutEdit | null>(null);
   const [scheduling, setScheduling] = useState<{ layout: FloorLayout; schedule: LayoutSchedule | null } | null>(null);
+  const [deleting, setDeleting] = useState<FloorLayout | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const view = layouts.data;
 
@@ -36,12 +38,17 @@ export function LayoutList({ venueId, readOnly }: { venueId: string; readOnly: b
     if ("failure" in result) setFailure(result.failure);
   }
 
-  const remove = (current: Layouts, layout: FloorLayout) =>
-    save(
+  const comesOn = (current: Layouts, { id }: FloorLayout) =>
+    current.on.layoutId === id || [...current.schedules, ...current.choices].some((entry) => entry.layoutId === id);
+
+  async function remove(current: Layouts, layout: FloorLayout) {
+    await save(
       current,
       { layouts: current.layouts.filter((other) => other.id !== layout.id), schedules: current.schedules.filter((schedule) => schedule.layoutId !== layout.id) },
       t("layouts.list.deleted", { name: layout.name }),
     );
+    setDeleting(null);
+  }
 
   function shift(current: Layouts, from: number, to: number) {
     const schedules = [...current.schedules];
@@ -94,7 +101,7 @@ export function LayoutList({ venueId, readOnly }: { venueId: string; readOnly: b
                             <CalendarClockIcon aria-hidden="true" />
                             {t("layouts.list.schedule")}
                           </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" className="max-sm:min-h-11" onSelect={() => void remove(view, layout)}>
+                          <DropdownMenuItem variant="destructive" className="max-sm:min-h-11" onSelect={() => setDeleting(layout)}>
                             <Trash2Icon aria-hidden="true" />
                             {t("layouts.list.delete")}
                           </DropdownMenuItem>
@@ -148,6 +155,16 @@ export function LayoutList({ venueId, readOnly }: { venueId: string; readOnly: b
             </Group>
           )}
           {edit && <LayoutEditor venueId={venueId} view={view} edit={edit} onClose={() => setEdit(null)} />}
+          <ConfirmDialog
+            open={deleting !== null}
+            title={t("layouts.list.deleteTitle", { name: deleting?.name ?? "" })}
+            description={t(deleting && comesOn(view, deleting) ? "layouts.list.deleteUsed" : "layouts.list.deleteBody")}
+            confirmLabel={t("layouts.list.delete")}
+            keepLabel={t("common.cancel")}
+            pending={actions.pending}
+            onConfirm={() => deleting && void remove(view, deleting)}
+            onClose={() => setDeleting(null)}
+          />
           {scheduling && <ScheduleForm venueId={venueId} view={view} layout={scheduling.layout} schedule={scheduling.schedule} onClose={() => setScheduling(null)} />}
         </>
       )}

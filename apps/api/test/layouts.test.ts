@@ -4,7 +4,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services } from "../src/db/schema";
 import { chooseLayout, dropChoice, layoutsView, saveLayouts } from "../src/lib/layouts";
-import { addDays, toTimestamp } from "../src/lib/time";
+import { addDays, isoWeekday, toTimestamp } from "../src/lib/time";
 import { changes, DAY, GROUPS, layoutVenue, RAIN, TODAY, ZONE } from "./layout-helpers";
 
 beforeAll(async () => {
@@ -19,7 +19,7 @@ describe("keeping layouts (C87)", () => {
     const v = await layoutVenue();
     expect(await v.layouts()).toEqual({
       version: 0, layouts: [], schedules: [], extraTables: [], choices: [], needTable: [], undo: null,
-      on: { layoutId: null, changes: changes(), changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null, otherwise: null },
+      on: { layoutId: null, changes: changes(), changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, lastDate: null, by: null, otherwise: null },
     });
   });
 
@@ -72,14 +72,22 @@ describe("keeping layouts (C87)", () => {
     expect((await v.layouts()).extraTables).toEqual([X1]);
   });
 
-  it("keeps an extra table while a party holds it", async () => {
+  it("keeps an extra table while a party holds it, and lets it go with the next change after", async () => {
     const v = await layoutVenue();
     await v.save({ layouts: [{ ...GROUPS, changes: changes({ extra: ["x1"] }) }], extraTables: [X1] });
     await v.choose({ layoutId: "groups", when: { date: DAY } });
-    await v.book({ partySize: 6, tables: ["x1"] });
-    const gone = await v.save({ layouts: [] });
-    expect(gone.body).toMatchObject({ code: "table_in_use", details: { reservations: 1, nextDate: DAY } });
-    expect((await v.layouts()).extraTables).toEqual([X1]);
+    const { id } = await v.book({ partySize: 6, tables: ["x1"] });
+    const gone = await v.save({ layouts: [RAIN] });
+    expect(gone.body).toMatchObject({ layouts: [RAIN], extraTables: [X1], needTable: [{ date: DAY, parties: [{ id }] }] });
+    expect((await v.send("POST", `/reservations/${id}/cancel`)).status).toBe(200);
+    expect((await v.save({ layouts: [RAIN] })).body.extraTables).toEqual([]);
+  });
+
+  it("takes the days of a schedule for one date as all of them", async () => {
+    const v = await layoutVenue();
+    const date = { id: "s1", layoutId: "rain", from: DAY, until: DAY, days: [(isoWeekday(DAY) % 7) + 1], start: null, end: null };
+    await v.save({ layouts: [RAIN], schedules: [date] });
+    expect((await v.send("GET", `/layouts?date=${DAY}&time=20:00`)).body.on).toMatchObject({ layoutId: "rain", scheduleId: "s1", lastDate: DAY });
   });
 
   it("forgets a table that leaves the normal plan", async () => {
@@ -178,6 +186,16 @@ describe("putting a layout on (C88)", () => {
     expect(gone).toMatchObject({ layouts: [], choices: [], extraTables: [], on: { reason: "normal" } });
     const back = (await v.send("POST", "/layouts/undo", { expectedVersion: gone.version })).body;
     for (const field of ["layouts", "schedules", "extraTables", "choices", "on"]) expect(back[field]).toEqual(before[field]);
+  });
+
+  it("takes the place of earlier plans within its hours, and leaves a wider one", async () => {
+    const v = await layoutVenue();
+    await v.save({ layouts: [RAIN, GROUPS] });
+    await v.choose({ layoutId: "rain", when: { date: DAY, start: "18:00", end: "20:00" } });
+    const whole = (await v.choose({ layoutId: "groups", when: { date: DAY } })).body;
+    expect(whole.choices).toMatchObject([{ layoutId: "groups", date: DAY, allDay: true }]);
+    const both = (await v.choose({ layoutId: "rain", when: { date: DAY, start: "18:00", end: "20:00" } })).body;
+    expect(both.choices).toMatchObject([{ layoutId: "groups" }, { layoutId: "rain", date: DAY, allDay: false }]);
   });
 
   it("goes back to what comes next when a choice is taken away", async () => {

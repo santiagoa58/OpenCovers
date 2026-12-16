@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useLayoutActions } from "@/hooks/use-layouts";
 import { useT } from "@/i18n";
 import { api, type LayoutChanges, type Layouts, type LayoutWhen, type Table } from "@/lib/api";
-import { nextQuarter, nowTime } from "@/lib/date";
+import { nextQuarter, nowTime, shiftIso, todayIso } from "@/lib/date";
 import { layoutName, onNowText, plannedText, shortDate } from "@/lib/layout-words";
 import { LayoutPreview } from "./layout-preview";
 
@@ -23,7 +23,10 @@ type Length = "today" | "until" | "open" | "allDay" | "hours";
 
 /** What a change of the layout in use says once it is done: what is on now, or what is planned, and what comes after it. */
 export function saidAfter(view: Layouts, date: string | null, pick: LayoutPick, t: ReturnType<typeof useT>): string {
-  if (date) return t("layouts.said.planned", { name: layoutName(view, pick.layoutId, Boolean(pick.changes)), date: shortDate(date) });
+  const { layoutId, changed, reason } = view.on;
+  // A plan for all of today has begun already.
+  const begun = date === todayIso() && reason === "choice" && layoutId === pick.layoutId && changed === Boolean(pick.changes);
+  if (date && !begun) return t("layouts.said.planned", { name: layoutName(view, pick.layoutId, Boolean(pick.changes)), date: shortDate(date) });
   const now = Date.now();
   const next = view.choices.find((choice) => Date.parse(choice.startsAt) > now);
   const said = onNowText(view);
@@ -53,7 +56,7 @@ export function UseLayout({
   const actions = useLayoutActions(venueId);
   const lengthId = useId();
   const [length, setLength] = useState<Length>(date ? "allDay" : "today");
-  const [until, setUntil] = useState(() => nextQuarter(nowTime()));
+  const [until, setUntil] = useState(() => (nowTime() >= "23:45" ? "00:00" : nextQuarter(nowTime())));
   const [hours, setHours] = useState({ start: "18:00", end: "23:00" });
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -63,6 +66,8 @@ export function UseLayout({
   const when: LayoutWhen = date
     ? { date, ...(length === "hours" ? hours : {}) }
     : { now: true, until: length === "today" ? "today" : length === "until" ? until : null };
+  // Midnight is the end of today to anyone who picks it.
+  const tomorrow = until !== "00:00" && until <= nowTime();
   const sameHours = length === "hours" && hours.start === hours.end;
   const body = { ...pick, when, expectedVersion: view.version };
   const lengths: { value: Length; label: string }[] = date
@@ -87,7 +92,12 @@ export function UseLayout({
         <DialogDescription id={lengthId}>{t("layouts.use.how")}</DialogDescription>
       </DialogHeader>
       <SegmentedControl fill labelledBy={lengthId} value={length} onChange={setLength} options={lengths} className="[&>button]:px-2" />
-      {length === "until" && <TimeField label={t("layouts.use.untilTime")} value={until} onChange={setUntil} step={15} />}
+      {length === "until" && (
+        <div className="space-y-1">
+          <TimeField label={t("layouts.use.untilTime")} value={until} onChange={setUntil} step={15} />
+          {tomorrow && <p className="text-sm text-muted-foreground">{t("layouts.use.tomorrow", { date: shortDate(shiftIso(todayIso(), 1)) })}</p>}
+        </div>
+      )}
       {length === "hours" && (
         <div className="grid grid-cols-2 gap-3">
           <TimeField label={t("layouts.use.from")} value={hours.start} onChange={(start) => setHours({ ...hours, start })} step={15} />
@@ -98,7 +108,7 @@ export function UseLayout({
       {sameHours ? (
         <InlineAlert>{t("layouts.use.sameHours")}</InlineAlert>
       ) : (
-        <LayoutPreview venueId={venueId} body={body} ask={() => api.chooseLayout(venueId, { ...body, dryRun: true })} />
+        <LayoutPreview venueId={venueId} view={view} body={body} ask={() => api.chooseLayout(venueId, { ...body, dryRun: true })} />
       )}
 
       {failure && <InlineAlert reveal={failure}>{failure}</InlineAlert>}

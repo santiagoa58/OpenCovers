@@ -8,6 +8,7 @@ import { useT } from "@/i18n";
 import type { Layouts, Table } from "@/lib/api";
 import { previewLayoutChange } from "@/lib/assistant-api";
 import { shortDate } from "@/lib/layout-words";
+import { newlyWithoutTable } from "@/lib/layouts";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useBeside } from "./assistant-panel";
 import { Row, Shift } from "./change-rows";
@@ -32,7 +33,8 @@ export function useLayoutChange(call: ToolCall, pending: boolean) {
 /** What will be true, the tables by name, and who will need another one. */
 export function LayoutDetails({ outcome, tables }: { outcome: LayoutOutcome; tables: Table[] }) {
   const t = useT();
-  const { subject, view } = outcome;
+  const { subject, was, view } = outcome;
+  const days = newlyWithoutTable(was, view);
   const uses = subject.kind === "now" || subject.kind === "planned";
   return (
     <>
@@ -51,12 +53,12 @@ export function LayoutDetails({ outcome, tables }: { outcome: LayoutOutcome; tab
           {note}
         </p>
       ))}
-      {view.needTable.length > 0 ? (
+      {days.length > 0 ? (
         <div className="mt-3">
-          <NeedTableList days={view.needTable} hint={t("layouts.use.needHint")} />
+          <NeedTableList days={days} hint={t("layouts.use.needHint")} />
         </div>
       ) : (
-        uses && <p className="mt-2 text-xs text-muted-foreground">{t("layouts.use.nobody")}</p>
+        uses && <p className="mt-2 text-xs text-muted-foreground">{t(view.needTable.length ? "layouts.use.nobodyElse" : "layouts.use.nobody")}</p>
       )}
     </>
   );

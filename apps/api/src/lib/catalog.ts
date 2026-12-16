@@ -124,7 +124,7 @@ export type DeleteTableResult =
   | { ok: false; code: "table_in_use"; reservations: number; nextDate: string };
 
 /** The reservations to come, or of today, that still hold one of `tableIds` (ADR-0030). Null when none does. */
-export async function tableHolds(tx: DbTx, venueId: string, tableIds: string[], now: Date, timezone: string) {
+async function tableHolds(tx: DbTx, venueId: string, tableIds: string[], now: Date, timezone: string) {
   const today = toTimestamp(localDateTime(now, timezone).date, "00:00", timezone);
   const held = await tx
     .selectDistinct({ id: reservations.id, date: reservations.date })

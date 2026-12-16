@@ -315,15 +315,13 @@ export function layoutProposals({ api, timezone }: { api: VenueApi; timezone: st
   }
 
   function refusalOf({ code, details }: Extract<VenueAnswer, { ok: false }>): Refusal {
-    const { by, reservations, nextDate } = record(details);
+    const { by } = record(details);
     const message =
       code === "layouts_changed"
         ? `The layouts changed after you read them${by ? `, by ${JSON.stringify(by)}` : ""}. Nothing was applied. Read getLayouts again and work from what it says now.`
-        : code === "table_in_use"
-          ? `An extra table that this takes away still has ${reservations} reservations, the first on ${nextDate}. Move them to other tables first.`
-          : code === "invalid_request"
-            ? "The app does not take this change. Check that the time is still to come and that every table and layout is there."
-            : "The change could not be checked. Try again, or tell the person that it did not work.";
+        : code === "invalid_request"
+          ? "The app does not take this change. Check that the time is still to come and that every table and layout is there."
+          : "The change could not be checked. Try again, or tell the person that it did not work.";
     return refuse(code, message, details);
   }
 
@@ -634,7 +632,8 @@ export function layoutTools(layouts: LayoutProposals) {
     // What the answer says is then no longer true, and only getLayouts knows what is.
     if (undone) return { type: "json" as const, value: { ok, undone: true, message: "Taken back by the person. getLayouts says how the layouts are now." } };
     const room = await layouts.readTables();
-    const said = { ok, ...(already ? { already } : {}), ...layouts.describe(view as LayoutsView, room.ok ? room.tables : []) };
+    // A change waits for the person before it runs, so one that has a result is no longer waiting.
+    const said = { ok, applied: true, message: "The person approved this and it is in place.", ...(already ? { already } : {}), ...layouts.describe(view as LayoutsView, room.ok ? room.tables : []) };
     return { type: "json" as const, value: JSON.parse(JSON.stringify(said)) as never };
   };
 
@@ -644,12 +643,15 @@ export function layoutTools(layouts: LayoutProposals) {
         "The floor layouts: which one is on now, or at a date and time, why and until when; every layout with what it changes of the normal floor plan (closed, joined, extra and moved tables); when each is on by itself, where the first in the list that applies wins; what is planned; and the booked parties to come that need another table because of it. A table that a layout closes cannot be booked or suggested while it is on. Read it before any change of the layouts.",
       inputSchema: z
         .object({ date: date.optional(), time: time.optional() })
-        .refine((input) => (input.date === undefined) === (input.time === undefined), "Send both `date` and `time`, or neither for now"),
-      execute: async (input) => {
-        const [now, room] = await Promise.all([layouts.read(input), layouts.readTables()]);
+        .refine((input) => input.time === undefined || input.date !== undefined, "Send the `date` with a `time`. Without both it is now"),
+      execute: async ({ date, time }) => {
+        const [now, room] = await Promise.all([layouts.read(time === undefined ? {} : { date, time }), layouts.readTables()]);
         if (!now.ok) return now;
         if (!room.ok) return room;
-        return { ok: true as const, ...layouts.describe(now.view, room.tables) };
+        const { on, ...said } = layouts.describe(now.view, room.tables);
+        // Which one is on can change within a day, so a date alone does not say it.
+        if (date !== undefined && time === undefined) return { ok: true as const, on: "Send a `time` too to know which is on then", ...said };
+        return { ok: true as const, on, ...said };
       },
     }),
 

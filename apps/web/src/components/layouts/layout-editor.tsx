@@ -34,7 +34,7 @@ import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import type { FloorLayout, LayoutChanges, Layouts, Table } from "@/lib/api";
 import { shortDate } from "@/lib/layout-words";
-import { extrasInUse, NO_CHANGES, tablesIn } from "@/lib/layouts";
+import { extrasInUse, NO_CHANGES, tablesIn, withOwnExtras } from "@/lib/layouts";
 import { ExtraTableDialog } from "./extra-table-dialog";
 import { closeTables, joinTables, type LayoutDraft, moveTable, openTables, putOut, separate, setJoinSeats, takeAway, unitOf } from "./layout-draft";
 import type { LayoutPick } from "./use-layout";
@@ -73,6 +73,7 @@ export function LayoutEditor({
   const itemsQuery = useFloorItems(venueId);
   const items = itemsQuery.data?.items ?? [];
   const actions = useLayoutActions(venueId);
+  const [seen, setSeen] = useState(view);
   const [start] = useState<LayoutDraft>(() => ({
     changes: edit.kind === "time" ? edit.changes : (edit.layout?.changes ?? edit.from ?? NO_CHANGES),
     extras: view.extraTables,
@@ -214,18 +215,25 @@ export function LayoutEditor({
     }
     const { changes, extras } = draft;
     if (edit.kind === "time") {
-      onUse?.({ layoutId: edit.layoutId, changes, extraTables: extras.filter((extra) => changes.extra.includes(extra.id)) });
+      onUse?.({ layoutId: edit.layoutId, changes, extraTables: withOwnExtras(view.extraTables, start.extras, extras).filter((extra) => changes.extra.includes(extra.id)) });
       return;
     }
     const layout: FloorLayout = { id: edit.layout?.id ?? crypto.randomUUID(), name: name.trim(), changes };
-    const layouts = edit.layout ? view.layouts.map((other) => (other.id === layout.id ? layout : other)) : [...view.layouts, layout];
+    const part = (current: Layouts) => current.layouts.find((other) => other.id === layout.id);
+    const make = (current: Layouts) => {
+      const layouts = part(current) ? current.layouts.map((other) => (other.id === layout.id ? layout : other)) : [...current.layouts, layout];
+      const own = withOwnExtras(current.extraTables, start.extras, extras);
+      return { layouts, schedules: current.schedules, extraTables: extrasInUse({ layouts, choices: current.choices }, own) };
+    };
     setFailure(null);
-    const result = await actions.save(
-      { expectedVersion: view.version, layouts, schedules: view.schedules, extraTables: extrasInUse({ layouts, choices: view.choices }, extras) },
+    const result = await actions.saveEdit(
+      { seen, view, part, make },
       () => t(edit.layout ? "layouts.edit.saved" : "layouts.edit.savedNew", { name: layout.name }),
     );
-    if ("failure" in result) setFailure(result.failure);
-    else onClose();
+    if ("failure" in result) {
+      setFailure(result.failure);
+      if (result.theirs) setSeen(result.theirs);
+    } else onClose();
   }
 
   const title =

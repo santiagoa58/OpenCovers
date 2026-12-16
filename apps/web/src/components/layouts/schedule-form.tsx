@@ -36,43 +36,58 @@ export function ScheduleForm({
   const [form, setForm] = useState<LayoutSchedule>(
     () => schedule ?? { id: crypto.randomUUID(), layoutId: layout.id, from: null, until: null, days: ALL_WEEKDAYS, start: null, end: null },
   );
+  const [seen, setSeen] = useState(view);
   const [failure, setFailure] = useState<string | null>(null);
   const set = (next: Partial<LayoutSchedule>) => {
     setForm({ ...form, ...next });
     setFailure(null);
   };
 
+  // One date has one day of the week, so the days picked before say nothing about it.
+  const oneDate = form.from !== null && form.from === form.until;
+  const made = oneDate ? { ...form, days: ALL_WEEKDAYS } : form;
+  const part = (current: Layouts) => current.schedules.find((other) => other.id === form.id);
   // A new one goes first, so what was just asked for is what happens.
-  const schedules = schedule ? view.schedules.map((other) => (other.id === form.id ? form : other)) : [form, ...view.schedules];
-  const place = schedules.indexOf(form);
+  const withMade = (current: Layouts) =>
+    part(current) ? current.schedules.map((other) => (other.id === form.id ? made : other)) : [made, ...current.schedules];
+  const keep = (schedules: (current: Layouts) => LayoutSchedule[]) => ({
+    seen,
+    view,
+    part,
+    make: (current: Layouts) => ({ layouts: current.layouts, extraTables: current.extraTables, schedules: schedules(current) }),
+  });
+  const schedules = withMade(view);
+  const place = schedules.indexOf(made);
   const met = (others: LayoutSchedule[]) =>
     others
-      .filter((other) => other.layoutId !== layout.id && schedulesMeet(form, other))
+      .filter((other) => other.layoutId !== layout.id && schedulesMeet(made, other))
       .map((other) => t("layouts.schedule.entry", { name: layoutName(view, other.layoutId), when: scheduleText(other) }))
       .join(", ");
   const stronger = met(schedules.slice(0, place));
   const weaker = met(schedules.slice(place + 1));
 
-  const noDays = form.days.length === 0;
+  const noDays = !oneDate && form.days.length === 0;
   const badDates = form.from !== null && form.until !== null && form.from > form.until;
   const sameHours = form.start !== null && form.start === form.end;
-  const problem = noDays || badDates || sameHours;
+  const gone = !view.layouts.some((other) => other.id === layout.id);
+  const problem = noDays || badDates || sameHours || gone;
   const body = { expectedVersion: view.version, layouts: view.layouts, extraTables: view.extraTables, schedules };
+
+  function finish(result: Awaited<ReturnType<typeof actions.saveEdit>>) {
+    if (!("failure" in result)) return onClose();
+    setFailure(result.failure);
+    if (result.theirs) setSeen(result.theirs);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (problem) return;
-    const result = await actions.save(body, () => t("layouts.schedule.saved", { name: layout.name, when: scheduleText(form) }));
-    if ("failure" in result) setFailure(result.failure);
-    else onClose();
+    finish(await actions.saveEdit(keep(withMade), () => t("layouts.schedule.saved", { name: layout.name, when: scheduleText(made) })));
   }
 
   async function remove() {
-    const result = await actions.save({ ...body, schedules: view.schedules.filter((other) => other.id !== form.id) }, () =>
-      t("layouts.schedule.removed", { name: layout.name }),
-    );
-    if ("failure" in result) setFailure(result.failure);
-    else onClose();
+    const others = (current: Layouts) => current.schedules.filter((other) => other.id !== form.id);
+    finish(await actions.saveEdit(keep(others), () => t("layouts.schedule.removed", { name: layout.name })));
   }
 
   return (
@@ -113,7 +128,7 @@ export function ScheduleForm({
           </div>
 
           {/* One date has one day of the week, so there is nothing to choose. */}
-          {(form.from === null || form.from !== form.until) && (
+          {!oneDate && (
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">{t("layouts.schedule.days")}</legend>
               <div className="flex flex-wrap gap-2">
@@ -162,12 +177,13 @@ export function ScheduleForm({
                   {weaker && <p>{t("layouts.schedule.before", { name: layout.name, names: weaker })}</p>}
                 </InlineAlert>
               )}
-              <LayoutPreview venueId={venueId} body={body} ask={() => api.saveLayouts(venueId, { ...body, dryRun: true })} />
+              <LayoutPreview venueId={venueId} view={view} body={body} ask={() => api.saveLayouts(venueId, { ...body, dryRun: true })} />
             </>
           )}
-          {failure && <InlineAlert reveal={failure}>{failure}</InlineAlert>}
+          {gone && <InlineAlert>{t("layouts.schedule.gone", { name: layout.name })}</InlineAlert>}
+          {failure && !gone && <InlineAlert reveal={failure}>{failure}</InlineAlert>}
           <StickyFooter>
-            {schedule && (
+            {schedule && !gone && (
               <Button type="button" variant="ghost" className="text-destructive sm:mr-auto" disabled={actions.pending} onClick={() => void remove()}>
                 {t("layouts.schedule.remove")}
               </Button>

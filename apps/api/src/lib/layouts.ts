@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { floorLayoutBooks, floorLayoutChoices, reservations, services, tableAllocations, tables, user, venues } from "../db/schema";
-import { tableHolds, type Db } from "./catalog";
+import type { Db } from "./catalog";
 import {
   dayBounds,
   dayOf,
@@ -168,7 +168,17 @@ export interface LayoutsView {
   schedules: LayoutSchedule[];
   extraTables: Omit<TableRow, "venueId" | "layoutOnly">[];
   /** On now or still to come, the first to begin first. */
-  choices: { id: string; layoutId: string | null; changes: LayoutChanges | null; startsAt: string; endsAt: string | null; by: string }[];
+  choices: {
+    id: string;
+    layoutId: string | null;
+    changes: LayoutChanges | null;
+    startsAt: string;
+    endsAt: string | null;
+    by: string;
+    /** The day of the restaurant it begins in, and whether it lasts for exactly that day. */
+    date: string;
+    allDay: boolean;
+  }[];
   /** The layout on at the moment asked about. */
   on: {
     layoutId: string | null;
@@ -179,6 +189,8 @@ export interface LayoutsView {
     choiceId: string | null;
     scheduleId: string | null;
     until: string | null;
+    /** The last day of the restaurant it is on. Null with `until`. */
+    lastDate: string | null;
     by: string | null;
     /** What would be on without the choice. Null when the layout on is not a choice. */
     otherwise: { layoutId: string | null; changed: boolean } | null;
@@ -219,6 +231,11 @@ export async function layoutsView(
   const on = room.at(at);
   const chosen = book.choices.find((choice) => choice.id === on.choiceId);
   const otherwise = chosen && room.without(chosen.id, at);
+  const dayAt = (instant: Date) => dayOf(book.services, instant, venue.timezone);
+  const lastsDay = (date: string, startsAt: Date, endsAt: Date | null) => {
+    const { start, end } = dayBounds(book.services, date, venue.timezone);
+    return startsAt.getTime() === start.getTime() && endsAt?.getTime() === end.getTime();
+  };
   return {
     version: stored?.version ?? 0,
     layouts: book.layouts.map((layout) => ({ ...layout, changes: tidyChanges(layout.changes, book.tables) })),
@@ -233,6 +250,8 @@ export async function layoutsView(
         startsAt: startsAt.toISOString(),
         endsAt: endsAt?.toISOString() ?? null,
         by: nameOf(by),
+        date: dayAt(startsAt),
+        allDay: lastsDay(dayAt(startsAt), startsAt, endsAt),
       })),
     on: {
       layoutId: on.layoutId,
@@ -242,6 +261,7 @@ export async function layoutsView(
       choiceId: on.choiceId ?? null,
       scheduleId: on.scheduleId ?? null,
       until: on.endsAt?.toISOString() ?? null,
+      lastDate: on.endsAt && dayAt(new Date(on.endsAt.getTime() - 1)),
       by: chosen ? nameOf(chosen.by) : null,
       otherwise: otherwise
         ? { layoutId: otherwise.layoutId, changed: book.choices.some((choice) => choice.id === otherwise.choiceId && choice.changes !== null) }
@@ -254,8 +274,9 @@ export async function layoutsView(
 
 /** A party that already sits stays where it is, so only `booked` ones are counted. */
 async function partiesWithoutTable(exec: Exec, venueId: string, room: LayoutRoom, now: Date): Promise<LayoutsView["needTable"]> {
-  const { schedules, choices, timezone } = room.book;
-  if (schedules.length === 0 && choices.length === 0) return [];
+  const { tables: known, schedules, choices, timezone } = room.book;
+  // The normal plan has every table it ever had. Only an extra one may have left with the layout that put it out.
+  if (schedules.length === 0 && choices.length === 0 && !known.some((table) => table.layoutOnly)) return [];
   const held = await exec
     .select({ row: reservations, tableId: tableAllocations.tableId })
     .from(tableAllocations)
@@ -305,8 +326,7 @@ export function lacksTable(room: LayoutRoom, own: string[], party: { startsAt: D
 
 export type LayoutsFailure =
   | { ok: false; code: "venue_not_found" | "invalid_request" }
-  | { ok: false; code: "layouts_changed"; by: string }
-  | { ok: false; code: "table_in_use"; reservations: number; nextDate: string };
+  | { ok: false; code: "layouts_changed"; by: string };
 export type LayoutsResult = { ok: true; view: LayoutsView } | LayoutsFailure;
 
 class Refused extends Error {
@@ -395,16 +415,26 @@ async function change(
   }
 }
 
-/** The extra tables of the venue become `wanted`. One that a party still holds is not taken away (C81). */
-async function setExtraTables({ tx, now, timezone, tables: rows }: Change, venueId: string, wanted: Omit<TableRow, "venueId" | "layoutOnly">[]) {
+/** The extra tables of the venue become `wanted`. One that a party still holds stays until nobody does. */
+async function setExtraTables({ tx, now, tables: rows }: Change, venueId: string, wanted: Omit<TableRow, "venueId" | "layoutOnly">[]) {
   const extras = rows.filter((table) => table.layoutOnly);
   const normal = new Set(rows.filter((table) => !table.layoutOnly).map((table) => table.id));
   if (wanted.some((table) => normal.has(table.id))) throw invalid();
   const gone = extras.filter((table) => !wanted.some((other) => other.id === table.id)).map((table) => table.id);
   if (gone.length) {
-    const held = await tableHolds(tx, venueId, gone, now, timezone);
-    if (held) throw new Refused({ ok: false, code: "table_in_use", ...held });
-    await tx.delete(tables).where(and(eq(tables.venueId, venueId), inArray(tables.id, gone)));
+    const holds = await tx
+      .select({ id: tableAllocations.tableId })
+      .from(tableAllocations)
+      .where(
+        and(
+          eq(tableAllocations.venueId, venueId),
+          inArray(tableAllocations.tableId, gone),
+          eq(tableAllocations.active, true),
+          gt(tableAllocations.endsAt, now),
+        ),
+      );
+    const free = gone.filter((id) => !holds.some((hold) => hold.id === id));
+    if (free.length) await tx.delete(tables).where(and(eq(tables.venueId, venueId), inArray(tables.id, free)));
   }
   for (const table of wanted) {
     const row = { ...table, layoutOnly: true };
@@ -424,6 +454,12 @@ function assertKnown(changes: LayoutChanges, rows: { id: string; layoutOnly: boo
   if (!known) throw invalid();
 }
 
+/** One date has one day of the week, so the days say nothing about it and cannot keep it from coming on. */
+const tidySchedule = (entry: LayoutSchedule): LayoutSchedule => ({
+  ...entry,
+  days: entry.from !== null && entry.from === entry.until ? [1, 2, 3, 4, 5, 6, 7] : [...entry.days].sort(),
+});
+
 /** Replaces the layouts, their schedules in order, and the extra tables. */
 export function saveLayouts(db: Db, venueId: string, input: LayoutsInput, by: string, now?: Date): Promise<LayoutsResult> {
   return change(db, venueId, by, { ...input, now }, async (current) => {
@@ -436,7 +472,7 @@ export function saveLayouts(db: Db, venueId: string, input: LayoutsInput, by: st
     const kept = new Set(input.layouts.map((layout) => layout.id));
     await tx
       .update(floorLayoutBooks)
-      .set({ layouts, schedules: input.schedules.map((entry) => ({ ...entry, days: [...entry.days].sort() })) })
+      .set({ layouts, schedules: input.schedules.map(tidySchedule) })
       .where(eq(floorLayoutBooks.venueId, venueId));
     // A layout that is gone can no longer be on. Changes made just for now stand on their own.
     for (const choice of current.choices) {
@@ -483,7 +519,13 @@ export function chooseLayout(db: Db, venueId: string, input: LayoutChoiceInput, 
       if (span.end <= current.now) throw invalid();
       startsAt = span.start;
       endsAt = span.end;
+      // The one made last wins, so an earlier choice that lies within this one could never be on again.
+      for (const choice of choices) {
+        if (choice.endsAt !== null && choice.startsAt >= span.start && choice.endsAt <= span.end) await endChoice(current, choice);
+      }
     }
+    // Hours that a clock change leaves nothing of.
+    if (endsAt !== null && endsAt <= startsAt) throw invalid();
     await tx.insert(floorLayoutChoices).values({
       venueId, id: crypto.randomUUID(), layoutId, changes: input.changes ?? null, startsAt, endsAt, chosenBy: by, madeAt: current.madeAt,
     });

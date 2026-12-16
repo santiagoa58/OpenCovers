@@ -125,6 +125,11 @@ export function dayOf(services: Hours[], at: Date, timezone: string): string {
   return at < dayBounds(services, date, timezone).start ? addDays(date, -1) : date;
 }
 
+/** The moment as a time of the day of the restaurant that `at` is in. Null when that day ends first, so a time of day alone would mislead. */
+export function withinDay(services: Hours[], moment: Date | null, at: Date, timezone: string): Date | null {
+  return moment && moment < dayBounds(services, dayOf(services, at, timezone), timezone).end ? moment : null;
+}
+
 /** From one time to another on a date. An end at or before the start is the next day's. */
 export function hoursOn(date: string, start: string, end: string, timezone: string): Span {
   return { start: toTimestamp(date, start, timezone), end: toTimestamp(end <= start ? addDays(date, 1) : date, end, timezone) };

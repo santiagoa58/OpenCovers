@@ -405,7 +405,7 @@ function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean
   const tables = (data?.tables ?? []).filter((table) => !table.layoutOnly);
 
   const refreshTables = () => {
-    for (const key of ["tables", "availability", "floor", "table-availability"]) {
+    for (const key of ["tables", "availability", "floor", "table-availability", "layouts"]) {
       void queryClient.invalidateQueries({ queryKey: [key, venueId] });
     }
   };

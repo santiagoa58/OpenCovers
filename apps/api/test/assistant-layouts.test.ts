@@ -282,12 +282,12 @@ describe("what a proposal would do", () => {
     expect(output.view).toMatchObject({ version: 4, on: { reason: "normal" }, choices: [{ id: choices[0].id }] });
   });
 
-  it("keeps an extra table that a party still has, and says what to do first", async () => {
+  it("says that a party at an extra table needs another one when the layout goes", async () => {
     const v = await layoutVenue();
     await v.save({ layouts: [{ ...RAIN, changes: changes({ extra: ["x1"] }) }], extraTables: [{ id: "x1", name: "Extra 1", seats: 6 }] });
     await v.choose({ layoutId: "rain", when: { date: DAY } });
-    await v.book({ tables: ["x1"] });
-    expect(await preview(v, "removeLayout", { layout: "Rain" })).toMatchObject({ ok: false, code: "table_in_use", message: expect.stringContaining(`1 reservations, the first on ${DAY}`) });
+    const { id } = await v.book({ tables: ["x1"] });
+    expect(await preview(v, "removeLayout", { layout: "Rain" })).toMatchObject({ view: { layouts: [], needTable: [{ date: DAY, parties: [{ id }] }] } });
   });
 });
 

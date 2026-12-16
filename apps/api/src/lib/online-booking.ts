@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { services, tables, venueOnlineBooking, venues } from "../db/schema";
 import type { Db, DbTx } from "./venue";
 import { isFrameAncestor } from "./widget-page";
@@ -375,7 +375,7 @@ export async function setOnlineBooking(
     }
     // Only a list sent now is checked against the tables; a stored one that has since lost a zone stays (C66).
     if (rest.publicZones !== undefined && rest.publicZones.length > 0) {
-      const zones = new Set((await tx.select({ zone: tables.zone }).from(tables).where(eq(tables.venueId, venueId))).map((t) => t.zone));
+      const zones = new Set((await tx.select({ zone: tables.zone }).from(tables).where(and(eq(tables.venueId, venueId), eq(tables.layoutOnly, false)))).map((t) => t.zone));
       if (!rest.publicZones.every((n) => zones.has(n))) return { ok: false, code: "invalid_request" };
     }
     if (merged.enabled) {
@@ -408,7 +408,11 @@ export async function rotateBookingKey(db: Db, venueId: string): Promise<OnlineB
  */
 export async function effectivePublicZones(db: Db, venueId: string, stored: string[]): Promise<string[]> {
   if (stored.length < 2) return [];
-  const rows = await db.selectDistinct({ zone: tables.zone }).from(tables).where(eq(tables.venueId, venueId));
+  const rows = await db
+    .selectDistinct({ zone: tables.zone })
+    .from(tables)
+    // An extra table is in the room only now and then, so its zone alone is none to offer.
+    .where(and(eq(tables.venueId, venueId), eq(tables.layoutOnly, false)));
   const present = new Set(rows.map((r) => r.zone));
   const effective = stored.filter((n) => present.has(n));
   return effective.length >= 2 ? effective : [];

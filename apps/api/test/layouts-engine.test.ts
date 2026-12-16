@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { getAvailability } from "../src/lib/reservations";
@@ -79,6 +80,39 @@ describe("tables outside the layout (C89)", () => {
     // Seated, so it stays where it is and may grow there.
     expect((await v.send("POST", `/reservations/${other.id}/modify`, { partySize: 4 })).status).toBe(200);
     expect((await status("attended")).status).toBe(200);
+  });
+
+  it("is full, not too small, for a party that only fits the normal room", async () => {
+    const v = await layoutVenue({ overbookingCeiling: 8 });
+    await v.save({ layouts: [RAIN] });
+    const ask = async () => (await v.send("GET", `/availability/explain?date=${DAY}&time=20:00&partySize=8`)).body;
+    const create = (partySize: number) => v.send("POST", "/reservations", { date: DAY, time: "20:00", partySize });
+    await v.choose({ layoutId: "rain", when: { date: DAY } });
+    expect((await create(13)).body.code).toBe("party_size_too_large");
+    expect((await ask()).available).toBe(true);
+    expect((await create(8)).body.tables).toEqual([]);
+    expect((await ask()).reasons).toMatchObject([{ code: "no_suitable_table" }]);
+    expect((await create(8)).body.code).toBe("no_suitable_table");
+  });
+
+  it("lets a guest grow online at a closed table that seats them, and gives them an open one when it does not", async () => {
+    const v = await layoutVenue();
+    const { id } = await v.book({ tables: ["p1"], partySize: 2, guest: { name: "Bea", contact: "bea@example.com" } });
+    expect((await v.send("PUT", "/online-booking", { enabled: true }, await v.staff("admin", "Ada"))).status).toBe(200);
+    const { selfServiceToken } = (await v.send("POST", `/reservations/${id}/self-service-link`)).body;
+    await v.save({ layouts: [{ ...RAIN, changes: changes({ closed: ["p1"] }) }] });
+    await v.choose({ layoutId: "rain", when: { date: DAY } });
+    const grow = async (partySize: number) => {
+      const headers = { "content-type": "application/json", "X-Self-Service-Token": selfServiceToken };
+      const { version } = await (await app.request("/v1/public/self-service", { headers })).json();
+      const res = await app.request("/v1/public/self-service/modify", {
+        method: "POST", headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ version, partySize }),
+      });
+      expect([res.status, await res.text()]).toEqual([200, expect.any(String)]);
+      return (await v.send("GET", `/reservations/${id}`)).body.tables;
+    };
+    expect(await grow(4)).toEqual(["p1"]);
+    expect((await grow(6)).sort()).not.toContain("p1");
   });
 
   it("takes a join as one table", async () => {

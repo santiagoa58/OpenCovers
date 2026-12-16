@@ -12,9 +12,6 @@ export function registerLayoutRoutes(app: Hono<AppEnv>, staffSessionOnly: Middle
   const answer = (c: Parameters<typeof sendError>[0], result: LayoutsResult) => {
     if (result.ok) return c.json(result.view);
     if (result.code === "layouts_changed") return sendError(c, result.code, { details: { by: result.by } });
-    if (result.code === "table_in_use") {
-      return sendError(c, result.code, { details: { reservations: result.reservations, nextDate: result.nextDate } });
-    }
     return sendError(c, result.code);
   };
 

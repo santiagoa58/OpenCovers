@@ -12,7 +12,7 @@ import { NeedTableNotice } from "./need-table";
 const table = (id: string, posX = 0) => ({ id, name: id.toUpperCase(), seats: 2, zone: "Terrace", shape: "round", posX, posY: 0, rotation: 0 });
 const TABLES = [table("t1"), table("t2", 100), table("t3", 200)];
 const RAIN = { id: "rain", name: "Rain", changes: { ...NO_CHANGES, closed: ["t1", "t2"] } };
-const NORMAL: Layouts["on"] = { layoutId: null, changes: NO_CHANGES, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null, otherwise: null };
+const NORMAL: Layouts["on"] = { layoutId: null, changes: NO_CHANGES, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, lastDate: null, by: null, otherwise: null };
 const VIEW: Layouts = { version: 3, layouts: [RAIN], schedules: [], extraTables: [], choices: [], on: NORMAL, needTable: [], undo: null };
 const PARTY = { id: "r1", time: "20:00", guestName: "Ana", partySize: 2, tables: ["t1"] };
 
@@ -71,7 +71,7 @@ describe("choosing a layout", () => {
   });
 
   it("ends the choice that is on, with nothing more to ask, to go back to what would be on anyway", async () => {
-    const choice = { id: "c1", layoutId: "rain", changes: null, startsAt: until(-1), endsAt: until(2), by: "Sam" };
+    const choice = { id: "c1", layoutId: "rain", changes: null, startsAt: until(-1), endsAt: until(2), by: "Sam", date: "2026-12-16", allDay: false };
     const view = { ...VIEW, choices: [choice], on: { ...NORMAL, layoutId: "rain", reason: "choice" as const, choiceId: "c1", by: "Sam", until: choice.endsAt, otherwise: { layoutId: null, changed: false } } };
     const { api, user } = open(<LayoutBar venueId="v1" view={view} />, { routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: { ...VIEW, version: 4 } } } });
     expect(screen.getByText(/set by Sam/)).toBeInTheDocument();
@@ -89,6 +89,34 @@ describe("choosing a layout", () => {
     await user.click(screen.getByRole("button", { name: "Use Rain" }));
     expect(await screen.findByText(/^Rain is set for /)).toBeInTheDocument();
     expect(real(api)[0].body).toMatchObject({ when: { date: "2030-06-01", start: "18:00", end: "23:00" } });
+  });
+
+  it("says which earlier plan a new one takes the place of", async () => {
+    const before = { id: "c1", layoutId: "rain", changes: null, startsAt: "2030-06-01T16:00:00Z", endsAt: "2030-06-01T20:00:00Z", by: "Sam", date: "2030-06-01", allDay: true };
+    const { user } = open(<LayoutBar venueId="v1" view={{ ...VIEW, choices: [before] }} at={{ date: "2030-06-01", time: "20:00" }} />, { routes: { [CHOOSE]: { body: VIEW } } });
+    await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
+    await user.click(screen.getByRole("button", { name: /^Normal/ }));
+    expect(await screen.findByText(/^This takes the place of Rain \(/)).toBeInTheDocument();
+  });
+
+  it("counts only the parties that this change leaves without a table", async () => {
+    const waiting = [{ date: "2026-12-16", parties: [PARTY] }];
+    const other = { ...PARTY, id: "r2", guestName: "Bea" };
+    const { user } = open(<LayoutBar venueId="v1" view={{ ...VIEW, needTable: waiting }} />, {
+      routes: {
+        [CHOOSE]: (req) => {
+          const { when } = req.body as { when: { until: string | null } };
+          return { body: { ...VIEW, needTable: when.until === null ? [{ date: "2026-12-16", parties: [PARTY, other] }] : waiting } };
+        },
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
+    await user.click(screen.getByRole("button", { name: /^Rain/ }));
+    expect(await screen.findByText("Nobody else needs a new table.")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Until changed" }));
+    expect(await screen.findByText("1 party needs a new table")).toBeInTheDocument();
+    expect(screen.getByText(/Bea/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ana/)).not.toBeInTheDocument();
   });
 
   it("is only read by someone who can view", () => {
@@ -200,14 +228,74 @@ describe("the layouts in Settings", () => {
     expect(real(api)[0].body).toMatchObject({ schedules: [{ layoutId: "rain", start: "18:00", end: "23:00" }, always] });
   });
 
-  it("deletes a layout with its schedules, and says when an extra table is still reserved", async () => {
-    const { user } = open(<LayoutList venueId="v1" readOnly={false} />, {
-      routes: { [PUT]: { status: 409, body: { code: "table_in_use", message: "x", details: { reservations: 1, nextDate: "2026-12-20" } } } },
+  it("asks before a layout is deleted with its schedules, and says that it stops being used", async () => {
+    const schedule = { id: "s1", layoutId: "rain", from: null, until: null, days: [1], start: null, end: null };
+    const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, {
+      view: { ...VIEW, schedules: [schedule] },
+      routes: { [PUT]: { body: { ...VIEW, layouts: [] } } },
     });
     await user.click(await screen.findByRole("button", { name: "More for Rain" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
-    expect(await screen.findByText(/An extra table still has 1 reservation/)).toBeInTheDocument();
-    expect(screen.getByText("Rain")).toBeInTheDocument();
+    const asked = within(await screen.findByRole("dialog", { name: "Delete Rain?" }));
+    expect(asked.getByText("It stops being used, also on the days it's set for.")).toBeInTheDocument();
+    expect(real(api)).toEqual([]);
+    await user.click(asked.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Rain is deleted.")).toBeInTheDocument();
+    expect(real(api)[0].body).toMatchObject({ layouts: [], schedules: [] });
+  });
+
+  it("sets a single date whatever days were picked before", async () => {
+    const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, { routes: { [PUT]: { body: VIEW } } });
+    await user.click(await screen.findByRole("button", { name: "More for Rain" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Set when it's on" }));
+    for (const box of await screen.findAllByRole("checkbox")) await user.click(box);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: "Some dates" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(real(api)[0].body).toMatchObject({ schedules: [{ layoutId: "rain", days: [1, 2, 3, 4, 5, 6, 7] }] }));
+  });
+
+  describe("while a colleague changes the layouts too", () => {
+    const X1 = { ...table("x1"), name: "Extra 1" };
+    const winter = { id: "winter", name: "Winter", changes: { ...NO_CHANGES, extra: ["x1"] } };
+    const late = { status: 409, body: { code: "layouts_changed", message: "x", details: { by: "Sam" } } };
+    /** Rain is open in the editor with one change made when the layouts become `theirs`. */
+    async function editRain(theirs: Layouts) {
+      let current = VIEW;
+      const made = open(<LayoutList venueId="v1" readOnly={false} />, {
+        routes: {
+          "GET /v1/venues/v1/layouts": () => ({ body: current }),
+          [PUT]: (req) => ((req.body as { expectedVersion: number }).expectedVersion === current.version ? { body: current } : late),
+        },
+      });
+      await made.user.click(await screen.findByRole("button", { name: "Edit Rain" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await made.user.click(await dialog.findByRole("button", { name: "T3, 2 seats" }));
+      await made.user.click(dialog.getByRole("button", { name: "Close" }));
+      current = theirs;
+      await made.user.click(dialog.getByRole("button", { name: "Save changes" }));
+      return { ...made, dialog };
+    }
+
+    it("saves over nothing of theirs: their new layout and its extra table stay", async () => {
+      const { api } = await editRain({ ...VIEW, version: 4, layouts: [RAIN, winter], extraTables: [X1] });
+      expect(await screen.findByText("Rain is saved.")).toBeInTheDocument();
+      expect(real(api).at(-1)?.body).toMatchObject({
+        expectedVersion: 4,
+        layouts: [{ id: "rain", changes: { closed: ["t1", "t2", "t3"] } }, winter],
+        extraTables: [X1],
+      });
+    });
+
+    it("says so when they changed the same layout, keeps the work, and saves it when asked again", async () => {
+      const theirs = { ...VIEW, version: 4, layouts: [{ ...RAIN, changes: { ...NO_CHANGES, closed: ["t1"] } }], undo: { by: "Sam" } };
+      const { api, user, dialog } = await editRain(theirs);
+      expect(await dialog.findByText(/^Sam changed this while you had it open, so nothing was saved/)).toBeInTheDocument();
+      expect(dialog.getByRole("button", { name: "T3, 2 seats, closed" })).toBeInTheDocument();
+      await user.click(dialog.getByRole("button", { name: "Save changes" }));
+      expect(await screen.findByText("Rain is saved.")).toBeInTheDocument();
+      expect(real(api).at(-1)?.body).toMatchObject({ expectedVersion: 4, layouts: [{ changes: { closed: ["t1", "t2", "t3"] } }] });
+    });
   });
 
   it("offers nothing to change to someone who can only view", async () => {

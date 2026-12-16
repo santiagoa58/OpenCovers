@@ -35,7 +35,7 @@ export function nowTime(): string {
   return `${h}:${m}`;
 }
 
-function parseIso(iso: string): Date {
+export function parseIso(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d);
 }
