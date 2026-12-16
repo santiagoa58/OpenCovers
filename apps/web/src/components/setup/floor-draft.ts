@@ -142,6 +142,8 @@ interface FloorDraftState {
   replace: (venueId: string, draft: LayoutDraft) => void;
   undo: (venueId: string) => void;
   end: (venueId: string) => void;
+  /** Drops every draft. A layout belongs to the person arranging it, so it does not outlive their session. */
+  forget: () => void;
 }
 
 const MAX_HISTORY = 50;
@@ -191,6 +193,7 @@ export const useFloorDraftStore = create<FloorDraftState>()((set) => ({
       const { [venueId]: _ended, ...sessions } = state.sessions;
       return { sessions };
     }),
+  forget: () => set((state) => (Object.keys(state.sessions).length === 0 ? state : { sessions: {} })),
 }));
 
 /** How many layout changes of this venue are not saved. For anything outside the editor that should say so. */
