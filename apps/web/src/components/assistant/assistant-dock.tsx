@@ -22,6 +22,7 @@ import { isDocumentType } from "@/lib/assistant-files";
 import { venueNow } from "@/lib/date";
 import { undoWindow } from "@/lib/deferred";
 import { errorMessage } from "@/lib/error-message";
+import { onBeforeSignOut } from "@/lib/forget";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { AssistantPanel } from "./assistant-panel";
@@ -272,25 +273,37 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     };
     // When the conversation itself goes away (the page, a new chat, another venue) there is no chat left to carry
     // the approval, so the cancellation the person applied is sent through the staff API instead.
-    const sendDirectly = () => {
-      for (const { call, timer } of holding.current.values()) {
+    const sendDirectly = (): Promise<void> => {
+      const sent: Promise<void>[] = [];
+      for (const [callId, { call, timer }] of holding.current) {
         if (timer) clearTimeout(timer);
+        toast.dismiss(holdToast(callId));
         const id = reservationIdOf(call);
         if (!id) continue;
-        api
-          .cancelReservation(venueId, id, { keepalive: true })
-          .then(() => toast.success(say("agenda.cancelled")))
-          .catch((err) => toast.error(errorMessage(err, say("agenda.cancelFailed"))))
-          .finally(() => void refreshVenueData(queryClient, venueId));
+        sent.push(
+          api
+            .cancelReservation(venueId, id, { keepalive: true })
+            .then(() => void toast.success(say("agenda.cancelled")))
+            .catch((err) => void toast.error(errorMessage(err, say("agenda.cancelFailed"))))
+            .finally(() => void refreshVenueData(queryClient, venueId)),
+        );
       }
       holding.current.clear();
+      return Promise.all(sent).then(() => undefined);
     };
+    const onPageHide = () => void sendDirectly();
+    // Signing out ends the session the cancellation needs, so it is sent first, while the person may still send it.
+    const stopWaitingForSignOut = onBeforeSignOut(() => {
+      setHeld([]);
+      return sendDirectly();
+    });
     document.addEventListener("visibilitychange", onHidden);
-    window.addEventListener("pagehide", sendDirectly);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
-      window.removeEventListener("pagehide", sendDirectly);
-      sendDirectly();
+      window.removeEventListener("pagehide", onPageHide);
+      stopWaitingForSignOut();
+      void sendDirectly();
     };
   }, [commitAll, queryClient, venueId]);
 

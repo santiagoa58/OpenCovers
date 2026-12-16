@@ -3,11 +3,16 @@ import type { UIMessage } from "ai";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setUndoWindow } from "@/lib/deferred";
+import { signOut } from "@/lib/forget";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { AssistantDock, recent } from "./assistant-dock";
 import { AssistantToggle } from "./assistant-toggle";
+
+// Only the sign-out itself is replaced: the test watches what has been sent by the time it is called.
+const signOutSpy = vi.hoisted(() => vi.fn(async (): Promise<unknown> => undefined));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: signOutSpy } }));
 
 const VENUE = "v1";
 const CHAT = `/v1/venues/${VENUE}/assistant/chat`;
@@ -462,6 +467,28 @@ describe("a cancellation the assistant proposes", () => {
       expect(server.sent.filter((request) => request.method === "POST" && request.path === `/v1/venues/${VENUE}/reservations/r1/cancel`)).toHaveLength(1),
     );
     expect(server.chats()).toHaveLength(1);
+  });
+  it("is sent before a sign-out, which would end the session it needs", async () => {
+    hold();
+    const server = mockServer({ answers: [CANCEL] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("cancel Patel");
+
+    const card = await screen.findByRole("region", { name: "Cancel reservation" });
+    await within(card).findByText("Patel");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await screen.findByText("Cancelling in a moment…");
+
+    const cancels = () => server.sent.filter((request) => request.method === "POST" && request.path === `/v1/venues/${VENUE}/reservations/r1/cancel`);
+    const order: string[] = [];
+    signOutSpy.mockImplementation(async () => {
+      order.push(`sign out after ${cancels().length} cancel`);
+      return undefined;
+    });
+    await act(() => signOut());
+
+    expect(order).toEqual(["sign out after 1 cancel"]);
+    expect(cancels()).toHaveLength(1);
   });
 });
 

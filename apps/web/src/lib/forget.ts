@@ -38,13 +38,25 @@ export function forgetVenue(queryClient: QueryClient, venueId: string): void {
   queryClient.removeQueries({ predicate: (query) => query.queryKey.includes(venueId) });
 }
 
+const beforeSignOut = new Set<() => Promise<void>>();
+
+/**
+ * Something a screen holds back for a few seconds (the assistant's approved cancellation) registers how to send it
+ * now. Returns the way to take the registration back.
+ */
+export function onBeforeSignOut(send: () => Promise<void>): () => void {
+  beforeSignOut.add(send);
+  return () => void beforeSignOut.delete(send);
+}
+
 /**
  * Sign out from the menu. A change that waits for Undo is sent first, while the person may still send it: after the
  * sign-out the server would refuse it, and the reservation they cancelled would still be there. A sign-out that did
  * not happen is said, because on a shared device the person must not walk away believing it did.
  */
 export async function signOut(): Promise<void> {
-  await flushDeferred();
+  // Each one reports its own failure, so one that could not be sent does not keep the person signed in.
+  await Promise.allSettled([flushDeferred(), ...[...beforeSignOut].map((send) => send())]);
   let failure: unknown;
   try {
     // The client answers `{ error }` when the server refuses, and throws when no answer comes back at all.

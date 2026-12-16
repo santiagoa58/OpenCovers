@@ -138,7 +138,7 @@ jobs:
       - name: Require the assistant's key in Secret Manager
         run: |
           if ! gcloud secrets versions describe latest --secret=opencovers-ai-gateway-key --project="$PROJECT_ID" >/dev/null 2>&1; then
-            echo "::error title=The assistant's key is not in Secret Manager::Run once in Cloud Shell, from the repository: PROJECT_ID=$PROJECT_ID bash deploy/cloudrun/set-assistant-key.sh"
+            echo "::error title=The assistant's key is not in Secret Manager::The deploy cannot see the secret opencovers-ai-gateway-key in project $PROJECT_ID. Create it in Secret Manager and grant the runtime and deployer accounts access to it: docs/deploy.md, Assistant."
             exit 1
           fi
 

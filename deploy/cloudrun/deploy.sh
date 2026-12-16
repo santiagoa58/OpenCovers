@@ -129,7 +129,7 @@ case "$SIGNUP" in
 esac
 
 # The staff app's assistant needs a Vercel AI Gateway key. Like every other credential it lives in Secret Manager
-# (deploy/cloudrun/set-assistant-key.sh stores it) and Cloud Run mounts it: it is never an environment variable
+# (docs/deploy.md, Assistant, says how to store it) and Cloud Run mounts it: it is never an environment variable
 # in plain text, and never passes through GitHub. CI must not deploy without it (REQUIRE_ASSISTANT=1): an app
 # that shows an assistant nobody can use is a broken release.
 API_SECRETS="DATABASE_URL=${DB_SECRET}:latest,BETTER_AUTH_SECRET=${AUTH_SECRET}:latest,BLOCKLIST_KEY=${BLOCKLIST_SECRET}:latest"
@@ -137,7 +137,7 @@ if gcloud secrets versions describe latest --secret="$GATEWAY_SECRET" --project 
   API_SECRETS="${API_SECRETS},AI_GATEWAY_API_KEY=${GATEWAY_SECRET}:latest"
 elif [[ "${REQUIRE_ASSISTANT:-0}" == "1" ]]; then
   echo "Cannot read the Secret Manager secret ${GATEWAY_SECRET}: the assistant would be off." >&2
-  echo "Run once in Cloud Shell: PROJECT_ID=${PROJECT_ID} bash deploy/cloudrun/set-assistant-key.sh" >&2
+  echo "Create it and grant the two accounts access to it: see docs/deploy.md, Assistant." >&2
   exit 1
 else
   echo "No Secret Manager secret ${GATEWAY_SECRET}: deploying with the assistant off." >&2

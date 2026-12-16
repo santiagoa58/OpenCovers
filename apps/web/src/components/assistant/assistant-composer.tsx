@@ -94,11 +94,11 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, documents
             {blocked ? t("assistant.input.decideFirst") : t("assistant.input.hint")}
           </p>
           {working ? (
-            <Button type="button" variant="secondary" size="icon-sm" className="ml-auto rounded-full" aria-label={t("assistant.stop")} onClick={onStop}>
+            <Button type="button" variant="secondary" size="icon" className="ml-auto rounded-full sm:size-8" aria-label={t("assistant.stop")} onClick={onStop}>
               <SquareIcon className="size-3 fill-current" />
             </Button>
           ) : (
-            <Button type="submit" size="icon-sm" className="ml-auto rounded-full" aria-label={t("assistant.send")} disabled={!ready}>
+            <Button type="submit" size="icon" className="ml-auto rounded-full sm:size-8" aria-label={t("assistant.send")} disabled={!ready}>
               <ArrowUpIcon />
             </Button>
           )}

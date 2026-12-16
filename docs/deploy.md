@@ -221,8 +221,8 @@ The key wins when both are present. Vercel issues the OIDC token to its own depl
 
 This repository's own Cloud Run deployment keeps the key in Google Secret Manager, like the database URL, and Cloud Run mounts it into the API container. It is never a plain environment variable and never a GitHub secret.
 
-- Store it once from Cloud Shell: `PROJECT_ID=<project> bash deploy/cloudrun/set-assistant-key.sh`. The script asks for the key without showing it, saves it as the secret `opencovers-ai-gateway-key`, lets the running API read it, and lets the deployer check that it exists (the deployer cannot read it). Run it again to replace the key, then deploy again.
-- The deploy job in `.github/workflows/ci.yml` refuses to deploy without it: it stops before anything is built or migrated and says which command to run. `deploy/cloudrun/deploy.sh` run by hand without the secret deploys with the assistant off and says so.
+- Store it once, in the Google Cloud console under Secret Manager: create a secret named `opencovers-ai-gateway-key` whose value is the key. On the secret's Permissions tab, grant `opencovers-runtime@<project>.iam.gserviceaccount.com` the role Secret Manager Secret Accessor (the running API reads the key), and grant `opencovers-deployer@<project>.iam.gserviceaccount.com` the role Secret Manager Viewer (the deploy checks that the key exists and cannot read it). To replace the key, add a new version to the secret, then deploy again.
+- The deploy job in `.github/workflows/ci.yml` refuses to deploy without it: it stops before anything is built or migrated and says what is missing. `deploy/cloudrun/deploy.sh` run by hand without the secret deploys with the assistant off and says so.
 
 Staff are never shown this setting. When the API has no credential, the staff app says the assistant isn't available, and the API's start-up log says why (`assistant: off. Set AI_GATEWAY_API_KEY…`).
 
