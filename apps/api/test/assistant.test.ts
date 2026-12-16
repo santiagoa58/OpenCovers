@@ -10,6 +10,7 @@ import { addKey } from "../src/lib/api-keys";
 import { assistantMessageError, MAX_ASSISTANT_INLINE_TEXT_BYTES } from "../src/lib/assistant/attachments";
 import { assistantAuth, assistantModel, setAssistantModel } from "../src/lib/assistant/model";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../src/lib/assistant/catalog";
+import { MAX_LIST_ROWS, PLAN_TOOLS } from "../src/lib/assistant/plan-tools";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, READ_TOOLS, WRITE_TOOLS } from "../src/lib/assistant/tools";
 import { nameMatches } from "../src/lib/assistant/views";
@@ -312,14 +313,16 @@ describe("assistant catalog and attachments", () => {
       const call = model.doStreamCalls[index];
       // The bytes, the name and the type reach the model unchanged: the server reads none of them.
       expect(filesSent(call), filename).toEqual([{ type: "file", mediaType, filename, data: { type: "data", data: BINARY.toString("base64") } }]);
-      // Only a file that is neither an image nor a PDF asks the provider for its wider file input.
+      // Any file goes only to providers that keep nothing. Only a file that is neither an image nor a PDF asks the provider for its wider file input.
       expect(call?.providerOptions, filename).toEqual(
-        mediaType === "application/pdf" ? undefined : { openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } },
+        mediaType === "application/pdf"
+          ? { gateway: { zeroDataRetention: true } }
+          : { openai: { passThroughUnsupportedFiles: true }, gateway: { zeroDataRetention: true, order: ["openai"] } },
       );
     }
     const image = await chat(owner, venueId, [attached("Enter these", file("image/jpeg", "bookings.jpg", BINARY))]);
     expect(image.status).toBe(200);
-    expect(model.doStreamCalls.at(-1)?.providerOptions).toBeUndefined();
+    expect(model.doStreamCalls.at(-1)?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
   });
 
   it("refuses a file no model reads, before any model call", async () => {
@@ -355,7 +358,7 @@ describe("assistant catalog and attachments", () => {
     expect(code).toBeDefined();
     expect(inline).toBe(`[Attached file "bookings.csv" ${code}]\n${csv}\n[End of attached file ${code}]`);
     expect(words).toBe("Enter these");
-    expect(model.doStreamCalls[0]?.providerOptions).toBeUndefined();
+    expect(model.doStreamCalls[0]?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
     // The staff app's own copy of the conversation is not touched: the stream sends no file back.
     expect(first.raw).not.toContain("Peña");
 
@@ -372,7 +375,10 @@ describe("assistant catalog and attachments", () => {
     expect(filesSent(model.doStreamCalls[3])).toEqual([
       { type: "file", mediaType: "text/csv", filename: "bookings.csv", data: { type: "data", data: latin1.toString("base64") } },
     ]);
-    expect(model.doStreamCalls[3]?.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+    expect(model.doStreamCalls[3]?.providerOptions).toEqual({
+      openai: { passThroughUnsupportedFiles: true },
+      gateway: { zeroDataRetention: true, order: ["openai"] },
+    });
 
     // So is a text file too long to read in full.
     const long = Buffer.from("a".repeat(MAX_ASSISTANT_INLINE_TEXT_BYTES + 1), "utf8");
@@ -409,7 +415,10 @@ describe("assistant catalog and attachments", () => {
       { type: "file", mediaType: xlsx, filename: "bookings.xlsx", data: { type: "data", data: BINARY.toString("base64") } },
       { type: "text", text: "Enter these" },
     ]);
-    expect(posted[0]?.body.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+    expect(posted[0]?.body.providerOptions).toEqual({
+      openai: { passThroughUnsupportedFiles: true },
+      gateway: { zeroDataRetention: true, order: ["openai"] },
+    });
   });
 
   it("tells a refused file apart from a model that could not answer", async () => {
@@ -861,12 +870,128 @@ describe("write tools", () => {
 });
 
 describe("the approval policy", () => {
-  it("names every tool as a read or a write, and approves nothing it does not know as a read", () => {
+  it("names every tool as a read, a write or one of the plan, and lets nothing else run without approval", () => {
     const names = Object.keys(assistantTools({ api: { get: async () => ({ ok: false, code: "x" }), post: async () => ({ ok: false, code: "x" }) }, today: DATE }));
-    expect([...READ_TOOLS, ...WRITE_TOOLS].sort()).toEqual(names.sort());
-    for (const name of READ_TOOLS) expect(assistantToolApproval({ toolCall: { toolName: name } })).toBe("not-applicable");
+    expect([...READ_TOOLS, ...WRITE_TOOLS, ...PLAN_TOOLS].sort()).toEqual(names.sort());
+    for (const name of [...READ_TOOLS, ...PLAN_TOOLS]) expect(assistantToolApproval({ toolCall: { toolName: name } })).toBe("not-applicable");
     for (const name of [...WRITE_TOOLS, "aToolAddedLater"]) {
       expect(assistantToolApproval({ toolCall: { toolName: name } })).toBe("user-approval");
+    }
+  });
+});
+
+describe("the seating plan's tools", () => {
+  it("are left to the staff app: the stream ends with the call and nothing waits for approval", async () => {
+    setAssistantModel(scripted([{ tool: "openSeatingPlan", input: { date: DATE }, id: "open" }], { text: "never asked" }));
+    const turn = await chat(owner, venueId, [userMessage("plan saturday")]);
+    const [call] = toolParts(turn.assistant);
+    expect(call).toMatchObject({ type: "tool-openSeatingPlan", state: "input-available", input: { date: DATE } });
+  });
+
+  it("go on with the app's result, and stop calling tools when the budget of one request is spent", async () => {
+    const model = scripted({ text: "Two things are left." });
+    setAssistantModel(model);
+    const step = (id: number) => [
+      { type: "step-start" as const },
+      { type: "tool-readSeatingPlan" as const, toolCallId: `read-${id}`, state: "output-available" as const, input: {}, output: { ok: true, toSettle: 2 } },
+    ];
+    const answer = (steps: number): UIMessage => ({ id: "a1", role: "assistant", parts: Array.from({ length: steps }, (_, id) => step(id)).flat() });
+    await chat(owner, venueId, [userMessage("does it fit?"), answer(1)]);
+    expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).toContain('"toSettle":2');
+    expect(model.doStreamCalls[0]?.toolChoice).toEqual({ type: "auto" });
+    await chat(owner, venueId, [userMessage("does it fit?"), answer(24)]);
+    expect(model.doStreamCalls[1]?.toolChoice).toEqual({ type: "none" });
+  });
+
+  it("have no field for a guest's contact", () => {
+    const { reportGuestList, editSeatingPlan } = assistantTools({ api: { get: async () => ({ ok: false, code: "x" }), post: async () => ({ ok: false, code: "x" }) }, today: DATE });
+    for (const { inputSchema } of [reportGuestList, editSeatingPlan]) {
+      expect(JSON.stringify(Object.keys((inputSchema as unknown as { shape: object }).shape))).not.toMatch(/contact|phone|email/i);
+    }
+  });
+});
+
+describe("reading a list of parties", () => {
+  const LIST = { rows: [{ asWritten: "Ruiz x4 21h T5", name: "Ruiz", guests: 4, time: "21:00", tableNames: ["T5"], unsure: ["time"] }], skipped: ["SATURDAY"] };
+  const TXT = file("text/plain", "list.txt", Buffer.from("SATURDAY\nRuiz x4 21h T5 600111222"));
+
+  function reader(input: unknown, tool = "reportGuestList") {
+    return new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "tool-call", toolCallId: "r1", toolName: tool, input: JSON.stringify(input) }],
+        finishReason: { unified: "tool-calls", raw: undefined },
+        usage,
+        warnings: [],
+      }),
+    });
+  }
+  const read = (who: Account | null, files: unknown[], more: object = {}) => send(who, "POST", `/v1/venues/${venueId}/assistant/guest-list`, { files, ...more });
+  const codeOf = async (res: Response) => ({ status: res.status, code: (await res.json()).code });
+
+  it("answers what the model read, writes nothing, and asks only providers that keep nothing", async () => {
+    const model = reader(LIST);
+    setAssistantModel(model);
+    const before = await db.select().from(reservations).where(eq(reservations.venueId, venueId));
+    const res = await read(owner, [TXT]);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(LIST);
+    expect(await db.select().from(reservations).where(eq(reservations.venueId, venueId))).toHaveLength(before.length);
+    const [call] = model.doGenerateCalls;
+    expect(call?.toolChoice).toEqual({ type: "tool", toolName: "reportGuestList" });
+    expect(call?.tools?.map((tool) => tool.name)).toEqual(["reportGuestList"]);
+    expect(call?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
+    expect(JSON.stringify(call?.prompt)).toContain("Ruiz x4 21h T5");
+  });
+
+  it("says a list was not read when there is no party in it, or the answer has another shape", async () => {
+    for (const input of [{ rows: [] }, { rows: [{ name: "Ruiz" }] }, { rows: Array.from({ length: MAX_LIST_ROWS + 1 }, () => LIST.rows[0]) }, "no"]) {
+      setAssistantModel(reader(input));
+      expect(await codeOf(await read(owner, [TXT]))).toEqual({ status: 400, code: "assistant_list_unreadable" });
+    }
+  });
+
+  it("tells a refused file, a missing provider and an outage apart", async () => {
+    const failing = (fields: object, message = "x") =>
+      new MockLanguageModelV4({
+        doGenerate: async () => {
+          throw Object.assign(new Error(message), fields);
+        },
+      });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      setAssistantModel(failing({ type: "invalid_request_error", statusCode: 400 }));
+      expect((await codeOf(await read(owner, [TXT]))).code).toBe("assistant_list_unreadable");
+      const refusals = ["No ZDR (Zero Data Retention) providers available for model: x", "Zero Data Retention (ZDR) requires a paid account."];
+      for (const message of refusals) {
+        setAssistantModel(failing({ type: "invalid_request_error", statusCode: 400 }, message));
+        expect(await codeOf(await read(owner, [TXT]))).toEqual({ status: 503, code: "assistant_retention_unavailable" });
+      }
+      setAssistantModel(failing({ type: "internal_server_error", statusCode: 500 }));
+      expect((await codeOf(await read(owner, [TXT]))).code).toBe("transient");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("is for a member who may write, on an instance with a model, and takes files only", async () => {
+    setAssistantModel(reader(LIST));
+    expect((await codeOf(await read(null, [TXT]))).code).toBe("unauthorized");
+    const viewer = await signUp();
+    await addMembership(db, viewer.id, venueId, "read");
+    expect((await codeOf(await read(viewer, [TXT]))).code).toBe("forbidden");
+    expect((await codeOf(await read(await signUp(), [TXT]))).code).toBe("venue_not_found");
+    expect((await codeOf(await read(owner, [{ type: "text", text: "Ruiz x4" }]))).code).toBe("invalid_request");
+    expect((await codeOf(await read(owner, []))).code).toBe("invalid_request");
+    expect((await codeOf(await read(owner, [file("application/zip", "a.zip", BINARY)]))).code).toBe("assistant_attachment_invalid");
+    expect((await codeOf(await read(owner, [TXT], { model: "someone/else" }))).code).toBe("assistant_model_unavailable");
+    setAssistantModel(null);
+    vi.stubEnv("AI_GATEWAY_API_KEY", "");
+    vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+    vi.stubEnv("VERCEL", "");
+    try {
+      expect((await codeOf(await read(owner, [TXT]))).code).toBe("assistant_unavailable");
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 });

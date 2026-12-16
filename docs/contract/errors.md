@@ -31,9 +31,11 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 
 The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assistant.md).
 
-- `assistant_unavailable`: the instance has no AI Gateway credential. Assistant model catalog and chat only. `503`. Not retryable. Configure a gateway credential first.
-- `assistant_model_unavailable`: the selected model is absent from the eligible catalog or the catalog has no eligible models. Assistant chat only. `409`. Choose a model from the refreshed catalog. Not retryable.
-- `assistant_attachment_invalid`: an assistant attachment is not an inline image or an inline document of a type the selected model reads (PDF, Word, Excel, PowerPoint, OpenDocument text, RTF, JSON, `text/*`), or exceeds the attachment or request size limit. Assistant chat only. `400`. Change the attachment before retrying. Not retryable.
+- `assistant_unavailable`: the instance has no AI Gateway credential. Assistant model catalog, chat and list reading only. `503`. Not retryable. Configure a gateway credential first.
+- `assistant_model_unavailable`: the selected model is absent from the eligible catalog or the catalog has no eligible models. Assistant chat and list reading only. `409`. Choose a model from the refreshed catalog. Not retryable.
+- `assistant_attachment_invalid`: an assistant attachment is not an inline image or an inline document of a type the selected model reads (PDF, Word, Excel, PowerPoint, OpenDocument text, RTF, JSON, `text/*`), or exceeds the attachment or request size limit. Assistant chat and list reading only. `400`. Change the attachment before retrying. Not retryable.
+- `assistant_list_unreadable`: the model read no list of parties in the files sent, or its provider would not take them. Reading a list only ([ADR-0031](../adr/0031-seating-plan.md), C86). `400`. Send a clearer file, or enter the parties by hand. Not retryable.
+- `assistant_retention_unavailable`: files go only to model providers that keep nothing of them, and the gateway has none for this model, or the instance's gateway account may not ask for one. Assistant chat (as the stream's error text) and list reading. `503`. Not retryable. Change the model, or the instance's gateway account.
 
 ## Auth
 

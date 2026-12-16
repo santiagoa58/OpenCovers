@@ -63,6 +63,10 @@ export const ERRORS = {
   assistant_model_unavailable: { status: 409, retryable: false },
   assistant_attachment_invalid: { status: 400, retryable: false },
   assistant_unavailable: { status: 503, retryable: false },
+  // A file or a text from which the model read no list of parties, or which it would not take.
+  assistant_list_unreadable: { status: 400, retryable: false },
+  // Files go only to providers that keep nothing, and the gateway has none for this request.
+  assistant_retention_unavailable: { status: 503, retryable: false },
 } as const satisfies Record<string, { status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503; retryable: boolean }>;
 
 export type ErrorCode = keyof typeof ERRORS;

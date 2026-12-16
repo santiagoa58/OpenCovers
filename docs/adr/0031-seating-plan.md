@@ -22,6 +22,8 @@ Staff fit an event or a busy night by hand, one reservation at a time, and every
 
 **A guest hears about what they booked.** A change emails the guest only when the date, the time or the party size changed, in a plan and in an ordinary modify. A change of table or of stay emails nobody.
 
+**The assistant edits the same draft, and reads lists.** Its plan tools run in the browser on the person's draft, through the same functions as the buttons, so each is one step to undo. They need no approval, and there is none that applies a plan. A list of parties in a file or a text is read by the model in one call whose only possible answer is a set of rows (`assistant/guest-list`, C86). The rows go to a table the person checks before any of them joins the plan. Requests with a file go only to providers that keep nothing of it.
+
 **Ids of created reservations follow from the request** (venue, idempotency key and `clientId`), so a repeat can name them without storing them. The stored key also records which changes wrote something, so a repeat gets the first answer.
 
 ## Consequences

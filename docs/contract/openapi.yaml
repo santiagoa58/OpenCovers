@@ -2261,7 +2261,16 @@ paths:
         chunk when the model call fails: `assistant_file_refused` when the
         provider turned the request down, the message being answered carries
         a file and no model call of the answer had ended, and
-        `assistant_error` otherwise.
+        `assistant_error` otherwise. `assistant_retention_unavailable` is
+        the text when a conversation with a file finds no model provider that
+        keeps nothing of it.
+
+        Five tools work on the seating plan, an unfinished draft on the
+        person's device (ADR-0031): open it, read it, edit it, suggest tables,
+        and hand over a list of parties that was read. The server only declares
+        them. The stream ends with the call, the staff app runs it and sends
+        the conversation back with the result. None of them writes a
+        reservation, and none applies the plan.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -2304,6 +2313,90 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/assistant/guest-list:
+    post:
+      operationId: assistant.readGuestList
+      summary: Read a list of parties from files
+      description: |
+        Has the assistant's model read a photo, a document or a text and
+        answers the parties it found (ADR-0031, C86). It writes nothing: the
+        staff app shows the rows to a person, who corrects them and adds them
+        to a seating plan. Needs the `write` or `admin` role through a staff
+        session; a `read` role and a key of any role fail with `forbidden`.
+        Not exposed through MCP.
+
+        `files` are inline `file` parts of the Vercel AI SDK, with the types
+        and limits of the assistant's chat. A pasted text is sent as a
+        `text/plain` file. The request goes only to model providers that
+        keep nothing of it. When there is none, or the instance's gateway
+        account may not ask for one, it fails with
+        `assistant_retention_unavailable` (503). A file the provider turns
+        down, an answer in another shape and a list with no party fail with
+        `assistant_list_unreadable` (400). Any other failure of the model is
+        `transient`.
+
+        The answer has no field for a phone number or an email address.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [files]
+              properties:
+                model:
+                  type: string
+                  maxLength: 120
+                  description: A model ID from the venue's assistant model catalog. Omit to use the current default.
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    description: A `file` part of the Vercel AI SDK.
+      responses:
+        "200":
+          description: What the model read, to be checked by a person
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    minItems: 1
+                    maxItems: 200
+                    items:
+                      type: object
+                      required: [asWritten, name, guests, time]
+                      properties:
+                        asWritten: { type: string, description: The line as it appears. }
+                        name: { type: string }
+                        guests: { type: [integer, "null"], description: "`null` when the list does not give it or it cannot be read." }
+                        time: { type: [string, "null"], description: "Arrival, 24-hour `HH:MM`." }
+                        tableNames:
+                          type: array
+                          items: { type: string }
+                          description: Tables as the list names them. They are not matched to the venue's.
+                        stayMinutes: { type: integer }
+                        note: { type: string }
+                        unsure:
+                          type: array
+                          items: { type: string, enum: [name, guests, time, tableNames, stayMinutes, note] }
+                          description: Fields the model could not read with confidence.
+                  date: { type: string, format: date, description: The day the list itself states. }
+                  skipped:
+                    type: array
+                    items: { type: string }
+                    description: Lines that are not parties.
         default:
           $ref: "#/components/responses/Error"
 
@@ -5639,3 +5732,5 @@ components:
         - assistant_attachment_invalid
         - assistant_model_unavailable
         - assistant_unavailable
+        - assistant_list_unreadable
+        - assistant_retention_unavailable

@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { addDays } from "../time";
+import { PLAN_TOOLS, planTools } from "./plan-tools";
 import { list, nameMatches, reservationView, tableView, waitlistView, type TableView } from "./views";
 
 /** One answer of the venue's own HTTP API: its JSON body, or the error code it refused with. */
@@ -77,6 +78,7 @@ export function assistantTools({ api, today }: ToolsContext) {
   }
 
   return {
+    ...planTools,
     listReservations: tool({
       description:
         "List the reservations of one date (default today), earliest first. Use it for questions about the day, upcoming arrivals, or to find a booking by its time or table. Cancelled ones are left out unless asked for.",
@@ -376,11 +378,11 @@ export const WRITE_TOOLS = [
 ] as const satisfies readonly (keyof AssistantTools)[];
 
 /**
- * The approval policy of every chat: a call runs without the person only when its tool is a known read. A tool
- * added later and left out of both lists therefore waits for approval, which is the safe way to be forgotten.
+ * The approval policy of every chat: a call runs without the person only when its tool is a known read, or works on the
+ * seating plan, which is a draft that only the person can apply. A tool added later and left out of these lists therefore waits for approval, which is the safe way to be forgotten.
  */
 export function assistantToolApproval({ toolCall }: { toolCall: { toolName: string } }): "not-applicable" | "user-approval" {
-  return (READ_TOOLS as readonly string[]).includes(toolCall.toolName) ? "not-applicable" : "user-approval";
+  return ([...READ_TOOLS, ...PLAN_TOOLS] as string[]).includes(toolCall.toolName) ? "not-applicable" : "user-approval";
 }
 
 function record(value: unknown): Record<string, unknown> {

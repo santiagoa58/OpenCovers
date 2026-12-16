@@ -17,3 +17,9 @@ export const assistantChatSchema = z.strictObject({
   locale: z.enum(["en", "es"]).optional(),
   timeFormat: z.enum(["12h", "24h"]).optional(),
 });
+
+/** A list of parties to read: files only, a pasted text being a text file. The parts are checked like a chat's. */
+export const assistantGuestListSchema = z.strictObject({
+  model: z.string().min(1).max(120).optional(),
+  files: z.array(z.unknown()).min(1).max(20),
+});

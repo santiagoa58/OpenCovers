@@ -411,3 +411,11 @@ A repeat of the key with the same body returns the first answer, the ids of the 
 ## C85. What a guest is told about a change
 
 A staff change emails the guest only when the date, the time or the party size is different afterwards. A change of table, of stay, of name, note, consent or rating emails nobody, also when the request repeats the stored time or size. This holds for `reservation.modify` and for a seating plan. A party a plan adds gets the usual confirmation, and one it cancels the usual cancellation. Emails go out after the transaction, once per reservation and version, so a repeated request sends none again.
+
+## C86. Reading a list of parties
+
+`POST /v1/venues/{venueId}/assistant/guest-list` with inline files answers the parties the model read and writes nothing ([ADR-0031](../adr/0031-seating-plan.md)). It has the callers, model choice and file rules of the assistant's chat (C79): `assistant_unavailable`, `unauthorized`, `forbidden`, `venue_not_found`, `assistant_model_unavailable` and `assistant_attachment_invalid` mean the same here, and a part that is not a file fails with `invalid_request`. The model has one possible answer, the rows; an answer in another shape, more than 200 rows, no row at all, or a file the provider turns down is `assistant_list_unreadable`. Any other failure of the model is `transient`.
+
+This request, and a chat whose conversation holds a file, go only to model providers that keep nothing. With none available, or an account that may not ask for one, the list request fails with `assistant_retention_unavailable` (503), and the chat's stream ends with that text. Neither falls back to another provider.
+
+The seating plan's tools of the chat run without approval because they change a draft on the person's device. The server declares them and never runs them, none writes a reservation, and none applies a plan. One answer makes at most 24 model calls across the requests these tools cause; after that the model is offered no tool and has to answer.

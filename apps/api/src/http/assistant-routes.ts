@@ -3,6 +3,7 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
+  generateText,
   isStepCount,
   safeValidateUIMessages,
   streamText,
@@ -21,24 +22,42 @@ import {
 } from "../lib/assistant/attachments";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../lib/assistant/catalog";
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
-import { assistantInstructions } from "../lib/assistant/prompt";
+import { guestListSchema, planTools } from "../lib/assistant/plan-tools";
+import { assistantInstructions, guestListInstructions } from "../lib/assistant/prompt";
 import { assistantToolApproval, assistantTools, type VenueAnswer, type VenueApi } from "../lib/assistant/tools";
 import { localDateTime } from "../lib/time";
-import { assistantChatSchema } from "./assistant-schemas";
+import { assistantChatSchema, assistantGuestListSchema } from "./assistant-schemas";
 import { sendError } from "./send-error";
 import type { AppEnv } from "./types";
 
 /** Model calls one message of the person may cost: lookups, the proposed changes, and the answer. */
 const MAX_STEPS = 8;
+/**
+ * The same budget across requests. A tool the staff app runs ends the request, and its result starts another with steps
+ * of its own, so without this a model that kept calling one would never stop. When it is spent the model has to answer.
+ */
+const MAX_TURN_STEPS = 24;
 // A reasoning model spends part of this thinking before it writes, so it is well above what an answer needs.
 const MAX_OUTPUT_TOKENS = 4000;
+/** Reporting the longest list a plan can take (200 parties), each with its line as written. */
+const MAX_LIST_TOKENS = 32_000;
 
 /**
  * Images and PDFs are file input wherever the offered models run. A spreadsheet or a text document is file input of
  * the models' own provider, which its SDK passes on only when asked to. A conversation that holds one asks for that
  * and puts that provider first among those serving the model.
+ *
+ * Any file may be a list of guests with their phone numbers, which nothing can take out of a photo. So a request with
+ * a file goes only to providers that keep nothing of it, and fails when there is none.
  */
-const DOCUMENT_INPUT = { openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } };
+function fileOptions(messages: UIMessage[]) {
+  if (!messages.some((message) => message.parts.some((part) => part.type === "file"))) return undefined;
+  const documents = needsDocumentInput(withTextFilesInline(messages));
+  return {
+    ...(documents ? { openai: { passThroughUnsupportedFiles: true } } : {}),
+    gateway: { zeroDataRetention: true, ...(documents ? { order: ["openai"] } : {}) },
+  };
+}
 
 /**
  * What the chat stream says when the model call fails. The staff app has words for both. A refused file is told
@@ -46,6 +65,7 @@ const DOCUMENT_INPUT = { openai: { passThroughUnsupportedFiles: true }, gateway:
  */
 const MODEL_FAILED = "assistant_error";
 const FILE_REFUSED = "assistant_file_refused";
+const NO_RETENTION_FREE_PROVIDER = "assistant_retention_unavailable";
 
 /**
  * The in-app assistant (ADR-0027). It registers under the venue auth middleware, so a caller is a member of the
@@ -85,6 +105,8 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
     const invalid = assistantMessageError(messages, choice.documents);
     if (invalid) return sendError(c, invalid);
     const sent = withTextFilesInline(messages);
+    const providerOptions = fileOptions(messages);
+    const hasFile = providerOptions !== undefined;
     // Once a model call has ended well, the model has taken the conversation, files included.
     let taken = false;
 
@@ -95,11 +117,12 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
       messages: await convertToModelMessages(sent, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       toolApproval: assistantToolApproval,
+      toolChoice: turnSteps(messages) >= MAX_TURN_STEPS ? "none" : "auto",
       stopWhen: isStepCount(MAX_STEPS),
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      maxOutputTokens: hasFile ? MAX_LIST_TOKENS : MAX_OUTPUT_TOKENS,
       // Staff are mid-service: a short think is enough to look a party up and propose one change.
       reasoning: choice.lowReasoning ? "low" : undefined,
-      providerOptions: needsDocumentInput(sent) ? DOCUMENT_INPUT : undefined,
+      providerOptions,
       maxRetries: 1,
       abortSignal: c.req.raw.signal,
       onStepEnd: ({ finishReason }) => {
@@ -117,10 +140,61 @@ export function registerAssistantRoutes(app: Hono<AppEnv>, staffSessionOnly: Mid
         sendReasoning: false,
         // The model reads a failed tool call's own text on the next turn, so the client keeps that text as it is.
         redactToolErrors: false,
-        onError: (error) => (!taken && lastTurnHasFile(sent) && refusedInput(error) ? FILE_REFUSED : MODEL_FAILED),
+        onError: (error) => {
+          if (noRetentionFreeProvider(error)) return NO_RETENTION_FREE_PROVIDER;
+          return !taken && lastTurnHasFile(sent) && refusedInput(error) ? FILE_REFUSED : MODEL_FAILED;
+        },
       }),
     });
   });
+
+  // One model call with one possible answer. What it read goes back to the staff app, which shows it to the person;
+  // nothing is written here.
+  app.post("/v1/venues/:venueId/assistant/guest-list", staffSessionOnly, limit, async (c) => {
+    if (!assistantEnabled()) return sendError(c, "assistant_unavailable");
+    const parsed = assistantGuestListSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return sendError(c, "invalid_request");
+    const venue = await venueOf(app, c, c.req.param("venueId"));
+    if (!venue) return sendError(c, "venue_not_found");
+    const choice = parsed.data.model ? ASSISTANT_MODELS.find((entry) => entry.id === parsed.data.model) : defaultAssistantModel();
+    if (!choice) return sendError(c, "assistant_model_unavailable");
+
+    const validated = await safeValidateUIMessages<UIMessage>({ messages: [{ id: "list", role: "user", parts: parsed.data.files }] });
+    if (!validated.success) return sendError(c, "invalid_request");
+    const messages = validated.data;
+    if (messages.some((message) => message.parts.some((part) => part.type !== "file"))) return sendError(c, "invalid_request");
+    const invalid = assistantMessageError(messages, choice.documents);
+    if (invalid) return sendError(c, invalid);
+
+    const tools = { reportGuestList: planTools.reportGuestList };
+    try {
+      const { toolCalls } = await generateText({
+        model: assistantModel(choice.id),
+        instructions: guestListInstructions({ timezone: venue.timezone }),
+        messages: await convertToModelMessages(withTextFilesInline(messages), { tools }),
+        tools,
+        toolChoice: { type: "tool", toolName: "reportGuestList" },
+        maxOutputTokens: MAX_LIST_TOKENS,
+        reasoning: choice.lowReasoning ? "low" : undefined,
+        providerOptions: fileOptions(messages),
+        maxRetries: 1,
+        abortSignal: c.req.raw.signal,
+      });
+      // An answer that is not this call, or not in its shape, is a list that was not read.
+      const list = guestListSchema.safeParse(toolCalls.find((call) => call.toolName === "reportGuestList")?.input);
+      return list.success && list.data.rows.length > 0 ? c.json(list.data) : sendError(c, "assistant_list_unreadable");
+    } catch (error) {
+      logFailure(error);
+      if (noRetentionFreeProvider(error)) return sendError(c, NO_RETENTION_FREE_PROVIDER);
+      return sendError(c, refusedInput(error) ? "assistant_list_unreadable" : "transient");
+    }
+  });
+}
+
+/** The model calls already spent on the answer that this request continues. */
+function turnSteps(messages: UIMessage[]): number {
+  const last = messages.at(-1);
+  return last?.role === "assistant" ? last.parts.filter((part) => part.type === "step-start").length : 0;
 }
 
 // The conversation is the venue's guests and the staff's words, so a failure is logged by its kind and never whole:
@@ -129,6 +203,17 @@ function logFailure(error: unknown) {
   const name = error instanceof Error ? error.name : typeof error;
   const status = typeof error === "object" && error !== null && "statusCode" in error ? ` (${String(error.statusCode)})` : "";
   console.error(`assistant: the model call failed: ${name}${status}`);
+}
+
+/**
+ * Whether the gateway found no provider that keeps nothing, or the instance's gateway account may not ask for one. Both
+ * come back as a refused request, and only the words tell them from a refused file.
+ */
+function noRetentionFreeProvider(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  if ("lastError" in error && error.lastError !== error) return noRetentionFreeProvider(error.lastError);
+  const { type, message } = error as { type?: unknown; message?: unknown };
+  return type === "no_zdr_providers_available" || (typeof message === "string" && /zero data retention/i.test(message));
 }
 
 /**
