@@ -83,7 +83,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
   const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time, live);
   const { data: itemsData } = useFloorItems(venueId);
-  const layouts = useLayouts(venueId, live ? undefined : { date, time });
+  const shownAt = live ? undefined : { date, time };
+  const layouts = useLayouts(venueId, shownAt);
   const agenda = useAgenda(venueId, date);
   // A table free at this instant can still be too short a gap for a full booking before the next party.
   const bookingAvailability = useQuery({
@@ -250,7 +251,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
               {t("floor.snapshotHint")}
             </p>
           )}
-          {layouts.data && <LayoutBar venueId={venueId} view={layouts.data} date={live ? null : date} />}
+          {layouts.data && <LayoutBar venueId={venueId} view={layouts.data} at={shownAt} />}
         </div>
       </div>
 

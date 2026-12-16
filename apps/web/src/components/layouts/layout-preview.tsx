@@ -10,7 +10,9 @@ import { NeedTableList } from "./need-table";
 /** Who a change would leave without a table, asked before it is made. `body` is the change, and `ask` sends it as a trial. */
 export function LayoutPreview({ venueId, body, ask }: { venueId: string; body: unknown; ask: () => Promise<Layouts> }) {
   const t = useT();
-  const preview = useQuery({ queryKey: ["layout-preview", venueId, body], queryFn: ask, retry: false, gcTime: 0 });
+  // Asked once for each change: the key keeps it out of what is refreshed when the layouts change, which they do when
+  // this one is made.
+  const preview = useQuery({ queryKey: ["layout-preview", { venueId, body }], queryFn: ask, retry: false, gcTime: 0 });
   if (preview.isPending) {
     return (
       <div role="status" aria-label={t("layouts.use.checking")}>

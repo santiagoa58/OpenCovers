@@ -11,11 +11,11 @@ import { LayoutSheet } from "./layout-sheet";
  * Which floor layout is on at the moment the floor shows, why and until when. Those who may change it open the choice
  * from its name; someone who can only view reads it, and reads nothing while the floor is the normal one.
  */
-export function LayoutBar({ venueId, view, date }: { venueId: string; view: Layouts; date: string | null }) {
+export function LayoutBar({ venueId, view, at }: { venueId: string; view: Layouts; at?: { date: string; time: string } }) {
   const t = useT();
   const readOnly = useNavigation()?.role === "read";
   const [choosing, setChoosing] = useState(false);
-  const why = whyText(view);
+  const why = whyText(view, at);
   const label = t("layouts.button", { name: layoutName(view, view.on.layoutId, view.on.changed) });
   if (readOnly && view.on.reason === "normal") return null;
   return (
@@ -30,7 +30,7 @@ export function LayoutBar({ venueId, view, date }: { venueId: string; view: Layo
         </Button>
       )}
       {why && <span className="text-muted-foreground">{why}</span>}
-      {choosing && <LayoutSheet venueId={venueId} view={view} date={date} onClose={() => setChoosing(false)} />}
+      {choosing && <LayoutSheet venueId={venueId} view={view} date={at?.date ?? null} onClose={() => setChoosing(false)} />}
     </div>
   );
 }

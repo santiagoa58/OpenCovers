@@ -25,12 +25,15 @@ export function layoutName(view: Pick<Layouts, "layouts">, layoutId: string | nu
   return changed ? t("layouts.withChanges", { name }) : name;
 }
 
-/** "until 23:30", or with its date when that is a day or more away. Null when nobody has said. */
-function untilParts(until: string): { time: string; date: string | null; midnight: boolean } {
+/** A moment in the restaurant's own time. */
+type Moment = ReturnType<typeof venueMoment>;
+
+/** "until 23:30", or with its date when that is a day or more after the moment looked at, which is now unless `from` says. */
+function untilParts(until: string, from: Moment = venueMoment(new Date().toISOString())): { time: string; date: string | null; midnight: boolean } {
   const { date, time } = venueMoment(until);
-  const far = Date.parse(until) - Date.now() >= 24 * 60 * 60 * 1000;
+  const near = date <= from.date || (date === shiftIso(from.date, 1) && time <= from.time);
   // A layout that ends at midnight is over with the day before.
-  return { time: clock(time), midnight: time === "00:00", date: far ? shortDate(time === "00:00" ? shiftIso(date, -1) : date) : null };
+  return { time: clock(time), midnight: time === "00:00", date: near ? null : shortDate(time === "00:00" ? shiftIso(date, -1) : date) };
 }
 
 /** What is on, as a sentence: "Rain is on until 23:30." */
@@ -43,10 +46,13 @@ export function onNowText(view: Layouts): string {
   return midnight ? t("layouts.said.untilMidnight", { name }) : t("layouts.said.untilTime", { name, time });
 }
 
-/** Why the layout is on and until when, for the line beside its name. Nothing for the normal plan when nobody chose it. */
-export function whyText({ on }: Layouts): string | null {
+/**
+ * Why the layout is on and until when, for the line beside its name. Nothing for the normal plan when nobody chose it.
+ * `at` is the moment the screen shows, when that is not now.
+ */
+export function whyText({ on }: Layouts, at?: Moment): string | null {
   if (on.reason === "normal") return null;
-  const ends = on.until ? untilParts(on.until) : null;
+  const ends = on.until ? untilParts(on.until, at) : null;
   if (on.reason === "schedule") {
     if (!ends) return t("layouts.why.scheduled");
     if (ends.date) return t("layouts.why.scheduledDate", { date: ends.date });

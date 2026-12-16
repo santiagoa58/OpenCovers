@@ -41,7 +41,7 @@ afterEach(() => resetApiMocks());
 describe("choosing a layout", () => {
   it("says who needs a table before it is on, then what is on, with Undo", async () => {
     const on = { ...VIEW, version: 4, on: { ...NORMAL, layoutId: "rain", reason: "choice" as const, choiceId: "c1", by: "Sam", until: until(2) }, needTable: [{ date: "2026-12-16", parties: [PARTY] }] };
-    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} date={null} />, {
+    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} />, {
       routes: { [CHOOSE]: { body: on }, "POST /v1/venues/v1/layouts/undo": { body: { ...VIEW, version: 5 } } },
     });
     await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
@@ -58,7 +58,7 @@ describe("choosing a layout", () => {
   });
 
   it("says who changed the layouts meanwhile, and keeps the choice", async () => {
-    const { user } = open(<LayoutBar venueId="v1" view={VIEW} date={null} />, {
+    const { user } = open(<LayoutBar venueId="v1" view={VIEW} />, {
       routes: {
         [CHOOSE]: (req) => ((req.body as { dryRun?: boolean }).dryRun ? { body: VIEW } : { status: 409, body: { code: "layouts_changed", message: "x", details: { by: "Sam" } } }),
       },
@@ -73,7 +73,7 @@ describe("choosing a layout", () => {
   it("ends the choice that is on, with nothing more to ask, to go back to what would be on anyway", async () => {
     const choice = { id: "c1", layoutId: "rain", changes: null, startsAt: until(-1), endsAt: until(2), by: "Sam" };
     const view = { ...VIEW, choices: [choice], on: { ...NORMAL, layoutId: "rain", reason: "choice" as const, choiceId: "c1", by: "Sam", until: choice.endsAt, otherwise: { layoutId: null, changed: false } } };
-    const { api, user } = open(<LayoutBar venueId="v1" view={view} date={null} />, { routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: { ...VIEW, version: 4 } } } });
+    const { api, user } = open(<LayoutBar venueId="v1" view={view} />, { routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: { ...VIEW, version: 4 } } } });
     expect(screen.getByText(/set by Sam/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Layout: Rain" }));
     await user.click(screen.getByRole("button", { name: /^Normal/ }));
@@ -82,7 +82,7 @@ describe("choosing a layout", () => {
   });
 
   it("plans a layout for the day on the screen", async () => {
-    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} date="2030-06-01" />, { routes: { [CHOOSE]: { body: VIEW } } });
+    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} at={{ date: "2030-06-01", time: "20:00" }} />, { routes: { [CHOOSE]: { body: VIEW } } });
     await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
     await user.click(screen.getByRole("button", { name: /^Rain/ }));
     await user.click(screen.getByRole("radio", { name: "Some hours" }));
@@ -92,7 +92,7 @@ describe("choosing a layout", () => {
   });
 
   it("is only read by someone who can view", () => {
-    open(<LayoutBar venueId="v1" view={{ ...VIEW, on: { ...NORMAL, layoutId: "rain", reason: "schedule" } }} date={null} />, { role: "read" });
+    open(<LayoutBar venueId="v1" view={{ ...VIEW, on: { ...NORMAL, layoutId: "rain", reason: "schedule" } }} />, { role: "read" });
     expect(screen.getByText("Layout: Rain")).toBeInTheDocument();
     expect(screen.getByText("On schedule")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
@@ -174,13 +174,13 @@ describe("changing the tables of a layout", () => {
   });
 
   it("takes changes just for now on to how long they last", async () => {
-    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} date={null} />, { routes: { [CHOOSE]: { body: VIEW } } });
+    const { api, user } = open(<LayoutBar venueId="v1" view={VIEW} />, { routes: { [CHOOSE]: { body: VIEW } } });
     await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
     await user.click(screen.getByRole("button", { name: /^Change tables just for now/ }));
     await user.click(await screen.findByRole("button", { name: "T3, 2 seats" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    await user.click(await screen.findByRole("button", { name: "Use Normal, with changes" }));
+    await user.click(await screen.findByRole("button", { name: "Use these changes" }));
     await waitFor(() => expect(real(api)).toHaveLength(1));
     expect(real(api)[0].body).toMatchObject({ layoutId: null, changes: { closed: ["t3"] }, extraTables: [], when: { now: true, until: "today" } });
   });

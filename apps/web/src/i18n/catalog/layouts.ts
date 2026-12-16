@@ -4,7 +4,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   en: {
     "layouts.normal": "Normal",
-    "layouts.withChanges": "{name}, with changes",
+    "layouts.withChanges": "{name} with changes",
     "layouts.button": "Layout: {name}",
     "layouts.loadWhat": "the floor layouts",
 
@@ -66,6 +66,8 @@ export default defineMessages({
 
     "layouts.use.title": "Use {name}",
     "layouts.use.titleDate": "Use {name} on {date}",
+    "layouts.use.changes": "Use these changes",
+    "layouts.use.changesDate": "Use these changes on {date}",
     "layouts.use.how": "How long?",
     "layouts.use.today": "Rest of today",
     "layouts.use.until": "Until a time",
@@ -176,7 +178,7 @@ export default defineMessages({
   },
   es: {
     "layouts.normal": "Normal",
-    "layouts.withChanges": "{name}, con cambios",
+    "layouts.withChanges": "{name} con cambios",
     "layouts.button": "Distribución: {name}",
     "layouts.loadWhat": "las distribuciones de la sala",
 
@@ -238,6 +240,8 @@ export default defineMessages({
 
     "layouts.use.title": "Usar {name}",
     "layouts.use.titleDate": "Usar {name} el {date}",
+    "layouts.use.changes": "Usar estos cambios",
+    "layouts.use.changesDate": "Usar estos cambios el {date}",
     "layouts.use.how": "¿Cuánto tiempo?",
     "layouts.use.today": "Resto de hoy",
     "layouts.use.until": "Hasta una hora",
