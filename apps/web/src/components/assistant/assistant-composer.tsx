@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
+import { FieldMessage } from "@/components/form-parts";
 
 const MAX_TEXT = 4000;
 
@@ -50,7 +51,7 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, pdf, onSe
           ))}
         </ul>
       )}
-      {draft.error && <p role="alert" className="mb-2 text-xs text-destructive">{draft.error}</p>}
+      {draft.error && <FieldMessage className="mb-2 text-xs">{draft.error}</FieldMessage>}
       <div className="rounded-xl border border-input bg-card shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
         <textarea
           ref={field}

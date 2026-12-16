@@ -80,7 +80,7 @@ export function ReservationPanel({
             </SheetHeader>
             <SheetBody>
               {isError ? (
-                <p role="alert" className="text-sm text-destructive">{t("floor.card.loadFailed")}</p>
+                <InlineAlert>{t("floor.card.loadFailed")}</InlineAlert>
               ) : isPending ? (
                 <div role="status" aria-label={t("floor.card.loading")} className="space-y-3">
                   <Skeleton className="h-11 w-full" />

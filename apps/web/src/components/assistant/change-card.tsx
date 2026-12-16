@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { useTables } from "@/hooks/use-tables";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT } from "@/i18n";
+import { FieldMessage } from "@/components/form-parts";
 import { api, type Reservation, type Table } from "@/lib/api";
 import { refreshVenueData } from "@/lib/assistant-api";
 import { undoWindow } from "@/lib/deferred";
@@ -142,9 +143,9 @@ function Preview({ call }: { call: ToolCall }) {
             {t("assistant.card.loading")}
           </p>
         ) : missing ? (
-          <p role="alert" className="text-destructive">
+          <FieldMessage>
             {errorMessage(reservation.error, t("assistant.card.loadFailed"))}
-          </p>
+          </FieldMessage>
         ) : (
           <Details call={call} kind={kind} reservation={reservation.data} tables={tables} />
         )}

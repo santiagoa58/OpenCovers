@@ -12,6 +12,7 @@ import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
 import { useTimeDisplay } from "@/lib/time-format";
 import { guestsText } from "./guests-text";
+import { FieldMessage } from "@/components/form-parts";
 
 const OPEN_DELAY = 250;
 const CLOSE_DELAY = 150;
@@ -272,9 +273,9 @@ function CardBody({
       </div>
 
       {isError ? (
-        <p role="alert" className="text-destructive">
+        <FieldMessage>
           {t("floor.card.loadFailed")}
-        </p>
+        </FieldMessage>
       ) : isPending || !r ? (
         <div data-testid="card-loading" role="status" aria-label={t("floor.card.loading")} className="space-y-2">
           <Skeleton className="h-4 w-3/4" />

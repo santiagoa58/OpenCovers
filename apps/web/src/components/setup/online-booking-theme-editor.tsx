@@ -9,6 +9,7 @@ import { setSectionParam } from "@/lib/settings-section";
 import { ANCHOR } from "./form-parts";
 import { FONT_STACKS, type Font, type FormErrors, type ThemeForm } from "@/lib/online-booking";
 import { ThemePreview } from "./online-booking-theme-preview";
+import { FieldMessage } from "@/components/form-parts";
 
 const ACCENT_NAMES: Record<AccentId, MessageKey> = {
   aubergine: "onlinebooking.accent.aubergine",
@@ -231,7 +232,7 @@ export function OnlineBookingThemeEditor({
           )}
 
           {problems.map((problem) => (
-            <p key={problem} role="alert" className="text-sm text-destructive">{problem}</p>
+            <FieldMessage key={problem}>{problem}</FieldMessage>
           ))}
         </div>
 

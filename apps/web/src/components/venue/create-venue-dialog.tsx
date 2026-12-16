@@ -26,6 +26,7 @@ import {
 import { api } from "@/lib/api";
 import { useT } from "@/i18n";
 import { browserTimeZone, TIMEZONES } from "@/lib/timezones";
+import { FieldMessage } from "@/components/form-parts";
 
 interface CreateVenueValues {
   name: string;
@@ -89,7 +90,7 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
               {...register("name", { required: t("venue.create.nameRequired") })}
             />
             {errors.name && (
-              <p className="text-sm text-destructive">{errors.name.message}</p>
+              <FieldMessage>{errors.name.message}</FieldMessage>
             )}
           </div>
 

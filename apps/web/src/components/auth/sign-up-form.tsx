@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { t, useT } from "@/i18n";
 import { isServerUnreachable } from "@/lib/server-status";
+import { FieldMessage } from "@/components/form-parts";
 
 interface SignUpValues {
   name: string;
@@ -64,7 +65,7 @@ export function SignUpForm({
           {...register("name", { required: t("auth.error.nameRequired") })}
         />
         {errors.name && (
-          <p className="text-sm text-destructive">{errors.name.message}</p>
+          <FieldMessage>{errors.name.message}</FieldMessage>
         )}
       </div>
 
@@ -78,7 +79,7 @@ export function SignUpForm({
           {...register("email", { required: t("auth.error.emailRequired") })}
         />
         {errors.email && (
-          <p className="text-sm text-destructive">{errors.email.message}</p>
+          <FieldMessage>{errors.email.message}</FieldMessage>
         )}
       </div>
 
@@ -98,7 +99,7 @@ export function SignUpForm({
           })}
         />
         {errors.password && (
-          <p className="text-sm text-destructive">{errors.password.message}</p>
+          <FieldMessage>{errors.password.message}</FieldMessage>
         )}
       </div>
 

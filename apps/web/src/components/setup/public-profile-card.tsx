@@ -24,6 +24,7 @@ import {
   type PublicProfile,
   type PublicProfileForm,
 } from "@/lib/public-profile";
+import { FieldMessage } from "@/components/form-parts";
 
 const EMPTY_FORM: PublicProfileForm = {
   publicProfileEnabled: false,
@@ -111,9 +112,7 @@ export function PublicProfileCard({ venueId, embedded }: { venueId: string; /** 
 
   function error(key: TextKey) {
     return errors[key] ? (
-      <p id={`pp-${key}-error`} role="alert" className="text-sm text-destructive">
-        {errors[key]}
-      </p>
+      <FieldMessage id={`pp-${key}-error`}>{errors[key]}</FieldMessage>
     ) : null;
   }
 

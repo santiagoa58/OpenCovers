@@ -25,6 +25,7 @@ import {
   type BookingPolicyForm,
   type FormErrors,
 } from "@/lib/booking-policy";
+import { FieldMessage } from "@/components/form-parts";
 
 const EMPTY_FORM: BookingPolicyForm = {
   maxAdvanceDays: "",
@@ -90,9 +91,7 @@ export function BookingPolicyCard({ venueId, role }: { venueId: string; role?: R
 
   function error(key: keyof BookingPolicyForm) {
     return errors[key] ? (
-      <p id={`${key}-error`} role="alert" className="text-sm text-destructive">
-        {errors[key]}
-      </p>
+      <FieldMessage id={`${key}-error`}>{errors[key]}</FieldMessage>
     ) : null;
   }
 
@@ -264,11 +263,11 @@ function ClosedDates({
           </Button>
         </div>
       )}
-      {backwards && <p role="alert" className="text-sm text-destructive">{t("setup.policy.blockedBackwards")}</p>}
+      {backwards && <FieldMessage>{t("setup.policy.blockedBackwards")}</FieldMessage>}
       {error && (
-        <p id="blockedDates-error" role="alert" className="text-sm text-destructive">
+        <FieldMessage id="blockedDates-error">
           {error}
-        </p>
+        </FieldMessage>
       )}
     </fieldset>
   );

@@ -19,6 +19,7 @@ import { TimeField } from "@/components/time-field";
 import { Label } from "@/components/ui/label";
 import { api, type Service } from "@/lib/api";
 import { ALL_WEEKDAYS, WEEKDAYS } from "@/lib/weekdays";
+import { FieldMessage } from "@/components/form-parts";
 
 interface ServiceFormValues {
   name: string;
@@ -115,7 +116,7 @@ export function ServiceFormDialog({
               {...register("name", { required: t("setup.form.nameRequired") })}
             />
             {errors.name && (
-              <p className="text-sm text-destructive">{errors.name.message}</p>
+              <FieldMessage>{errors.name.message}</FieldMessage>
             )}
           </div>
 
@@ -128,7 +129,7 @@ export function ServiceFormDialog({
                 )}
               />
               {errors.openStart && (
-                <p className="text-sm text-destructive">{errors.openStart.message}</p>
+                <FieldMessage>{errors.openStart.message}</FieldMessage>
               )}
             </div>
             <div className="space-y-2">
@@ -139,7 +140,7 @@ export function ServiceFormDialog({
                 )}
               />
               {errors.openEnd && (
-                <p className="text-sm text-destructive">{errors.openEnd.message}</p>
+                <FieldMessage>{errors.openEnd.message}</FieldMessage>
               )}
             </div>
           </div>
@@ -164,9 +165,9 @@ export function ServiceFormDialog({
               ))}
             </div>
             {daysError && (
-              <p role="alert" className="text-sm text-destructive">
+              <FieldMessage>
                 {t("setup.service.daysRequired")}
-              </p>
+              </FieldMessage>
             )}
           </fieldset>
 

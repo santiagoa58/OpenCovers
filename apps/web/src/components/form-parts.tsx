@@ -80,10 +80,25 @@ export function StickyFooter({ children, className }: { children: ReactNode; cla
   );
 }
 
-/** A message that belongs to one field: red for something to fix, amber for something to know. */
-export function FieldMessage({ tone = "error", children, id }: { tone?: "error" | "warning"; children: ReactNode; id?: string }) {
+/**
+ * One line about one field, or about one small box (a popover, a card) where a full `InlineAlert` would be a box
+ * inside a box: red for something to fix or that failed, amber for something to know. It is read out when it
+ * appears, so it is for a message that answers what the person just did, not for a status that is always there.
+ */
+export function FieldMessage({
+  tone = "error",
+  children,
+  id,
+  className,
+}: {
+  tone?: "error" | "warning";
+  children: ReactNode;
+  /** For the field's `aria-describedby`. */
+  id?: string;
+  className?: string;
+}) {
   return (
-    <p id={id} role="alert" className={cn("text-sm font-medium", tone === "error" ? "text-destructive" : "text-warning")}>
+    <p id={id} role="alert" data-slot="field-message" className={cn("text-sm font-medium", tone === "error" ? "text-destructive" : "text-warning", className)}>
       {children}
     </p>
   );

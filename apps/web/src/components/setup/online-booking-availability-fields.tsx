@@ -6,6 +6,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { LOCALES, LOCALE_NAMES, type OnlineBookingForm, type FormErrors } from "@/lib/online-booking";
 import { WEEKDAYS } from "@/lib/weekdays";
+import { FieldMessage } from "@/components/form-parts";
 
 type NumberKey =
   | "minPartySize"
@@ -30,7 +31,7 @@ export function OnlineBookingAvailabilityFields({
   const setForm = onChange;
   function error(key: keyof FormErrors) {
     if (!errors[key]) return null;
-    return <p id={`ob-${key}-error`} role="alert" className="text-sm text-destructive">{errors[key]}</p>;
+    return <FieldMessage id={`ob-${key}-error`}>{errors[key]}</FieldMessage>;
   }
   function num(key: NumberKey) {
     return {
