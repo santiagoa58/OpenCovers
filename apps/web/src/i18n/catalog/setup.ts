@@ -129,7 +129,7 @@ export default defineMessages({
     "setup.services.empty": "No services yet.",
     "setup.services.confirmTitle": "Remove {name}?",
     "setup.services.confirmTitleFallback": "Remove service?",
-    "setup.services.confirmDescription": "Its hours stop applying to availability and bookings. You can undo this right after.",
+    "setup.services.confirmDescription": "Bookings already made in these hours stay booked and keep their tables. No new booking can be made in them until you add the hours again. You can undo this right after.",
     "setup.services.confirmLabel": "Remove service",
     "setup.services.keepLabel": "Keep service",
 
@@ -413,7 +413,7 @@ export default defineMessages({
     "setup.services.empty": "Aún no hay servicios.",
     "setup.services.confirmTitle": "¿Quitar {name}?",
     "setup.services.confirmTitleFallback": "¿Quitar el servicio?",
-    "setup.services.confirmDescription": "Su horario deja de aplicarse a la disponibilidad y a las reservas. Podrás deshacerlo justo después.",
+    "setup.services.confirmDescription": "Las reservas ya hechas en este horario siguen en pie y conservan sus mesas. No se podrá reservar en él hasta que lo vuelvas a añadir. Podrás deshacerlo justo después.",
     "setup.services.confirmLabel": "Quitar servicio",
     "setup.services.keepLabel": "Conservar servicio",
 

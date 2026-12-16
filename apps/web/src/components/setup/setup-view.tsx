@@ -196,8 +196,9 @@ function SettingsSection({
 
 /**
  * Sections whose cards hold an edited form in local state. They are mounted the first time they are opened and then
- * kept mounted (hidden), so switching tabs never discards unsaved edits. The others save each change at once
- * (Tables & hours through dialogs, Appearance on the tap), so they are mounted only while open.
+ * kept mounted (hidden), so switching tabs never discards unsaved edits. The others are mounted only while open:
+ * Appearance saves on the tap, Tables & hours saves through dialogs, and the floor layout keeps its unsaved draft in
+ * a store of its own (`floor-draft.ts`), so it survives the tab being closed.
  */
 const KEEP_MOUNTED = new Set<SettingsTab>(["venue", "extras"]);
 
