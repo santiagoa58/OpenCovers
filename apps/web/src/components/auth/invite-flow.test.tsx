@@ -88,7 +88,7 @@ describe("invitation redeem flow", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("shows the instance message when a closed instance refuses a plain sign-up", async () => {
+  it("says in its own words that new accounts are closed when a plain sign-up is refused", async () => {
     auth.signUpEmail.mockResolvedValue({
       error: { status: 403, code: "SIGNUP_CLOSED", message: "Sign-up is closed on this instance." },
     });
@@ -101,7 +101,7 @@ describe("invitation redeem flow", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
-      (await screen.findAllByText("Sign-up is closed on this instance.")).length,
+      (await screen.findAllByText("New accounts aren't open here. Ask an admin for an invitation.")).length,
     ).toBeGreaterThan(0);
   });
 

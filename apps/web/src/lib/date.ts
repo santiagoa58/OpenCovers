@@ -30,15 +30,6 @@ export function nowTime(): string {
   return `${h}:${m}`;
 }
 
-export function timeAgo(iso: string): string {
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return t("dates.justNow");
-  if (minutes < 60) return t("dates.minutesAgo", { count: minutes });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("dates.hoursAgo", { count: hours });
-  return t("dates.daysAgo", { count: Math.floor(hours / 24) });
-}
-
 function parseIso(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d);

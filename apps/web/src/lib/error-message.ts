@@ -44,7 +44,7 @@ export function authErrorMessage(
   if (error?.status !== undefined && error.status >= 500) return t("errors.serverError");
   if (error?.code === "INVALID_INVITATION") return t("errors.api.invalid_invitation");
   if (error?.code && has(authKey(error.code))) return t(authKey(error.code));
-  // The demo challenge endpoint answers in the API's own vocabulary (`invalid_request`), not Better Auth's.
+  // What stands in front of the sign-in service answers in the API's own vocabulary (`invalid_request`), not its.
   if (error?.code && has(apiKey(error.code))) return t(apiKey(error.code));
   // The sign-in service words an unknown failure in English only, so other languages get the caller's own text.
   return (currentLocale() === "en" && error?.message) || fallback;
