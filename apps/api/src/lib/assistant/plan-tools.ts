@@ -126,15 +126,15 @@ export const PLAN_TOOLS = Object.keys(planTools) as (keyof typeof planTools)[];
 
 /** Where the person can be taken. A name the app knows as a screen, or as a part of Settings (`settings-section.ts`). */
 export const SCREENS = [
-  "floor", "agenda", "availability", "waitlist", "team",
+  "floor", "agenda", "plan", "availability", "waitlist", "team",
   "tables", "services", "floor_layout", "venue", "appearance", "online", "email", "profile", "outside", "developers",
 ] as const;
 
 /** Run by the staff app, like the plan's tools: it shows a screen and changes nothing. */
 export const openScreen = tool({
   description:
-    "Take the person to a screen of the app. Use it when they ask to see something, and for what only they can do there: guests' phone numbers and emails, invitations, API keys, the email account, drawing the floor plan, colors and language. floor: the live floor plan. agenda: the reservations of a day. availability: free times. waitlist. team: members and invitations. The rest are parts of Settings. tables and services (opening hours): the lists. floor_layout: drawing the room. venue: closed dates and booking rules. appearance: colors, language and time format of this device. online: the booking page, its link and its look. email: emails to guests. profile: the public profile. outside: booking sites and AI agents. developers: API keys.",
-  inputSchema: z.object({ screen: z.enum(SCREENS), date: date.optional().describe("The day to show, on the screens of a day") }),
+    "Take the person to a screen of the app. Use it when they ask to see something, and for what only they can do there: guests' phone numbers and emails, invitations, API keys, the email account, drawing the floor plan, colors and language. floor: the live floor plan. agenda: the reservations of a day. plan: the days with reservations to plan, or one day's seating plan with a date. availability: free times. waitlist. team: members and invitations. The rest are parts of Settings. tables and services (opening hours): the lists. floor_layout: drawing the room. venue: closed dates and booking rules. appearance: colors, language and time format of this device. online: the booking page, its link and its look. email: emails to guests. profile: the public profile. outside: booking sites and AI agents. developers: API keys.",
+  inputSchema: z.object({ screen: z.enum(SCREENS), date: date.optional().describe("The day to show, on the screens of a day and on plan") }),
 });
 
 /** The tools the staff app runs on the person's device, without approval. */

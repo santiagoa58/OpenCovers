@@ -12,7 +12,7 @@ export interface ScreenNow {
   reservationId?: string;
 }
 
-const VIEWS = ["floor", "agenda", "availability", "waitlist", "setup", "team"];
+const VIEWS = ["floor", "agenda", "plan", "availability", "waitlist", "setup", "team"];
 /** The screens that show one day. */
 const OF_A_DAY = ["floor", "agenda", "availability"];
 
