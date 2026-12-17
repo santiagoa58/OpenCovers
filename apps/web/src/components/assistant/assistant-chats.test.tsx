@@ -84,7 +84,7 @@ const forgetChats = () => {
 
 async function ask(text: string) {
   const user = userEvent.setup();
-  await screen.findByRole("option", { name: "First model" });
+  await screen.findByRole("button", { name: /First model/ });
   await user.type(await screen.findByRole("textbox", { name: "Message to the assistant" }), `${text}{Enter}`);
   return user;
 }
@@ -114,7 +114,7 @@ describe("a conversation kept in this browser", () => {
 
     expect(await screen.findByText("Three parties.")).toBeInTheDocument();
     expect(screen.getByText("who is arriving?")).toBeInTheDocument();
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     expect(server.chats).toHaveLength(1);
   });
 
@@ -163,7 +163,7 @@ describe("a conversation kept in this browser", () => {
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("assistant-waiting")).not.toBeInTheDocument();
     // Nothing is running, so nothing goes on by itself.
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     expect(screen.queryByText("Thinking…")).not.toBeInTheDocument();
     expect(server.chats).toHaveLength(0);
   });

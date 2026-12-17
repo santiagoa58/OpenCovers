@@ -170,7 +170,7 @@ function sentCall(request: Sent, toolCallId: string) {
 async function ask(question: string) {
   const user = userEvent.setup();
   const box = await screen.findByRole("textbox", { name: "Message to the assistant" });
-  await screen.findByRole("option", { name: "First model" });
+  await screen.findByRole("button", { name: /First model/ });
   await user.type(box, `${question}{Enter}`);
   return user;
 }
@@ -631,9 +631,10 @@ it("keeps the chosen model and selected image in the proposal and approval reque
   const { chats } = mockServer({ answers: [PROPOSAL, APPLIED] });
   const { container } = renderWithApp(<AssistantDock />);
   const user = userEvent.setup();
-  await screen.findByRole("option", { name: "First model" });
-  const picker = screen.getByRole("combobox", { name: "Model" });
-  await user.selectOptions(picker, "openai/second");
+  await screen.findByRole("button", { name: /First model/ });
+  await user.click(screen.getByRole("button", { name: /First model/ }));
+  await user.click(await screen.findByRole("menuitemradio", { name: "Second model" }));
+  const picker = screen.getByRole("button", { name: /Second model/ });
   const input = container.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error("The attachment picker is missing");
   await user.upload(input, new File([new Uint8Array([1, 2, 3])], "schedule.webp", { type: "image/webp" }));
@@ -666,7 +667,7 @@ describe("a file for the assistant", () => {
     const { chats } = mockServer({ answers: [[]] });
     const { container } = renderWithApp(<AssistantDock />);
     const user = userEvent.setup();
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     const input = picker(container);
     // Images by type, so a phone still offers its camera and photos; documents by the ending of their name.
     const accept = input.accept.split(",");
@@ -698,7 +699,7 @@ describe("a file for the assistant", () => {
     mockServer({ answers: [[]] });
     const { container } = renderWithApp(<AssistantDock />);
     const user = userEvent.setup();
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     await user.upload(picker(container), [
       new File([new Uint8Array([1, 2, 3])], "list.webp", { type: "image/webp" }),
       new File([new Uint8Array([1, 2, 3])], "menu.pdf", { type: "application/pdf" }),
@@ -718,7 +719,7 @@ describe("a file for the assistant", () => {
     const { container } = renderWithApp(<AssistantDock />);
     // A file dropped on the picker, or picked on a device that ignores the list of types, still gets an answer.
     const user = userEvent.setup({ applyAccept: false });
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "backup.zip", { type: "application/zip" }));
     expect(await screen.findByText("The assistant can't read this kind of file. Try a photo, a PDF, a spreadsheet or a document.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
@@ -732,18 +733,19 @@ describe("a file for the assistant", () => {
     mockServer({ models });
     const { container } = renderWithApp(<AssistantDock />);
     const user = userEvent.setup({ applyAccept: false });
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     const input = picker(container);
     expect(input.accept).toBe("image/*");
     await user.upload(input, new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
     expect(await screen.findByText("This model only reads images.")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Model" }), "openai/second");
+    await user.click(screen.getByRole("button", { name: /First model/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Second model" }));
     await user.upload(input, new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
     await screen.findByRole("button", { name: "Remove bookings.xlsx" });
     // With a document in hand, the model that cannot read it is no longer a choice.
-    expect(screen.getByRole("option", { name: "First model" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("openai/second");
+    await user.click(screen.getByRole("button", { name: /Second model/ }));
+    expect(await screen.findByRole("menuitemradio", { name: "First model" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("that the assistant could not read is named, with what to try, and leaves the conversation", async () => {
@@ -760,7 +762,7 @@ describe("a file for the assistant", () => {
     const { chats } = mockServer({ answers: [REFUSED, ANSWER] });
     const { container } = renderWithApp(<AssistantDock />);
     const user = userEvent.setup();
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
     await screen.findByRole("button", { name: "Remove bookings.xlsx" });
     await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "Enter these{Enter}");
@@ -794,7 +796,7 @@ describe("a file for the assistant", () => {
     const { chats } = mockServer({ refusal: "assistant_attachment_invalid" });
     const { container } = renderWithApp(<AssistantDock />);
     const user = userEvent.setup();
-    await screen.findByRole("option", { name: "First model" });
+    await screen.findByRole("button", { name: /First model/ });
     await user.upload(picker(container), new File([new Uint8Array([1, 2, 3])], "bookings.xlsx", { type: XLSX }));
     await screen.findByRole("button", { name: "Remove bookings.xlsx" });
     await user.click(screen.getByRole("button", { name: "Send" }));
@@ -1371,7 +1373,7 @@ describe("a change of the floor layouts", () => {
       renderWithApp(<AssistantDock />);
       const user = userEvent.setup();
       const box = await screen.findByRole("textbox", { name: "Mensaje para el asistente" });
-      await screen.findByRole("option", { name: "First model" });
+      await screen.findByRole("button", { name: /First model/ });
       await user.type(box, "no se puede usar la T1{Enter}");
       const card = await screen.findByRole("region", { name: "Cambiar la distribución de la sala" });
       expect(await within(card).findByText("Normal con cambios de mesas está activa hasta que alguien la cambie.")).toBeInTheDocument();
