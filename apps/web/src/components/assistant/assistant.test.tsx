@@ -674,7 +674,7 @@ describe("a file for the assistant", () => {
     const chips = within(await screen.findByRole("list", { name: "Attachments" })).getAllByRole("listitem");
     expect(chips.map((chip) => chip.textContent)).toEqual(["Bookings May.CSV", "bookings.xlsx", "menu.pdf"]);
     // What leaves the device is said where the files are, before they are sent.
-    expect(screen.getByText("Files go to the assistant's provider as they are. Leave out guests' phone numbers and emails.")).toBeInTheDocument();
+    expect(screen.getByText("Files go to the AI service that runs the assistant as they are. Leave out guests' phone numbers and emails.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(chats()).toHaveLength(1));

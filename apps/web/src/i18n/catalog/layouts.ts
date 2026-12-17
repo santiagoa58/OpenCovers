@@ -137,7 +137,7 @@ export default defineMessages({
     "layouts.extra.defaultName": "Extra {number}",
     "layouts.extra.name": "Name",
     "layouts.extra.seats": "Seats",
-    "layouts.extra.zone": "Zone (optional)",
+    "layouts.extra.zone": "Area (optional)",
     "layouts.extra.shape": "Shape",
     "layouts.extra.shared": "This also changes it in {layouts}.",
     "layouts.extra.nameTaken": "Another table has this name.",
