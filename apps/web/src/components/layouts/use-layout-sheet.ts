@@ -10,7 +10,9 @@ import type { LayoutPick } from "./layout-pick";
 export function useLayoutSheet(venueId: string, view: Layouts, date: string | null, onClose: () => void) {
   const t = useT();
   const actions = useLayoutActions(venueId);
-  const [pick, setPick] = useState<LayoutPick | null>(null);
+  // What was picked, and the choice it is an edit of when the changes that are on were edited again.
+  const [picked, setPicked] = useState<{ pick: LayoutPick; edited: LayoutChoice | null } | null>(null);
+  const setPick = (pick: LayoutPick | null, edited: LayoutChoice | null = null) => setPicked(pick && { pick, edited });
   const [edit, setEdit] = useState<LayoutEdit | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const { on } = view;
@@ -32,7 +34,7 @@ export function useLayoutSheet(venueId: string, view: Layouts, date: string | nu
     else setPick({ layoutId });
   }
 
-  return { pending: actions.pending, pick, setPick, edit, setEdit, failure, drop, choose };
+  return { pending: actions.pending, pick: picked?.pick ?? null, edited: picked?.edited ?? null, setPick, edit, setEdit, failure, drop, choose };
 }
 
 export type LayoutSheetState = ReturnType<typeof useLayoutSheet>;

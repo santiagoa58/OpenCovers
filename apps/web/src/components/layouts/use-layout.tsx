@@ -7,11 +7,11 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useLayoutActions } from "@/hooks/use-layouts";
 import { useT } from "@/i18n";
-import { api, type Layouts } from "@/lib/api";
+import { api, type LayoutChoice, type Layouts } from "@/lib/api";
 import { nextQuarter, nowTime, shiftIso, todayIso } from "@/lib/date";
 import { layoutName, shortDate } from "@/lib/layout-words";
 import { LayoutPreview } from "./layout-preview";
-import { layoutWhen, saidAfter, type Length, type LayoutPick } from "./layout-pick";
+import { layoutWhen, saidAfter, startLength, type Length, type LayoutPick } from "./layout-pick";
 
 type Hours = { start: string; end: string };
 
@@ -57,6 +57,7 @@ export function UseLayout({
   venueId,
   view,
   pick,
+  edited,
   date,
   onBack,
   onDone,
@@ -64,6 +65,8 @@ export function UseLayout({
   venueId: string;
   view: Layouts;
   pick: LayoutPick;
+  /** The choice that is on already, when the pick is its changes edited again. */
+  edited: LayoutChoice | null;
   date: string | null;
   onBack: () => void;
   onDone: () => void;
@@ -71,9 +74,10 @@ export function UseLayout({
   const t = useT();
   const actions = useLayoutActions(venueId);
   const lengthId = useId();
-  const [length, setLength] = useState<Length>(date ? "allDay" : "today");
-  const [until, setUntil] = useState(() => (nowTime() >= "23:45" ? "00:00" : nextQuarter(nowTime())));
-  const [hours, setHours] = useState({ start: "18:00", end: "23:00" });
+  const [start] = useState(() => startLength(date, edited));
+  const [length, setLength] = useState<Length>(start.length);
+  const [until, setUntil] = useState(() => start.until ?? (nowTime() >= "23:45" ? "00:00" : nextQuarter(nowTime())));
+  const [hours, setHours] = useState(start.hours ?? { start: "18:00", end: "23:00" });
   const [failure, setFailure] = useState<string | null>(null);
 
   const name = layoutName(view, pick.layoutId, false);
@@ -109,7 +113,7 @@ export function UseLayout({
       {sameHours ? (
         <InlineAlert>{t("layouts.use.sameHours")}</InlineAlert>
       ) : (
-        <LayoutPreview venueId={venueId} view={view} body={body} ask={() => api.chooseLayout(venueId, { ...body, dryRun: true })} />
+        <LayoutPreview venueId={venueId} view={view} body={body} ask={() => api.chooseLayout(venueId, { ...body, dryRun: true })} edited={edited?.id} />
       )}
 
       {failure && <InlineAlert reveal={failure}>{failure}</InlineAlert>}

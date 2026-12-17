@@ -1,4 +1,4 @@
-import { BookmarkPlusIcon, CheckIcon, PencilRulerIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { BookmarkPlusIcon, CheckIcon, PencilRulerIcon, PlusIcon, SettingsIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { InlineAlert } from "@/components/inline-alert";
 import { useNavigation } from "@/components/layout/navigation";
@@ -7,8 +7,8 @@ import { ChoiceButton, ChoiceLink } from "@/components/ui/choice-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
-import type { Layouts } from "@/lib/api";
-import { changesText, shortDate } from "@/lib/layout-words";
+import type { Layouts, Table } from "@/lib/api";
+import { changesText, layoutName, shortDate } from "@/lib/layout-words";
 import { plannedChoices } from "@/lib/layouts";
 import { LayoutEditor } from "./layout-editor";
 import type { LayoutPick } from "./layout-pick";
@@ -18,7 +18,57 @@ import { useLayoutSheet, type LayoutSheetState } from "./use-layout-sheet";
 
 type SheetProps = { venueId: string; view: Layouts; date: string | null; sheet: LayoutSheetState };
 
-/** The normal plan and every layout the restaurant made, with the one that is on marked. */
+/** The mark of what is on: now, or on the day the screen plans, which it names. */
+function OnMark({ date }: { date: string | null }) {
+  const t = useT();
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success">
+      <CheckIcon aria-hidden="true" className="size-4" />
+      {date ? t("layouts.sheet.onDate", { date: shortDate(date) }) : t("layouts.sheet.on")}
+    </span>
+  );
+}
+
+/**
+ * The changes made just for this time, when they are what is on: what they change, and what can be done with them,
+ * which is to edit them again, to keep them as a layout, or to remove them.
+ */
+function ChangesOn({ view, date, sheet, named }: Omit<SheetProps, "venueId"> & { named: Table[] }) {
+  const t = useT();
+  const { on } = view;
+  const choice = view.choices.find((one) => one.id === on.choiceId);
+  return (
+    <li aria-current="true" className="rounded-lg border border-primary bg-card">
+      <div className="flex items-center gap-3 px-4 pt-3 text-sm">
+        <p className="min-w-0 flex-1 break-words">
+          <span className="block font-medium">{layoutName(view, on.layoutId, true)}</span>
+          <span className="block text-muted-foreground">{changesText(on.changes, named)}</span>
+        </p>
+        <OnMark date={date} />
+      </div>
+      <div className="p-1">
+        <ChoiceButton
+          look="quiet"
+          icon={PencilRulerIcon}
+          title={t("layouts.sheet.editThese")}
+          hint={t("layouts.sheet.editTheseHint")}
+          disabled={sheet.pending}
+          onClick={() => sheet.setEdit({ kind: "time", layoutId: on.layoutId, changes: on.changes, date, choice })}
+        />
+        <ChoiceButton
+          look="quiet"
+          icon={BookmarkPlusIcon}
+          title={t("layouts.sheet.keep")}
+          disabled={sheet.pending}
+          onClick={() => sheet.setEdit({ kind: "layout", layout: null, from: on.changes })}
+        />
+        {choice && <ChoiceButton look="quiet" icon={XIcon} title={t("layouts.sheet.removeThese")} disabled={sheet.pending} onClick={() => void sheet.drop(choice)} />}
+      </div>
+    </li>
+  );
+}
+
+/** What is on when it is changes made just for this time, then the normal plan and every layout the restaurant made, with the one that is on marked. */
 function LayoutChoices({ venueId, view, date, sheet }: SheetProps) {
   const t = useT();
   const tables = useTables(venueId).data?.tables ?? [];
@@ -30,6 +80,7 @@ function LayoutChoices({ venueId, view, date, sheet }: SheetProps) {
   ];
   return (
     <ul className="space-y-2">
+      {on.changed && <ChangesOn view={view} date={date} sheet={sheet} named={named} />}
       {rows.map((row) => {
         const isOn = !on.changed && on.layoutId === row.id;
         return (
@@ -42,12 +93,7 @@ function LayoutChoices({ venueId, view, date, sheet }: SheetProps) {
               className={cn(isOn && "border-primary")}
               onClick={() => sheet.choose(row.id)}
             >
-              {isOn && (
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success">
-                  <CheckIcon aria-hidden="true" className="size-4" />
-                  {date ? t("layouts.sheet.onThen") : t("layouts.sheet.on")}
-                </span>
-              )}
+              {isOn && <OnMark date={date} />}
             </ChoiceButton>
           </li>
         );
@@ -56,28 +102,22 @@ function LayoutChoices({ venueId, view, date, sheet }: SheetProps) {
   );
 }
 
-/** Ways to make a layout of what is on, to change just this time, to make a new one, or to manage them in Settings. */
+/** Ways to change the tables just for this time (unless such changes are on, which have their own), to make a new layout, or to manage them in Settings. */
 function LayoutMakers({ view, date, sheet, onClose }: Omit<SheetProps, "venueId"> & { onClose: () => void }) {
   const t = useT();
   const nav = useNavigation();
   const { on } = view;
   return (
     <div className="border-t pt-2">
-      {on.changed && (
+      {!on.changed && (
         <ChoiceButton
           look="quiet"
-          icon={BookmarkPlusIcon}
-          title={t("layouts.sheet.keep")}
-          onClick={() => sheet.setEdit({ kind: "layout", layout: null, from: on.changes })}
+          icon={PencilRulerIcon}
+          title={date ? t("layouts.sheet.justDate", { date: shortDate(date) }) : t("layouts.sheet.justNow")}
+          hint={t("layouts.sheet.justNowHint")}
+          onClick={() => sheet.setEdit({ kind: "time", layoutId: on.layoutId, changes: on.changes, date })}
         />
       )}
-      <ChoiceButton
-        look="quiet"
-        icon={PencilRulerIcon}
-        title={date ? t("layouts.sheet.justDate", { date: shortDate(date) }) : t("layouts.sheet.justNow")}
-        hint={t("layouts.sheet.justNowHint")}
-        onClick={() => sheet.setEdit({ kind: "time", layoutId: on.layoutId, changes: on.changes, date })}
-      />
       <ChoiceButton look="quiet" icon={PlusIcon} title={t("layouts.sheet.new")} onClick={() => sheet.setEdit({ kind: "layout", layout: null })} />
       {view.layouts.length > 0 && nav && (
         <ChoiceLink
@@ -99,11 +139,13 @@ function LayoutMakers({ view, date, sheet, onClose }: Omit<SheetProps, "venueId"
 function PlannedSection({ venueId, view, sheet }: Pick<SheetProps, "venueId" | "view" | "sheet">) {
   const t = useT();
   const tables = useTables(venueId).data?.tables ?? [];
-  if (plannedChoices(view).length === 0) return null;
+  // The changes that are on have their own place above, with the way to remove them.
+  const shown = view.on.changed ? view.on.choiceId : null;
+  if (plannedChoices(view).every((choice) => choice.id === shown)) return null;
   return (
     <section className="space-y-2 border-t pt-4">
       <h3 className="text-sm font-semibold">{t("layouts.sheet.planned")}</h3>
-      <PlannedLayouts view={view} tables={[...tables, ...view.extraTables]} readOnly={false} pending={sheet.pending} onDrop={(choice) => void sheet.drop(choice)} />
+      <PlannedLayouts view={view} tables={[...tables, ...view.extraTables]} readOnly={false} pending={sheet.pending} onDrop={(choice) => void sheet.drop(choice)} shown={shown} />
     </section>
   );
 }
@@ -142,7 +184,7 @@ export function LayoutSheet({ venueId, view, date, onClose }: { venueId: string;
         onClose={() => sheet.setEdit(null)}
         onUse={(changes: LayoutPick) => {
           sheet.setEdit(null);
-          sheet.setPick(changes);
+          sheet.setPick(changes, edit.kind === "time" ? edit.choice : undefined);
         }}
       />
     );
@@ -152,7 +194,7 @@ export function LayoutSheet({ venueId, view, date, onClose }: { venueId: string;
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         {pick ? (
-          <UseLayout venueId={venueId} view={view} pick={pick} date={date} onBack={() => sheet.setPick(null)} onDone={onClose} />
+          <UseLayout venueId={venueId} view={view} pick={pick} edited={sheet.edited} date={date} onBack={() => sheet.setPick(null)} onDone={onClose} />
         ) : (
           <ChooseLayout venueId={venueId} view={view} date={date} sheet={sheet} onClose={onClose} />
         )}

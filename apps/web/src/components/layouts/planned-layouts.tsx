@@ -12,8 +12,11 @@ export function PlannedLayouts({
   readOnly,
   pending,
   onDrop,
+  shown,
 }: {
   view: Layouts;
+  /** A choice the screen already shows as what is on, which is not listed again. */
+  shown?: string | null;
   /** The tables by which the changes are named: the normal ones and the extra ones. */
   tables: Table[];
   readOnly: boolean;
@@ -23,7 +26,9 @@ export function PlannedLayouts({
   const t = useT();
   return (
     <ul className="space-y-2">
-      {plannedChoices(view).map((choice) => {
+      {plannedChoices(view)
+        .filter((choice) => choice.id !== shown)
+        .map((choice) => {
         const name = layoutName(view, choice.layoutId, Boolean(choice.changes));
         const when = plannedText(choice);
         const changes = choice.changes ?? view.layouts.find((layout) => layout.id === choice.layoutId)?.changes;

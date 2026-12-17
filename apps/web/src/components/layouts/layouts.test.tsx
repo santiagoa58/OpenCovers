@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigationProvider } from "@/components/layout/navigation";
 import type { Layouts, Role } from "@/lib/api";
+import { venueMoment } from "@/lib/date";
 import { NO_CHANGES } from "@/lib/layouts";
 import { mockApi, type MockResponse, type RecordedRequest, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { LayoutBar } from "./layout-bar";
@@ -97,6 +98,62 @@ describe("choosing a layout", () => {
     await user.click(screen.getByRole("button", { name: "Layout: Normal" }));
     await user.click(screen.getByRole("button", { name: /^Normal/ }));
     expect(await screen.findByText(/^This takes the place of Rain \(/)).toBeInTheDocument();
+  });
+
+  describe("with table changes on for the day on the screen", () => {
+    const planned = { id: "c1", layoutId: null, changes: { ...NO_CHANGES, closed: ["t1"] }, startsAt: "2030-06-01T16:00:00Z", endsAt: "2030-06-01T19:00:00Z", by: "Sam", date: "2030-06-01", allDay: false };
+    const changed = { ...VIEW, choices: [planned], on: { ...NORMAL, changes: planned.changes, changed: true, reason: "choice" as const, choiceId: "c1", by: "Sam", until: planned.endsAt } };
+    // Whatever is chosen for that day takes the place of the changes: they are gone, and a new choice is there.
+    const after = { ...changed, choices: [{ ...planned, id: "c2" }] };
+    const openChanged = () => open(<LayoutBar venueId="v1" view={changed} at={{ date: "2030-06-01", time: "17:00" }} />, { view: changed, routes: { [CHOOSE]: { body: after } } });
+
+    it("shows them as what is on, with the ways to edit them and to keep them as a layout", async () => {
+      const { user } = openChanged();
+      await user.click(screen.getByRole("button", { name: "Layout: Normal with table changes" }));
+      const on = (await screen.findByText(/^On Sat, Jun 1/)).closest("li") as HTMLElement;
+      expect(within(on).getByText("Normal with table changes")).toBeInTheDocument();
+      expect(within(on).getByText("1 table closed")).toBeInTheDocument();
+      expect(within(on).getByRole("button", { name: /^Edit these changes/ })).toBeInTheDocument();
+      expect(within(on).getByRole("button", { name: "Save these changes as a layout" })).toBeInTheDocument();
+      // One way to change the tables of that day, not two; and the changes are not listed again as coming up.
+      expect(screen.queryByRole("button", { name: /^Change tables just for/ })).not.toBeInTheDocument();
+      expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
+    });
+
+    it("removes them in one tap", async () => {
+      const { api, user } = open(<LayoutBar venueId="v1" view={changed} at={{ date: "2030-06-01", time: "17:00" }} />, {
+        view: changed,
+        routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: { ...VIEW, version: 4 } } },
+      });
+      await user.click(screen.getByRole("button", { name: "Layout: Normal with table changes" }));
+      await user.click(await screen.findByRole("button", { name: "Remove these changes" }));
+      expect(await screen.findByText(/^Normal with table changes won't be used on /)).toBeInTheDocument();
+      expect(real(api)).toHaveLength(1);
+    });
+
+    it("edits them for the hours they already have, and does not say they take their own place", async () => {
+      const { api, user } = openChanged();
+      await user.click(screen.getByRole("button", { name: "Layout: Normal with table changes" }));
+      await user.click(await screen.findByRole("button", { name: /^Edit these changes/ }));
+      expect(await screen.findByRole("button", { name: "T1, 2 seats, closed" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "T3, 2 seats" }));
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("radio", { name: "Some hours" })).toBeChecked();
+      expect(await screen.findByText("Everyone keeps their table.")).toBeInTheDocument();
+      expect(screen.queryByText(/takes the place of/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Use these changes" }));
+      await waitFor(() => expect(real(api)).toHaveLength(1));
+      const hours = { start: venueMoment(planned.startsAt).time, end: venueMoment(planned.endsAt).time };
+      expect(real(api)[0].body).toMatchObject({ layoutId: null, changes: { closed: ["t1", "t3"] }, when: { date: "2030-06-01", ...hours } });
+    });
+
+    it("still says so when another layout takes their place", async () => {
+      const { user } = openChanged();
+      await user.click(screen.getByRole("button", { name: "Layout: Normal with table changes" }));
+      await user.click(await screen.findByRole("button", { name: /^Rain/ }));
+      expect(await screen.findByText(/^This takes the place of Normal with table changes \(/)).toBeInTheDocument();
+    });
   });
 
   it("counts only the parties that this change leaves without a table", async () => {
