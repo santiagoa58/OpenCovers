@@ -132,16 +132,16 @@ describe("SeatingPlanView", () => {
             ],
     });
     const lee = await row("lee");
-    expect(await lee.findByRole("button", { name: "Seat at T3" })).toBeInTheDocument();
+    expect(await lee.findByRole("button", { name: /^Seat at T3/ })).toBeInTheDocument();
     expect(lee.getByText("Needs a table")).toBeInTheDocument();
-    expect(lee.queryByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeNull();
-    await user.click(lee.getByRole("button", { name: "2 other options" }));
-    expect(lee.getByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeInTheDocument();
-    expect(lee.getByRole("button", { name: "Change the time to 20:00, at T1" })).toBeInTheDocument();
+    expect(lee.queryByRole("button", { name: /^Move Ruiz to T3 and use T1/ })).toBeNull();
+    await user.click(lee.getByRole("button", { name: "Show 2 more ways" }));
+    expect(lee.getByRole("button", { name: /^Move Ruiz to T3 and use T1/ })).toBeInTheDocument();
+    expect(lee.getByRole("button", { name: /^Change the time to 20:00 and the table to T1/ })).toBeInTheDocument();
     // A party that only needs a table does not hold the plan back: with nothing changed yet, the plan says it needs one.
     expect(status()).toHaveTextContent("1 party needs a table");
 
-    await user.click(lee.getByRole("button", { name: "Seat at T3" }));
+    await user.click(lee.getByRole("button", { name: /^Seat at T3/ }));
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
     // A way out is not a wish: the suggestion may still move the party.
     expect(useSeatingStore.getState().entries[KEY]?.plan.edits.lee).toMatchObject({ tables: ["T3"] });
@@ -163,7 +163,7 @@ describe("SeatingPlanView", () => {
     });
     const lee = await row("lee");
     expect(await lee.findByText("Shares T1 with Ruiz from 19:30 to 21:00.")).toBeInTheDocument();
-    expect(lee.getByRole("button", { name: "Move Ruiz to T3" })).toBeInTheDocument();
+    expect(lee.getByRole("button", { name: /^Move Ruiz to T3(?! and)/ })).toBeInTheDocument();
     const ruiz = await row("ruiz");
     expect(ruiz.getByText("Has a problem")).toBeInTheDocument();
     expect(ruiz.queryByText(/Shares/)).toBeNull();
@@ -463,7 +463,7 @@ describe("SeatingPlanView", () => {
       setup({ day, problems: () => [closed] });
       const lee = await row("lee");
       expect(await lee.findByText("T1 is closed until 23:30.")).toBeInTheDocument();
-      expect(lee.getByRole("button", { name: "Move to T3 (asked for Terrace)" })).toBeInTheDocument();
+      expect(lee.getByRole("button", { name: /^Move to T3 \(asked for Terrace\)/ })).toBeInTheDocument();
     });
 
     it("does not keep the rest of the plan from being saved while the plan has not touched that party", async () => {
