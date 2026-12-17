@@ -104,7 +104,7 @@ describe("SetupView", () => {
   it("keeps every control for an admin, without the line about admins", async () => {
     setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    expect(await screen.findByRole("button", { name: "Edit Mesa 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "More for Mesa 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove dinner" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add opening hours" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Arrange the floor" })).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe("SetupView", () => {
     const api = setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
     await screen.findByRole("tablist");
-    await screen.findByRole("button", { name: "Edit Mesa 1" });
+    await screen.findByRole("button", { name: "More for Mesa 1" });
     for (const part of ["/config", "/online-booking", "/public-profile", "/keys"]) {
       expect(api.requests.some((r) => r.path.includes(part)), part).toBe(false);
     }
@@ -554,7 +554,7 @@ describe("SetupView", () => {
     open("room");
     setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await screen.findByRole("button", { name: "Edit Mesa 1" });
+    await screen.findByRole("button", { name: "More for Mesa 1" });
     const table = row("Mesa 1");
     expect(table.closest("section")).toHaveAccessibleName("Terraza");
     expect(table.closest("section")).toHaveTextContent("1 table · 4 seats");
@@ -571,7 +571,8 @@ describe("SetupView", () => {
     open("room");
     const api = setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(0);
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(1));
@@ -592,7 +593,8 @@ describe("SetupView", () => {
       "PATCH /v1/venues/v1/tables/t1": { body: TABLES },
     });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(screen.getByText(/You can undo this right after/)).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
     expect(await screen.findByText("Mesa 1 removed")).toBeInTheDocument();
@@ -625,7 +627,8 @@ describe("SetupView", () => {
     open("room");
     const api = setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(await screen.findByRole("heading", { name: "Remove Mesa 1?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep table" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -649,7 +652,8 @@ describe("SetupView", () => {
     open("room");
     setup();
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Edit Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 

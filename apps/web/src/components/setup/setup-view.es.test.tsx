@@ -37,7 +37,7 @@ describe("SetupView in Spanish", () => {
     await userEvent.setup().click(within(nav).getByRole("tab", { name: "Mesas y horarios" }));
     expect(screen.getByText("Ajustes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Añadir mesa" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Editar Mesa 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Más opciones de Mesa 1" })).toBeInTheDocument();
     expect(screen.getByText("4 asientos")).toBeInTheDocument();
     expect(screen.getByText("1 asiento")).toBeInTheDocument();
     expect(screen.getByText("Sin zona")).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("SetupView in Spanish", () => {
     expect(await screen.findByText("Solo un admin puede cambiar las mesas y los horarios.")).toBeInTheDocument();
     expect(await screen.findByText("4 asientos")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Añadir mesa" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Editar Mesa 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Más opciones de Mesa 1" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Organizar la sala" })).not.toBeInTheDocument();
   });
 

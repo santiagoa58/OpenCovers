@@ -76,7 +76,6 @@ export function Dashboard() {
           active={shown}
           onSelect={(view) => navigation.goTo(view)}
           onAdd={openVenueId && role && role !== "read" ? () => setAdding(true) : undefined}
-          planning={role !== "read"}
           onMore={() => setNavOpen(true)}
         />
         {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}

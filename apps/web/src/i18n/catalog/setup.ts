@@ -106,6 +106,8 @@ export default defineMessages({
     "setup.display.24hExample": "16:15",
     "setup.row.edit": "Edit {name}",
     "setup.row.remove": "Remove {name}",
+    "setup.row.more": "More for {name}",
+    "setup.row.menuEdit": "Edit",
     "setup.removeFailed": "Couldn't remove it.",
 
     // Tables
@@ -413,6 +415,8 @@ export default defineMessages({
     "setup.display.24hExample": "16:15",
     "setup.row.edit": "Editar {name}",
     "setup.row.remove": "Quitar {name}",
+    "setup.row.more": "Más opciones de {name}",
+    "setup.row.menuEdit": "Editar",
     "setup.removeFailed": "No se pudo quitar.",
 
     "setup.room.adminOnly": "Solo un admin puede cambiar las mesas y los horarios.",

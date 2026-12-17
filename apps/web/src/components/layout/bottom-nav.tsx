@@ -5,12 +5,11 @@ import { AppLink } from "@/components/ui/app-link";
 import { viewHref } from "@/components/use-dashboard-navigation";
 import { ActivePill } from "@/components/ui/active-pill";
 import { type MessageKey, useT } from "@/i18n";
-import { inMenu, PlanIcon, type ViewId } from "./nav-items";
+import { inMenu, type ViewId } from "./nav-items";
 
 const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[] = [
   { id: "floor", labelKey: "layout.tab.floor", icon: LayoutGridIcon },
   { id: "agenda", labelKey: "layout.tab.agenda", icon: CalendarDaysIcon },
-  { id: "plan", labelKey: "layout.tab.plan", icon: PlanIcon },
   { id: "waitlist", labelKey: "layout.tab.waitlist", icon: UsersIcon },
 ];
 
@@ -32,22 +31,19 @@ export function BottomNav({
   active,
   onSelect,
   onAdd,
-  planning = true,
   onMore,
 }: {
   active: ViewId;
   onSelect: (view: ViewId) => void;
   /** Left out for someone who can only read. */
   onAdd?: () => void;
-  /** False for someone who can only read: they have no seating plan to open. */
-  planning?: boolean;
   onMore: () => void;
 }) {
   const t = useT();
   const group = useId();
-  // Three screens beside More, so the + has two places on each side: whoever plans seating gets the plan, and finds
-  // the waitlist behind More; everyone else gets the waitlist.
-  const tabs = TABS.filter((tab) => tab.id !== (planning ? "waitlist" : "plan"));
+  // Three screens beside More, so the + has two places on each side. The seating plan is behind More: it is opened
+  // ahead of a service, not during one.
+  const tabs = TABS;
   // More is lit for a screen that lives in its menu. The free times are in no menu, so they light nothing.
   const elsewhere = inMenu(active) && !tabs.some((tab) => tab.id === active);
   const tab = (item: (typeof TABS)[number]) => {
