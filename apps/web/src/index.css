@@ -273,6 +273,12 @@
     scroll-padding-top: 8rem;
     scroll-padding-bottom: 7rem;
   }
+  /* The menu and the assistant stand beside the page for the whole height of the window: under none of those bars, and
+     in view wherever the page is scrolled. The page is not scrolled for a field in them, as it would be at every key
+     typed near the foot of the window. */
+  html:has([data-beside-page]:focus-within) {
+    scroll-padding-block: 0;
+  }
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;

@@ -74,6 +74,7 @@ export function AssistantPanel({
           key="assistant"
           ref={panel}
           id={ASSISTANT_PANEL_ID}
+          data-beside-page=""
           aria-labelledby="assistant-panel-title"
           onKeyDown={onKeyDown}
           exit={{ opacity: 0, x: "2rem", pointerEvents: "none", transition: { duration: DURATION.base, ease: EASE.exit } }}
