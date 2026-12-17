@@ -267,6 +267,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* The top bar with the Settings tabs (or the floor's bar) stands over the top of the page, and the bottom bar with the
+     save bar over the foot of it. A field the keyboard reaches is scrolled clear of them, not under them. */
+  html {
+    scroll-padding-top: 8rem;
+    scroll-padding-bottom: 7rem;
+  }
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
