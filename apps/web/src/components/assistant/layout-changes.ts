@@ -1,4 +1,5 @@
 import { currentLocale, t } from "@/i18n";
+import { venueMoment } from "@/lib/date";
 import type { LayoutChanges, LayoutChoice, Layouts, LayoutSchedule, Table } from "@/lib/api";
 import type { LayoutSubject } from "@/lib/assistant-api";
 import { changesText, layoutName, onNowText, plannedText, scheduleText } from "@/lib/layout-words";
@@ -190,3 +191,15 @@ export function layoutRefusal({ code, details }: { code?: unknown; details?: unk
   return t(applied ? "assistant.card.failed" : "assistant.layout.notPossible");
 }
 
+
+/**
+ * Where on the floor screen a change can be seen: the day, and the time when it covers only part of that day. Both null
+ * is the floor now. Null when the change leaves nothing on the floor to look at (a layout saved, a plan taken back).
+ */
+export function floorPlace({ subject, view }: LayoutOutcome): { date: string | null; time: string | null } | null {
+  if (subject.kind === "now") return { date: null, time: null };
+  const choice = subject.kind === "planned" ? view.choices.find((each) => each.id === subject.choiceId) : undefined;
+  if (!choice) return null;
+  const start = venueMoment(choice.startsAt);
+  return choice.allDay ? { date: choice.date, time: null } : { date: start.date, time: start.time };
+}

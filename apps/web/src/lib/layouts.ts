@@ -1,7 +1,10 @@
-import type { FloorTable, LayoutChanges, Layouts, LayoutSchedule, Table } from "@/lib/api";
+import type { FloorTable, LayoutChanges, LayoutChoice, Layouts, LayoutSchedule, Table } from "@/lib/api";
 import { parseIso, shiftIso } from "@/lib/date";
 
 export const NO_CHANGES: LayoutChanges = { closed: [], extra: [], joins: [], moved: [] };
+
+/** The choices that are still to come: a layout, or changes to the tables, planned for a later time. */
+export const plannedChoices = (view: Layouts): LayoutChoice[] => view.choices.filter((choice) => Date.parse(choice.startsAt) > Date.now());
 
 /** The tables a party takes when it is given this one: itself, or every table it is joined with. */
 export const tablesWith = (table: Pick<FloorTable, "id" | "joined">): string[] => table.joined?.tables ?? [table.id];

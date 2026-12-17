@@ -263,6 +263,35 @@ describe("the layouts in Settings", () => {
     expect(real(api)[0].body).toMatchObject({ schedules: [{ layoutId: "rain", start: "18:00", end: "23:00" }, always] });
   });
 
+  describe("what is planned for later", () => {
+    const planned = { id: "c1", layoutId: null, changes: { ...NO_CHANGES, closed: ["t1"] }, startsAt: "2030-06-01T08:00:00.000Z", endsAt: null, by: "Ana", date: "2030-06-01", allDay: true };
+    const withPlan = { ...VIEW, choices: [planned] };
+
+    it("lists it, with its name and day, and takes it back", async () => {
+      const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, { view: withPlan, routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: VIEW } } });
+      expect(await screen.findByText("Coming up")).toBeInTheDocument();
+      expect(screen.getByText("Normal with table changes")).toBeInTheDocument();
+      expect(screen.getByText("Sat, Jun 1, 2030")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Remove Normal with table changes, Sat, Jun 1, 2030" }));
+      await waitFor(() => expect(real(api)[0].body).toEqual({ expectedVersion: 3 }));
+      expect(await screen.findByText("Normal with table changes won't be used on Sat, Jun 1, 2030.")).toBeInTheDocument();
+    });
+
+    it("is read without a way to remove it by someone who can only view", async () => {
+      open(<LayoutList venueId="v1" readOnly />, { role: "read", view: withPlan });
+      expect(await screen.findByText("Coming up")).toBeInTheDocument();
+      expect(screen.getByText("Normal with table changes")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
+    });
+
+    it("shows nothing when nothing is planned, or when the time has passed", async () => {
+      const past = { ...planned, startsAt: "2020-01-01T08:00:00.000Z", date: "2020-01-01" };
+      open(<LayoutList venueId="v1" readOnly={false} />, { view: { ...VIEW, choices: [past] } });
+      expect(await screen.findByText("Rain")).toBeInTheDocument();
+      expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
+    });
+  });
+
   it("asks before a layout is deleted with its schedules, and says that it stops being used", async () => {
     const schedule = { id: "s1", layoutId: "rain", from: null, until: null, days: [1], start: null, end: null };
     const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, {
