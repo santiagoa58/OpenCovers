@@ -4,7 +4,7 @@ import { fail, segment } from "./tool-support";
 import type { ToolEnv } from "./tool-env";
 import { date, guestName, MAX_ROWS, note, partySize, reservationId, tables, time } from "./tool-inputs";
 import type { VenueApi } from "./venue-api";
-import { reservationView, type ReservationView, type TableView } from "./views";
+import { record, reservationView, type ReservationView, type TableView } from "./views";
 
 export function createReservationTool({ api, tableIds, reservationAnswer }: ToolEnv) {
   return tool({
@@ -74,33 +74,55 @@ export function cancelReservationTool({ api, reservationAnswer }: ToolEnv) {
   });
 }
 
-type BulkAction = "cancel" | "booked" | "seated" | "attended" | "no_show";
-type ChangedRow = ReservationView & { previousStatus?: string };
+type BulkAction = "cancel" | "move" | "booked" | "seated" | "attended" | "no_show";
+type ChangedRow = ReservationView & { previousStatus?: string; previousDate?: string };
+
+/** The request that does one action to one reservation. */
+function send(api: VenueApi, path: string, key: string, action: BulkAction, date: string | undefined) {
+  if (action === "cancel") return api.post(`${path}/cancel`, key);
+  if (action === "move") return api.post(`${path}/modify`, key, { date });
+  return api.post(`${path}/status`, key, { status: action });
+}
 type RefusedRow = { reservationId: string; guestName?: string; date?: string; time?: string; code: string };
+
+/** The smallest table that is free at that time and seats the party by itself, if there is one. */
+async function freeTable(api: VenueApi, known: TableView[], at: { date: string; time: string; partySize: number }): Promise<string | undefined> {
+  const answer = await api.get("/tables/availability", at);
+  if (!answer.ok) return undefined;
+  const rows = record(answer.data).tables;
+  const free = new Set((Array.isArray(rows) ? rows.map(record) : []).filter((row) => row.available === true && !row.unavailable && !row.joined).map((row) => String(row.id)));
+  return known.filter((table) => free.has(table.id) && table.seats >= at.partySize).sort((one, other) => one.seats - other.seats)[0]?.id;
+}
 
 /** One reservation of a bulk change: what it became, or why it was refused. */
 async function changeOne(
-  { api, known, action, id, toolCallId }: { api: VenueApi; known: TableView[]; action: BulkAction; id: string; toolCallId: string },
+  { api, known, action, date, id, toolCallId }: { api: VenueApi; known: TableView[]; action: BulkAction; date?: string; id: string; toolCallId: string },
 ): Promise<{ changed: ChangedRow } | { refused: RefusedRow }> {
   const path = `/reservations/${segment(id)}`;
   const before = await api.get(path);
   if (!before.ok) return { refused: { reservationId: id, code: before.code } };
   const was = reservationView(before.data, known);
   const key = `${toolCallId}/${id}`;
-  const answer = action === "cancel" ? await api.post(`${path}/cancel`, key) : await api.post(`${path}/status`, key, { status: action });
+  let answer = await send(api, path, key, action, date);
+  // Its own table is taken on the new day: it moves to the smallest free table that seats it.
+  if (!answer.ok && answer.code === "slot_taken" && action === "move" && date) {
+    const table = await freeTable(api, known, { date, time: was.time, partySize: was.partySize });
+    if (table) answer = await api.post(`${path}/modify`, `${key}/table`, { date, tables: [table] });
+  }
   if (!answer.ok) return { refused: { reservationId: id, guestName: was.guestName, date: was.date, time: was.time, code: answer.code } };
   const now = reservationView(answer.data, known);
-  // An approval sent again finds the new status already there. What it was before is then not known.
+  // An approval sent again finds the change already there. What it was before is then not known.
+  if (action === "move") return { changed: { ...now, previousDate: was.date === now.date ? undefined : was.date } };
   return { changed: { ...now, previousStatus: was.status === now.status ? undefined : was.status } };
 }
 
-async function changeMany({ api, tableCatalog }: ToolEnv, action: BulkAction, reservationIds: string[], toolCallId: string) {
+async function changeMany({ api, tableCatalog }: ToolEnv, { action, date, reservationIds }: { action: BulkAction; date?: string; reservationIds: string[] }, toolCallId: string) {
   const known = await tableCatalog();
   const changed: ChangedRow[] = [];
   const refused: RefusedRow[] = [];
   // One after the other: each takes the locks of its own tables and guest.
   for (const id of new Set(reservationIds)) {
-    const result = await changeOne({ api, known, action, id, toolCallId });
+    const result = await changeOne({ api, known, action, date, id, toolCallId });
     if ("changed" in result) changed.push(result.changed);
     else refused.push(result.refused);
   }
@@ -111,12 +133,15 @@ async function changeMany({ api, tableCatalog }: ToolEnv, action: BulkAction, re
 export function changeManyReservationsTool(env: ToolEnv) {
   return tool({
     description:
-      "Do the same thing to several reservations at once, as one change the person approves once: cancel them all, or give them all a status. Use it whenever a request to cancel or to change the status covers more than one reservation; a change of time, size, visit, area or tables is changeReservations. The app lists every one of them on the card. Answers with the ones that changed and the ones that could not.",
-    inputSchema: z.object({
-      action: z.enum(["cancel", "booked", "seated", "attended", "no_show"]).describe("`cancel`, or the status to give them, with the meaning of setReservationStatus"),
-      reservationIds: z.array(reservationId).min(1).max(MAX_ROWS),
-    }),
-    execute: ({ action, reservationIds }, { toolCallId }) => changeMany(env, action, reservationIds, toolCallId),
+      "Do the same thing to several reservations at once, as one change the person approves once: cancel them all, move them all to another day, or give them all a status. Use it whenever a request to cancel, to move to another day or to change the status covers more than one reservation, however many; a change of time, size, visit, area or tables is changeReservations. A reservation moved to another day keeps its time, and its tables when they are free then; otherwise it gets the smallest free table that seats it. The app lists every one of them on the card. Answers with the ones that changed and the ones that could not.",
+    inputSchema: z
+      .object({
+        action: z.enum(["cancel", "move", "booked", "seated", "attended", "no_show"]).describe("`cancel`, `move` to another day, or the status to give them, with the meaning of setReservationStatus"),
+        date: date.optional().describe("With `move`: the day they move to"),
+        reservationIds: z.array(reservationId).min(1).max(MAX_ROWS),
+      })
+      .refine((input) => (input.action === "move") === (input.date !== undefined), { message: "Send the date with move, and only with move" }),
+    execute: (input, { toolCallId }) => changeMany(env, input, toolCallId),
   });
 }
 

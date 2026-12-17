@@ -7,7 +7,7 @@ import { useVenueConfig } from "@/hooks/use-venue-config";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/error-message";
 import { useTimeDisplay } from "@/lib/time-format";
-import { changeKind, shortDate, type ToolCall } from "./changes";
+import { changeKind, shortDate, text, type ToolCall } from "./changes";
 import { useAssistantSession } from "./session";
 import type { useManyReservations } from "./use-many-reservations";
 
@@ -34,8 +34,10 @@ export function ManyDetails({ call, many }: { call: ToolCall; many: ReturnType<t
       </p>
     );
   }
+  const to = changeKind(call) === "moveMany" ? text(call.input.date) : undefined;
   return (
     <>
+      {to && <p className="mb-1 font-medium">{t("assistant.card.moveTo", { date: to === today ? t("common.today") : shortDate(to) })}</p>}
       {reservations.length > 0 && (
         <ul
           aria-label={t("assistant.card.list")}

@@ -861,6 +861,26 @@ describe("a change to several reservations at once", () => {
     restore = null;
   });
 
+  it("moves them all to another day on one card that says where to, and Undo puts each back on its day", async () => {
+    const move = proposal("changeManyReservations", { action: "move", date: "2030-05-20", reservationIds: ["r2", "r1"] });
+    const changed = [{ id: "r1", previousDate: "2030-05-10" }, { id: "r2", previousDate: "2030-05-11" }];
+    const server = mockServer({
+      routes: { ...routes, "POST /reservations/r1/modify": reservation, "POST /reservations/r2/modify": second },
+      answers: [move, applied({ ok: true, changed, refused: [] })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("move them all to the 20th");
+
+    const card = await screen.findByRole("region", { name: "Move 2 reservations to another day" });
+    expect(await within(card).findAllByRole("listitem")).toHaveLength(2);
+    expect(within(card).getByText(/^To .*20.* Each keeps its time/)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("2 reservations moved")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(server.sent.filter((request) => request.path.endsWith("/modify")).map((request) => request.body)).toEqual([{ date: "2030-05-10" }, { date: "2030-05-11" }]));
+  });
+
   it("is one card that lists every one of them, and one approval", async () => {
     const changed = [{ id: "r1", previousStatus: "booked" }];
     const server = mockServer({

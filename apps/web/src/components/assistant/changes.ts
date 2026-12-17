@@ -156,6 +156,7 @@ export type ChangeKind =
   | "finishMany"
   | "noShowMany"
   | "rebookMany"
+  | "moveMany"
   | "replace"
   | "hoursSave"
   | "hoursRemove"
@@ -184,6 +185,7 @@ const MANY: Record<string, ChangeKind> = {
   attended: "finishMany",
   no_show: "noShowMany",
   booked: "rebookMany",
+  move: "moveMany",
 };
 
 /** The changes to the restaurant itself, shown against what is set now. */
@@ -294,6 +296,7 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   finishMany: "assistant.change.finishMany",
   noShowMany: "assistant.change.noShowMany",
   rebookMany: "assistant.change.rebookMany",
+  moveMany: "assistant.change.moveMany",
   replace: "assistant.change.replace",
   hoursSave: "assistant.change.hoursSave",
   hoursRemove: "assistant.change.hoursRemove",
@@ -338,10 +341,19 @@ export function changeTitle(call: ToolCall): string {
   return t(KIND_TITLE[changeKind(call)], { count });
 }
 
-/** One reservation of a bulk change that was applied, and the status it had. */
-function changedOnes(call: ToolCall): { id: string; previousStatus: string }[] {
+/** One reservation of a bulk change that was applied, and the status or the day it had. */
+function changedOnes(call: ToolCall): { id: string; previousStatus: string; previousDate: string }[] {
   const changed = call.output?.changed;
-  return Array.isArray(changed) ? changed.map(record).map((row) => ({ id: String(row.id ?? ""), previousStatus: String(row.previousStatus ?? "") })) : [];
+  if (!Array.isArray(changed)) return [];
+  return changed.map(record).map((row) => ({ id: String(row.id ?? ""), previousStatus: String(row.previousStatus ?? ""), previousDate: String(row.previousDate ?? "") }));
+}
+
+/** Whether every reservation of a bulk change can go back to what it was. */
+function manyReverts(call: ToolCall): boolean {
+  const action = text(call.input.action) ?? "";
+  if (action === "cancel" || changedCount(call) === 0) return false;
+  if (action === "move") return changedOnes(call).every((row) => row.previousDate !== "");
+  return changedOnes(call).every((row) => statusReverts(row.previousStatus, action));
 }
 export const changedCount = (call: ToolCall): number => changedOnes(call).length;
 /** The reservations of a bulk change that Undo has already put back, when some of them could not be. */
@@ -465,7 +477,7 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
     case "seatFromWaitlist":
       return Boolean(waitlistEntryIdOf(call));
     case "changeManyReservations":
-      return call.input.action !== "cancel" && changedCount(call) > 0 && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
+      return manyReverts(call);
     case "changeReservations":
       return wayBack(call) !== null;
     // A change made through the app's general tool has no general way back.
@@ -545,16 +557,18 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
  */
 export async function undoMany(venueId: string, call: ToolCall): Promise<string[]> {
   const done = undoneIds(call);
+  const moved = call.input.action === "move";
   const back = await Promise.all(
-    changedOnes(call).map(async ({ id, previousStatus }) => {
+    changedOnes(call).map(async ({ id, previousStatus, previousDate }) => {
       if (done.includes(id)) return id;
       try {
-        await api.setStatus(venueId, id, previousStatus);
+        if (moved) await api.modifyReservation(venueId, id, { date: previousDate });
+        else await api.setStatus(venueId, id, previousStatus);
         return id;
       } catch {
         // The answer may be what was lost, and not the change.
         const now = await api.getReservation(venueId, id).catch(() => null);
-        return now?.status === previousStatus ? id : null;
+        return (moved ? now?.date === previousDate : now?.status === previousStatus) ? id : null;
       }
     }),
   );
