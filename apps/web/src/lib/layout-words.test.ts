@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Layouts } from "./api";
 import { setVenueTimezone } from "./date";
-import { plannedText, whyText } from "./layout-words";
+import { NO_CHANGES } from "./layouts";
+import { changesText, plannedText, whyText } from "./layout-words";
 
 const until = (iso: string, lastDate = iso.slice(0, 10)) => ({ on: { layoutId: null, changed: true, reason: "choice", by: "Ana", until: iso, lastDate } }) as unknown as Layouts;
 
@@ -31,5 +32,14 @@ describe("plannedText", () => {
   it("gives hours only when it is not the whole day", () => {
     expect(plannedText({ ...choice, allDay: true })).toBe("Sat, May 4, 2030");
     expect(plannedText({ ...choice, allDay: false, startsAt: "2030-05-04T18:00:00Z" })).toBe("Sat, May 4, 2030 · 18:00 to 01:00");
+  });
+});
+
+describe("changesText", () => {
+  it("does not count the place of an extra table as a move", () => {
+    const place = (id: string) => ({ id, x: 10, y: 10, rotation: 0 });
+    const changes = { ...NO_CHANGES, closed: ["t1"], extra: ["e1", "e2"], moved: [place("e1"), place("t2")] };
+    expect(changesText(changes, [])).toBe("1 table closed · 2 extra tables · 1 table moved");
+    expect(changesText({ ...changes, moved: [place("e1"), place("e2")] }, [])).toBe("1 table closed · 2 extra tables");
   });
 });

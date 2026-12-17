@@ -46,6 +46,12 @@ export function moveTable(draft: LayoutDraft, home: Table, place: Place): Layout
   return change(draft, { moved: back ? others : [...others, { id: home.id, ...place }] });
 }
 
+/** Puts an extra table somewhere else. Its place is its own, so it is never one of the moves of the layout. */
+export function moveExtra(draft: LayoutDraft, id: string, place: Place): LayoutDraft {
+  const extras = draft.extras.map((table) => (table.id === id ? { ...table, posX: place.x, posY: place.y, rotation: place.rotation } : table));
+  return { extras, changes: { ...draft.changes, moved: draft.changes.moved.filter((moved) => moved.id !== id) } };
+}
+
 /** Adds a table, or puts out one the restaurant already has. Its details are the ones given. */
 export const putOut = (draft: LayoutDraft, table: Table): LayoutDraft => ({
   extras: [...draft.extras.filter((other) => other.id !== table.id), table],

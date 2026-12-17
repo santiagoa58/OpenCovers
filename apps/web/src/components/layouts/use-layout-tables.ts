@@ -5,7 +5,7 @@ import { useFloorItems } from "@/hooks/use-floor-items";
 import { useTables } from "@/hooks/use-tables";
 import type { Table } from "@/lib/api";
 import { tablesIn } from "@/lib/layouts";
-import { type LayoutDraft, moveTable } from "./layout-draft";
+import { type LayoutDraft, moveExtra, moveTable } from "./layout-draft";
 
 export type ShownTable = ReturnType<typeof tablesIn>[number];
 
@@ -30,12 +30,18 @@ export function useReveal(canvas: RefObject<FloorCanvasHandle | null>, shown: Sh
   return reveal;
 }
 
-/** Moving and turning a table. A table that is back where the normal plan has it is not moved. */
+/** Moving and turning a table. A table that is back where the normal plan has it is not moved, and an extra table is moved itself. */
 export function usePlaceTables(draft: LayoutDraft, normal: Table[], byId: Map<string, ShownTable>, commit: (next: LayoutDraft, step?: string | null) => void) {
   function place(id: string, to: { x?: number; y?: number; rotation?: number }, step: string | null = null) {
     const now = byId.get(id);
-    const home = draft.changes.extra.includes(id) ? draft.extras.find((extra) => extra.id === id) : normal.find((other) => other.id === id);
-    if (now && home) commit(moveTable(draft, home, { x: now.posX, y: now.posY, rotation: now.rotation, ...to }), step);
+    if (!now) return;
+    const place = { x: now.posX, y: now.posY, rotation: now.rotation, ...to };
+    if (draft.changes.extra.includes(id)) {
+      commit(moveExtra(draft, id, place), step);
+      return;
+    }
+    const home = normal.find((other) => other.id === id);
+    if (home) commit(moveTable(draft, home, place), step);
   }
   const nudge = (table: Table | undefined, x: number, y: number) =>
     table && place(table.id, { x: Math.max(0, table.posX + x * GRID_SNAP), y: Math.max(0, table.posY + y * GRID_SNAP) }, `nudge ${table.id}`);

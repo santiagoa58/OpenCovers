@@ -66,11 +66,13 @@ export function whyText({ on }: Layouts, at?: Moment): string | null {
 /** What a layout changes, in a few words: "3 tables closed · T1 + T2 joined". */
 export function changesText(changes: LayoutChanges, tables: Table[]): string {
   const names = new Map(tables.map((table) => [table.id, table.name]));
+  // An extra table stands where it was put: that is its place, not a move.
+  const moves = changes.moved.filter((place) => !changes.extra.includes(place.id)).length;
   const parts = [
     changes.closed.length > 0 && t("layouts.has.closed", { count: changes.closed.length }),
     ...changes.joins.map((join) => t("layouts.has.joined", { tables: join.tables.map((id) => names.get(id) ?? "").join(" + ") })),
     changes.extra.length > 0 && t("layouts.has.extra", { count: changes.extra.length }),
-    changes.moved.length > 0 && t("layouts.has.moved", { count: changes.moved.length }),
+    moves > 0 && t("layouts.has.moved", { count: moves }),
   ].filter((part): part is string => Boolean(part));
   return parts.length ? parts.join(" · ") : t("layouts.has.nothing");
 }
