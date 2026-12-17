@@ -175,6 +175,7 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
       )}
       {view.dialog === "review" && (
         <ReviewDialog
+          date={screen.date}
           state={state}
           words={words}
           left={screen.left}

@@ -4,7 +4,7 @@ import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { t } from "@/i18n";
 import { api, ApiError, type PlanApply, type Reservation, type SeatFirst } from "@/lib/api";
-import { shiftIso } from "@/lib/date";
+import { longDate, shiftIso } from "@/lib/date";
 import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, type Plan, type PlanRow } from "@/lib/seating-draft";
 import { toast } from "@/lib/toast";
 import { errorMessage, isApiError } from "@/lib/error-message";
@@ -171,7 +171,7 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
       discard(state.key);
       void queryClient.invalidateQueries();
       toast.success(
-        t("seating.applied"),
+        t("seating.applied", { date: longDate(date) }),
         undo
           ? {
               action: {
@@ -182,7 +182,8 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
           : undefined,
       );
       // The person may have opened another day while this one was being saved.
-      if (readUrlParam("plan") === date) setUrlParams({ plan: null });
+      // The screen behind shows the day that was saved, so the reservations are there to see.
+      if (readUrlParam("plan") === date) setUrlParams({ plan: null, date });
     } catch (error) {
       if (refused(error)) {
         setSent(state.key, null);

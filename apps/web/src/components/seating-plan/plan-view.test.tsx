@@ -216,7 +216,7 @@ describe("SeatingPlanView", () => {
     expect(review.getByText("1 table change")).toBeInTheDocument();
     expect(review.getByText("No emails will be sent.")).toBeInTheDocument();
     await user.click(review.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("Seating plan saved")).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved\. This is /)).toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/seating-plan")[0]?.body).toMatchObject({
       date: DATE,
       changes: [{ id: "lee", expectedVersion: 1, tables: ["T3"] }],
@@ -262,7 +262,7 @@ describe("SeatingPlanView", () => {
     window.history.replaceState(null, "", "/?plan=2031-01-01");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("Seating plan saved")).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved\. This is /)).toBeInTheDocument();
     expect(window.location.search).toBe("?plan=2031-01-01");
   });
 
@@ -309,7 +309,7 @@ describe("SeatingPlanView", () => {
     await waitFor(() => expect(status()).toHaveTextContent("May not be saved"));
     expect(screen.getByRole("button", { name: "Add party" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Check again" }));
-    expect(await screen.findByText("Seating plan saved")).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved\. This is /)).toBeInTheDocument();
     const [first, second] = api.calls("POST", "/v1/venues/v1/seating-plan");
     expect(second?.body).toEqual(first?.body);
     expect(second?.headers["Idempotency-Key"]).toBe(first?.headers["Idempotency-Key"]);
@@ -367,7 +367,7 @@ describe("SeatingPlanView", () => {
         },
       });
       await paste(user);
-      const check = within(await screen.findByRole("dialog", { name: "Check the list" }));
+      const check = within(await screen.findByRole("dialog", { name: /^Check the list for / }));
       expect(api.calls("POST", "/v1/venues/v1/assistant/guest-list")[0]?.body).toEqual({
         model: "m",
         files: [{ type: "file", mediaType: "text/plain", filename: "list.txt", url: `data:text/plain;base64,${btoa("Sato 2 20h")}` }],
@@ -397,9 +397,9 @@ describe("SeatingPlanView", () => {
     it("adds nothing on Enter in a field", async () => {
       const { user } = setup({ list: { body: { rows: [line("Sato", 2, "20:00")] } } });
       await paste(user);
-      const check = within(await screen.findByRole("dialog", { name: "Check the list" }));
+      const check = within(await screen.findByRole("dialog", { name: /^Check the list for / }));
       await user.type(check.getByLabelText("Name"), "{Enter}");
-      expect(screen.getByRole("dialog", { name: "Check the list" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: /^Check the list for / })).toBeInTheDocument();
       expect(useSeatingStore.getState().entries[KEY]).toBeUndefined();
     });
 
