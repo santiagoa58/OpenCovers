@@ -12,6 +12,14 @@ function dayTime(services: { openStart: string; days: number[] }[], date: string
   return opens.sort()[0] ?? "12:00";
 }
 
+/** The layouts, with the one on at that day: asked at the time the first service opens. The plan's room and the change of its tables both read it. */
+export function useDayLayouts(venueId: string, date: string) {
+  const services = useServices(venueId);
+  // Asked once the hours are known, so it is asked once, at the right time.
+  const layouts = useLayouts(services.data ? venueId : null, { date, time: dayTime(services.data?.services ?? [], date) });
+  return { layouts, services };
+}
+
 /** Closed tables of the layout on at that time are the ones a person may want back. */
 export function closedOn(view: Layouts | undefined): string[] {
   return view?.on.changes.closed ?? [];
@@ -25,9 +33,8 @@ export function useDayTables(venueId: string, date: string) {
   const t = useT();
   const queryClient = useQueryClient();
   const actions = useLayoutActions(venueId);
-  const services = useServices(venueId).data?.services ?? [];
-  const at = { date, time: dayTime(services, date) };
-  const layouts = useLayouts(venueId, at);
+  const { layouts, services } = useDayLayouts(venueId, date);
+  const at = { date, time: dayTime(services.data?.services ?? [], date) };
 
   /** What a layout choice for the day says it did, and what is left of the change: a sentence if it failed. */
   async function chooseForDay(next: (view: Layouts) => { changes: Layouts["on"]["changes"]; extraTables?: Table[] }, said: string): Promise<string | null> {

@@ -64,6 +64,12 @@ function setup() {
         },
       };
     },
+    "GET /v1/venues/v1/layouts": {
+      body: {
+        version: 0, layouts: [], schedules: [], extraTables: [], choices: [], needTable: [], undo: null,
+        on: { layoutId: null, changes: { closed: [], extra: [], joins: [], moved: [] }, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, lastDate: null, by: null, otherwise: null },
+      },
+    },
     "POST /v1/venues/v1/seating-plan": (req) => {
       applied.push(req.body as PlanApply);
       return { body: { applied: true, changed: [{ id: "lee", version: 2 }], created: [], cancelled: [] } };
