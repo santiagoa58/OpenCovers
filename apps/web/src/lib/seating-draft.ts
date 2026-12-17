@@ -65,6 +65,8 @@ const rulesSchema = z.strictObject({
   keepApart: z.array(z.tuple([z.string(), z.string()])).optional(),
   /** Parties of this many guests or more get tables first. Left out, the restaurant's usual 3. */
   firstFrom: z.number().int().min(2).max(1000).optional(),
+  /** Another time offered as a way out is only ever later than the party's own. Left out, earlier or later. */
+  otherTimes: z.literal("later").optional(),
 });
 
 export const planSchema = z.strictObject({
@@ -91,7 +93,7 @@ export type Plan = z.infer<typeof planSchema>;
 export const EMPTY_PLAN: Plan = { edits: {}, added: [] };
 const hasRules = (rules: SeatingRules | undefined) =>
   rules !== undefined &&
-  (rules.shareUpTo !== undefined || (rules.shareSets?.length ?? 0) > 0 || (rules.keepApart?.length ?? 0) > 0 || rules.firstFrom !== undefined);
+  (rules.shareUpTo !== undefined || (rules.shareSets?.length ?? 0) > 0 || (rules.keepApart?.length ?? 0) > 0 || rules.firstFrom !== undefined || rules.otherTimes !== undefined);
 export const isEmptyPlan = (plan: Plan) => plan.added.length === 0 && Object.keys(plan.edits).length === 0 && !hasRules(plan.rules);
 
 /** What a person, a fix or a suggestion sets on a party. */
@@ -387,6 +389,7 @@ function rulesRequest(rules: SeatingRules | undefined, rows: PlanRow[]): NonNull
     ...(sets.length ? { shareSets: sets } : {}),
     ...(pairs.length ? { keepApart: pairs } : {}),
     firstFrom: rules?.firstFrom ?? FIRST_FROM,
+    ...(rules?.otherTimes ? { otherTimes: rules.otherTimes } : {}),
   };
 }
 
@@ -496,6 +499,47 @@ export function applyRequest(plan: Plan, rows: PlanRow[], date: string): PlanApp
     else if (edit) changes.push(changeRequest(row, edit));
   }
   return { date, changes, create, cancel: replacedBy(plan).map((party) => ({ ...party, replaced: true as const })) };
+}
+
+/** What saving a plan answered: the new version of each changed reservation, and the reservation made for each new party. */
+export interface SavedAnswer {
+  changed: { id: string; version: number }[];
+  created: { clientId: string; id: string; version: number }[];
+}
+
+/**
+ * What a saved plan leaves on the device: the parties kept at their table and the seating rules, about the
+ * reservations that are still on the day, so the next suggestion follows them too. Everything else was saved.
+ */
+export function keptAfterSave(plan: Plan, saved: SavedAnswer): Plan {
+  const gone = new Set(replacedBy(plan).map((party) => party.id));
+  const created = new Map(saved.created.map((party) => [party.clientId, party]));
+  const versions = new Map(saved.changed.map((party) => [party.id, party.version]));
+  const added = new Set(plan.added.map((party) => party.clientId));
+  // A new party is now its reservation; a replaced reservation, or a new party that was not saved, is no longer there.
+  const idOf = (ref: string): string[] => {
+    const made = created.get(ref);
+    if (made) return [made.id];
+    return gone.has(ref) || added.has(ref) ? [] : [ref];
+  };
+  const edits: Plan["edits"] = {};
+  for (const [id, edit] of Object.entries(plan.edits)) {
+    if (edit.pinned && !gone.has(id)) edits[id] = { version: versions.get(id) ?? edit.version, pinned: true };
+  }
+  for (const party of plan.added) {
+    const made = created.get(party.clientId);
+    if (party.pinned && made) edits[made.id] = { version: made.version, pinned: true };
+  }
+  const rules = plan.rules;
+  return setRules({ edits, added: [] }, () => ({
+    ...rules,
+    shareSets: (rules?.shareSets ?? []).map((set) => set.flatMap(idOf)).filter((set) => set.length >= 2),
+    keepApart: (rules?.keepApart ?? []).flatMap(([a, b]) => {
+      const [one] = idOf(a);
+      const [other] = idOf(b);
+      return one && other ? [[one, other] as [string, string]] : [];
+    }),
+  }));
 }
 
 /** The stored values of the fields the plan changed about a booked party. */

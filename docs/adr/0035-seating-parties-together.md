@@ -81,6 +81,11 @@ a change of reservations, not of the no-overlap rule.
    the plan offer "Only on <date>" first: an extra table of a layout choice for that date (ADR-0032), so the normal room
    and every other day's online availability stay as they were. "Keep these tables" writes them to the normal room. A
    table's seats can only change in the normal room: a layout cannot change the seats of a normal table.
+   Changed December 2026: saving a plan no longer drops the instructions. What stays on the device for that day is the
+   instructions and the parties kept at their table, about the reservations still there (no names or contacts), so the
+   next suggestion and the next turn of the assistant follow them; discarding the plan, the day passing, a week without
+   an edit and signing out still clear them. `otherTimes` `later` keeps the other times a fix offers after the party's
+   own. A booked party whose time has passed is not joined.
 9. **The assistant records instructions with one app-run tool** (`setSeatingRules`), which changes the plan's
    instructions as one undoable step and seats again, answering who has no table, why, and each option with its effect.
 

@@ -12,6 +12,7 @@ import {
   inverseRequest,
   isEmptyPlan,
   keepEdit,
+  keptAfterSave,
   mailedRows,
   patchParty,
   planRows,
@@ -267,5 +268,53 @@ describe("a seating plan over the stored day", () => {
         ["t5", 90],
       ]),
     );
+  });
+});
+
+describe("what a saved plan leaves", () => {
+  it("keeps the pins and the rules about the reservations that are still there, by their ids", () => {
+    const plan: Plan = {
+      edits: {
+        a: { version: 1, tables: ["t2"], pinned: true },
+        b: { version: 1, tables: ["t3"] },
+        c: { version: 4, pinned: true },
+        gone: { version: 2, pinned: true },
+      },
+      added: [
+        party({ clientId: "n1", tables: ["t4"], pinned: true }),
+        party({ clientId: "n2", tables: [] }),
+        party({ clientId: "n3", tables: ["t5"], members: [
+          { clientId: "gone", name: "One", time: "19:30", partySize: 2, version: 2 },
+          { clientId: "m2", name: "Two", time: "19:30", partySize: 2 },
+        ] }),
+      ],
+      rules: {
+        shareUpTo: 1,
+        firstFrom: 4,
+        otherTimes: "later",
+        shareSets: [["a", "n2", "gone"], ["gone", "b"]],
+        keepApart: [["n1", "c"], ["b", "gone"]],
+      },
+    };
+    const saved = {
+      changed: [{ id: "a", version: 2 }, { id: "b", version: 2 }],
+      created: [{ clientId: "n1", id: "r1", version: 1 }, { clientId: "n2", id: "r2", version: 1 }, { clientId: "n3", id: "r3", version: 1 }],
+    };
+    expect(keptAfterSave(plan, saved)).toEqual({
+      edits: { a: { version: 2, pinned: true }, c: { version: 4, pinned: true }, r1: { version: 1, pinned: true } },
+      added: [],
+      rules: { shareUpTo: 1, firstFrom: 4, otherTimes: "later", shareSets: [["a", "r2"]], keepApart: [["r1", "c"]] },
+    });
+    // Nothing of a guest is kept, and a saved plan without instructions leaves nothing.
+    expect(JSON.stringify(keptAfterSave(plan, saved))).not.toContain("One");
+    expect(isEmptyPlan(keptAfterSave({ edits: { b: { version: 1, tables: ["t3"] } }, added: [party()] }, { changed: [{ id: "b", version: 2 }], created: [{ clientId: "n1", id: "r1", version: 1 }] }))).toBe(true);
+  });
+
+  it("asks the engine to keep the pinned parties of the saved day where they are", () => {
+    const kept = keptAfterSave({ edits: { a: { version: 1, tables: ["t2"], pinned: true } }, added: [] }, { changed: [{ id: "a", version: 2 }], created: [] });
+    const day = [stored("a", { version: 2, tables: ["t2"] })];
+    const rows = planRows(kept, day, TURNS);
+    expect(changedRows(rows)).toEqual([]);
+    expect(checkRequest(kept, rows, DATE, "suggest", "biggest_groups").parties).toEqual([{ id: "a", expectedVersion: 2, pinned: true }]);
   });
 });

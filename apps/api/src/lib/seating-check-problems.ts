@@ -25,6 +25,10 @@ export interface CheckedDay {
   clock: (ms: number) => string;
   /** The plan is a staff member's: its own times are not held to the opening hours (ADR-0033). */
   staff: boolean;
+  /** The moment the plan is checked at. */
+  now: number;
+  /** Another time offered as a way out is only ever later than the party's own. */
+  laterOnly: boolean;
 }
 
 /** The one to move gives way first: never a seated party, a pinned one only when both are, and else the later arrival. */
@@ -41,8 +45,6 @@ export class DayCheck {
   private readonly known: Set<string>;
   private readonly everyone: Visit[];
   private readonly unseated: (Visit & { ref: string })[];
-  // Which arrival times are open depends on the clock, as for any booking. Which answer is chosen never does.
-  private readonly now = Date.now();
   private open: Slot[] | null = null;
   /** The ways out belong to the party and not to one of its problems, so they are worked out once. */
   private readonly found = new Map<Entry, SeatingProblem["fixes"]>();
@@ -104,7 +106,7 @@ export class DayCheck {
   private refusals(entry: { size: number; zone: string }, time: string, start: number, newSize: boolean, asked = false): Reason[] {
     const { venue, serviceRows, date } = this.day;
     const request = { date, time, partySize: entry.size, zone: entry.zone, walkIn: false };
-    const { service, reasons } = timeReasons(venue, serviceRows, request, new Date(start), this.now, asked);
+    const { service, reasons } = timeReasons(venue, serviceRows, request, new Date(start), this.day.now, asked);
     return newSize ? [...reasons, ...serviceReasons(service, request)] : reasons;
   }
 
@@ -118,9 +120,10 @@ export class DayCheck {
       .sort()
       .map((time) => ({ time, start: toTimestamp(date, time, venue.timezone).getTime() }))
       // A time that has passed is no way out: nobody can still arrive then.
-      .filter((slot) => slot.start >= this.now)
+      .filter((slot) => slot.start >= this.day.now)
       .filter((slot) => this.refusals({ size: 1, zone: "" }, slot.time, slot.start, false, staff).length === 0);
-    return this.open.filter((slot) => this.refusals(entry, slot.time, slot.start, true, staff).length === 0);
+    const { laterOnly } = this.day;
+    return this.open.filter((slot) => (!laterOnly || slot.start > entry.start) && this.refusals(entry, slot.time, slot.start, true, staff).length === 0);
   }
 
   private keyOf(ref: string): PartyRef {

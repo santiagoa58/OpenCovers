@@ -240,6 +240,40 @@ describe("SeatingPlanView", () => {
     expect(useSeatingStore.getState().entries[KEY]).toBeUndefined();
   });
 
+  it("offers only later times when the person says so, and says it in the rules' line", async () => {
+    const { api, user } = setup();
+    await waitFor(() => expect(status()).toHaveTextContent("No changes"));
+    await user.click(screen.getByRole("button", { name: /Seating rules/ }));
+    await user.selectOptions(screen.getByLabelText("Other times to offer"), "Only later");
+    expect(screen.getByRole("button", { name: /Seating rules/ })).toHaveTextContent("Only later times");
+    const lastRules = () => (api.calls("POST", "/v1/venues/v1/seating-plan/check").at(-1)?.body as PlanCheck | undefined)?.rules;
+    await waitFor(() => expect(lastRules()?.otherTimes).toBe("later"));
+    await user.selectOptions(screen.getByLabelText("Other times to offer"), "Earlier or later");
+    expect(useSeatingStore.getState().entries[KEY]?.plan.rules).toBeUndefined();
+  });
+
+  it("keeps who stays at their table and the seating rules after saving, for the next suggestion", async () => {
+    useSeatingStore.getState().edit(KEY, (plan) => ({
+      ...plan,
+      edits: { lee: { version: 1, tables: ["T3"], pinned: true } },
+      rules: { keepApart: [["lee", "ruiz"]], otherTimes: "later" },
+    }));
+    const { user } = setup();
+    await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("dialog", { name: /^1 change saved for / });
+    expect(useSeatingStore.getState().entries[KEY]?.plan).toEqual({
+      edits: { lee: { version: 2, pinned: true } },
+      added: [],
+      rules: { keepApart: [["lee", "ruiz"]], otherTimes: "later" },
+    });
+    expect(useSeatingStore.getState().entries[KEY]?.past).toEqual([]);
+    // Nothing is left to save, so what can be taken back is named for what it is.
+    expect(screen.getByRole("button", { name: "Clear seating rules", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discard changes", hidden: true })).not.toBeInTheDocument();
+  });
+
   it("names the guests who get an email when their time changes", async () => {
     useSeatingStore.getState().edit(KEY, (plan) => ({ ...plan, edits: { lee: { version: 1, time: "20:00" } } }));
     const { user } = setup();

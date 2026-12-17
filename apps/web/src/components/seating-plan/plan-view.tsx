@@ -61,7 +61,8 @@ function Worksheet({ screen }: { screen: PlanScreen }) {
       {(state.rows.length > 0 || state.entry.past.length + state.entry.future.length > 0) && <PlanStatusBar screen={screen} barRef={barRef} />}
       {!isEmptyPlan(state.entry.plan) && !applying.sending && (
         <Button variant="ghost" className="text-muted-foreground" onClick={() => view.setDialog("discard")}>
-          {t("seating.discard")}
+          {/* With nothing changed, what is left to take back is the day's seating rules and the parties kept at their table. */}
+          {t(state.changed.length > 0 ? "seating.discard" : "seating.clearRules")}
         </Button>
       )}
     </>

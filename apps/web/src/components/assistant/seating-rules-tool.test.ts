@@ -100,6 +100,17 @@ describe("the assistant's seating instructions", () => {
     expect(plan()?.rules).toEqual({ firstFrom: 4 });
   });
 
+  it("keeps to later times when told, sends it with each question, and takes it back when told any time", async () => {
+    const { asked, call } = setup(() => ({}));
+    await call({ otherTimes: "later" });
+    expect(plan()?.rules).toEqual({ otherTimes: "later" });
+    expect(asked.at(-1)?.rules).toEqual({ firstFrom: 3, otherTimes: "later" });
+    await call({ firstFrom: 4 });
+    expect(plan()?.rules).toEqual({ firstFrom: 4, otherTimes: "later" });
+    await call({ otherTimes: "any" });
+    expect(plan()?.rules).toEqual({ firstFrom: 4 });
+  });
+
   it("changes nothing when it names a party the plan does not have", async () => {
     const { call } = setup(() => ({}));
     expect(await call({ keepApart: [["al", "nobody"]], shareUpTo: 1 })).toMatchObject({ ok: false, code: "party_not_found", about: "nobody" });

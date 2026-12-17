@@ -189,9 +189,9 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
       )}
       <ConfirmDialog
         open={view.dialog === "discard"}
-        title={t("seating.discard.title", { count: Math.max(changed.length, 1) })}
-        description={t("seating.discard.description")}
-        confirmLabel={t("seating.discard")}
+        title={changed.length > 0 ? t("seating.discard.title", { count: changed.length }) : t("seating.clearRules.title")}
+        description={t(changed.length > 0 ? "seating.discard.description" : "seating.clearRules.description")}
+        confirmLabel={t(changed.length > 0 ? "seating.discard" : "seating.clearRules")}
         keepLabel={t("seating.review.back")}
         onClose={() => view.setDialog(null)}
         onConfirm={() => {

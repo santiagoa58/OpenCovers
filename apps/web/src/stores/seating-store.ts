@@ -8,7 +8,7 @@ import { EMPTY_PLAN, isEmptyPlan, planSchema, type Plan } from "@/lib/seating-dr
  * The unfinished seating plans of this device, one per restaurant and day, written to local storage on every edit so
  * a reload or a dropped phone does not lose an evening's work. This is guest data at rest, so it goes away as soon as
  * it can: when the plan is applied or discarded, when its day has passed, after a week without an edit, and when the
- * person signs out. Undo steps live in memory only.
+ * person signs out. A plan that is applied leaves only the person's instructions for the day: no guest's name or contact. Undo steps live in memory only.
  */
 
 const PREFIX = "opencovers-seating:";
@@ -109,6 +109,8 @@ interface SeatingState {
   setSeatFirst: (key: string, seatFirst: SeatFirst) => void;
   setSent: (key: string, sent: SentPlan | null) => void;
   discard: (key: string) => void;
+  /** The plan was saved: what it leaves (`keptAfterSave`) starts again as a plan of its own, without steps to undo. */
+  keep: (key: string, plan: Plan) => void;
   /**
    * Drop the plans of this venue whose day has passed, and those nobody touched for a week. Only the open venue's day
    * is known: another one may be in a time zone where the same date has not ended.
@@ -240,6 +242,11 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     setSeatFirst: (key, seatFirst) => put(key, (entry) => ({ ...entry, seatFirst })),
     setSent: (key, sent) => put(key, (entry) => ({ ...entry, sent })),
     discard: (key) => drop([key]),
+    keep: (key, plan) => {
+      const before = get().entries[key] ?? NO_ENTRY;
+      if (isEmptyPlan(plan)) drop([key]);
+      else put(key, () => ({ ...NO_ENTRY, seatFirst: before.seatFirst, plan }));
+    },
     sweep: (venueId, today) => {
       const now = Date.now();
       drop(expiredKeys(get().entries, venueId, today, now));

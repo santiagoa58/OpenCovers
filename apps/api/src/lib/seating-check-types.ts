@@ -55,6 +55,8 @@ export interface SeatingAnswer {
 
 export interface Entry extends DayParty {
   key: PartyRef;
+  /** Its visit in minutes, as stored or sent. A party that sits past it holds its tables longer (`end`). */
+  stay: number;
   /** The plan gives it other tables. */
   relocated: boolean;
   /** The plan puts it somewhere other than where it is stored, or it is new. */

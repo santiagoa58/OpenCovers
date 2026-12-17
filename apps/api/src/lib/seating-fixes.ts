@@ -180,7 +180,8 @@ function cutsAt(room: DayRoom, party: DayParty, place: string[]): Cut[] {
   }
   const refs = new Set(holders.map((hold) => hold.ref));
   const before = refs.size === 1 ? room.parties.find((other) => refs.has(other.ref)) : undefined;
-  if (!before || before.seated || before.start >= party.start) return cuts;
+  // A party that sits, or that the person keeps at its table, keeps its visit whole for the sake of another.
+  if (!before || before.seated || before.pinned || before.start >= party.start) return cuts;
   const theirStay = Math.floor((party.start - before.start) / MINUTE) * MINUTE;
   if (theirStay < shortestStay(before)) return cuts;
   const edits: FixEdit[] = [

@@ -58,8 +58,13 @@ export type SeatingCheck = z.infer<typeof seatingCheckSchema>;
 type SentParty = Extract<SeatingCheck["parties"][number], { id: string }>;
 type AddedParty = Exclude<SeatingCheck["parties"][number], { id: string }>;
 
-/** A stored party of the day, with what the plan sends for it. */
-function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: string[], date: string, venue: VenueRow): Entry {
+/**
+ * A stored party of the day, with what the plan sends for it. A party that sits holds its tables until it leaves, so
+ * while it stays past its time it holds them until `now` as well. A booked party whose time has passed is not joined
+ * with others: the joined party would be booked at a time that is gone.
+ */
+function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: string[], day: { date: string; venue: VenueRow; now: number }): Entry {
+  const { date, venue, now } = day;
   const partySize = sent?.partySize ?? row.partySize;
   const seats = sent?.tables ?? before;
   const sentTime = sent?.time;
@@ -68,15 +73,17 @@ function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: s
   const end = start + (sent?.durationMinutes !== undefined ? sent.durationMinutes * MINUTE : row.endsAt.getTime() - row.startsAt.getTime());
   const moved = [...seats].sort().join("\0") !== [...before].sort().join("\0");
   const zone = sent?.zone ?? row.zone;
+  const seated = row.status === "seated";
   return {
     ref: row.id,
     key: { id: row.id },
     start,
-    end,
+    end: seated ? Math.max(end, now) : end,
+    stay: Math.round((end - start) / MINUTE),
     size: partySize,
     zone,
     tables: [...seats].sort(),
-    seated: row.status === "seated",
+    seated,
     pinned: sent?.pinned === true && seats.length > 0,
     judged: timeChanged,
     relocated: moved,
@@ -84,7 +91,7 @@ function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: s
       timeChanged || moved || zone !== row.zone || partySize !== row.partySize || end - start !== row.endsAt.getTime() - row.startsAt.getTime(),
     stale: sent !== undefined && sent.expectedVersion !== row.version,
     // A party already at its table stays a party of its own (ADR-0035).
-    joinable: row.status === "booked",
+    joinable: row.status === "booked" && start >= now,
   };
 }
 
@@ -98,6 +105,7 @@ function addedEntry(party: AddedParty, date: string, venue: VenueRow): Entry {
     key: { clientId: party.clientId },
     start,
     end: start + minutes * MINUTE,
+    stay: minutes,
     size: party.partySize,
     zone: party.zone ?? "",
     tables: [...seats].sort(),
@@ -112,11 +120,11 @@ function addedEntry(party: AddedParty, date: string, venue: VenueRow): Entry {
 }
 
 /** Every party of the plan in arrival order, and the ids it sends that are no longer on the day. */
-function planEntries(plan: SeatingCheck, day: ReservationRow[], held: Map<string, string[]>, venue: VenueRow) {
+function planEntries(plan: SeatingCheck, day: ReservationRow[], held: Map<string, string[]>, venue: VenueRow, now: number) {
   const sentById = new Map(plan.parties.flatMap((party) => ("id" in party ? [[party.id, party] as const] : [])));
   // A reservation the plan replaces is off the day, as the plan leaves it.
   const replaced = new Map(plan.cancel.map((party) => [party.id, party.expectedVersion]));
-  const entries = day.filter((row) => !replaced.has(row.id)).map((row) => storedEntry(row, sentById.get(row.id), held.get(row.id) ?? [], plan.date, venue));
+  const entries = day.filter((row) => !replaced.has(row.id)).map((row) => storedEntry(row, sentById.get(row.id), held.get(row.id) ?? [], { date: plan.date, venue, now }));
   // Cancelled, finished, moved to another day or changed by someone else since the plan read it.
   const versions = new Map(day.map((row) => [row.id, row.version]));
   const missing = [...[...sentById.keys()].filter((id) => !versions.has(id)), ...[...replaced].filter(([id, version]) => versions.get(id) !== version).map(([id]) => id)];
@@ -126,6 +134,9 @@ function planEntries(plan: SeatingCheck, day: ReservationRow[], held: Map<string
   entries.sort((a, b) => a.start - b.start || (a.ref < b.ref ? -1 : 1));
   return { entries, missing };
 }
+
+/** Until when a stored party holds its tables: a party that sits, at least until now. */
+const heldUntil = (row: ReservationRow, now: number) => (row.status === "seated" ? Math.max(row.endsAt.getTime(), now) : row.endsAt.getTime());
 
 type Suggested = DaySuggestion | null;
 
@@ -137,7 +148,7 @@ function answerParty(entry: Entry, suggested: Suggested, check: DayCheck, day: C
     ...entry.key,
     time: day.clock(entry.start),
     partySize: entry.size,
-    durationMinutes: Math.round((entry.end - entry.start) / MINUTE),
+    durationMinutes: entry.stay,
     tables: seats,
     moved: seats.join("\0") !== entry.tables.join("\0"),
     joined: suggested?.shared.has(entry.ref) === true,
@@ -180,13 +191,16 @@ export async function checkSeatingPlan(
   if (!stored) return { ok: false, code: "venue_not_found" };
   const { venue, serviceRows, layout, rows, held } = stored;
   const clock = (ms: number) => formatTime(new Date(ms), venue.timezone);
+  // Which arrival times are open, and who still sits, depend on the clock. Which answer is chosen never does.
+  const now = Date.now();
   const others = rows.filter((row) => row.date !== plan.date);
-  const { entries, missing } = planEntries(plan, rows.filter((row) => row.date === plan.date), held, venue);
+  const { entries, missing } = planEntries(plan, rows.filter((row) => row.date === plan.date), held, venue, now);
   const taken = others.flatMap((row) =>
-    (held.get(row.id) ?? []).map((tableId) => ({ tableId, start: row.startsAt.getTime(), end: row.endsAt.getTime() })),
+    (held.get(row.id) ?? []).map((tableId) => ({ tableId, start: row.startsAt.getTime(), end: heldUntil(row, now) })),
   );
   const room = new DayRoom(layout, entries, taken);
-  const day: CheckedDay = { date: plan.date, venue, serviceRows, layout, entries, others, held, room, clock, staff };
+  const laterOnly = plan.rules.otherTimes === "later";
+  const day: CheckedDay = { date: plan.date, venue, serviceRows, layout, entries, others, held, room, clock, staff, now, laterOnly };
   const check = new DayCheck(day);
   for (const id of missing) check.note(0, { kind: "reservation_changed", parties: [{ id }], fixes: [] });
   for (const [i, entry] of entries.entries()) check.checkEntry(i, entry);
