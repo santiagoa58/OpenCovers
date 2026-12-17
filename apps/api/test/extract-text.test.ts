@@ -12,10 +12,16 @@ const photo = (bytes: string): FileUIPart => ({
   url: `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}`,
 });
 
+/** The document as a strict model answers it: every field there, null where the document leaves one out. */
+function strictAnswer(document: ReadDocument) {
+  const row = { tableNames: null, stayMinutes: null, note: null, unsure: null };
+  return { date: null, stayMinutes: null, skipped: null, totals: null, ...document, rows: document.rows.map((party) => ({ ...row, ...party })) };
+}
+
 /** A model that answers every call with this document, as structured output, and keeps what it was asked. */
 function reader(document: ReadDocument) {
   return new MockLanguageModelV4({
-    doGenerate: async () => ({ content: [{ type: "text", text: JSON.stringify(document) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] }),
+    doGenerate: async () => ({ content: [{ type: "text", text: JSON.stringify(strictAnswer(document)) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] }),
   });
 }
 
@@ -30,7 +36,24 @@ const sheet = (guests: number[], stated: number): ReadDocument => ({
   totals: [{ label: "TOTAL", stated, rows: [0, 1] }],
 });
 
+/** Every object of a JSON schema that leaves a property out of `required`, by its path. */
+function notRequired(schema: unknown, path = "$"): string[] {
+  if (Array.isArray(schema)) return schema.flatMap((inner, i) => notRequired(inner, `${path}[${i}]`));
+  if (schema === null || typeof schema !== "object") return [];
+  const node = schema as { properties?: Record<string, unknown>; required?: string[] };
+  const missing = Object.keys(node.properties ?? {}).filter((key) => !node.required?.includes(key));
+  return [...missing.map((key) => `${path}.${key}`), ...Object.entries(schema).flatMap(([key, inner]) => notRequired(inner, `${path}.${key}`))];
+}
+
 describe("reading a file (ADR-0034)", () => {
+  it("asks for every field of every object, as a model with a strict answer shape demands, and reads a null as left out", async () => {
+    const model = reader({ rows: [{ asWritten: "Ana Ruiz", name: "Ana Ruiz", guests: null, time: null }] });
+    const list = await readFile(photo("strict"), { model });
+    const format = model.doGenerateCalls[0]?.responseFormat;
+    expect(format?.type === "json" ? notRequired(format.schema) : ["no schema"]).toEqual([]);
+    expect(list).toEqual({ rows: [{ asWritten: "Ana Ruiz", name: "Ana Ruiz", guests: null, time: null }] });
+  });
+
   it("is one call: the file in, the parties out in the shape of the list, checked against the totals the file states", async () => {
     const model = reader(sheet([3, 2], 5));
     const list = await readFile(photo("one"), { model, timezone: "Europe/Madrid" });

@@ -46,7 +46,7 @@ export const guestListSchema = z.object({
       }),
     )
     .max(MAX_LIST_ROWS),
-  date: date.optional().describe("The day the list itself states. Leave it out when it states none"),
+  date: date.optional().describe("The day the list itself states, as YYYY-MM-DD. Leave it out when it states none"),
   stayMinutes: stayMinutes
     .optional()
     .describe("How long every party stays, only when the list or the person says it for all of them, such as \"each party stays an hour\""),
