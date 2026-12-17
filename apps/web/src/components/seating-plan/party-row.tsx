@@ -1,16 +1,16 @@
-import { useState } from "react";
-import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
+import { ArrowRightIcon, PinIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
-import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
 import { AnimatedRow } from "@/components/ui/motion-list";
 import { useT, type Translate } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
-import { refOf, type PlanRow } from "@/lib/seating-draft";
+import type { PlanRow } from "@/lib/seating-draft";
 import { useTimeDisplay } from "@/lib/time-format";
-import { isWaiting, type PlanMark } from "./plan-problems";
+import type { PlanMark } from "./plan-problems";
+import { WAY } from "./way-class";
+import { Told, WaysOut } from "./ways-out";
 import { stayText } from "./stay-text";
 import type { PlanWords } from "./words";
 
@@ -207,81 +207,3 @@ export function PartyRow({
   );
 }
 
-// A long way out wraps inside its button instead of running off a phone.
-const WAY = "h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8";
-
-/** How a sentence under a party is coloured: red for a conflict, amber for a party that waits for a table. */
-function toneOf(conflict: boolean, waiting: boolean): string {
-  if (conflict) return "font-medium text-destructive";
-  return waiting ? "font-medium text-warning" : "text-muted-foreground";
-}
-
-/** What is wrong, when the row does not already say it, and what can be done about it. */
-function Told({ text, conflict = false, waiting = false, children }: { text: string | null; conflict?: boolean; waiting?: boolean; children: React.ReactNode }) {
-  return (
-    <div className={cn("space-y-2 px-4 pb-3 sm:pl-[5.5rem]", conflict && "bg-danger-soft/50")}>
-      {text && <p className={cn("text-sm", toneOf(conflict, waiting))}>{text}</p>}
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-    </div>
-  );
-}
-
-/** The smallest change that solves it, as one button. The rest wait behind a second one, so there is one thing to decide. */
-function WaysOut({
-  row,
-  words,
-  problem,
-  disabled,
-  onFix,
-  onAddTable,
-}: {
-  row: PlanRow;
-  words: PlanWords;
-  problem: PlanProblem;
-  disabled: boolean;
-  onFix: (fix: PlanFix) => void;
-  onAddTable?: () => void;
-}) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const [best, ...others] = problem.fixes;
-  // Another time, or another party, changes nothing when the booking itself is not possible: the reason says it all.
-  const noWay = problem.kind !== "not_bookable";
-  const addTable = problem.kind === "not_enough_seats" ? onAddTable : undefined;
-  const way = (fix: PlanFix, first = false) => {
-    const asked = words.askedFor(row.ref, fix.edits.find((edit) => refOf(edit) === row.ref)?.tables ?? []);
-    return (
-      <Button
-        key={JSON.stringify(fix)}
-        size="sm"
-        variant={first ? "secondary" : "outline"}
-        className={WAY}
-        disabled={disabled}
-        onClick={() => onFix(fix)}
-      >
-        <span>
-          {words.fix(fix, row.ref)}
-          {asked && " "}
-          {asked && <span className="font-normal text-muted-foreground">({asked})</span>}
-        </span>
-      </Button>
-    );
-  };
-  return (
-    <Told text={words.problem(problem)} conflict={!isWaiting(problem)} waiting={problem.kind === "table_unavailable"}>
-      {best ? way(best, true) : noWay && !addTable && <span className="text-sm text-muted-foreground">{t("seating.fix.none")}</span>}
-      {others.length > 0 && !open && (
-        <Button size="sm" variant="ghost" className={WAY} aria-expanded={false} onClick={() => setOpen(true)}>
-          {t("seating.options", { count: others.length })}
-          <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
-        </Button>
-      )}
-      {open && <TakesFocus className="flex basis-full flex-wrap items-center gap-2">{others.map((fix) => way(fix))}</TakesFocus>}
-      {addTable && (
-        <Button size="sm" variant="outline" className={WAY} onClick={addTable}>
-          {t("seating.fix.addTable")}
-        </Button>
-      )}
-    </Told>
-  );
-}

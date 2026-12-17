@@ -1,7 +1,7 @@
 import type { Translate } from "@/i18n";
 import type { PlanFix, PlanProblem, Table } from "@/lib/api";
 import type { PlanRow } from "@/lib/seating-draft";
-import { fixText } from "./fix-text";
+import { fixChanges, fixText } from "./fix-text";
 import { problemText } from "./problem-text";
 import type { WordsContext } from "./words-context";
 
@@ -34,6 +34,7 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
     at,
     problem: (issue: PlanProblem) => problemText(issue, context),
     fix: (way: PlanFix, owner: string) => fixText(way, owner, context),
+    changes: (way: PlanFix) => fixChanges(way, context),
     askedFor,
   };
 }
