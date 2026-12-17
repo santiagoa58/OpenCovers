@@ -15,6 +15,8 @@ export function ArrivalField({
   date,
   value,
   onChange,
+  invalid,
+  describedBy,
   className = "sm:w-48",
 }: {
   id: string;
@@ -23,6 +25,8 @@ export function ArrivalField({
   date: string;
   value: string;
   onChange: (time: string) => void;
+  invalid?: boolean;
+  describedBy?: string;
   className?: string;
 }) {
   const { data: services } = useServices(venueId);
@@ -33,6 +37,8 @@ export function ArrivalField({
       label={label}
       value={value}
       onChange={onChange}
+      invalid={invalid}
+      describedBy={describedBy}
       step={config?.slotIntervalMinutes || 15}
       hours={hoursOn(services?.services, date)}
       className={className}

@@ -54,7 +54,7 @@ describe("the empty state of Floor plan", () => {
     show(view(), { role: "admin", goTo });
     expect(await screen.findByText("No tables yet")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Add tables" }));
+    await user.click(screen.getByRole("link", { name: "Add tables" }));
 
     expect(goTo).toHaveBeenCalledExactlyOnceWith("setup", "room");
   });

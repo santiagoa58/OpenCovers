@@ -92,6 +92,8 @@ function PrivacyGroup({ form, errors, onChange }: SectionProps) {
         <Label htmlFor="ob-privacy-url">{t("onlinebooking.privacy.label")}</Label>
         <Input
           id="ob-privacy-url"
+          name="privacyNoticeUrl"
+          type="url"
           inputMode="url"
           placeholder={t("onlinebooking.privacy.placeholder")}
           value={form.privacyNoticeUrl}

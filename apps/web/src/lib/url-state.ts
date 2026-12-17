@@ -23,15 +23,20 @@ export function useUrlParam(name: string): string | null {
   return useSyncExternalStore(subscribeUrl, () => readUrlParam(name), () => null);
 }
 
-/** Changes only the supplied keys; preserves unrelated query parameters and any invitation hash. */
-export function setUrlParams(patch: UrlPatch, mode: HistoryMode = "push"): void {
+/** The address with only the supplied keys changed, as a path, query and hash. */
+export function hrefWith(patch: UrlPatch): string {
   const url = new URL(window.location.href);
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
     if (value === null || value === "") url.searchParams.delete(key);
     else url.searchParams.set(key, value);
   }
-  const next = url.pathname + url.search + url.hash;
+  return url.pathname + url.search + url.hash;
+}
+
+/** Changes only the supplied keys; preserves unrelated query parameters and any invitation hash. */
+export function setUrlParams(patch: UrlPatch, mode: HistoryMode = "push"): void {
+  const next = hrefWith(patch);
   const current = window.location.pathname + window.location.search + window.location.hash;
   if (next === current) return;
   window.history[mode === "push" ? "pushState" : "replaceState"](window.history.state, "", next);

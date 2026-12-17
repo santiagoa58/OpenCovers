@@ -14,6 +14,7 @@ import {
 } from "@/lib/online-booking";
 import { toast } from "@/lib/toast";
 import { useSavedValue } from "./use-saved-value";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 
 type Warnings = OnlineBookingSaved["warnings"];
 
@@ -81,6 +82,9 @@ export function useOnlineBookingForm(venueId: string, data: OnlineBooking, servi
     setErrors({});
     setIncomplete(false);
   });
+
+  // The switch is saved on its own, so it is not part of what can be left unsaved.
+  useUnsavedGuard(JSON.stringify({ ...form, enabled: data.enabled }) !== JSON.stringify(toForm(data)));
 
   const handlers: SaveHandlers = {
     onSaved: (warnings) => {

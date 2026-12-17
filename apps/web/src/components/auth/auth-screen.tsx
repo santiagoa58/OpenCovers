@@ -21,7 +21,7 @@ export function AuthScreen() {
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <BrandMark className="size-14 text-brand" />
           <div>
-            <h1 className="font-display text-3xl">{"OpenCovers"}</h1>
+            <h1 translate="no" className="font-display text-3xl">{"OpenCovers"}</h1>
             <p className="text-sm text-muted-foreground">
               {t("auth.tagline")}
             </p>

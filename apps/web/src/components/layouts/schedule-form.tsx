@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldMessage, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { Chip } from "@/components/setup/online-booking-chip";
@@ -123,6 +124,29 @@ function SchedulePreview({ venueId, view, layout, schedule }: { venueId: string;
   );
 }
 
+/** The way to take a schedule away, which asks first: the layout would stop coming on by itself. */
+function RemoveSchedule({ name, schedule }: { name: string; schedule: ScheduleFormState }) {
+  const t = useT();
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="ghost" className="text-destructive sm:mr-auto" disabled={schedule.pending} onClick={() => setAsking(true)}>
+        {t("layouts.schedule.remove")}
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        title={t("layouts.schedule.removeTitle")}
+        description={t("layouts.schedule.removeBody", { name })}
+        confirmLabel={t("layouts.schedule.remove")}
+        keepLabel={t("layouts.schedule.removeKeep")}
+        pending={schedule.pending}
+        onConfirm={() => void schedule.remove().finally(() => setAsking(false))}
+        onClose={() => setAsking(false)}
+      />
+    </>
+  );
+}
+
 /** When a layout comes on and goes off by itself: dates, days of the week and hours, in any mix. */
 export function ScheduleForm({
   venueId,
@@ -157,15 +181,11 @@ export function ScheduleForm({
           {gone && <InlineAlert>{t("layouts.schedule.gone", { name: layout.name })}</InlineAlert>}
           {failure && !gone && <InlineAlert reveal={failure}>{failure}</InlineAlert>}
           <StickyFooter>
-            {schedule && !gone && (
-              <Button type="button" variant="ghost" className="text-destructive sm:mr-auto" disabled={pending} onClick={() => void state.remove()}>
-                {t("layouts.schedule.remove")}
-              </Button>
-            )}
+            {schedule && !gone && <RemoveSchedule name={layout.name} schedule={state} />}
             <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" pending={pending} pendingLabel={t("common.saving")} disabled={problem}>
+            <Button type="submit" pending={pending} pendingLabel={t("common.saving")}>
               {t("setup.form.saveChanges")}
             </Button>
           </StickyFooter>

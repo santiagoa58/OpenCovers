@@ -38,7 +38,7 @@ describe("Dashboard in Spanish", () => {
       </ThemeProvider>,
     );
     await waitFor(() => expect(document.title).toBe("Sala · La Taberna · OpenCovers"));
-    await user.click(screen.getAllByRole("button", { name: "Lista de espera" })[0]);
+    await user.click(screen.getAllByRole("link", { name: "Lista de espera" })[0]);
     await waitFor(() => expect(document.title).toBe("Lista de espera · La Taberna · OpenCovers"));
     useUiStore.setState({ locale: "en" });
     await waitFor(() => expect(document.title).toBe("Waitlist · La Taberna · OpenCovers"));

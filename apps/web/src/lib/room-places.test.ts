@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Table } from "@/lib/api";
-import { hasPlaces, roomPlaces } from "./room-places";
+import { hasPlaces, roomPlaces } from "@/lib/room-places";
 
 const table = (id: string, posX: number, posY: number): Table => ({ id, name: id, seats: 4, zone: "", shape: "round", posX, posY, rotation: 90 });
 

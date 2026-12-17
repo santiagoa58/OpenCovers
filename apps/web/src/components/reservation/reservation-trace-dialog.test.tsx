@@ -43,6 +43,9 @@ describe("ReservationTraceDialog", () => {
     expect(within(events[0]).getByText("Online booking")).toBeInTheDocument();
     expect(within(events[0]).getByText(/A guest/)).toBeInTheDocument();
     expect(within(events[0]).getByText("Booked")).toBeInTheDocument();
+    // The version and the key are for whoever debugs: they are folded away until asked for.
+    expect(within(events[0]).queryByText("Change number 1")).not.toBeInTheDocument();
+    await userEvent.click(within(events[0]).getByRole("button", { name: "Technical details" }));
     expect(within(events[0]).getByText("Change number 1")).toBeInTheDocument();
     expect(within(events[0]).getByText("key-create")).toBeInTheDocument();
     expect(within(events[1]).getByText("Changed")).toBeInTheDocument();
@@ -131,7 +134,7 @@ describe("ReservationTraceDialog", () => {
     const user = userEvent.setup();
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
 
-    expect(screen.getByRole("status", { name: "Loading the history" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the history…" })).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("This reservation no longer exists.");
 
     await user.click(screen.getByRole("button", { name: "Try again" }));

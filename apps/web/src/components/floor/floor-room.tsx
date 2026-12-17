@@ -5,7 +5,9 @@ import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { AsyncContent } from "@/components/async-content";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { AppLink } from "@/components/ui/app-link";
 import { Button } from "@/components/ui/button";
+import { viewHref } from "@/components/use-dashboard-navigation";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT, type MessageKey } from "@/i18n";
@@ -181,8 +183,10 @@ export function FloorRoom({
             title={t("floor.empty.title")}
             description={t("floor.empty.description")}
             action={nav && canEditSetup(nav.role) && (
-              <Button className="mt-2" onClick={() => nav.goTo("setup", "room")}>
-                {t("floor.empty.action")}
+              <Button asChild className="mt-2">
+                <AppLink href={viewHref("setup", "room")} onNavigate={() => nav.goTo("setup", "room")}>
+                  {t("floor.empty.action")}
+                </AppLink>
               </Button>
             )}
           />

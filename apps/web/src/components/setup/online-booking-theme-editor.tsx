@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { CORNERS, accentOf, nearestCorner, themePatchFor } from "@/lib/booking-look";
 import { setSectionParam } from "@/lib/settings-section";
+import { hrefWith } from "@/lib/url-state";
+import { AppLink } from "@/components/ui/app-link";
 import { ANCHOR } from "./form-anchor";
 import type { FormErrors, ThemeForm } from "@/lib/online-booking";
 import { ThemePreview } from "./online-booking-theme-preview";
@@ -29,13 +31,13 @@ function LookIntro() {
       <p className="text-sm text-muted-foreground">{t("onlinebooking.look.help")}</p>
       <p className="text-sm text-muted-foreground">
         {t("onlinebooking.look.notApp")}{" "}
-        <button
-          type="button"
-          onClick={() => setSectionParam("appearance", "push")}
-          className="rounded-sm text-left font-medium text-tint underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        <AppLink
+          href={hrefWith({ section: "appearance" })}
+          onNavigate={() => setSectionParam("appearance", "push")}
+          className="rounded-sm font-medium text-tint underline underline-offset-4 outline-none hover:text-tint/80 focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           {t("onlinebooking.look.goToAppearance")}
-        </button>
+        </AppLink>
       </p>
     </div>
   );

@@ -8,7 +8,7 @@ import type { Table } from "@/lib/api";
 import { clockOf, minutesOf, type PlanRow } from "@/lib/seating-draft";
 import { partiesAtTable, sharingAt, waitingAt } from "./plan-at";
 import type { PlanMark } from "./plan-problems";
-import { hasPlaces, roomPlaces } from "./room-places";
+import { hasPlaces, roomPlaces } from "@/lib/room-places";
 import { blockTone } from "./timeline-layout";
 import type { PlanMoment } from "./use-plan-moment";
 import type { PlanWords } from "./words";
@@ -54,7 +54,7 @@ function PartyList({ title, rows, moment, marks, words, places }: {
                 aria-pressed={moment.selected === row.ref}
                 onClick={() => moment.pickParty(row.ref)}
                 className={cn(
-                  "flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                  "flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm outline-none hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                   blockTone(mark, !row.stored || row.changed.length > 0),
                   moment.selected === row.ref && "ring-[3px] ring-tint ring-offset-1 ring-offset-card",
                 )}

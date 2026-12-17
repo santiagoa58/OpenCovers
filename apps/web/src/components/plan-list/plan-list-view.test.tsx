@@ -37,7 +37,7 @@ describe("PlanListView", () => {
   it("lists the days with reservations, with what is booked and how many parties have no table", async () => {
     setup([party("a", TOMORROW, 4, ["T1"]), party("b", TOMORROW, 2, []), party("c", LATER, 6, ["T2"]), party("d", LATER, 2, [], "cancelled")]);
     const list = await screen.findByRole("list", { name: "Days to plan" });
-    const rows = within(list).getAllByRole("button");
+    const rows = within(list).getAllByRole("link");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent(/^Tomorrow · /);
     expect(rows[0]).toHaveTextContent("2 reservations · 6 guests");
@@ -57,7 +57,7 @@ describe("PlanListView", () => {
 
   it("opens the plan of the day that is tapped", async () => {
     const { user } = setup([party("a", TOMORROW, 4, [])]);
-    await user.click(await screen.findByRole("button", { name: /Tomorrow/ }));
+    await user.click(await screen.findByRole("link", { name: /Tomorrow/ }));
     expect(new URLSearchParams(window.location.search).get("plan")).toBe(TOMORROW);
   });
 
@@ -65,9 +65,9 @@ describe("PlanListView", () => {
     useSeatingStore.getState().edit(planKey("v1", LATER), (plan) => ({ ...plan, edits: { x: { version: 1, tables: ["T1"] } } }));
     useSeatingStore.getState().edit(planKey("other", LATER), (plan) => ({ ...plan, edits: { x: { version: 1, tables: ["T1"] } } }));
     setup([]);
-    const row = await screen.findByRole("button", { name: /0 reservations/ });
+    const row = await screen.findByRole("link", { name: /0 reservations/ });
     expect(row).toHaveTextContent("1 change not saved");
-    expect(screen.getAllByRole("button", { name: /reservations/ })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: /reservations/ })).toHaveLength(1);
   });
 
   it("says when nothing is booked ahead, and still offers to plan a day", async () => {

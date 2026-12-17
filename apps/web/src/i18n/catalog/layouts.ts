@@ -179,6 +179,9 @@ export default defineMessages({
     "layouts.schedule.gone": "{name} was deleted, so there's nothing to set. Close this to go back.",
     "layouts.schedule.saved": "{name} will come on by itself: {when}.",
     "layouts.schedule.remove": "Remove schedule",
+    "layouts.schedule.removeTitle": "Remove this schedule?",
+    "layouts.schedule.removeBody": "{name} stops coming on by itself at these times. The layout stays as it is.",
+    "layouts.schedule.removeKeep": "Keep schedule",
     "layouts.schedule.removed": "{name} no longer comes on by itself then.",
   },
   es: {
@@ -358,6 +361,9 @@ export default defineMessages({
     "layouts.schedule.gone": "{name} se eliminó, así que no hay nada que programar. Cierra esto para volver.",
     "layouts.schedule.saved": "{name} se activará sola: {when}.",
     "layouts.schedule.remove": "Quitar programación",
+    "layouts.schedule.removeTitle": "¿Quitar esta programación?",
+    "layouts.schedule.removeBody": "{name} deja de activarse sola en esas fechas. La disposición se queda como está.",
+    "layouts.schedule.removeKeep": "Conservar programación",
     "layouts.schedule.removed": "{name} ya no se activará sola en esas fechas.",
   },
 });

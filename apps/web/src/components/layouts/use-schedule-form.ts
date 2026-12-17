@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { focusFirstError } from "@/lib/focus-first-error";
 import { useLayoutActions } from "@/hooks/use-layouts";
 import { useT, type Translate } from "@/i18n";
 import type { FloorLayout, Layouts, LayoutSchedule } from "@/lib/api";
@@ -62,7 +63,7 @@ export function useScheduleForm(venueId: string, view: Layouts, layout: FloorLay
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (read.problem) return;
+    if (read.problem) return focusFirstError(event.currentTarget as HTMLElement);
     finish(await actions.saveEdit(keep(withMade), () => t("layouts.schedule.saved", { name: layout.name, when: scheduleText(made) })));
   }
 

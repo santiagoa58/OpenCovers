@@ -49,6 +49,7 @@ function EditorName({ editor }: { editor: EditorState }) {
       <Input
         ref={nameInput}
         id={nameId}
+        name="name"
         value={name}
         maxLength={100}
         placeholder={t("layouts.edit.namePlaceholder")}

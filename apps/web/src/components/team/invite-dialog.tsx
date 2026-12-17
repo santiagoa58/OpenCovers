@@ -178,6 +178,7 @@ function InviteForm({
         <Input
           id="invite-email"
           type="email"
+          autoComplete="off"
           placeholder={t("team.invite.emailPlaceholder")}
           {...register("email")}
         />

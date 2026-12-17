@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { focusFirstError } from "@/lib/focus-first-error";
 import { tableIdFrom } from "@/components/setup/table-id";
 import { useT, type Translate } from "@/i18n";
 import type { Table } from "@/lib/api";
@@ -36,7 +37,10 @@ export function useExtraTableForm(table: Table | undefined, others: Table[], onS
     // The dialog is inside the editor's own, whose form must not be sent with it.
     event.stopPropagation();
     setTried(true);
-    if (nameProblem || seatsProblem) return;
+    if (nameProblem || seatsProblem) {
+      focusFirstError(event.currentTarget as HTMLElement);
+      return;
+    }
     onSave({
       ...(table ?? { id: tableIdFrom(name, others.map((other) => other.id)), posX: 0, posY: 0, rotation: 0 }),
       name: name.trim(),

@@ -1,3 +1,4 @@
+import { focusFirstError } from "@/lib/focus-first-error";
 import { InlineAlert } from "@/components/inline-alert";
 import { TableScopeField } from "@/components/table-scope-field";
 import { Button } from "@/components/ui/button";
@@ -32,8 +33,8 @@ function WhatToDo({ change, day, date }: { change: ChangeTable; day: DayTables; 
   return (
     <div className="space-y-2">
       <Label htmlFor="change-table-seats">{t("setup.table.seats")}</Label>
-      <Input id="change-table-seats" inputMode="numeric" value={seats} aria-invalid={!seatsOk} onChange={(event) => setSeats(event.target.value)} />
-      <p className="text-sm text-muted-foreground">{seatsOk ? t("seating.tables.seatsHint") : t("setup.table.seatsMin")}</p>
+      <Input id="change-table-seats" name="seats" inputMode="numeric" value={seats} aria-invalid={!seatsOk} aria-describedby="change-table-seats-help" onChange={(event) => setSeats(event.target.value)} />
+      <p id="change-table-seats-help" className="text-sm text-muted-foreground">{seatsOk ? t("seating.tables.seatsHint") : t("setup.table.seatsMin")}</p>
     </div>
   );
 }
@@ -53,6 +54,7 @@ function ChangeTableForm({ screen, tables, onClose }: { screen: PlanScreen; tabl
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
+        if (picked && !closed && !seatsOk) focusFirstError(event.currentTarget);
         void change.submit();
       }}
     >
@@ -72,7 +74,7 @@ function ChangeTableForm({ screen, tables, onClose }: { screen: PlanScreen; tabl
         <Button type="button" variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" pending={change.saving} pendingLabel={t("common.saving")} disabled={!picked || (!closed && !seatsOk)}>
+        <Button type="submit" pending={change.saving} pendingLabel={t("common.saving")} disabled={!picked}>
           {closed ? t("seating.tables.reopen", { name: picked?.name ?? "" }) : t("seating.tables.saveSeats")}
         </Button>
       </DialogFooter>

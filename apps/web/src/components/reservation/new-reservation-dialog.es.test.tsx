@@ -121,6 +121,7 @@ describe("reservation dialogs in Spanish", () => {
     expect(screen.getByText(/Alguien del equipo/)).toBeInTheDocument();
     expect(screen.getByText("Origen desconocido")).toBeInTheDocument();
     expect(screen.getByText("Reservada")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Detalles técnicos" })[0]);
     expect(screen.getByText("Cambio número 1")).toBeInTheDocument();
     expect(screen.queryByText("Online booking")).not.toBeInTheDocument();
   });

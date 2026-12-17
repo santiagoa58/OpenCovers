@@ -65,6 +65,19 @@ describe("AddWaitlistDialog", () => {
     expect(api.calls("POST", ADD)[0].body).toEqual({ partySize: 9, guest: {} });
   });
 
+  it("keeps the add button available when the size is wrong, and sends the focus to it instead of adding", async () => {
+    const { api, user } = setup();
+    await user.click(screen.getByRole("radio", { name: "9 guests or more" }));
+    const size = screen.getByRole("spinbutton");
+    await user.clear(size);
+    const add = screen.getByRole("button", { name: "Add to waitlist" });
+    expect(add).toBeEnabled();
+    await user.click(add);
+    await waitFor(() => expect(size).toHaveFocus());
+    expect(size).toHaveAttribute("aria-invalid", "true");
+    expect(api.calls("POST", ADD)).toHaveLength(0);
+  });
+
   it("does not ask where to sit when the venue has one area", async () => {
     setup({ tables: [TABLES.tables[0]] });
     await screen.findByRole("radio", { name: "2 guests" });

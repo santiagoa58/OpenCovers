@@ -259,7 +259,9 @@ describe("EditReservationDialog when the table will not do", () => {
     const time = screen.getByRole("combobox", { name: "Time" });
     await user.selectOptions(time, "21:00");
     expect(await screen.findByTestId("edit-table")).toHaveTextContent("No table is free for 2 guests at 21:00.");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Save stays available: pressing it says why nothing was saved, and nothing is sent.
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/There is no table for the new time/)).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Use 22:00" }));
     expect(time).toHaveValue("22:00");
   });

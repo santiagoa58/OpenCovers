@@ -244,12 +244,32 @@ describe("the layouts in Settings", () => {
     expect(real(api)[0].body).toMatchObject({ layouts: [], schedules: [] });
   });
 
+  it("asks before a schedule is removed, and keeps it when asked to", async () => {
+    const schedule = { id: "s1", layoutId: "rain", from: null, until: null, days: [1], start: null, end: null };
+    const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, {
+      view: { ...VIEW, schedules: [schedule] },
+      routes: { [PUT]: { body: VIEW } },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Change when Rain/ }));
+    await user.click(await screen.findByRole("button", { name: "Remove schedule" }));
+    const asked = within(await screen.findByRole("dialog", { name: "Remove this schedule?" }));
+    expect(real(api)).toEqual([]);
+    await user.click(asked.getByRole("button", { name: "Keep schedule" }));
+    expect(real(api)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Remove schedule" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove this schedule?" })).getByRole("button", { name: "Remove schedule" }));
+    await waitFor(() => expect(real(api)[0].body).toMatchObject({ schedules: [] }));
+  });
+
   it("sets a single date whatever days were picked before", async () => {
     const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, { routes: { [PUT]: { body: VIEW } } });
     await user.click(await screen.findByRole("button", { name: "More for Rain" }));
     await user.click(await screen.findByRole("menuitem", { name: "Set when it's on" }));
     for (const box of await screen.findAllByRole("checkbox")) await user.click(box);
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    // With no day picked Save still answers: it saves nothing and leaves the message where it stands.
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(real(api)).toEqual([]);
+    expect(screen.getByText("Pick at least one day.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Some dates" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(real(api)[0].body).toMatchObject({ schedules: [{ layoutId: "rain", days: [1, 2, 3, 4, 5, 6, 7] }] }));

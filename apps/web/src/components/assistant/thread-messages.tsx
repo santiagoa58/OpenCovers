@@ -70,7 +70,7 @@ function SentFile({ name: given, mediaType, url }: { name?: string; mediaType: s
   if (attachmentKind(mediaType) === "image" && url) {
     return (
       <li>
-        <img src={url} alt={said} className="block max-h-40 max-w-full rounded-xl border object-contain" />
+        <img src={url} alt={said} loading="lazy" decoding="async" className="block max-h-40 max-w-full rounded-xl border object-contain" />
       </li>
     );
   }

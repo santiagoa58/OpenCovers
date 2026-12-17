@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { AppLink } from "@/components/ui/app-link";
 import { AsyncContent } from "@/components/async-content";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDaysToPlan } from "@/hooks/use-days-to-plan";
 import { useT } from "@/i18n";
 import { todayIso } from "@/lib/date";
+import { hrefWith } from "@/lib/url-state";
 import type { DayToPlan } from "./days-to-plan";
 
 /** One day to plan: its date, what is booked, and what still needs doing. Tapping it opens its plan. */
@@ -21,9 +23,9 @@ function DayRow({ day }: { day: DayToPlan }) {
   const when = readableDate(day.date, { today: t("common.today"), tomorrow: t("common.tomorrow"), yesterday: t("common.yesterday") });
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => openPlan(day.date)}
+      <AppLink
+        href={hrefWith({ plan: day.date })}
+        onNavigate={() => openPlan(day.date)}
         className="flex min-h-14 w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left outline-none press-soft hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <span className="min-w-0 flex-1 space-y-1">
@@ -39,7 +41,7 @@ function DayRow({ day }: { day: DayToPlan }) {
           )}
         </span>
         <ChevronRightIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-      </button>
+      </AppLink>
     </li>
   );
 }

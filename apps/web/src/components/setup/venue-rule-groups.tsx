@@ -33,6 +33,7 @@ function MinutesField({
       <div className="relative w-40 max-w-full">
         <Input
           id={id}
+          name={id}
           type="number"
           inputMode="numeric"
           min={min}
@@ -116,6 +117,7 @@ export function OverbookingGroup({ form, change, disabled }: GroupProps) {
         <Label htmlFor="overbooking-ceiling">{t("setup.venue.ceiling")}</Label>
         <Input
           id="overbooking-ceiling"
+          name="overbookingCeiling"
           type="number"
           min={0}
           max={OVERBOOKING_MAX}

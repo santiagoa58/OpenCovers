@@ -5,6 +5,7 @@ import { api, type VenueConfig } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { DEFAULT_RULES_FORM, rulesOf, rulesToConfig, saveFailureText, type RulesForm } from "./venue-rules";
 import { useSavedValue } from "./use-saved-value";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 
 /** The booking rules of a venue as typed, the way to change one of them, and the save. */
 export function useVenueRules(venueId: string, config: VenueConfig) {
@@ -13,6 +14,7 @@ export function useVenueRules(venueId: string, config: VenueConfig) {
   const [form, setForm] = useState<RulesForm>(DEFAULT_RULES_FORM);
 
   useSavedValue(rulesOf(config), setForm);
+  useUnsavedGuard(JSON.stringify(form) !== JSON.stringify(rulesOf(config)));
 
   const save = useMutation({
     mutationFn: async () => api.setConfig(venueId, rulesToConfig(form)),

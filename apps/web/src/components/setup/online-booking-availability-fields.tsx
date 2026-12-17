@@ -35,6 +35,7 @@ export function OnlineBookingAvailabilityFields({
   }
   function num(key: NumberKey) {
     return {
+      name: key,
       value: form[key] ?? "",
       inputMode: "numeric" as const,
       "aria-invalid": errors[key] ? true : undefined,

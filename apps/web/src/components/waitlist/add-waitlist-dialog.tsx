@@ -48,9 +48,9 @@ export function AddWaitlistDialog({
           {/* The same control as a reservation and a walk-in: eight sizes one tap away, and "9+" for a bigger party. */}
           <div className="space-y-2">
             <p className="text-sm font-medium">{t("waitlist.add.partySize")}</p>
-            <PartySizeField id="wl-party" label={t("waitlist.add.partySize")} value={partySize} invalid={!validParty} onChange={fields.setPartySize} />
+            <PartySizeField id="wl-party" label={t("waitlist.add.partySize")} value={partySize} invalid={!validParty} describedBy={validParty ? undefined : "wl-party-error"} onChange={fields.setPartySize} />
             {!validParty && (
-              <FieldMessage>{t("waitlist.add.partyRange", { max: MAX_PARTY })}</FieldMessage>
+              <FieldMessage id="wl-party-error">{t("waitlist.add.partyRange", { max: MAX_PARTY })}</FieldMessage>
             )}
           </div>
 
@@ -63,7 +63,7 @@ export function AddWaitlistDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" pending={submitting} pendingLabel={t("waitlist.add.adding")} disabled={!validParty}>
+            <Button type="submit" pending={submitting} pendingLabel={t("waitlist.add.adding")}>
               {submitLabel(t, validParty, partySize)}
             </Button>
           </DialogFooter>
@@ -119,13 +119,15 @@ function GuestFields({
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-2">
         <Label htmlFor="wl-name">{t("waitlist.add.name")}</Label>
-        <Input id="wl-name" autoComplete="off" placeholder={t("waitlist.add.namePlaceholder")} value={name} onChange={(e) => onName(e.target.value)} />
+        <Input id="wl-name" name="name" autoComplete="off" placeholder={t("waitlist.add.namePlaceholder")} value={name} onChange={(e) => onName(e.target.value)} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="wl-contact">{t("waitlist.add.contact")}</Label>
         <Input
           id="wl-contact"
+          name="contact"
           autoComplete="off"
+          spellCheck={false}
           inputMode="email"
           aria-describedby="wl-contact-hint"
           placeholder={t("waitlist.add.contactPlaceholder")}

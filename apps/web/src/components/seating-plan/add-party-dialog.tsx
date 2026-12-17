@@ -26,17 +26,17 @@ function PartyBasics({ id, form, venueId, date }: SectionProps & { venueId: stri
     <>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-name`}>{t("reservation.guestName")}</Label>
-        <Input id={`${id}-name`} autoComplete="off" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+        <Input id={`${id}-name`} name="name" autoComplete="off" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
       </div>
       <div className="space-y-1.5">
         <span className="block text-sm leading-none font-medium">{t("seating.party.guests")}</span>
-        <PartySizeField id={`${id}-guests`} label={t("seating.party.guests")} value={partySize} onChange={setPartySize} invalid={!validSize} />
-        {tried && !validSize && <FieldMessage>{t("reservation.partySizeRequired")}</FieldMessage>}
+        <PartySizeField id={`${id}-guests`} label={t("seating.party.guests")} value={partySize} onChange={setPartySize} invalid={!validSize} describedBy={tried && !validSize ? `${id}-guests-error` : undefined} />
+        {tried && !validSize && <FieldMessage id={`${id}-guests-error`}>{t("reservation.partySizeRequired")}</FieldMessage>}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-time`}>{t("seating.party.time")}</Label>
-        <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={time} onChange={setTime} />
-        {tried && !time && <FieldMessage>{t("seating.addForm.time")}</FieldMessage>}
+        <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={time} onChange={setTime} invalid={tried && !time} describedBy={tried && !time ? `${id}-time-error` : undefined} />
+        {tried && !time && <FieldMessage id={`${id}-time-error`}>{t("seating.addForm.time")}</FieldMessage>}
       </div>
     </>
   );
@@ -86,7 +86,7 @@ function GuestDetails({ id, form }: SectionProps) {
     <FormSection title={t("reservation.section.guest")} aside={<span className="text-xs text-muted-foreground">{t("common.optional")}</span>}>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-contact`}>{t("reservation.contact")}</Label>
-        <Input id={`${id}-contact`} autoComplete="off" maxLength={320} value={contact} onChange={(event) => setContact(event.target.value)} />
+        <Input id={`${id}-contact`} name="contact" autoComplete="off" spellCheck={false} maxLength={320} value={contact} onChange={(event) => setContact(event.target.value)} />
       </div>
       <StaffNoteField
         id={`${id}-note`}

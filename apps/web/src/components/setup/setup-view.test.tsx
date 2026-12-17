@@ -253,7 +253,7 @@ describe("SetupView", () => {
     it("points an admin to the color of the guest booking page, which is another thing, and opens it", async () => {
       const user = userEvent.setup();
       appearance();
-      await user.click(await screen.findByRole("button", { name: "Set the booking page color" }));
+      await user.click(await screen.findByRole("link", { name: "Set the booking page color" }));
       expect(await screen.findByRole("tab", { name: "Extras", selected: true })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Online booking page/ })).toHaveAttribute("aria-expanded", "true");
     });
@@ -385,7 +385,7 @@ describe("SetupView", () => {
       );
       expect(await screen.findByRole("group", { name: "Color of the guest booking page" })).toBeInTheDocument();
       expect(screen.queryByText(/Look of the booking page/)).not.toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Your team's colors are in Appearance" }));
+      await user.click(screen.getByRole("link", { name: "Your team's colors are in Appearance" }));
       expect(await screen.findByRole("tab", { name: "Appearance", selected: true })).toBeInTheDocument();
     });
   });

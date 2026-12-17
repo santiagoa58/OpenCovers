@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -128,18 +129,20 @@ function TraceItem({ entry }: { entry: TraceEntry }) {
         {actor && <span className="font-normal text-muted-foreground"> · {actor}</span>}
       </p>
       {/* What staff read is above: what happened, when and who. The rest is for whoever debugs an integration. */}
-      <details className="text-xs text-muted-foreground">
-        <summary className="inline-flex min-h-6 cursor-pointer items-center rounded-sm underline decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <Collapsible className="text-xs text-muted-foreground">
+        <CollapsibleTrigger className="inline-flex min-h-6 cursor-pointer items-center rounded-sm underline decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
           {t("reservation.trace.technical")}
-        </summary>
-        <p className="mt-1 tabular-nums">{t("reservation.trace.version", { version: entry.version })}</p>
-        {entry.idempotencyKey && (
-          <p className="break-all">
-            {t("reservation.trace.idempotencyKey")}{" "}
-            <code className="font-mono text-foreground">{entry.idempotencyKey}</code>
-          </p>
-        )}
-      </details>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <p className="mt-1 tabular-nums">{t("reservation.trace.version", { version: entry.version })}</p>
+          {entry.idempotencyKey && (
+            <p className="break-all">
+              {t("reservation.trace.idempotencyKey")}{" "}
+              <code className="font-mono text-foreground">{entry.idempotencyKey}</code>
+            </p>
+          )}
+        </CollapsibleContent>
+      </Collapsible>
     </li>
   );
 }
