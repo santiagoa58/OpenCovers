@@ -195,9 +195,9 @@ describe("changing the tables of a layout", () => {
     fireEvent.pointerDown(t1, { clientX: 100, clientY: 100 });
     fireEvent.pointerMove(t1, { clientX: 140, clientY: 124 });
     fireEvent.pointerUp(t1);
-    // The click that follows a drag is not a tap: the table stays picked, with what can be done with it.
+    // The click that follows a drag is not a tap: what is picked stays as it was.
     fireEvent.click(t1);
-    expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "Save changes" })).toBeEnabled();
     await user.click(dialog.getByRole("button", { name: "Undo last change" }));
     expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();

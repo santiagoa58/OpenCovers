@@ -93,8 +93,6 @@ function EditorRoom({ editor }: { editor: EditorState }) {
           // A closed table stays where it is: nothing can be done with it but open it.
           if (shown.find((table) => table.id === id)?.closed) return;
           editor.editing.moves.place(id, to, keys ? `nudge ${id}` : null);
-          // A table that was dragged is the one picked, as when it is tapped.
-          if (!keys) picking.selectOnly(id);
         }}
       />
     </div>

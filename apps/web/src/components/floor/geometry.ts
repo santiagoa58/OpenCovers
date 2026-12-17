@@ -159,10 +159,10 @@ export function freeSpot(view: PlanRect, size: { width: number; height: number }
 }
 
 /**
- * The tables to draw. A table that the layout closes, with another table standing on its place, is left out: the room
+ * The tables to draw. A table that the layout closes, with another table standing on its very place, is left out: the room
  * has the other one there, and the two drawn on top of each other cannot be read.
  */
 export function withoutCovered<T extends { id: string; posX: number; posY: number; closed?: boolean; occupied?: boolean }>(tables: T[]): T[] {
-  const covers = (top: T, under: T) => !top.closed && top.id !== under.id && Math.abs(top.posX - under.posX) < NODE && Math.abs(top.posY - under.posY) < NODE;
+  const covers = (top: T, under: T) => !top.closed && top.id !== under.id && Math.abs(top.posX - under.posX) < NODE / 2 && Math.abs(top.posY - under.posY) < NODE / 2;
   return tables.filter((table) => !table.closed || table.occupied || !tables.some((other) => covers(other, table)));
 }

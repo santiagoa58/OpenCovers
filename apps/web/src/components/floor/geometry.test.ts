@@ -31,8 +31,8 @@ describe("withoutCovered", () => {
   const at = (id: string, posX: number, extra: { closed?: boolean; occupied?: boolean } = {}) => ({ id, posX, posY: 0, ...extra });
 
   it("leaves out a closed table that another table stands on, and keeps the rest", () => {
-    const tables = [at("a", 0, { closed: true }), at("b", 40), at("c", 300, { closed: true }), at("d", 130, { closed: true })];
-    // `a` is under `b`. `d` is beside `b`, not under it, and `c` has nobody on it.
+    const tables = [at("a", 0, { closed: true }), at("b", 20), at("c", 300, { closed: true }), at("d", 130, { closed: true })];
+    // `a` is under `b`: they stand on the same place. `d` is beside `b`, not under it, and `c` has nobody on it.
     expect(withoutCovered(tables).map((table) => table.id)).toEqual(["b", "c", "d"]);
   });
 
