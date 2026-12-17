@@ -10,6 +10,7 @@ import { canUndo, changePhase, changeTitle, isLayout, text, type ToolCall } from
 import { layoutOutcome, type LayoutOutcome } from "./layout-changes";
 import { FindTables } from "./layout-details";
 import { useAssistantSession } from "./session";
+import { ShowFloor } from "./show-floor";
 import { useSetupChange } from "./use-setup-change";
 import { useUndo } from "./use-undo";
 
@@ -126,6 +127,7 @@ function Applied({ call, who, undone }: { call: ToolCall; who: string | undefine
         who={who}
         note={undoError ?? afterwardsOf(call, t)}
         alert={Boolean(undoError)}
+        more={layout && <ShowFloor outcome={layout} />}
         action={wayBack(call, Boolean(undoable), undoing, () => void undo())}
       />
       {latest.needTable.length > 0 && <FindTables days={latest.needTable} />}

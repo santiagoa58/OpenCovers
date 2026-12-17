@@ -4,7 +4,7 @@ import type { ViewId } from "@/components/layout/nav-items";
 import type { Role } from "@/lib/api";
 import { hasUnsavedSettings } from "@/components/setup/use-unsaved-guard";
 import { sectionForTarget } from "@/lib/settings-section";
-import { hrefWith, setUrlParams } from "@/lib/url-state";
+import { hrefWith, setUrlParams, type UrlPatch } from "@/lib/url-state";
 
 /** A screen that is opened starts at its top, not at the depth the one before it was scrolled to. */
 export const startAtTop = () => document.scrollingElement?.scrollTo?.(0, 0);
@@ -20,7 +20,7 @@ export function useDashboardNavigation(active: ViewId, sectionParam: string | nu
   const [section, setSection] = useState<string | null>(null);
   // Leaving Settings with something typed and not saved waits here for the answer to the question.
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const show = useCallback((view: ViewId, to?: string) => {
+  const show = useCallback((view: ViewId, to?: string, at?: UrlPatch) => {
     setSection(to ?? null);
     const target = to ? sectionForTarget(to) : undefined;
     const changedScreen = view !== active;
@@ -33,11 +33,12 @@ export function useDashboardNavigation(active: ViewId, sectionParam: string | nu
       plan: null,
       // Keep date, floor snapshot and party filters available on a return visit.
       // Tab changes are navigable; rapid time selection remains replace-only.
+      ...at,
     });
   }, [active, sectionParam]);
-  const goTo = useCallback((view: ViewId, to?: string) => {
-    if (view !== active && hasUnsavedSettings()) setLeaving(() => () => show(view, to));
-    else show(view, to);
+  const goTo = useCallback((view: ViewId, to?: string, at?: UrlPatch) => {
+    if (view !== active && hasUnsavedSettings()) setLeaving(() => () => show(view, to, at));
+    else show(view, to, at);
   }, [active, show]);
   // The free times are in no menu: they open from where a booking is taken and remember that screen for the way back.
   const openFreeTimes = useCallback((at?: { date?: string; partySize?: number }) => {

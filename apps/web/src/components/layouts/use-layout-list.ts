@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLayoutActions } from "@/hooks/use-layouts";
 import { useT } from "@/i18n";
-import type { FloorLayout, Layouts, LayoutSchedule } from "@/lib/api";
+import type { FloorLayout, LayoutChoice, Layouts, LayoutSchedule } from "@/lib/api";
+import { layoutName, plannedText } from "@/lib/layout-words";
 import { extrasInUse } from "@/lib/layouts";
 import type { LayoutEdit } from "./layout-edit";
 
@@ -44,7 +45,15 @@ export function useLayoutList(venueId: string) {
     void save(current, { schedules }, t("layouts.list.ordered"));
   }
 
-  return { pending: actions.pending, edit, setEdit, scheduling, setScheduling, deleting, setDeleting, failure, remove, shift };
+  /** Takes back a choice planned for later. */
+  async function drop(current: Layouts, choice: LayoutChoice) {
+    setFailure(null);
+    const said = t("layouts.said.plannedGone", { name: layoutName(current, choice.layoutId, Boolean(choice.changes)), date: plannedText(choice) });
+    const result = await actions.drop(choice.id, current.version, () => said);
+    if ("failure" in result) setFailure(result.failure);
+  }
+
+  return { pending: actions.pending, edit, setEdit, scheduling, setScheduling, deleting, setDeleting, failure, remove, shift, drop };
 }
 
 export type LayoutListState = ReturnType<typeof useLayoutList>;

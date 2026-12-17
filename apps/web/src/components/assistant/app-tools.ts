@@ -1,6 +1,6 @@
 import type { Navigation } from "@/components/layout/navigation";
 import type { ViewId } from "@/components/layout/nav-items";
-import { setUrlParams, validDate } from "@/lib/url-state";
+import { validDate } from "@/lib/url-state";
 import { isPlanTool, PLAN_TOOLS, runPlanTool, type PlanContext } from "./plan-tools";
 
 /** The tools of the assistant that run here, on the person's device: the seating plan's, and the way to a screen. */
@@ -34,11 +34,9 @@ function openScreen({ screen, date }: { screen: string; date?: string }, navigat
   if (place.view === "team" && navigation.role !== "admin") return { ok: false, code: "forbidden" };
   if (place.view === "plan" && navigation.role === "read") return { ok: false, code: "forbidden" };
   if (date !== undefined && !validDate(date)) return { ok: false, code: "not_a_date", about: date };
-  navigation.goTo(place.view, place.section);
-  // The day belongs to the screen that has just opened, so it is not a step of its own for the Back button.
   // On the plan screen a day is that day's plan, opened over the list; without one the list is shown.
-  if (date && place.view === "plan") setUrlParams({ plan: date }, "replace");
-  else if (date && place.view !== "setup" && place.view !== "team") setUrlParams({ date }, "replace");
+  const dated = place.view !== "setup" && place.view !== "team";
+  navigation.goTo(place.view, place.section, date && dated ? { [place.view === "plan" ? "plan" : "date"]: date } : undefined);
   return { ok: true, screen };
 }
 

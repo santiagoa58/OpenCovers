@@ -1435,6 +1435,57 @@ describe("a change of the floor layouts", () => {
     expect(screen.queryByText("Couldn't apply")).not.toBeInTheDocument();
   });
 
+  describe("the way to the floor from an applied change", () => {
+    const later = { ...choice, id: "c10", startsAt: "2030-06-01T08:00:00.000Z", date: "2030-06-01", allDay: true };
+    const plannedView = { ...was, version: 4, choices: [later], undo: { by: "Ana" } };
+    const plannedSubject = { kind: "planned", choiceId: "c10" };
+
+    async function applyThroughDock(subject: Chunk, after: Chunk) {
+      mockServer({
+        routes: { [PREVIEW]: { ok: true, subject, was, view: after }, "GET /layouts": after },
+        answers: [proposal("switchLayout", input), applied({ ok: true, subject, was, view: after })],
+      });
+      const goTo = vi.fn();
+      renderWithApp(
+        <NavigationProvider value={{ goTo, role: "write" }}>
+          <AssistantDock />
+        </NavigationProvider>,
+      );
+      const user = await ask("close T1 on the first of June");
+      const apply = await screen.findByRole("button", { name: "Apply" });
+      await waitFor(() => expect(apply).toBeEnabled());
+      await user.click(apply);
+      return { goTo, user };
+    }
+
+    it("for a later day opens the floor on that day, next to Undo and not instead of it", async () => {
+      const { goTo, user } = await applyThroughDock(plannedSubject, plannedView);
+      expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+      await user.click(await screen.findByRole("button", { name: "See the floor on Sat, Jun 1, 2030" }));
+      expect(goTo).toHaveBeenCalledWith("floor", undefined, { date: "2030-06-01", time: null });
+    });
+
+    it("for part of a day also opens the floor at the time it starts", async () => {
+      const part = { ...later, allDay: false, startsAt: "2030-06-01T17:00:00.000Z", endsAt: "2030-06-01T21:00:00.000Z" };
+      const { goTo, user } = await applyThroughDock(plannedSubject, { ...plannedView, choices: [part] });
+      await user.click(await screen.findByRole("button", { name: /^See the floor on / }));
+      expect(goTo).toHaveBeenCalledWith("floor", undefined, { date: "2030-06-01", time: expect.stringMatching(/^\d\d:\d\d$/) });
+    });
+
+    it("for what is on now opens the floor as it is now", async () => {
+      const { goTo, user } = await applyThroughDock(proposed.subject, view);
+      await user.click(await screen.findByRole("button", { name: "See the floor" }));
+      // A day and a time left in the address are taken out, so the floor is the one of now.
+      expect(goTo).toHaveBeenCalledWith("floor", undefined, { date: null, time: null });
+    });
+
+    it("is not offered for a change that leaves nothing on the floor to see", async () => {
+      await applyThroughDock({ kind: "saved", layoutId: "rain" }, view);
+      await screen.findByRole("button", { name: "Undo" });
+      expect(screen.queryByRole("button", { name: /^See the floor/ })).not.toBeInTheDocument();
+    });
+  });
+
   it("shows a layout that changes before and after, when it is on by itself, and which one wins", async () => {
     const terrace = { id: "terrace", name: "Terrace", changes: NONE };
     const always = { id: "s1", layoutId: "terrace", from: null, until: null, days: [1, 2, 3, 4, 5, 6, 7], start: null, end: null };
@@ -1498,8 +1549,7 @@ describe("a tool that runs here", () => {
     );
     await ask("show me the tenth of May");
     expect(await screen.findByText("Opened Agenda")).toBeInTheDocument();
-    expect(goTo).toHaveBeenCalledWith("agenda", undefined);
-    expect(window.location.search).toBe("?date=2030-05-10");
+    expect(goTo).toHaveBeenCalledWith("agenda", undefined, { date: "2030-05-10" });
     expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
   });
 
@@ -1513,8 +1563,7 @@ describe("a tool that runs here", () => {
     );
     await ask("show me the plans");
     expect(await screen.findByText("Opened Plan")).toBeInTheDocument();
-    expect(goTo).toHaveBeenCalledWith("plan", undefined);
-    expect(window.location.search).toBe("");
+    expect(goTo).toHaveBeenCalledWith("plan", undefined, undefined);
     expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
   });
 
@@ -1528,7 +1577,7 @@ describe("a tool that runs here", () => {
     );
     await ask("plan the tenth of May");
     expect(await screen.findByText("Opened Plan")).toBeInTheDocument();
-    expect(window.location.search).toBe("?plan=2030-05-10");
+    expect(goTo).toHaveBeenCalledWith("plan", undefined, { plan: "2030-05-10" });
   });
 
   it("does not open the plans for someone who can only read", async () => {
