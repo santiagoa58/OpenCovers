@@ -58,12 +58,21 @@ export function refusedAppChange({ toolName, input }: { toolName: string; input:
   return typeof at !== "string" || !appPath(at).ok;
 }
 
+/** The values a change is about to replace, read first, so that reversing it later has something exact to put back. */
+async function replaced(api: VenueApi, at: string, body: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
+  const now = await api.get(at, {});
+  const data = now.ok ? redact(now.data).value : undefined;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
+  const kept = Object.entries(data).filter(([name]) => name in body);
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}
+
 const WRITES = { POST: "post", PUT: "put", PATCH: "patch", DELETE: "delete" } as const;
 
 export function changeAppTool(api: VenueApi) {
   return tool({
     description:
-      "Make any change the app can make that no other tool makes: a POST, PUT, PATCH or DELETE route of describeApp, with the body it describes. The person sees the request on a card and applies it, and there is no Undo for it. Answers the route's JSON, or the code it refused with.",
+      "Make any change the app can make that no other tool makes: a POST, PUT, PATCH or DELETE route of describeApp, with the body it describes. The person sees the request on a card and applies it. Its Undo is the person asking you to reverse it: `before` in the answer holds the values it replaced. Answers the route's JSON, or the code it refused with.",
     inputSchema: z.object({
       method: z.enum(["POST", "PUT", "PATCH", "DELETE"]),
       path,
@@ -73,7 +82,9 @@ export function changeAppTool(api: VenueApi) {
     execute: async (input, { toolCallId }) => {
       const target = appPath(input.path);
       if (!target.ok) return refused(target.code);
-      return shown(await api[WRITES[input.method]](target.path, toolCallId, input.body));
+      const before = input.method === "POST" || !input.body ? undefined : await replaced(api, target.path, input.body);
+      const answer = shown(await api[WRITES[input.method]](target.path, toolCallId, input.body));
+      return answer.ok && before ? { ...answer, before } : answer;
     },
   });
 }

@@ -24,7 +24,7 @@ function valueWords(value: unknown, t: Translate): string {
 export function sentRows(body: unknown, t: Translate, prefix = ""): SentRow[] {
   if (!isPlainObject(body)) return [];
   return Object.entries(body).flatMap(([name, value]) => {
-    const label = prefix ? `${prefix} › ${name}` : name;
+    const label = prefix ? `${prefix} › ${nameWords(name).toLowerCase()}` : nameWords(name);
     if (isPlainObject(value)) return sentRows(value, t, label);
     if (Array.isArray(value) && !value.every(isScalar)) {
       return value.flatMap((item, index) => (isPlainObject(item) ? sentRows(item, t, `${label} ${index + 1}`) : [{ label: `${label} ${index + 1}`, value: valueWords(item, t) }]));
@@ -33,6 +33,15 @@ export function sentRows(body: unknown, t: Translate, prefix = ""): SentRow[] {
   });
 }
 
+/** A name as the app's reference writes it (`maxPartySize`, `online-booking`), as words a person reads. */
+export function nameWords(name: string): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A part of a path: a name of the app in words, and the id of one thing (it holds a digit) as it is. */
+const partWords = (part: string): string => (/\d/.test(part) ? part : nameWords(part));
+
 /** What a change acts on, from its path: each part of it, in order. */
 export const targetWords = (path: unknown): string =>
-  typeof path === "string" ? path.split("/").filter(Boolean).join(" › ") : "";
+  typeof path === "string" ? path.split("/").filter(Boolean).map(partWords).join(" › ") : "";
