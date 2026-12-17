@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarPlusIcon, PrinterIcon } from "lucide-react";
+import { PlusIcon, PrinterIcon, UserRoundCheckIcon } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { PrintReservationsDialog } from "@/components/printing/print-reservations-dialog";
@@ -17,7 +17,7 @@ function clockNow(timezone: string | undefined): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
-/** The agenda's title, its day, and the actions that start something: print, plan seating, a walk-in, a booking. */
+/** The agenda's title and the actions that start something (a booking, a walk-in, a seating plan, printing), then its day. */
 export function AgendaHeader({
   venueId,
   date,
@@ -38,33 +38,38 @@ export function AgendaHeader({
 
   return (
     <>
-      <PageHeader
-        title={t("agenda.title")}
-        description={<span className="inline-block first-letter:uppercase max-sm:hidden">{longDate(date)}</span>}
-        actions={
-          <>
-            {/* On a phone the day and Print share one row: Print is its icon there, with its name for a screen reader. */}
-            <div className="flex w-full min-w-0 items-center gap-2 max-2xs:flex-wrap sm:w-auto">
-              <DayNav date={date} onChange={onDateChange} venueId={venueId} />
+      <div className="space-y-4">
+        <PageHeader
+          title={t("agenda.title")}
+          inline
+          description={<span className="inline-block first-letter:uppercase max-sm:hidden">{longDate(date)}</span>}
+          actions={
+            <>
+              {/* A phone and a tablet add from the bottom bar; a wide screen has no bar, so the two actions are here. */}
+              {!readOnly && (
+                <Button className="max-lg:hidden" onClick={() => setBookingAt(nextQuarter(clockNow(timezone)))}>
+                  <PlusIcon aria-hidden="true" className="size-4" />
+                  {t("floor.plan.addReservation")}
+                </Button>
+              )}
+              <Button variant="outline" className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
+                <UserRoundCheckIcon aria-hidden="true" className="size-4" />
+                {t("agenda.walkIn")}
+              </Button>
+              <PlanSeatingButton date={date} />
+              {/* On a phone Print is its icon, with its name for a screen reader. */}
               <Button variant="outline" className="shrink-0 max-sm:size-11 max-sm:px-0" onClick={() => setPrintOpen(true)}>
                 <PrinterIcon aria-hidden="true" className="size-4" />
                 <span className="max-sm:sr-only">{t("preshift.print")}</span>
               </Button>
-            </div>
-            <PlanSeatingButton date={date} className="max-sm:w-full" />
-            {/* A phone and a tablet add from the bottom bar; a wide screen has no bar, so the two actions are here. */}
-            <Button variant="outline" className="max-lg:hidden" onClick={() => setWalkInOpen(true)}>
-              {t("agenda.walkIn")}
-            </Button>
-            {!readOnly && (
-              <Button className="max-lg:hidden" onClick={() => setBookingAt(nextQuarter(clockNow(timezone)))}>
-                <CalendarPlusIcon aria-hidden="true" className="size-4" />
-                {t("floor.plan.addReservation")}
-              </Button>
-            )}
-          </>
-        }
-      />
+            </>
+          }
+        />
+        {/* The day has a row of its own, as on the floor: the date and its arrows never share a line with the actions. */}
+        <div className="flex min-w-0 items-center gap-2 max-2xs:flex-wrap">
+          <DayNav date={date} onChange={onDateChange} venueId={venueId} />
+        </div>
+      </div>
       {printOpen && (
         <PrintReservationsDialog venueId={venueId} date={date} initialScope="day" onClose={() => setPrintOpen(false)} />
       )}
