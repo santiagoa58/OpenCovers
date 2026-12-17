@@ -286,6 +286,15 @@
   h3 {
     text-wrap: balance;
   }
+  /* A tap on a control is a tap: no wait for a second one that would zoom the page. */
+  a,
+  button,
+  [role="button"],
+  input,
+  select,
+  summary {
+    touch-action: manipulation;
+  }
   /* A fieldset is as wide as its longest word by default, which pushes a narrow page sideways at a large text size. */
   fieldset {
     min-width: 0;
