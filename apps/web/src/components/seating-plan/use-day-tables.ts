@@ -15,7 +15,8 @@ function dayTime(services: { openStart: string; days: number[] }[], date: string
 /** The layouts, with the one on at that day: asked at the time the first service opens. The plan's room and the change of its tables both read it. */
 export function useDayLayouts(venueId: string, date: string) {
   const services = useServices(venueId);
-  const layouts = useLayouts(venueId, { date, time: dayTime(services.data?.services ?? [], date) });
+  // Asked once the hours are known, so it is asked once, at the right time.
+  const layouts = useLayouts(services.data ? venueId : null, { date, time: dayTime(services.data?.services ?? [], date) });
   return { layouts, services };
 }
 

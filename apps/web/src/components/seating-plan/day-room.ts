@@ -17,3 +17,12 @@ export function roomOfDay(tables: Table[], changes: LayoutChanges | undefined): 
     return [inRoom];
   });
 }
+
+/**
+ * The tables a party can be given on that day: those of the day's room, and the ones it already has, so a party at a
+ * table that is closed or put away that day still reads as being there.
+ */
+export function tablesToChoose(all: Table[], day: Table[], held: string[]): Table[] {
+  const inRoom = new Set(day.filter((table) => !table.layoutOnly).map((table) => table.id));
+  return all.filter((table) => inRoom.has(table.id) || held.includes(table.id));
+}
