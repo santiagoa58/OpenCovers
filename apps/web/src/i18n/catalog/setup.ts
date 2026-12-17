@@ -230,6 +230,10 @@ export default defineMessages({
     "setup.keys.roleWrite": "Can edit",
     "setup.keys.roleHelp": "Choose Can edit if the software also needs to make or change reservations.",
     "setup.keys.creating": "Adding…",
+    "setup.unsaved.title": "Leave without saving?",
+    "setup.unsaved.body": "Some changes in Settings are not saved. If you leave now, you lose them.",
+    "setup.unsaved.leave": "Leave without saving",
+    "setup.unsaved.keep": "Keep editing",
     "setup.keys.create": "Add key",
     "setup.keys.createFailed": "Couldn't add the key.",
 
@@ -526,6 +530,10 @@ export default defineMessages({
     "setup.keys.roleWrite": "Puede editar",
     "setup.keys.roleHelp": "Elige Puede editar si el programa también tiene que hacer o cambiar reservas.",
     "setup.keys.creating": "Añadiendo…",
+    "setup.unsaved.title": "¿Salir sin guardar?",
+    "setup.unsaved.body": "Hay cambios en Ajustes sin guardar. Si sales ahora, los pierdes.",
+    "setup.unsaved.leave": "Salir sin guardar",
+    "setup.unsaved.keep": "Seguir editando",
     "setup.keys.create": "Añadir clave",
     "setup.keys.createFailed": "No se pudo añadir la clave.",
 

@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ANCHOR } from "./form-anchor";
 import { Group, SaveBar } from "./form-parts";
 import { useSavedValue } from "./use-saved-value";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, type Role, type VenueConfig } from "@/lib/api";
@@ -126,17 +127,16 @@ function PolicyFields({ venueId, role, config }: { venueId: string; role?: Role;
   const canEdit = role === undefined || role === "admin";
 
   // Reset only when the saved policy itself changes, so saving the booking rules beside this card keeps what is typed here.
-  useSavedValue(
-    {
-      maxAdvanceDays: config.maxAdvanceDays ?? null,
-      maxActivePerGuestPerDay: config.maxActivePerGuestPerDay ?? null,
-      blockedDates: config.blockedDates ?? [],
-    },
-    (saved) => {
-      setForm(toForm(saved));
-      setErrors({});
-    },
-  );
+  const savedPolicy = {
+    maxAdvanceDays: config.maxAdvanceDays ?? null,
+    maxActivePerGuestPerDay: config.maxActivePerGuestPerDay ?? null,
+    blockedDates: config.blockedDates ?? [],
+  };
+  useSavedValue(savedPolicy, (saved) => {
+    setForm(toForm(saved));
+    setErrors({});
+  });
+  useUnsavedGuard(JSON.stringify(form) !== JSON.stringify(toForm(savedPolicy)));
 
   const save = useSavePolicy(venueId);
 

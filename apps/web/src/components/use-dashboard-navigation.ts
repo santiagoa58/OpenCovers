@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useScrollToSection } from "@/components/layout/navigation";
 import type { ViewId } from "@/components/layout/nav-items";
 import type { Role } from "@/lib/api";
+import { hasUnsavedSettings } from "@/components/setup/use-unsaved-guard";
 import { sectionForTarget } from "@/lib/settings-section";
 import { hrefWith, setUrlParams } from "@/lib/url-state";
 
@@ -17,7 +18,9 @@ export function viewHref(view: ViewId, to?: string): string {
 /** How the screens are opened from anywhere in the app: by the menus, by links into Settings, and the free times. */
 export function useDashboardNavigation(active: ViewId, sectionParam: string | null, role: Role | undefined) {
   const [section, setSection] = useState<string | null>(null);
-  const goTo = useCallback((view: ViewId, to?: string) => {
+  // Leaving Settings with something typed and not saved waits here for the answer to the question.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const show = useCallback((view: ViewId, to?: string) => {
     setSection(to ?? null);
     const target = to ? sectionForTarget(to) : undefined;
     const changedScreen = view !== active;
@@ -32,6 +35,10 @@ export function useDashboardNavigation(active: ViewId, sectionParam: string | nu
       // Tab changes are navigable; rapid time selection remains replace-only.
     });
   }, [active, sectionParam]);
+  const goTo = useCallback((view: ViewId, to?: string) => {
+    if (view !== active && hasUnsavedSettings()) setLeaving(() => () => show(view, to));
+    else show(view, to);
+  }, [active, show]);
   // The free times are in no menu: they open from where a booking is taken and remember that screen for the way back.
   const openFreeTimes = useCallback((at?: { date?: string; partySize?: number }) => {
     setSection(null);
@@ -49,5 +56,14 @@ export function useDashboardNavigation(active: ViewId, sectionParam: string | nu
   const sectionDone = useCallback(() => setSection(null), []);
   useScrollToSection(section, sectionDone);
 
-  return useMemo(() => ({ goTo, openFreeTimes, role }), [goTo, openFreeTimes, role]);
+  const navigation = useMemo(() => ({ goTo, openFreeTimes, role }), [goTo, openFreeTimes, role]);
+  const unsaved = {
+    asking: leaving !== null,
+    leave: () => {
+      leaving?.();
+      setLeaving(null);
+    },
+    stay: () => setLeaving(null),
+  };
+  return { navigation, unsaved };
 }

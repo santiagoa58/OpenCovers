@@ -8,6 +8,7 @@ import { ConfigGate } from "./config-gate";
 import { SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { useSaveConfig } from "./use-save-config";
 import { useSavedValue } from "./use-saved-value";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 
 function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueConfig }) {
   const t = useT();
@@ -16,6 +17,7 @@ function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueC
 
   // The switch saves by itself, so turning it leaves what is being typed alone.
   useSavedValue({ fromEmail: config.fromEmail }, (saved) => setFromEmail(saved.fromEmail));
+  useUnsavedGuard(fromEmail !== config.fromEmail || resendApiKey !== "");
 
   const save = useSaveConfig(venueId, t("setup.email.saved"), () => setResendApiKey(""));
   // Turning the emails on or off is saved at once, alone: the switch never shows a state that is not saved.

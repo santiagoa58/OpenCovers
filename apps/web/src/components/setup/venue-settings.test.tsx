@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { Role } from "@/lib/api";
 import { ThemeProvider } from "@/lib/theme-provider";
+import { hasUnsavedSettings } from "./use-unsaved-guard";
 import { VenueSettings } from "./venue-settings";
 
 const CONFIG = {
@@ -100,6 +101,20 @@ describe("VenueSettings overbooking ceiling", () => {
       turnTimes: [{ upTo: 1000, minutes: 90 }],
     });
     expect(await screen.findByText("Booking rules saved")).toBeInTheDocument();
+  });
+
+  it("counts what is typed and not saved as something that would be lost by leaving", async () => {
+    const user = userEvent.setup();
+    mockApi(() => json({ ...CONFIG, overbookingCeiling: 6 }));
+    renderSettings("admin");
+
+    const input = await ceilingInput();
+    expect(hasUnsavedSettings()).toBe(false);
+    await user.clear(input);
+    await user.type(input, "6");
+    expect(hasUnsavedSettings()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Save booking rules" }));
+    await waitFor(() => expect(hasUnsavedSettings()).toBe(false));
   });
 
   it("sends 0 when the ceiling is left at its default", async () => {

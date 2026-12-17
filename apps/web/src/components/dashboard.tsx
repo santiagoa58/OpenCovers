@@ -5,6 +5,7 @@ import { useT } from "@/i18n";
 import type { Role } from "@/lib/api";
 import { todayIso } from "@/lib/date";
 import { useUrlParam, validDate } from "@/lib/url-state";
+import { ConfirmDialog } from "./confirm-dialog";
 import { LazyAssistantDock } from "./assistant/assistant-lazy";
 import { DashboardContent } from "./dashboard-content";
 import { NavigationProvider } from "./layout/navigation";
@@ -40,7 +41,7 @@ export function Dashboard() {
   const active: ViewId = redirected(requestedView, role);
   // A day's plan is open over whatever screen it was opened from: the menu marks Plan, where its days are listed.
   const shown: ViewId = planDate ? "plan" : active;
-  const navigation = useDashboardNavigation(active, sectionParam, role);
+  const { navigation, unsaved } = useDashboardNavigation(active, sectionParam, role);
   useDocumentTitle(planDate ? t("seating.title") : viewLabel(active), open.venue?.name);
 
   const mainRef = useRef<HTMLElement>(null);
@@ -79,11 +80,28 @@ export function Dashboard() {
           onMore={() => setNavOpen(true)}
         />
         {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
+        <LeaveSettingsDialog unsaved={unsaved} />
         <SavedPlanDialog />
         <UndoPlanDialog />
         <LazyAssistantDock />
       </div>
     </NavigationProvider>
+  );
+}
+
+/** The question before leaving Settings with something typed that is not saved. */
+function LeaveSettingsDialog({ unsaved }: { unsaved: { asking: boolean; leave: () => void; stay: () => void } }) {
+  const t = useT();
+  return (
+    <ConfirmDialog
+      open={unsaved.asking}
+      title={t("setup.unsaved.title")}
+      description={t("setup.unsaved.body")}
+      confirmLabel={t("setup.unsaved.leave")}
+      keepLabel={t("setup.unsaved.keep")}
+      onConfirm={unsaved.leave}
+      onClose={unsaved.stay}
+    />
   );
 }
 

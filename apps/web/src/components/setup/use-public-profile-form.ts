@@ -13,6 +13,7 @@ import {
 } from "@/lib/public-profile";
 import { toast } from "@/lib/toast";
 import { useSavedValue } from "./use-saved-value";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 
 /** What the venue still lacks before its profile can be published, in words. */
 function missingItems(form: PublicProfileForm, t: Translate): string[] {
@@ -60,6 +61,9 @@ export function usePublicProfileForm(venueId: string, data: PublicProfile) {
     setErrors({});
     setIncomplete(null);
   });
+
+  // The switch is saved on its own, so it is not part of what can be left unsaved.
+  useUnsavedGuard(JSON.stringify({ ...form, publicProfileEnabled: data.publicProfileEnabled }) !== JSON.stringify(toForm(data)));
 
   const save = useSaveProfile(venueId, form, setIncomplete);
   // Publishing is saved at once, alone, and checked against what is saved: the switch never shows a state that is not.

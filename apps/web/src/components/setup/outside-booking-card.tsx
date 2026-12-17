@@ -8,6 +8,7 @@ import { ConfigGate } from "./config-gate";
 import { SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { useSaveConfig } from "./use-save-config";
 import { useSavedValue } from "./use-saved-value";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 
 function OutsideBookingFields({ venueId, config }: { venueId: string; config: VenueConfig }) {
   const t = useT();
@@ -15,6 +16,7 @@ function OutsideBookingFields({ venueId, config }: { venueId: string; config: Ve
 
   // The switch saves by itself, so turning it leaves the address being typed alone.
   useSavedValue({ noticeAddress: config.noticeAddress }, (saved) => setNoticeAddress(saved.noticeAddress));
+  useUnsavedGuard(noticeAddress !== config.noticeAddress);
 
   const save = useSaveConfig(venueId, t("setup.outside.saved"));
   // Turning outside bookings on or off is saved at once, alone: the switch never shows a state that is not saved.
