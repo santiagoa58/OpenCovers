@@ -22,6 +22,12 @@ describe("Sidebar", () => {
     useUiStore.setState({ sidebarCollapsed: false });
   });
 
+  it("is marked as standing beside the page, so the page is not scrolled for a button in it", () => {
+    renderWithApp(<Sidebar active="agenda" onSelect={() => {}} role="admin" />);
+    // `index.css` takes the page's scroll margins away while the focus is inside what carries this mark.
+    expect(screen.getByRole("button", { name: "Collapse sidebar" }).closest("[data-beside-page]")).not.toBeNull();
+  });
+
   it("marks the active view", () => {
     renderWithApp(<Sidebar active="floor" onSelect={() => {}} />);
     expect(screen.getByRole("link", { name: "Floor" })).toHaveAttribute("aria-current", "page");

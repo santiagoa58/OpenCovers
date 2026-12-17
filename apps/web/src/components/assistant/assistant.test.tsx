@@ -204,6 +204,14 @@ describe("the assistant panel", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("is marked as standing beside the page, so the page is not scrolled for what is typed in it", async () => {
+    mockServer();
+    renderWithApp(<AssistantDock />);
+
+    // `index.css` takes the page's scroll margins away while the focus is inside what carries this mark.
+    expect((await screen.findByRole("textbox")).closest("[data-beside-page]")).toHaveAttribute("id", "assistant-panel");
+  });
+
   it("offers suggestions on an empty conversation and sends the one picked, with the language and time format", async () => {
     const server = mockServer({ answers: [[{ type: "start", messageId: "m1" }, { type: "finish", finishReason: "stop" }]] });
     renderWithApp(<AssistantDock />);

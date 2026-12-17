@@ -97,7 +97,7 @@ export function Sidebar({
   const reduce = useReducedMotion() === true;
 
   return (
-    <aside style={{ width }} className="sticky top-0 z-20 hidden h-dvh shrink-0 print:hidden lg:block">
+    <aside data-beside-page="" style={{ width }} className="sticky top-0 z-20 hidden h-dvh shrink-0 print:hidden lg:block">
       <m.div
         initial={false}
         animate={{ width }}
