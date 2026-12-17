@@ -2,20 +2,16 @@ import { Fragment, type ReactNode } from "react";
 import type { FileUIPart, UIMessage } from "ai";
 import { CheckIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-import { readUrlParam } from "@/lib/url-state";
-import { useAssistantStore } from "@/stores/assistant-store";
 import { attachmentKind } from "@/lib/assistant-files";
 import { lookupWords } from "./activity-words";
 import { AttachmentIcon } from "./assistant-composer";
 import { ChangeCard } from "./change-card";
 import { isWrite, toToolCall, type ToolCall } from "./changes";
 import { isFileNote, type FileNote } from "./kept-messages";
-import { isPlanTool } from "./plan-tools";
+import { PlanCard } from "./plan-card";
 import { useAssistantSession } from "./session";
 import { messageText } from "./thread-text";
-import { useBeside } from "./use-beside";
 
 /**
  * Something the person said. `waiting` is a message that will be sent once a held cancellation has been applied.
@@ -162,10 +158,7 @@ function blocksOf(message: UIMessage, live: boolean): ReactNode[] {
 }
 
 /** One message of the thread. `fresh`: it came while the thread was open, so it arrives rather than being there. */
-export function Message({ message, live, fresh = false }: { message: UIMessage; live: boolean; fresh?: boolean }) {
-  const t = useT();
-  const beside = useBeside();
-  const setCollapsed = useAssistantStore((state) => state.setCollapsed);
+export function Message({ message, live, fresh = false, plans = [] }: { message: UIMessage; live: boolean; fresh?: boolean; plans?: string[] }) {
   if (message.role === "user") {
     const notes = message.parts.filter(isFileNote);
     return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} notes={notes} fresh={fresh} />;
@@ -173,15 +166,8 @@ export function Message({ message, live, fresh = false }: { message: UIMessage; 
   if (message.role !== "assistant") return null;
 
   const blocks = blocksOf(message, live);
-  const planned = message.parts.map(toToolCall).some((call) => call !== null && isPlanTool(call.name) && call.output?.ok === true);
-  // The worksheet is behind the panel on a phone or a tablet, so the answer about it carries the way there.
-  if (planned && !live && !beside && readUrlParam("plan")) {
-    blocks.push(
-      <Button key="plan" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setCollapsed(true)}>
-        {t("assistant.showPlan")}
-      </Button>,
-    );
-  }
+  // The plans this answer worked on stay in the chat with the way back to them.
+  if (!live) for (const date of plans) blocks.push(<PlanCard key={`plan-${date}`} date={date} />);
 
   return blocks.length > 0 ? <div className={cn("space-y-2.5", fresh && "animate-enter")}>{blocks}</div> : null;
 }

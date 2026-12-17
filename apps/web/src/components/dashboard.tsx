@@ -38,6 +38,8 @@ export function Dashboard() {
     if (planDate) startAtTop();
   }, [planDate]);
   const active: ViewId = redirected(requestedView, role);
+  // A day's plan is open over whatever screen it was opened from: the menu marks Plan, where its days are listed.
+  const shown: ViewId = planDate ? "plan" : active;
   const navigation = useDashboardNavigation(active, sectionParam, role);
   useDocumentTitle(planDate ? t("seating.title") : viewLabel(active), open.venue?.name);
 
@@ -48,7 +50,7 @@ export function Dashboard() {
       {/* Clipped sideways: while the sidebar narrows, the screen slides in from where it stood and is not scrolled to. */}
       <div className="flex min-h-dvh overflow-x-clip">
         <SkipLink onSkip={() => mainRef.current?.focus()} />
-        <Sidebar active={active} onSelect={(view) => navigation.goTo(view)} role={role} />
+        <Sidebar active={shown} onSelect={(view) => navigation.goTo(view)} role={role} />
         <MobileNav
           open={navOpen}
           onOpenChange={setNavOpen}
@@ -70,7 +72,7 @@ export function Dashboard() {
           </main>
         </BesideSidebar>
         <BottomNav
-          active={active}
+          active={shown}
           onSelect={(view) => navigation.goTo(view)}
           onAdd={openVenueId && role && role !== "read" ? () => setAdding(true) : undefined}
           planning={role !== "read"}

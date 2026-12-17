@@ -8,6 +8,7 @@ import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
 import { changePhase, changesOf, toToolCall, type ToolCall } from "./changes";
 import { useAssistantSession } from "./session";
 import { ThreadError } from "./thread-errors";
+import { planDaysByMessage } from "./plan-days";
 import { Message, Said } from "./thread-messages";
 import { messageText } from "./thread-text";
 import { useFollowEnd } from "./use-follow-end";
@@ -86,6 +87,7 @@ export function AssistantThread({
   // What was already said when the thread opened is there; what comes after arrives.
   const [opened] = useState(messages.length);
   const changes = changesOf(messages);
+  const plans = planDaysByMessage(messages);
   const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id) && !sentHere.includes(call.id));
 
   const send = (value: AssistantSubmission) => {
@@ -103,7 +105,7 @@ export function AssistantThread({
               <Welcome onPick={(text) => send({ text, files: [] })} disabled={!maxBytes || working} />
             ) : (
               messages.map((message, index) => (
-                <Message key={message.id} message={message} live={working && index === messages.length - 1} fresh={index >= opened} />
+                <Message key={message.id} message={message} live={working && index === messages.length - 1} fresh={index >= opened} plans={plans.get(message.id)} />
               ))
             )}
             {outbox !== null && <Said text={outbox.text} files={outbox.files} waiting fresh />}
