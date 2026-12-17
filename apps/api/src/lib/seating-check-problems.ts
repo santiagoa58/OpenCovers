@@ -117,6 +117,8 @@ export class DayCheck {
     this.open ??= [...new Set(windows.flatMap((s) => generateSlots(s.openStart, s.openEnd, venue.slotIntervalMinutes)))]
       .sort()
       .map((time) => ({ time, start: toTimestamp(date, time, venue.timezone).getTime() }))
+      // A time that has passed is no way out: nobody can still arrive then.
+      .filter((slot) => slot.start >= this.now)
       .filter((slot) => this.refusals({ size: 1, zone: "" }, slot.time, slot.start, false, staff).length === 0);
     return this.open.filter((slot) => this.refusals(entry, slot.time, slot.start, true, staff).length === 0);
   }
