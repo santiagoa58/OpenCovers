@@ -71,6 +71,15 @@ describe("URL state", () => {
     expect(replace).toHaveBeenCalledTimes(3);
   });
 
+  it("starts another day from its own time: the time picked for the day before does not go along", () => {
+    window.history.replaceState(null, "", "/?view=floor&date=2026-11-21&time=16%3A30");
+    const { result } = renderHook(() => useFloorMoment());
+    expect(result.current).toMatchObject({ pinned: true, time: "16:30" });
+    act(() => result.current.setDate("2026-11-22"));
+    expect(result.current).toMatchObject({ date: "2026-11-22", pinned: false });
+    expect(new URLSearchParams(window.location.search).get("time")).toBeNull();
+  });
+
   it("is live without a time, follows the clock and leaves the address alone", () => {
     vi.useFakeTimers({ now: new Date(2026, 10, 21, 19, 58, 50) });
     window.history.replaceState(null, "", "/?view=floor");

@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ReservedDayField } from "@/components/reserved-day-field";
 import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/i18n";
 import { shiftIso, todayIso } from "@/lib/date";
@@ -8,9 +9,26 @@ import { shiftIso, todayIso } from "@/lib/date";
  * Previous day, the date as people say it ("Today · Tue, Dec 15"), next day, and a way back to today. "Today" is
  * the venue's day (`todayIso` follows the venue's time zone), so a phone in another zone names the same days.
  */
-export function DayNav({ date, onChange, showToday = true }: { date: string; onChange: (date: string) => void; showToday?: boolean }) {
+export function DayNav({
+  date,
+  onChange,
+  showToday = true,
+  venueId,
+}: {
+  date: string;
+  onChange: (date: string) => void;
+  showToday?: boolean;
+  /** The restaurant, when it is known: the calendar then marks the days that have reservations. */
+  venueId?: string;
+}) {
   const t = useT();
   const today = todayIso();
+  const field = {
+    value: date,
+    onChange,
+    label: t("agenda.dayNav.date"),
+    className: "flex-1 bg-card max-2xs:order-first max-2xs:col-span-2 sm:w-[13.5rem] sm:flex-none",
+  };
   return (
     <>
       {/* With very large text the date takes the full width and the two arrows sit under it. */}
@@ -24,12 +42,7 @@ export function DayNav({ date, onChange, showToday = true }: { date: string; onC
         >
           <ChevronLeftIcon />
         </Button>
-        <DateField
-          value={date}
-          onChange={onChange}
-          label={t("agenda.dayNav.date")}
-          className="flex-1 bg-card max-2xs:order-first max-2xs:col-span-2 sm:w-[13.5rem] sm:flex-none"
-        />
+        {venueId ? <ReservedDayField venueId={venueId} {...field} /> : <DateField {...field} />}
         <Button
           variant="outline"
           size="icon"

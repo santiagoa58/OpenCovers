@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { ServerBanner } from "@/components/server-banner";
 import { useT } from "@/i18n";
+import type { Role } from "@/lib/api";
 import { todayIso } from "@/lib/date";
 import { useUrlParam, validDate } from "@/lib/url-state";
 import { LazyAssistantDock } from "./assistant/assistant-lazy";
@@ -16,7 +17,7 @@ import { UndoPlanDialog } from "./seating-plan/undo-plan-dialog";
 import { startAtTop, useDashboardNavigation } from "./use-dashboard-navigation";
 import { useOpenVenue } from "./use-open-venue";
 
-const VIEWS: ViewId[] = ["floor", "agenda", "availability", "waitlist", "setup", "team"];
+const VIEWS: ViewId[] = ["floor", "agenda", "plan", "availability", "waitlist", "setup", "team"];
 
 export function Dashboard() {
   const t = useT();
@@ -35,7 +36,7 @@ export function Dashboard() {
   useEffect(() => {
     if (planDate) startAtTop();
   }, [planDate]);
-  const active: ViewId = requestedView === "team" && role && role !== "admin" ? "floor" : requestedView;
+  const active: ViewId = redirected(requestedView, role);
   const navigation = useDashboardNavigation(active, sectionParam, role);
   useDocumentTitle(planDate ? t("seating.title") : viewLabel(active), open.venue?.name);
 
@@ -71,6 +72,7 @@ export function Dashboard() {
           active={active}
           onSelect={(view) => navigation.goTo(view)}
           onAdd={openVenueId && role && role !== "read" ? () => setAdding(true) : undefined}
+          planning={role !== "read"}
           onMore={() => setNavOpen(true)}
         />
         {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
@@ -79,6 +81,13 @@ export function Dashboard() {
       </div>
     </NavigationProvider>
   );
+}
+
+/** The screen a person may open: the team is for admins, and a seating plan for anyone who can change it. */
+function redirected(view: ViewId, role: Role | undefined): ViewId {
+  if (view === "team" && role && role !== "admin") return "floor";
+  if (view === "plan" && role === "read") return "floor";
+  return view;
 }
 
 /** The screen and the restaurant in the title of the page, in the language picked, back to the plain name on the way out. */

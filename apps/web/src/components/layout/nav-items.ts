@@ -1,5 +1,6 @@
 import {
   CalendarDaysIcon,
+  ClipboardListIcon,
   LayoutGridIcon,
   SettingsIcon,
   UserCogIcon,
@@ -9,20 +10,27 @@ import { t, type MessageKey } from "@/i18n";
 
 export type ViewId =
   | "agenda"
+  | "plan"
   | "floor"
   | "availability"
   | "waitlist"
   | "setup"
   | "team";
 
+/** The picture of the seating plan, the same on the menu entry and on the button that opens one day's plan. */
+export const PlanIcon = ClipboardListIcon;
+
 export const NAV: {
   id: ViewId;
   labelKey: MessageKey;
   icon: typeof CalendarDaysIcon;
   adminOnly?: boolean;
+  /** Left out for someone who can only read: they cannot change a seating plan. */
+  hiddenForRead?: boolean;
 }[] = [
   { id: "floor", labelKey: "layout.nav.floor", icon: LayoutGridIcon },
   { id: "agenda", labelKey: "layout.nav.agenda", icon: CalendarDaysIcon },
+  { id: "plan", labelKey: "layout.nav.plan", icon: PlanIcon, hiddenForRead: true },
   { id: "waitlist", labelKey: "layout.nav.waitlist", icon: UsersIcon },
   { id: "setup", labelKey: "layout.nav.setup", icon: SettingsIcon },
   { id: "team", labelKey: "layout.nav.team", icon: UserCogIcon, adminOnly: true },
