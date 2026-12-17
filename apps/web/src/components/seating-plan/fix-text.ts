@@ -33,6 +33,29 @@ function timeText(first: Edit, own: boolean, { t, name, at, displayTime }: Words
   return first.tables ? t("seating.fix.timeOtherAt", { name: who, time, tables }) : t("seating.fix.timeOther", { name: who, time });
 }
 
+/** One value a way out changes: what it is, what it is now and what it becomes. */
+export interface FixChange {
+  what: string;
+  before: string;
+  after: string;
+}
+
+/** What a way out changes, party by party, as now and after: the person sees all of it before taking it. */
+export function fixChanges(way: PlanFix, { t, name, at, displayTime, byRef }: WordsContext): { name: string; changes: FixChange[] }[] {
+  return way.edits.map((edit) => {
+    const now = byRef.get(refOf(edit));
+    const changes: FixChange[] = [];
+    if (edit.time !== undefined) changes.push({ what: t("seating.change.time"), before: displayTime(now?.time ?? ""), after: displayTime(edit.time) });
+    if (edit.tables !== undefined) {
+      changes.push({ what: t("seating.change.table"), before: now?.tables.length ? at(now.tables) : t("seating.noTable"), after: at(edit.tables) });
+    }
+    if (edit.durationMinutes !== undefined) {
+      changes.push({ what: t("seating.change.stay"), before: stayText(now?.stay ?? 0, t), after: stayText(edit.durationMinutes, t) });
+    }
+    return { name: name(refOf(edit)), changes };
+  });
+}
+
 /** A way out as the thing it does, seen from the party `owner`. Anybody else it touches is named. */
 export function fixText(way: PlanFix, owner: string, context: WordsContext): string {
   const { t, name, at, byRef } = context;
