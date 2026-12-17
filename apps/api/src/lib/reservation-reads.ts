@@ -31,6 +31,7 @@ function toReservation(row: ReservationRow, timezone: string, tableIds: string[]
     reconfirmation: row.reconfirmation,
     reconfirmationRecordedAt: isoOrNull(row.reconfirmationRecordedAt),
     guestLocale: row.guestLocale,
+    createdAt: row.createdAt.toISOString(),
     tableIds,
   };
 }

@@ -33,7 +33,7 @@ import { leftToDecide, UnknownParty, withRules, type RulesInput } from "./seatin
  * not fit is always the engine's answer. Nothing here applies a plan, and no answer carries a guest's contact.
  */
 
-export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList", "setSeatingRules"] as const;
+export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList", "discardSeatingPlan", "setSeatingRules"] as const;
 export type PlanTool = (typeof PLAN_TOOLS)[number];
 export const isPlanTool = (name: string): name is PlanTool => (PLAN_TOOLS as readonly string[]).includes(name);
 
@@ -376,6 +376,20 @@ async function reportList(context: Context, input: unknown): Promise<object> {
   }
 }
 
+/** Throw away what this device keeps unsaved for a range of days of this restaurant; with no ends, for every day. */
+function discardPlan({ venueId }: Context, input: unknown): object {
+  const { dateFrom, dateTo } = input as { dateFrom?: string; dateTo?: string };
+  const store = useSeatingStore.getState();
+  const ofVenue = planKey(venueId, "");
+  // ISO dates compare as text.
+  const days = Object.keys(store.entries)
+    .filter((key) => key.startsWith(ofVenue))
+    .map((key) => key.slice(ofVenue.length))
+    .filter((day) => (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo));
+  for (const day of days) store.discard(planKey(venueId, day));
+  return { ok: true, discarded: days.sort() };
+}
+
 async function run(name: PlanTool, input: unknown, context: Context): Promise<object> {
   switch (name) {
     case "openSeatingPlan":
@@ -388,6 +402,8 @@ async function run(name: PlanTool, input: unknown, context: Context): Promise<ob
       return suggestPlan(context, input);
     case "reportGuestList":
       return reportList(context, input);
+    case "discardSeatingPlan":
+      return discardPlan(context, input);
     case "setSeatingRules":
       return setRulesPlan(context, input);
   }

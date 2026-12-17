@@ -56,6 +56,18 @@ describe("the assistant's seating plan tools", () => {
     resetApiMocks();
   });
 
+  it("throws away the unsaved changes of the days asked for, or of every day, and of no other restaurant", async () => {
+    const { call } = setup();
+    const later = shiftIso(DATE, 3);
+    const change = (plan: Parameters<typeof addParties>[0]) => addParties(plan, [{ clientId: "n1", name: "Sato", time: "19:00", partySize: 2, tables: [] }]);
+    for (const key of [KEY, planKey("v1", later), planKey("v2", DATE)]) useSeatingStore.getState().edit(key, change);
+
+    expect(await call("discardSeatingPlan", { date: undefined, dateTo: DATE })).toEqual({ ok: true, discarded: [DATE] });
+    expect(Object.keys(useSeatingStore.getState().entries).sort()).toEqual([planKey("v1", later), planKey("v2", DATE)].sort());
+    expect(await call("discardSeatingPlan", { date: undefined })).toEqual({ ok: true, discarded: [later] });
+    expect(Object.keys(useSeatingStore.getState().entries)).toEqual([planKey("v2", DATE)]);
+  });
+
   it("opens the day on screen, and not one that is over", async () => {
     window.history.replaceState(null, "", "/");
     const { call } = setup();

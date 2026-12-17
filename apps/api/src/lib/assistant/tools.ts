@@ -35,6 +35,8 @@ export interface ToolsContext {
   api: VenueApi;
   /** Today's date in the venue's time zone. */
   today: string;
+  /** The venue's time zone: the day a reservation was made is told in it. */
+  timezone?: string;
   layouts: LayoutProposals;
   /** The chat's own, so its approval policy sees the changes it worked out. */
   changes?: ReservationChanges;
@@ -45,8 +47,8 @@ export interface ToolsContext {
  * that exact call (`WRITE_TOOL_APPROVAL`). Both act through `VenueApi`, so the HTTP routes keep deciding what the
  * caller may do, what is valid, and what gets recorded.
  */
-export function assistantTools({ api, today, layouts, changes = reservationChanges({ api, today }) }: ToolsContext) {
-  const env = createToolEnv({ api, today });
+export function assistantTools({ api, today, timezone, layouts, changes = reservationChanges({ api, today }) }: ToolsContext) {
+  const env = createToolEnv({ api, today, timezone });
   return {
     ...planTools,
     openScreen,

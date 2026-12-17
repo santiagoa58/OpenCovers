@@ -19,6 +19,8 @@ const findReservationsInput = z.object({
   maxPartySize: partySize.optional(),
   tables: tables.optional().describe("Only reservations at any of these tables, by id or name"),
   withoutTable: z.boolean().optional().describe("Only reservations that have no table"),
+  madeFrom: date.optional().describe("Only reservations made (booked into the app) on or after this day, whatever day they are for"),
+  madeTo: date.optional().describe("Only reservations made on or before this day"),
 });
 
 type FindInput = z.infer<typeof findReservationsInput>;
@@ -43,6 +45,9 @@ function filtersOf(input: FindInput, statuses: readonly string[], at: string[] |
     (row) => !input.maxPartySize || row.partySize <= input.maxPartySize,
     (row) => !at || row.tables.some((table) => at.includes(table.id)),
     (row) => !input.withoutTable || row.tables.length === 0,
+    // ISO dates compare as text.
+    (row) => !input.madeFrom || (row.madeOn !== undefined && row.madeOn >= input.madeFrom),
+    (row) => !input.madeTo || (row.madeOn !== undefined && row.madeOn <= input.madeTo),
   ];
 }
 
@@ -56,7 +61,7 @@ function perDayTotals(rows: FoundRow[]) {
   return perDay;
 }
 
-async function findReservations({ api, today, tableCatalog, tableIds, hoursNow }: ToolEnv, input: FindInput) {
+async function findReservations({ api, today, timezone, tableCatalog, tableIds, hoursNow }: ToolEnv, input: FindInput) {
   const from = input.dateFrom ?? (input.name ? addDays(today, -1) : today);
   const to = lastDayOf(input.dateTo, from);
   // The search route takes an exclusive end date.
@@ -73,7 +78,7 @@ async function findReservations({ api, today, tableCatalog, tableIds, hoursNow }
   const filters = filtersOf(input, statuses, at);
   const rows: FoundRow[] = list(record(answer.data).reservations)
     .map((raw): FoundRow => {
-      const row = reservationView(raw, known);
+      const row = reservationView(raw, known, timezone);
       return row.service && !hours.has(row.service) ? { ...row, hoursRemoved: true } : row;
     })
     .filter((row) => filters.every((passes) => passes(row)));
@@ -92,7 +97,7 @@ async function findReservations({ api, today, tableCatalog, tableIds, hoursNow }
 export function findReservationsTool(env: ToolEnv) {
   return tool({
     description:
-      "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on: use that when the person names no day. When it finds nothing, search wider (other days, statuses, a looser name) before saying so. Says how many match and for how many guests, in all and per day, and lists them earliest first. Each one names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
+      "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on: use that when the person names no day. When it finds nothing, search wider (other days, statuses, a looser name) before saying so. Says how many match and for how many guests, in all and per day, and lists them earliest first. Each one says the day it was made (`madeOn`) and names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
     inputSchema: findReservationsInput,
     execute: (input) => findReservations(env, input),
   });

@@ -119,6 +119,11 @@ export const planTools = {
       forDate: date.optional().describe("The day the person asked for in their own words. Leave it out when they named none"),
     }),
   }),
+  discardSeatingPlan: tool({
+    description:
+      "Throw away the unsaved changes of the seating plans of a range of days in one call; with no days, of every day. Only when the person asks to delete, clear or start a plan over. It touches no saved reservation: those are cancelled with the reservation tools. Answers with the days whose changes were thrown away.",
+    inputSchema: z.object({ dateFrom: date.optional().describe("First day"), dateTo: date.optional().describe("Last day, inclusive") }),
+  }),
   ...seatingRulesTools,
 };
 

@@ -3,7 +3,7 @@ import { refusedBooking } from "./refused-booking";
 import type { VenueAnswer, VenueApi } from "./venue-api";
 
 /** What the tools share within one request: the venue's API, today, and the lookups they all use. */
-export function createToolEnv({ api, today }: { api: VenueApi; today: string }) {
+export function createToolEnv({ api, today, timezone }: { api: VenueApi; today: string; timezone?: string }) {
   let catalog: Promise<TableView[]> | undefined;
   const tableCatalog = () =>
     (catalog ??= api.get("/tables").then((answer) => (answer.ok ? list(record(answer.data).tables).map(tableView) : [])));
@@ -21,7 +21,7 @@ export function createToolEnv({ api, today }: { api: VenueApi; today: string }) 
 
   async function reservationAnswer(answer: VenueAnswer) {
     if (!answer.ok) return refusedBooking(answer, await tableCatalog());
-    return { ok: true as const, reservation: reservationView(answer.data, await tableCatalog()) };
+    return { ok: true as const, reservation: reservationView(answer.data, await tableCatalog(), timezone) };
   }
 
   /** The names of the opening hours the restaurant has now. A reservation keeps the name of hours that were removed. */
@@ -32,7 +32,7 @@ export function createToolEnv({ api, today }: { api: VenueApi; today: string }) 
       : { code: answer.code };
   }
 
-  return { api, today, tableCatalog, tableIds, reservationAnswer, hoursNow };
+  return { api, today, timezone, tableCatalog, tableIds, reservationAnswer, hoursNow };
 }
 
 export type ToolEnv = ReturnType<typeof createToolEnv>;

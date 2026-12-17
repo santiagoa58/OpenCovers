@@ -1,3 +1,4 @@
+import { localDateTime } from "../time";
 // What the model is shown of the venue's data (ADR-0027). Each view names its fields one by one, so a field added
 // to the HTTP API later (a contact, a consent, a guest id) stays out until someone adds it here on purpose.
 
@@ -25,6 +26,8 @@ export interface ReservationView {
   zone?: string;
   note?: string;
   durationMinutes?: number;
+  /** The day it was made, in the venue's time zone. */
+  madeOn?: string;
 }
 
 export interface WaitlistView {
@@ -69,7 +72,7 @@ export function layoutMark(raw: unknown, tables: readonly TableRef[]): { closed?
 }
 
 /** A reservation without the guest's contact, consent, guest id or anything else that identifies them beyond a name. */
-export function reservationView(raw: unknown, tables: readonly TableRef[]): ReservationView {
+export function reservationView(raw: unknown, tables: readonly TableRef[], timezone?: string): ReservationView {
   const reservation = record(raw);
   const names = new Map(tables.map((table) => [table.id, table.name]));
   return {
@@ -84,6 +87,7 @@ export function reservationView(raw: unknown, tables: readonly TableRef[]): Rese
     zone: text(reservation.zone),
     note: text(reservation.commentary),
     durationMinutes: number(reservation.durationMinutes),
+    madeOn: typeof reservation.createdAt === "string" ? localDateTime(new Date(reservation.createdAt), timezone).date : undefined,
   };
 }
 

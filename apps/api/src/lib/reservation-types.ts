@@ -114,6 +114,7 @@ export interface Reservation {
   reconfirmation: Reconfirmation;
   reconfirmationRecordedAt: string | null;
   guestLocale: string | null;
+  createdAt: string;
   tableIds: string[];
 }
 
