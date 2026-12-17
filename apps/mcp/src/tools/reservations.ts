@@ -295,6 +295,34 @@ function registerReservationCancel(server: McpServer) {
   );
 }
 
+function registerReservationDelete(server: McpServer) {
+  server.registerTool(
+    "reservation.delete",
+    {
+      title: "Delete reservation",
+      description: `Needs an admin key, a write key gets forbidden. Delete a cancelled or no-show reservation for good; any other status fails with invalid_transition. It cannot be undone. Returns the id and the version of the deleted event the feed gets.${RETRY}`,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      inputSchema: z.object({
+        venueId: z.string(),
+        id: z.string(),
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ venueId, id, idempotencyKey: key }) => {
+      try {
+        return ok(
+          await request(`/v1/venues/${venueId}/reservations/${id}`, {
+            method: "DELETE",
+            idempotencyKey: idempotencyKey(key),
+          }),
+        );
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+}
+
 function registerReservationStatus(server: McpServer) {
   server.registerTool(
     "reservation.status",
@@ -394,6 +422,7 @@ export function registerReservationTools(server: McpServer) {
   registerReservationWalkIn(server);
   registerReservationModify(server);
   registerReservationCancel(server);
+  registerReservationDelete(server);
   registerReservationStatus(server);
   registerReservationEvents(server);
   registerReservationErasure(server);

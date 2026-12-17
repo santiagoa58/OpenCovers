@@ -35,7 +35,7 @@ Each event is one `POST` with `Content-Type: application/json`:
 }
 ```
 
-`type` is one of `created`, `modified`, `cancelled`, `seated`, `attended`, `no_show`, or `erased`. An `erased` event also carries `tombstoneHash`. `id` is the feed's event id, as a string.
+`type` is one of `created`, `modified`, `cancelled`, `seated`, `attended`, `no_show`, `erased`, or `deleted`. An `erased` or `deleted` event also carries `tombstoneHash`. `deleted` means the reservation no longer exists: drop your copy, since reading it now fails with `reservation_not_found` (C91). `id` is the feed's event id, as a string.
 
 Headers:
 

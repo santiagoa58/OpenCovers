@@ -115,7 +115,7 @@ flowchart LR
         DOMAIN[Reservations · availability · erasure]
     end
     subgraph mcp["MCP server · stdio"]
-        TOOLS[18 tools]
+        TOOLS[19 tools]
     end
     subgraph widget["Booking widget · /w and /r"]
         GUEST[Book · view · change · cancel]

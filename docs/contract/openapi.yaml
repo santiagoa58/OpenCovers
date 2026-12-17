@@ -403,6 +403,42 @@ paths:
               schema: { $ref: "#/components/schemas/Reservation" }
         default:
           $ref: "#/components/responses/Error"
+    delete:
+      operationId: reservation.delete
+      summary: Delete a cancelled or no-show reservation for good
+      description: |
+        Admin only, as erasure is: deleting cannot be undone. Any other role
+        fails with `forbidden`, and nothing is deleted (C91, ADR-0037).
+
+        Only a reservation whose status is `cancelled` or `no_show` can be
+        deleted. Any other status fails with `invalid_transition` (409) and
+        changes nothing: cancel the reservation, or mark it a no-show, first.
+        A reservation of another venue, or one already deleted, fails with
+        `reservation_not_found`.
+
+        The reservation, its tables and its self-service links are removed
+        in one transaction, and the event feed gets one `deleted` event with
+        the next version and a `tombstoneHash`, the same hash an erasure or
+        a cancel writes. Earlier events of the reservation stay in the feed;
+        they hold no guest data. A read of the reservation then fails with
+        `reservation_not_found`. The guest record it was linked to is not
+        deleted: it stays under retention and erasure like any guest.
+
+        Needs an `Idempotency-Key`. A repeat with the same key answers the
+        first result and deletes nothing more. One request deletes one
+        reservation; to delete many, send one request for each.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/reservationId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      responses:
+        "200":
+          description: The deleted reservation's id and the version of its `deleted` event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedReservation" }
+        default:
+          $ref: "#/components/responses/Error"
 
   /venues/{venueId}/reservations/{reservationId}/trace:
     get:
@@ -4663,14 +4699,17 @@ components:
           description: Stable and monotonic within a venue.
         type:
           type: string
-          enum: [created, modified, cancelled, seated, attended, no_show, erased]
+          enum: [created, modified, cancelled, seated, attended, no_show, erased, deleted]
+          description: >
+            `deleted` means the reservation no longer exists (C91): drop it. A read of it then fails with
+            `reservation_not_found`.
         reservationId:
           type: string
         version:
           type: integer
         tombstoneHash:
           type: string
-          description: Present on `erased` events. A hash of the reservation id, never a personal value.
+          description: Present on `erased` and `deleted` events. A hash of the reservation id, never a personal value.
         occurredAt:
           type: string
           format: date-time
@@ -5383,6 +5422,16 @@ components:
             erasure deleted or the contact it was given, and that stay in
             place. A repeat that deletes no guest and was given no contact
             reports 0.
+
+    DeletedReservation:
+      type: object
+      required: [id, version]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          description: The version of the `deleted` event, one more than the reservation's last version.
 
     ConfirmationMode:
       type: string

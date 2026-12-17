@@ -30,7 +30,7 @@ pnpm workspace (`apps/*`, `packages/*`):
 | `apps/api` | The engine and HTTP API (`/v1`, auth under `/api`) | Node, Hono, Drizzle, PostgreSQL, Better Auth |
 | `apps/web` | Staff app (live floor plan, agenda, availability, waitlist, setup, assistant) | React, Tailwind, shadcn/ui, TanStack Query, Vercel AI SDK |
 | `apps/widget` | Guest booking widget; the API writes its page at `/w/{bookingKey}` and serves the build | React, Tailwind, Vite |
-| `apps/mcp` | MCP server, 18 tools over stdio, wraps the HTTP API | `@modelcontextprotocol/sdk` |
+| `apps/mcp` | MCP server, 19 tools over stdio, wraps the HTTP API | `@modelcontextprotocol/sdk` |
 | `docs/` | Contract (`docs/contract`), ADRs, requirements, brand kit (`docs/brand`) | Markdown, OpenAPI |
 
 The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so the widget opens at `http://localhost:5173/w/{bookingKey}` (development only; production serves it from `WIDGET_ADDRESS`). Production runs through `compose.prod.yaml` (db + api + Caddy serving the web build); see `docs/deploy.md`.

@@ -13,6 +13,7 @@ export {
 } from "./public-availability";
 export { applyChannel, PUBLIC_DEFAULT_MAX_ADVANCE_DAYS } from "./reservation-channel";
 export { claimGuest, createReservation, insertReservation, walkIn } from "./reservation-create";
+export { deleteReservation } from "./reservation-delete";
 export { isExclusionViolation, ReservationError } from "./reservation-errors";
 export { modifyReservation } from "./reservation-modify";
 export { getReservation, listByDate, listByPrincipal, searchReservations } from "./reservation-reads";
