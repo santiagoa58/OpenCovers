@@ -6,6 +6,7 @@ import { AgendaView } from "./agenda/agenda-view";
 import { AvailabilityView } from "./availability/availability-view";
 import { FloorView } from "./floor/floor-view";
 import type { ViewId } from "./layout/nav-items";
+import { PlanListView } from "./plan-list/plan-list-view";
 import { SeatingPlanView } from "./seating-plan/plan-view";
 import { SetupView } from "./setup/setup-view";
 import { TeamView } from "./team/team-view";
@@ -53,6 +54,8 @@ function Screen({ venueId, timezone, role, active, planDate }: ScreenProps) {
   switch (active) {
     case "agenda":
       return <AgendaView venueId={venueId} />;
+    case "plan":
+      return <PlanListView venueId={venueId} />;
     case "floor":
       return <FloorView venueId={venueId} timezone={timezone} />;
     case "availability":

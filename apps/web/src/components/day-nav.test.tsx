@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { setVenueTimezone, shiftIso, todayIso } from "@/lib/date";
 import { readableDate } from "@/components/ui/date-words";
 import { DayNav } from "./day-nav";
@@ -101,5 +102,31 @@ describe("TimeField as one list", () => {
     render(<TimeField label="Time" value="12:32" onChange={() => {}} />);
     expect(screen.getByRole("group", { name: "Time" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Time hour" })).toHaveValue("12");
+  });
+});
+
+describe("DayNav of a restaurant", () => {
+  afterEach(() => resetApiMocks());
+
+  it("opens a calendar that marks the days with reservations of the month, and picks one", async () => {
+    const api = mockApi({
+      "GET /v1/venues/v1/reservations/search": {
+        body: {
+          reservations: [
+            { id: "a", date: "2026-12-19", status: "booked", partySize: 2 },
+            { id: "b", date: "2026-12-21", status: "cancelled", partySize: 2 },
+          ],
+        },
+      },
+    });
+    const onChange = vi.fn();
+    renderWithApp(<DayNav date="2026-12-17" onChange={onChange} venueId="v1" />);
+    await userEvent.click(screen.getByRole("button", { name: "Date" }));
+    expect(await screen.findByRole("button", { name: "Saturday, December 19, 2026, has reservations" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Monday, December 21, 2026" })).toBeInTheDocument();
+    expect(api.calls("GET", "/v1/venues/v1/reservations/search")[0]?.path).toContain("dateStart=2026-12-01&dateEnd=2027-01-01");
+    await userEvent.click(screen.getByRole("button", { name: "Friday, December 18, 2026" }));
+    expect(onChange).toHaveBeenCalledWith("2026-12-18");
+    expect(screen.queryByRole("group", { name: "Pick a day" })).not.toBeInTheDocument();
   });
 });

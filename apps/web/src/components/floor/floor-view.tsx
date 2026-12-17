@@ -12,6 +12,7 @@ import { FloorPanes, type FloorPane } from "./floor-panes";
 import { FloorServiceList } from "./floor-service-list";
 import { LiveRoom } from "./live-room";
 import { PlanningConflictsBanner } from "./planning-conflicts-banner";
+import { useDayStart } from "./use-day-start";
 import { useFloorData, type FloorData } from "./use-floor-data";
 import { useFloorDialogs, type FloorDialogs as FloorDialogState } from "./use-floor-dialogs";
 import { useFloorMove, type FloorMove } from "./use-floor-move";
@@ -46,8 +47,9 @@ function tableTap({
 export function FloorView({ venueId, timezone }: { venueId: string; timezone?: string }) {
   const nav = useNavigation();
   const readOnly = nav?.role === "read";
-  const moment = useFloorMoment(timezone);
+  const moment = useDayStart(venueId, useFloorMoment(timezone));
   const { date, time, live } = moment;
+  const planningAnotherDay = date !== moment.today;
   const actions = useReservationActions(venueId);
   const floor = useFloorData(venueId, moment);
   const dialogs = useFloorDialogs();
@@ -79,6 +81,9 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         <UnfinishedPlanBanner venueId={venueId} date={date} />
         <PlanningConflictsBanner venueId={venueId} date={date} />
       </div>
+
+      {/* Planning another day, the busy times come first: they say which time is worth looking at. */}
+      {planningAnotherDay && <FloorPacing venueId={venueId} moment={moment} />}
 
       <FloorPanes
         pane={pane}
@@ -115,7 +120,16 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   );
 }
 
-/** Under the room: the pacing of the day, and the list of parties at the moment shown. */
+/** The busy times of the day; picking one shows the room then. */
+function FloorPacing({ venueId, moment }: { venueId: string; moment: FloorMoment }) {
+  return (
+    <div data-testid="floor-pacing" className={moment.date === moment.today ? "border-t pt-6 print:hidden" : "print:hidden"}>
+      <PacingView venueId={venueId} date={moment.date} time={moment.time} onSelectTime={moment.setTime} />
+    </div>
+  );
+}
+
+/** Under the room: the pacing of today, and the list of parties at the moment shown. */
 function FloorDayDetails({
   venueId,
   moment,
@@ -130,9 +144,7 @@ function FloorDayDetails({
   const { date, time, live } = moment;
   return (
     <>
-      <div data-testid="floor-pacing" className="border-t pt-6 print:hidden">
-        <PacingView venueId={venueId} date={date} time={time} onSelectTime={moment.setTime} />
-      </div>
+      {date === moment.today && <FloorPacing venueId={venueId} moment={moment} />}
 
       {/* Live, the guest list beside the room already says who is here and who is due. Planning another time, this
           is the full list for that moment, and each party in it opens its reservation as a table of the plan does. */}

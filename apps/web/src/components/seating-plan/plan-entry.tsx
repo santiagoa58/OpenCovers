@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ArrowRightLeftIcon, PencilLineIcon } from "lucide-react";
+import { PencilLineIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PlanIcon } from "@/components/layout/nav-items";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { countChanges } from "@/lib/seating-draft";
@@ -14,8 +15,8 @@ export function PlanSeatingButton({ date, className }: { date: string; className
   if (!usePlanning(date)) return null;
   return (
     <Button variant="outline" className={className} onClick={() => openPlan(date)}>
-      <ArrowRightLeftIcon aria-hidden="true" />
-      {t("seating.open")}
+      <PlanIcon aria-hidden="true" />
+      {t("layout.nav.plan")}
     </Button>
   );
 }

@@ -1,0 +1,43 @@
+import { defineMessages } from "../define";
+
+// The Plan screen: the days to plan, and the calendar that shows which days have reservations.
+export default defineMessages({
+  en: {
+    "plans.title": "Seating plans",
+    "plans.intro": "Pick a day to seat its parties at tables.",
+    "plans.loadWhat": "the days to plan",
+    "plans.list": "Days to plan",
+    "plans.another": "Plan another day",
+    "plans.anotherDate": "Day to plan",
+    "plans.open": "Plan this day",
+    "plans.pastDay": "A day that is over can't be planned. Pick today or a later day.",
+    "plans.reservations": { one: "{count} reservation", other: "{count} reservations" },
+    "plans.withoutTable": { one: "{count} party without a table", other: "{count} parties without a table" },
+    "plans.unsaved": { one: "{count} change not saved", other: "{count} changes not saved" },
+    "plans.empty.title": "Nothing booked ahead",
+    "plans.empty.description": "Days with reservations show up here. To plan any other day, pick it above.",
+    "plans.calendar.previous": "Previous month",
+    "plans.calendar.next": "Next month",
+    "plans.calendar.pick": "Pick a day",
+    "plans.calendar.withReservations": "{date}, has reservations",
+  },
+  es: {
+    "plans.title": "Planes de mesas",
+    "plans.intro": "Elige un día para repartir sus grupos en las mesas.",
+    "plans.loadWhat": "los días a planificar",
+    "plans.list": "Días a planificar",
+    "plans.another": "Planificar otro día",
+    "plans.anotherDate": "Día a planificar",
+    "plans.open": "Planificar este día",
+    "plans.pastDay": "Un día que ya pasó no se puede planificar. Elige hoy o un día posterior.",
+    "plans.reservations": { one: "{count} reserva", other: "{count} reservas" },
+    "plans.withoutTable": { one: "{count} grupo sin mesa", other: "{count} grupos sin mesa" },
+    "plans.unsaved": { one: "{count} cambio sin guardar", other: "{count} cambios sin guardar" },
+    "plans.empty.title": "Nada reservado por delante",
+    "plans.empty.description": "Los días con reservas aparecen aquí. Para planificar otro día, elígelo arriba.",
+    "plans.calendar.previous": "Mes anterior",
+    "plans.calendar.next": "Mes siguiente",
+    "plans.calendar.pick": "Elige un día",
+    "plans.calendar.withReservations": "{date}, tiene reservas",
+  },
+});

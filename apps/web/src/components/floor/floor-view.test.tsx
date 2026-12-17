@@ -1,9 +1,9 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FloorTable } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { longDate, todayIso } from "@/lib/date";
+import { longDate, shiftIso, todayIso } from "@/lib/date";
 import { NavigationProvider } from "@/components/layout/navigation";
 import { FloorView } from "./floor-view";
 
@@ -530,7 +530,8 @@ describe("FloorView", () => {
     window.history.replaceState(null, "", "/?view=floor&date=2026-11-20&time=16%3A45");
     setup([table()]);
     expect(await screen.findByTestId("floor-slot-16:45")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-20");
+    expect(screen.getByRole("button", { name: "Date" })).toBeInTheDocument();
+    expect(screen.getByText(/^Fri, Nov 20/)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Time shown on the floor plan" })).toHaveValue("16:45");
   });
 
@@ -598,8 +599,62 @@ describe("FloorView", () => {
     expect(params.get("date")).toBeNull();
     expect(params.get("time")).toBeNull();
     expect(params.get("view")).toBe("floor");
-    expect(screen.getByLabelText("Date")).toHaveValue(todayIso());
+    expect(screen.getByText(/^Today · /)).toBeInTheDocument();
     expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Live ·");
+  });
+
+  describe("another day", () => {
+    const TOMORROW = shiftIso(todayIso(), 1);
+    const booking = (id: string, time: string, status = "booked") => ({ id, date: TOMORROW, time, service: "Dinner", partySize: 2, status, version: 1, guest: { name: id }, tables: [] });
+    function setupDay(reservations: unknown[]) {
+      const api = mockApi({
+        [FLOOR]: { body: { tables: [table()] } },
+        [ITEMS]: { body: { items: [] } },
+        "GET /v1/venues/v1/agenda": { body: { reservations } },
+        "GET /v1/venues/v1/tables": { body: { tables: [] } },
+        "GET /v1/venues/v1/pacing": { body: { pacing: [{ service: "Dinner", slots: [{ time: "16:30", capacity: 10, covers: 2 }] }] } },
+      });
+      renderWithApp(<FloorView venueId="v1" />);
+      return api;
+    }
+
+    it("starts at the first reservation of the day, not at the clock", async () => {
+      window.history.replaceState(null, "", `/?view=floor&date=${TOMORROW}`);
+      const api = setupDay([booking("late", "21:00"), booking("cancelled", "12:00", "cancelled"), booking("early", "18:15")]);
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Time shown on the floor plan" })).toHaveValue("18:15"));
+      expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Viewing 18:15");
+      await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/floor").some((r) => r.path.includes("time=18:15"))).toBe(true));
+      expect(new URLSearchParams(window.location.search).get("time")).toBeNull();
+    });
+
+    it("keeps a time that was picked, and the clock for a day with nothing booked", async () => {
+      window.history.replaceState(null, "", `/?view=floor&date=${TOMORROW}&time=17%3A00`);
+      setupDay([booking("early", "18:15")]);
+      await screen.findByTestId("floor-slot-16:30");
+      expect(screen.getByTestId("floor-selected-time")).toHaveTextContent("Viewing 17:00");
+    });
+
+    it("drops the time picked for another day when the day changes", async () => {
+      window.history.replaceState(null, "", "/?view=floor&date=2026-11-20&time=16%3A30");
+      setupDay([]);
+      await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("date")).toBe("2026-11-21");
+      expect(params.get("time")).toBeNull();
+    });
+
+    it("shows the busy times above the room, while today's live room keeps them below", async () => {
+      window.history.replaceState(null, "", `/?view=floor&date=${TOMORROW}`);
+      setupDay([booking("early", "18:15")]);
+      const pacing = await screen.findByTestId("floor-pacing");
+      const room = screen.getByTestId("floor-room");
+      expect(pacing.compareDocumentPosition(room) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      cleanup();
+      window.history.replaceState(null, "", "/?view=floor");
+      setupDay([]);
+      const livePacing = await screen.findByTestId("floor-pacing");
+      expect(screen.getByTestId("floor-room").compareDocumentPosition(livePacing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   describe("the less frequent actions of a wide screen, which has no + bar", () => {

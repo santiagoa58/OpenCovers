@@ -3,6 +3,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   en: {
     "layout.nav.agenda": "Agenda",
+    "layout.nav.plan": "Plan",
     "layout.nav.floor": "Floor",
     "layout.nav.waitlist": "Waitlist",
     "layout.nav.setup": "Settings",
@@ -14,6 +15,7 @@ export default defineMessages({
     "layout.tab.label": "Screens",
     "layout.tab.floor": "Floor",
     "layout.tab.agenda": "Agenda",
+    "layout.tab.plan": "Plan",
     "layout.tab.waitlist": "Waitlist",
     "layout.tab.more": "More",
     "layout.tab.add": "Add a reservation or a walk-in",
@@ -62,6 +64,7 @@ export default defineMessages({
   },
   es: {
     "layout.nav.agenda": "Agenda",
+    "layout.nav.plan": "Plan",
     "layout.nav.floor": "Sala",
     "layout.nav.waitlist": "Lista de espera",
     "layout.nav.setup": "Ajustes",
@@ -73,6 +76,7 @@ export default defineMessages({
     "layout.tab.label": "Pantallas",
     "layout.tab.floor": "Sala",
     "layout.tab.agenda": "Agenda",
+    "layout.tab.plan": "Plan",
     "layout.tab.waitlist": "Espera",
     "layout.tab.more": "Más",
     "layout.tab.add": "Añadir una reserva o un cliente sin reserva",

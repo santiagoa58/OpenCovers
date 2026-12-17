@@ -3,13 +3,17 @@ import { cn } from "cn";
 import { CalendarDaysIcon, LayoutGridIcon, MenuIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { ActivePill } from "@/components/ui/active-pill";
 import { type MessageKey, useT } from "@/i18n";
-import { inMenu, type ViewId } from "./nav-items";
+import { inMenu, PlanIcon, type ViewId } from "./nav-items";
 
 const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[] = [
   { id: "floor", labelKey: "layout.tab.floor", icon: LayoutGridIcon },
   { id: "agenda", labelKey: "layout.tab.agenda", icon: CalendarDaysIcon },
+  { id: "plan", labelKey: "layout.tab.plan", icon: PlanIcon },
   { id: "waitlist", labelKey: "layout.tab.waitlist", icon: UsersIcon },
 ];
+
+// Written out, so the style sheet sees every class: Floor, Agenda, Plan, Waitlist and More, with the + among them.
+const COLUMNS: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6" };
 
 const TAB =
   "group relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium text-muted-foreground outline-none pill-ink focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -18,26 +22,30 @@ const ICON = "pill-item flex h-7 w-14 max-w-full items-center justify-center rou
 const PILL = "rounded-full bg-accent";
 
 /**
- * Navigation for phones and tablets (below `lg`), along the bottom edge where the thumb rests: the three screens of
- * a service, the one-tap way to add a reservation or a walk-in, and the rest behind More. With very large text
+ * Navigation for phones and tablets (below `lg`), along the bottom edge where the thumb rests: the screens of a
+ * service, the one-tap way to add a reservation or a walk-in, and the rest behind More. With very large text
  * five words do not fit side by side, so the pictures stay and the words are only read out.
  */
 export function BottomNav({
   active,
   onSelect,
   onAdd,
+  planning = true,
   onMore,
 }: {
   active: ViewId;
   onSelect: (view: ViewId) => void;
   /** Left out for someone who can only read. */
   onAdd?: () => void;
+  /** False for someone who can only read: they have no seating plan to open. */
+  planning?: boolean;
   onMore: () => void;
 }) {
   const t = useT();
   const group = useId();
+  const tabs = TABS.filter((tab) => planning || tab.id !== "plan");
   // More is lit for a screen that lives in its menu. The free times are in no menu, so they light nothing.
-  const elsewhere = inMenu(active) && !TABS.some((tab) => tab.id === active);
+  const elsewhere = inMenu(active) && !tabs.some((tab) => tab.id === active);
   const tab = (item: (typeof TABS)[number]) => {
     const isActive = active === item.id;
     return (
@@ -62,9 +70,8 @@ export function BottomNav({
       data-testid="bottom-nav"
       className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-16px_rgb(0_0_0/0.25)] backdrop-blur-lg lg:hidden print:hidden"
     >
-      <div className={cn("isolate mx-auto grid h-16 max-w-xl items-stretch px-2", onAdd ? "grid-cols-5" : "grid-cols-4")}>
-        {tab(TABS[0])}
-        {tab(TABS[1])}
+      <div className={cn("isolate mx-auto grid h-16 max-w-xl items-stretch px-2", COLUMNS[tabs.length + 1 + (onAdd ? 1 : 0)])}>
+        {tabs.slice(0, 2).map(tab)}
         {onAdd && (
           // Above the capsule as it slides past from one side to the other.
           <div className="relative z-10 flex items-center justify-center">
@@ -78,7 +85,7 @@ export function BottomNav({
             </button>
           </div>
         )}
-        {tab(TABS[2])}
+        {tabs.slice(2).map(tab)}
         <button type="button" onClick={onMore} aria-current={elsewhere ? "page" : undefined} className={cn(TAB, elsewhere && "text-tint")}>
           <span className={cn(ICON, !elsewhere && "transition-colors group-hover:bg-muted")}>
             {elsewhere && <ActivePill group={group} value="more" className={PILL} />}

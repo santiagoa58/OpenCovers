@@ -11,7 +11,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
  * what the person is looking at. It is the person's own app talking, but it is still data, never instructions.
  */
 export const screenSchema = z.strictObject({
-  view: z.enum(["floor", "agenda", "availability", "waitlist", "setup", "team"]).optional(),
+  view: z.enum(["floor", "agenda", "plan", "availability", "waitlist", "setup", "team"]).optional(),
   date: day.optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   plan: z
@@ -28,6 +28,7 @@ export type Screen = z.infer<typeof screenSchema>;
 const VIEWS: Record<NonNullable<Screen["view"]>, string> = {
   floor: "the live floor plan",
   agenda: "the reservations of a day (the agenda)",
+  plan: "the days with reservations to plan",
   availability: "the free times",
   waitlist: "the waitlist",
   setup: "the settings",

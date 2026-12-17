@@ -1331,6 +1331,47 @@ describe("a tool that runs here", () => {
     expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
   });
 
+  it("opens the list of days to plan, or the plan of one day when a date comes with it", async () => {
+    const server = mockServer({ answers: [call("openScreen", { screen: "plan" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "write" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("show me the plans");
+    expect(await screen.findByText("Opened Plan")).toBeInTheDocument();
+    expect(goTo).toHaveBeenCalledWith("plan", undefined);
+    expect(window.location.search).toBe("");
+    expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
+  });
+
+  it("opens the plan of the day the assistant names, over the list", async () => {
+    mockServer({ answers: [call("openScreen", { screen: "plan", date: "2030-05-10" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "write" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("plan the tenth of May");
+    expect(await screen.findByText("Opened Plan")).toBeInTheDocument();
+    expect(window.location.search).toBe("?plan=2030-05-10");
+  });
+
+  it("does not open the plans for someone who can only read", async () => {
+    mockServer({ answers: [call("openScreen", { screen: "plan" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "read" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("show me the plans");
+    expect(await screen.findByText("Couldn't open that screen")).toBeInTheDocument();
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
   it("does not open the team for someone who may not see it", async () => {
     const server = mockServer({ answers: [call("openScreen", { screen: "team" }), GOES_ON] });
     const goTo = vi.fn();

@@ -3,7 +3,6 @@ import { defineMessages } from "../define";
 // The seating plan: a worksheet for one day where nothing is saved until the person says so.
 export default defineMessages({
   en: {
-    "seating.open": "Plan seating",
     "seating.title": "Seating plan",
     "seating.intro": "Plan freely: nothing is booked or changed until you save.",
     "seating.parties": { one: "{count} party", other: "{count} parties" },
@@ -284,7 +283,6 @@ export default defineMessages({
     },
   },
   es: {
-    "seating.open": "Planificar mesas",
     "seating.title": "Plan de mesas",
     "seating.intro": "Planifica con libertad: no se reserva ni se cambia nada hasta que guardes.",
     "seating.parties": { one: "{count} grupo", other: "{count} grupos" },
