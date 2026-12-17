@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PinIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { Seats } from "@/components/form-parts";
@@ -35,6 +35,29 @@ type BlockProps = {
 
 const percent = (share: number) => `${share * 100}%`;
 
+/**
+ * A block put at another place glides there. Only its transform moves, so the browser does not lay the line out
+ * again on each frame: it starts where it was, as an offset, and the offset eases away.
+ */
+function useSettle(carried: boolean | undefined) {
+  const block = useRef<HTMLButtonElement>(null);
+  const was = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const node = block.current;
+    if (!node) return;
+    const before = was.current;
+    was.current = node.offsetLeft;
+    const still = before === null || before === node.offsetLeft;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (still || calm || carried || typeof node.animate !== "function") return;
+    node.animate(
+      [{ transform: `translateX(${before - node.offsetLeft}px)` }, { transform: "translateX(0)" }],
+      { duration: 200, easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
+    );
+  });
+  return block;
+}
+
 /** One party at one table: a button as long as its visit, which picks the party out and can be dragged to another table. */
 function TimelineBlock({ block, lineId, span, mark, selected, words, disabled, dragging, onPick }: BlockProps) {
   const t = useT();
@@ -44,8 +67,10 @@ function TimelineBlock({ block, lineId, span, mark, selected, words, disabled, d
   const problem = mark === "conflict";
   const edited = !row.stored || row.changed.length > 0;
   const carried = drag?.active && drag.row.ref === row.ref && drag.from === lineId;
+  const settle = useSettle(carried);
   return (
     <button
+      ref={settle}
       type="button"
       disabled={disabled}
       data-plan-party={row.ref}
@@ -69,12 +94,12 @@ function TimelineBlock({ block, lineId, span, mark, selected, words, disabled, d
         to: displayTime(clockOf(to)),
       })}
       className={cn(
-        "absolute flex items-center gap-1.5 overflow-hidden rounded-lg border px-2 text-left text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [-webkit-touch-callout:none]",
+        "absolute flex items-center gap-1.5 overflow-hidden rounded-lg border px-2 text-left text-sm outline-none select-none hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50 [-webkit-touch-callout:none]",
         blockTone(mark, edited),
         selected && "z-[6] ring-[3px] ring-tint ring-offset-1 ring-offset-card",
         carried
           ? "pointer-events-none z-30 cursor-grabbing opacity-90 shadow-lg"
-          : "cursor-grab transition-[left] duration-base ease-move motion-reduce:transition-none",
+          : "cursor-grab",
       )}
       style={{
         left: `calc(${percent(shareOf(from, span.first, span.last))} + 1px)`,
