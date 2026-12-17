@@ -127,6 +127,14 @@ describe("the general tools", () => {
     expect(await queue()).toHaveLength(1);
   });
 
+  it("change: answers with the values it replaced, so reversing it has something exact to put back", async () => {
+    const v = await layoutVenue();
+    const admin = await v.staff("admin", "Owner");
+    const { messages } = await proposes(admin, v.id, { method: "PUT", path: "/online-booking", body: { maxPartySize: 10 } });
+    const part = await decided(admin, v.id, messages, true);
+    expect(part?.output).toMatchObject({ ok: true, before: { maxPartySize: 8 } });
+  });
+
   it("change: an admin-only route answers forbidden to a member who is not an admin", async () => {
     const v = await layoutVenue();
     const ana = await v.staff("write", "Ana");

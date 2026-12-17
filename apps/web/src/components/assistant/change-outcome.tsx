@@ -1,4 +1,4 @@
-import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, HourglassIcon, LoaderCircleIcon, Undo2Icon } from "lucide-react";
+import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, HourglassIcon, LoaderCircleIcon, MessageSquareReplyIcon, Undo2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLayouts } from "@/hooks/use-layouts";
 import { useTables } from "@/hooks/use-tables";
@@ -6,7 +6,7 @@ import { useT, type Translate } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
 import { ChangeRecord } from "./change-record";
 import { afterwardsOf, refusalOf, summaryOf, whoOf } from "./change-words";
-import { canUndo, changePhase, changeTitle, isLayout, type ToolCall } from "./changes";
+import { canUndo, changePhase, changeTitle, isLayout, text, type ToolCall } from "./changes";
 import { layoutOutcome, type LayoutOutcome } from "./layout-changes";
 import { FindTables } from "./layout-details";
 import { useAssistantSession } from "./session";
@@ -70,6 +70,27 @@ function UndoButton({ undoing, onUndo }: { undoing: boolean; onUndo: () => void 
   );
 }
 
+/**
+ * The way back of a change made through the general tool: the app holds no exact reverse of it, so the person asks the
+ * assistant for one, and it comes back as a change to apply like any other. Worded apart from Undo, which acts at once.
+ */
+function AskToReverse({ call }: { call: ToolCall }) {
+  const t = useT();
+  const { ask, working, undecided } = useAssistantSession();
+  return (
+    <Button variant="outline" size="sm" disabled={working || undecided > 0} onClick={() => ask(t("assistant.reverse.request", { summary: text(call.input.summary) ?? "" }))}>
+      <MessageSquareReplyIcon aria-hidden="true" />
+      {t("assistant.reverse")}
+    </Button>
+  );
+}
+
+/** What can be done about a change that is in place. */
+function wayBack(call: ToolCall, undoable: boolean, undoing: boolean, undo: () => void) {
+  if (call.name === "changeApp") return <AskToReverse call={call} />;
+  return undoable ? <UndoButton undoing={undoing} onUndo={undo} /> : undefined;
+}
+
 /** The layouts as the last change left them: only the last change can be taken back, and only it says who needs a table now. */
 function useLatestLayout(layout: LayoutOutcome | null) {
   const { venueId } = useAssistantSession();
@@ -105,7 +126,7 @@ function Applied({ call, who, undone }: { call: ToolCall; who: string | undefine
         who={who}
         note={undoError ?? afterwardsOf(call, t)}
         alert={Boolean(undoError)}
-        action={undoable ? <UndoButton undoing={undoing} onUndo={() => void undo()} /> : undefined}
+        action={wayBack(call, Boolean(undoable), undoing, () => void undo())}
       />
       {latest.needTable.length > 0 && <FindTables days={latest.needTable} />}
     </div>

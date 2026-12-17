@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from "react";
+import { Prose } from "./prose";
+import type { ReactNode } from "react";
 import type { FileUIPart, UIMessage } from "ai";
 import { CheckIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
@@ -84,24 +85,6 @@ function SentFile({ name: given, mediaType, url }: { name?: string; mediaType: s
   );
 }
 
-/** The assistant's words. It is told to write plain text; bold is the one mark models add anyway, so it is honoured. */
-function Prose({ text: value }: { text: string }) {
-  return (
-    <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-      {value.split(/(\*\*[^*\n]+\*\*)/g).map((piece, index) => {
-        const key = `${index}-${piece.length}`;
-        return piece.startsWith("**") && piece.endsWith("**") && piece.length > 4 ? (
-          <strong key={key} className="font-semibold">
-            {piece.slice(2, -2)}
-          </strong>
-        ) : (
-          <Fragment key={key}>{piece}</Fragment>
-        );
-      })}
-    </p>
-  );
-}
-
 /** The mark of a lookup: it is running, it failed, or it is done. */
 function lookupIcon(failed: boolean, running: boolean) {
   if (failed) return TriangleAlertIcon;
@@ -119,7 +102,7 @@ function Lookup({ call, live }: { call: ToolCall; live: boolean }) {
   const Icon = lookupIcon(failed, running);
 
   return (
-    <li className="flex items-center gap-2 text-xs text-muted-foreground">
+    <li className="flex items-center gap-2 text-xs text-muted-foreground group-[]/fresh:animate-fade">
       <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", running && "animate-spin", failed && "text-warning")} />
       <span className="min-w-0 truncate">{lookupWords(call, failed, today, t)}</span>
     </li>
@@ -169,5 +152,5 @@ export function Message({ message, live, fresh = false, plans = [] }: { message:
   // The plans this answer worked on stay in the chat with the way back to them.
   if (!live) for (const date of plans) blocks.push(<PlanCard key={`plan-${date}`} date={date} />);
 
-  return blocks.length > 0 ? <div className={cn("space-y-2.5", fresh && "animate-enter")}>{blocks}</div> : null;
+  return blocks.length > 0 ? <div className={cn("space-y-2.5", fresh && "group/fresh animate-enter")}>{blocks}</div> : null;
 }

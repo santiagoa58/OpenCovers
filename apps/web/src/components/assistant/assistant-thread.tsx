@@ -97,7 +97,6 @@ export function AssistantThread({
 
   return (
     <>
-      {controls}
       <div className="relative min-h-0 flex-1">
         <div ref={end.scroller} onScroll={end.onScroll} className="h-full overflow-y-auto overscroll-contain">
           <div ref={end.content} className="flex min-h-full flex-col gap-4 px-4 py-4">
@@ -137,7 +136,7 @@ export function AssistantThread({
         {spokenOf(working, messages, t)}
       </p>
       {waiting.length > 0 && <WaitingBar waiting={waiting} working={working} onReview={end.showFirstPending} />}
-      <AssistantComposer working={working} blocked={outbox !== null}
+      <AssistantComposer working={working} blocked={outbox !== null} controls={controls}
         draft={draft} maxBytes={maxBytes} documents={documents} onSend={send} onStop={onStop} />
     </>
   );

@@ -1143,19 +1143,19 @@ const OPEN_ONLINE = {
 };
 
 describe("a change made through the app's general tool", () => {
-  it("shows the assistant's sentence and exactly what will be saved, and offers no Undo", async () => {
-    const server = mockServer({ role: "admin", answers: [proposal("changeApp", OPEN_ONLINE), applied({ ok: true, data: { enabled: true } })] });
+  it("shows the assistant's sentence and exactly what will be saved, and its way back is asking the assistant", async () => {
+    const server = mockServer({ role: "admin", answers: [proposal("changeApp", OPEN_ONLINE), applied({ ok: true, data: { enabled: true } }), [{ type: "start", messageId: "m2" }, { type: "start-step" }, { type: "text-start", id: "t2" }, { type: "text-delta", id: "t2", delta: "Here is the reverse." }, { type: "text-end", id: "t2" }, { type: "finish-step" }, { type: "finish", finishReason: "stop" }]] });
     renderWithApp(<AssistantDock />);
     const user = await ask("open online booking on weekends");
 
     const card = await screen.findByRole("region", { name: "Change in the app" });
     expect(within(card).getByText("Turn online booking on for Fridays and Saturdays.")).toBeInTheDocument();
-    expect(within(card).getByText("Where").parentElement).toHaveTextContent("online-booking");
-    expect(within(card).getByText("enabled").parentElement).toHaveTextContent("Yes");
-    expect(within(card).getByText("weekdays").parentElement).toHaveTextContent("5, 6");
-    expect(within(card).getByText("theme › font").parentElement).toHaveTextContent("serif");
-    expect(within(card).getByText("privacyNoticeUrl").parentElement).toHaveTextContent("None");
-    expect(within(card).getByText("This change can't be undone from here.")).toBeInTheDocument();
+    expect(within(card).getByText("Where").parentElement).toHaveTextContent("Online booking");
+    expect(within(card).getByText("Enabled").parentElement).toHaveTextContent("Yes");
+    expect(within(card).getByText("Weekdays").parentElement).toHaveTextContent("5, 6");
+    expect(within(card).getByText("Theme › font").parentElement).toHaveTextContent("serif");
+    expect(within(card).getByText("Privacy notice url").parentElement).toHaveTextContent("None");
+    expect(within(card).getByText("No one-tap Undo here. Afterwards you can ask the assistant to reverse it.")).toBeInTheDocument();
     // Nothing is sent before the person decides.
     expect(server.sent.filter((request) => request.method === "PUT")).toHaveLength(0);
     await user.click(within(card).getByRole("button", { name: "Apply" }));
@@ -1165,6 +1165,10 @@ describe("a change made through the app's general tool", () => {
     expect(await screen.findByText("Applied")).toBeInTheDocument();
     expect(screen.getByText("Turn online booking on for Fridays and Saturdays.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    // The way back is a request to the assistant, said in the person's name.
+    await user.click(screen.getByRole("button", { name: "Ask to reverse" }));
+    await waitFor(() => expect(server.chats()).toHaveLength(3));
+    expect(JSON.stringify(server.chats()[2])).toContain("Reverse this change: “Turn online booking on for Fridays and Saturdays.”");
   });
 
   it("is dismissed without anything sent", async () => {
@@ -1196,7 +1200,7 @@ describe("a change made through the app's general tool", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "unblock her{Enter}");
     const card = await screen.findByRole("region", { name: "Remove something in the app" });
-    expect(within(card).getByText("Where").parentElement).toHaveTextContent("blocklist › b1");
+    expect(within(card).getByText("Where").parentElement).toHaveTextContent("Blocklist › b1");
     await user.click(within(card).getByRole("button", { name: "Apply" }));
     expect(await screen.findByText("You don't have permission to do this. Ask an admin.")).toBeInTheDocument();
   });

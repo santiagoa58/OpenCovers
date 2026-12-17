@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUpIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,9 @@ export function AttachmentIcon({ mediaType, className }: { mediaType: string; cl
   return <Icon aria-hidden="true" className={cn("size-4 shrink-0", className)} />;
 }
 
-export function AssistantComposer({ working, blocked, draft, maxBytes, documents, onSend, onStop }: {
+export function AssistantComposer({ working, blocked, draft, maxBytes, documents, controls, onSend, onStop }: {
+  /** What sits in the box beside the attach button: the choice of the model. */
+  controls?: ReactNode;
   working: boolean;
   blocked: boolean;
   draft: AssistantDraft;
@@ -90,7 +92,8 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, documents
             className="size-11" disabled={!maxBytes || draft.reading} onClick={() => fileInput.current?.click()}>
             <PaperclipIcon />
           </Button>
-          <p id="assistant-input-hint" className="min-w-0 flex-1 text-xs text-muted-foreground max-sm:sr-only">
+          <div className="flex min-w-0 flex-1">{controls}</div>
+          <p id="assistant-input-hint" className="sr-only">
             {t("assistant.input.hint")}
           </p>
           {working ? (

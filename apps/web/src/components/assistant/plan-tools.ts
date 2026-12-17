@@ -45,7 +45,7 @@ interface PartyFields {
 }
 interface EditInput {
   date: string;
-  add?: ({ name: string; guests: number; time: string; note?: string } & PartyFields)[];
+  add?: ({ name: string; guests: number; time: string; note?: string; another?: boolean } & PartyFields)[];
   change?: ({ partyId: string; time?: string; guests?: number } & PartyFields)[];
   remove?: string[];
 }
@@ -252,8 +252,33 @@ function edited(plan: Plan, input: EditInput, day: Day): Plan {
     const row = rowOf(change.partyId);
     next = patchParty(next, row, partyPatch(change, row, day));
   }
-  const added = (input.add ?? []).map((party) => newParty(party, day));
+  const added = notThereYet(input.add ?? [], day.rowsOf(next)).map((party) => newParty(party, day));
   return added.length ? addParties(next, added) : next;
+}
+
+type Asked = NonNullable<EditInput["add"]>[number];
+const plain = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+const sameAs = (asked: Asked) => (row: { name: string; time: string; partySize: number }) =>
+  plain(asked.name) !== "" && plain(row.name) === plain(asked.name) && row.time === asked.time && row.partySize === asked.guests;
+
+/**
+ * The parties asked for that the day does not hold yet, so asking for the same parties again adds none twice. One the
+ * day already has, by name, time and guests, is added only when the call says it is another party (`another`).
+ */
+function notThereYet(asked: Asked[], rows: PlanRow[]): Asked[] {
+  const present = rows.filter((row) => row.elsewhere !== "gone");
+  const kept: Asked[] = [];
+  for (const party of asked) {
+    const there = present.some(sameAs(party)) || kept.some((one) => sameAs(party)({ name: one.name, time: one.time, partySize: one.guests }));
+    if (party.another || !there) kept.push(party);
+  }
+  return kept;
+}
+
+/** The names of the parties a call asked to add that were on the day already, and so were left as they are. */
+function leftOut(input: EditInput, before: PlanRow[]): string[] {
+  const kept = new Set(notThereYet(input.add ?? [], before));
+  return (input.add ?? []).filter((party) => !kept.has(party)).map((party) => party.name);
 }
 
 function openable(date: string) {
@@ -285,9 +310,11 @@ async function editPlan(context: Context, input: unknown): Promise<object> {
   const { venueId } = context;
   const date = planned(input);
   const day = await dayOf(context, date);
-  unlocked(venueId, date);
+  const asked = unlocked(venueId, date);
+  const already = leftOut(input as EditInput, day.rowsOf(asked.plan));
   useSeatingStore.getState().edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
-  return stateOf(context, date, day, false);
+  const state = await stateOf(context, date, day, false);
+  return already.length > 0 ? { ...state, alreadyOnTheDayAndNotAddedAgain: already } : state;
 }
 
 async function suggestPlan(context: Context, input: unknown, step?: string): Promise<object> {

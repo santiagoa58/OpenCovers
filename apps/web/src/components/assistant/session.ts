@@ -27,6 +27,8 @@ export interface AssistantSession {
   reportReady: (callId: string, ready: boolean) => void;
   /** The change is taken back: all of it, or only the reservations named. */
   markUndone: (callId: string, only?: string[]) => void;
+  /** Say something to the assistant for the person, as if they had written it. */
+  ask: (text: string) => void;
   /** Send the conversation again, for an approved change whose request did not finish. */
   retry: () => void;
   /** A request is on its way or an answer is arriving. */

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useArrival } from "@/components/ui/use-arrival";
 import { useVenues } from "@/hooks/use-venues";
@@ -61,9 +61,12 @@ function Conversation({ venue, chatId }: { venue: Venue; chatId: string }) {
   const { send, outbox, retry } = useSending(chat, { idle, pending, holdsAny: () => holding.current.size > 0, letGo, latest });
 
   const today = venueNow(venue.timezone).date;
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const ask = useCallback((text: string) => sendRef.current({ text, files: [] }), []);
   const session = useMemo<AssistantSession>(
-    () => ({ venueId, role: venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, retry, working, undecided }),
-    [venueId, venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, retry, working, undecided],
+    () => ({ venueId, role: venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, ask, retry, working, undecided }),
+    [venueId, venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, ask, retry, working, undecided],
   );
 
   return (
@@ -109,9 +112,7 @@ function ModelControls({
   const arrival = useArrival(catalog.isPending);
   if (catalog.isPending) {
     return (
-      <div className="border-b px-3 py-2">
-        <Skeleton className="h-10 sm:h-8" />
-      </div>
+      <Skeleton className="h-9 w-32 rounded-full" />
     );
   }
   return (
