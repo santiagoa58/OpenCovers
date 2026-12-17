@@ -48,9 +48,12 @@ export function ReviewDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{t("seating.review.title", { count: changed.length, date: longDate(date) })}</DialogTitle>
+          <DialogTitle className="pr-6">
+            {created > 0
+              ? t("seating.review.bookTitle", { count: created, date: longDate(date) })
+              : t("seating.review.title", { count: changed.length, date: longDate(date) })}
+          </DialogTitle>
         </DialogHeader>
-        {created > 0 && <p className="text-sm text-muted-foreground">{t("seating.review.books", { count: created, date: longDate(date) })}</p>}
         <dl className="divide-y rounded-xl border text-sm">
           {groups.map(({ key, rows }) => (
             <div key={key} className="px-3.5 py-2.5">
@@ -74,7 +77,7 @@ export function ReviewDialog({
             {t("seating.review.back")}
           </Button>
           <Button type="button" pending={!fresh} pendingLabel={t("seating.checking")} disabled={problemCount > 0} onClick={onApply}>
-            {t("seating.review")}
+            {created > 0 ? t("seating.book", { count: created }) : t("seating.review")}
           </Button>
         </DialogFooter>
       </DialogContent>

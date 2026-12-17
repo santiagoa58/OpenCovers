@@ -6,6 +6,7 @@ import { shiftIso, todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
 import { planKey, useSeatingStore } from "@/stores/seating-store";
 import { SeatingPlanView } from "./plan-view";
+import { SavedPlanDialog } from "./saved-plan-dialog";
 
 const DATE = shiftIso(todayIso(), 1);
 const KEY = planKey("v1", DATE);
@@ -67,7 +68,12 @@ function setup({
     "GET /v1/venues/v1/assistant/models": assistant,
     "POST /v1/venues/v1/assistant/guest-list": list,
   });
-  renderWithApp(<SeatingPlanView venueId="v1" date={DATE} />);
+  renderWithApp(
+    <>
+      <SeatingPlanView venueId="v1" date={DATE} />
+      <SavedPlanDialog />
+    </>,
+  );
   return { api, user: userEvent.setup() };
 }
 
@@ -216,7 +222,14 @@ describe("SeatingPlanView", () => {
     expect(review.getByText("1 table change")).toBeInTheDocument();
     expect(review.getByText("No emails will be sent.")).toBeInTheDocument();
     await user.click(review.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText(/^Saved\. This is /)).toBeInTheDocument();
+    // What was done stays on screen until it is closed, with the way to the day's reservations.
+    const saved = within(await screen.findByRole("dialog", { name: /^1 change saved for / }));
+    expect(saved.getByText("No emails were sent.")).toBeInTheDocument();
+    expect(saved.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    await user.click(saved.getByRole("button", { name: "See the reservations" }));
+    expect(window.location.search).toContain("view=agenda");
+    expect(window.location.search).toContain(`date=${DATE}`);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.calls("POST", "/v1/venues/v1/seating-plan")[0]?.body).toMatchObject({
       date: DATE,
       changes: [{ id: "lee", expectedVersion: 1, tables: ["T3"] }],
@@ -262,7 +275,7 @@ describe("SeatingPlanView", () => {
     window.history.replaceState(null, "", "/?plan=2031-01-01");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText(/^Saved\. This is /)).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /^1 change saved for / })).toBeInTheDocument();
     expect(window.location.search).toBe("?plan=2031-01-01");
   });
 
@@ -309,7 +322,7 @@ describe("SeatingPlanView", () => {
     await waitFor(() => expect(status()).toHaveTextContent("May not be saved"));
     expect(screen.getByRole("button", { name: "Add party" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Check again" }));
-    expect(await screen.findByText(/^Saved\. This is /)).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /^1 change saved for / })).toBeInTheDocument();
     const [first, second] = api.calls("POST", "/v1/venues/v1/seating-plan");
     expect(second?.body).toEqual(first?.body);
     expect(second?.headers["Idempotency-Key"]).toBe(first?.headers["Idempotency-Key"]);

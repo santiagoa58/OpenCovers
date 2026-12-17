@@ -4,7 +4,7 @@ import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { t } from "@/i18n";
 import { api, ApiError, type PlanApply, type Reservation, type SeatFirst } from "@/lib/api";
-import { longDate, shiftIso } from "@/lib/date";
+import { shiftIso } from "@/lib/date";
 import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, type Plan, type PlanRow } from "@/lib/seating-draft";
 import { toast } from "@/lib/toast";
 import { errorMessage, isApiError } from "@/lib/error-message";
@@ -148,6 +148,12 @@ export async function undoPlan(queryClient: QueryClient, venueId: string, body: 
 /** The engine answered, and the answer is no. Anything else leaves open whether the plan was applied. */
 const refused = (error: unknown) => error instanceof ApiError && [400, 404, 409, 422].includes(error.status);
 
+/** How many reservations a plan that was saved made and changed, and how many of them wait for a table. */
+function countsOf(body: PlanApply) {
+  const without = [...body.create, ...body.changes].filter((party) => party.tables?.length === 0).length;
+  return { booked: body.create.length, changed: body.changes.length, without };
+}
+
 /** Make the plan real. The worksheet closes when the engine has taken it, and stays as it is when it has not. */
 export function useApplyPlan(venueId: string, date: string, state: PlanState) {
   const queryClient = useQueryClient();
@@ -155,7 +161,7 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
   const [failure, setFailure] = useState<unknown>(null);
   // The day as it was when the plan was sent: what Undo goes back to. A plan sent before a reload has none.
   const before = useRef<PlanRow[] | null>(null);
-  const { setSent, discard, askUndo } = useSeatingStore.getState();
+  const { setSent, discard, showSaved } = useSeatingStore.getState();
 
   async function send(sent: SentPlan) {
     setSending(true);
@@ -170,17 +176,7 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
       };
       discard(state.key);
       void queryClient.invalidateQueries();
-      toast.success(
-        t("seating.applied", { date: longDate(date) }),
-        undo
-          ? {
-              action: {
-                label: t("common.undo"),
-                onClick: () => (undo.emails.length ? askUndo(undo) : void undoPlan(queryClient, venueId, undo.body)),
-              },
-            }
-          : undefined,
-      );
+      showSaved({ date, ...countsOf(sent.body), emails: undo ? undo.emails.length : null, undo });
       // Unless another day was opened meanwhile, the screen behind shows the day that was saved.
       if (readUrlParam("plan") === date) setUrlParams({ plan: null, date });
     } catch (error) {

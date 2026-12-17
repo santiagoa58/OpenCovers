@@ -60,6 +60,19 @@ export interface PendingUndo {
   emails: string[];
 }
 
+/** What saving a plan did, told until the person closes it. It outlives the worksheet, which has closed. */
+export interface SavedPlan {
+  date: string;
+  /** New reservations made, and reservations that were changed. */
+  booked: number;
+  changed: number;
+  /** Of those, the parties that wait for a table. */
+  without: number;
+  /** Guests written to. Null when the plan was sent before a reload, so it is not known. */
+  emails: number | null;
+  undo: PendingUndo | null;
+}
+
 /** A list the assistant read, waiting for a person to check it. Kept in memory only: it is gone with the page. */
 export interface ReadList {
   /** The plan it is for (`planKey`). */
@@ -84,6 +97,8 @@ interface SeatingState {
   unsaved: boolean;
   undoing: PendingUndo | null;
   askUndo: (undo: PendingUndo | null) => void;
+  saved: SavedPlan | null;
+  showSaved: (saved: SavedPlan | null) => void;
   list: ReadList | null;
   showList: (list: ReadList | null) => void;
   /** One undoable step. */
@@ -210,6 +225,8 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     unsaved: false,
     undoing: null,
     askUndo: (undoing) => set({ undoing }),
+    saved: null,
+    showSaved: (saved) => set({ saved }),
     list: null,
     showList: (list) => {
       // A list that leaves the screen without being added is one the person closed.
@@ -234,7 +251,7 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     },
     forget: () => {
       for (const key of storedKeys()) remove(key);
-      set({ entries: {}, unsaved: false, undoing: null, list: null });
+      set({ entries: {}, unsaved: false, undoing: null, saved: null, list: null });
     },
   };
 });

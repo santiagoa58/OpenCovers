@@ -65,6 +65,8 @@ function History({ screen }: { screen: PlanScreen }) {
 function SaveButtons({ screen }: { screen: PlanScreen }) {
   const t = useT();
   const { state, applying, view, locked, toSettle, left, showNext } = screen;
+  // New parties are reservations to be made: the button says so, with how many.
+  const created = state.changed.filter((row) => !row.stored).length;
   if (locked) {
     return (
       <Button pending={applying.sending} pendingLabel={t("seating.applying")} onClick={() => void applying.again()}>
@@ -86,7 +88,7 @@ function SaveButtons({ screen }: { screen: PlanScreen }) {
           view.setDialog("review");
         }}
       >
-        {t("seating.review")}
+        {created > 0 ? t("seating.book", { count: created }) : t("seating.review")}
       </Button>
     </>
   );

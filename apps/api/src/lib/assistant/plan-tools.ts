@@ -57,7 +57,7 @@ export type GuestList = z.infer<typeof guestListSchema>;
 export const planTools = {
   openSeatingPlan: tool({
     description:
-      "Open the seating plan of one day on the person's screen: a worksheet where parties can be moved and added freely and nothing is real until the person taps Save changes; you cannot save it, so never say its changes are made. The plan tools run at once, without a card. Answers with the state of the plan. Call it before the other plan tools unless the plan of that day is already open.",
+      "Open the seating plan of one day on the person's screen: a worksheet where parties can be moved and added freely and nothing is real until the person saves it there, with the button at the bottom of that screen; you cannot save it, so never say its changes are made. The plan tools run at once, without a card. Answers with the state of the plan. Call it before the other plan tools unless the plan of that day is already open.",
     inputSchema: z.object({ date }),
   }),
   readSeatingPlan: tool({

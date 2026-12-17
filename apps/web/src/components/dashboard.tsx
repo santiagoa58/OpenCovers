@@ -12,6 +12,7 @@ import { QuickAdd } from "./layout/quick-add";
 import { BesideSidebar, MobileNav, Sidebar } from "./layout/app-sidebar";
 import { viewLabel, type ViewId } from "./layout/nav-items";
 import { Topbar } from "./layout/topbar";
+import { SavedPlanDialog } from "./seating-plan/saved-plan-dialog";
 import { UndoPlanDialog } from "./seating-plan/undo-plan-dialog";
 import { startAtTop, useDashboardNavigation } from "./use-dashboard-navigation";
 import { useOpenVenue } from "./use-open-venue";
@@ -74,6 +75,7 @@ export function Dashboard() {
           onMore={() => setNavOpen(true)}
         />
         {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
+        <SavedPlanDialog />
         <UndoPlanDialog />
         <LazyAssistantDock />
       </div>
