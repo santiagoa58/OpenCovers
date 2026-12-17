@@ -9,6 +9,7 @@ import { Pill, type PillTone } from "@/components/pill";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Card,
   CardContent,
@@ -265,17 +266,19 @@ function MembersCard({ venueId }: { venueId: string }) {
             ))}
           </ul>
         </CardBody>
-        <details className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">{t("team.roles.title")}</summary>
-          <dl className="mt-2 space-y-1 text-muted-foreground">
-            {(["read", "write", "admin"] as const).map((role) => (
-              <div key={role}>
-                <dt className="inline font-medium text-foreground">{t(`common.role.${role}`)}: </dt>
-                <dd className="inline">{t(`team.roles.${role}`)}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
+        <Collapsible className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+          <CollapsibleTrigger className="cursor-pointer text-left font-medium">{t("team.roles.title")}</CollapsibleTrigger>
+          <CollapsibleContent>
+            <dl className="mt-2 space-y-1 text-muted-foreground">
+              {(["read", "write", "admin"] as const).map((role) => (
+                <div key={role}>
+                  <dt className="inline font-medium text-foreground">{t(`common.role.${role}`)}: </dt>
+                  <dd className="inline">{t(`team.roles.${role}`)}</dd>
+                </div>
+              ))}
+            </dl>
+          </CollapsibleContent>
+        </Collapsible>
       </CardContent>
       <Dialog open={target !== null} onOpenChange={(open) => !open && setTarget(null)}>
         <DialogContent>

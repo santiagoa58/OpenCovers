@@ -4,6 +4,7 @@ import { FieldMessage, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -55,11 +56,13 @@ function OtherDayAlert({ otherDay, date, onChangeDay }: { otherDay: string; date
 function SkippedLines({ lines }: { lines: string[] }) {
   const t = useT();
   return (
-    <details className="text-sm">
-      <summary className="min-h-11 cursor-pointer content-center font-medium">{t("seating.list.skipped", { count: lines.length })}</summary>
-      {/* As they stood on the list, one under the other. */}
-      <p className="break-words whitespace-pre-line text-muted-foreground">{lines.join("\n")}</p>
-    </details>
+    <Collapsible className="text-sm">
+      <CollapsibleTrigger className="min-h-11 cursor-pointer text-left font-medium">{t("seating.list.skipped", { count: lines.length })}</CollapsibleTrigger>
+      <CollapsibleContent>
+        {/* As they stood on the list, one under the other. */}
+        <p className="break-words whitespace-pre-line text-muted-foreground">{lines.join("\n")}</p>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

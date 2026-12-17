@@ -24,7 +24,7 @@ function table(overrides: Partial<FloorTable> = {}): FloorTable {
 
 /** The summary line of a folded warning, which unfolds its details. */
 function summaryOf(warning: HTMLElement): HTMLElement {
-  const summary = warning.querySelector("summary");
+  const summary = warning.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]');
   if (!summary) throw new Error("The warning has no summary line");
   return summary;
 }

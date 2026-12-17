@@ -1,4 +1,5 @@
 import { InlineAlert } from "@/components/inline-alert";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useT } from "@/i18n";
 import { allocatedMinutes, bookingMinutes } from "@/lib/planning-conflicts";
 import { useTimeDisplay } from "@/lib/time-format";
@@ -28,12 +29,14 @@ export function PlanningConflictsBanner({ venueId, date }: { venueId: string; da
   return (
     // It is on the page from the start and answers nothing the host just did, so it is not read out over them.
     <InlineAlert quiet tone={tone} data-testid="floor-planning-conflicts">
-      <details className="font-normal">
-        <summary className="cursor-pointer list-none font-medium [&::-webkit-details-marker]:hidden">{summary}</summary>
-        {actualConflicts && <ActualConflicts analysis={analysis} />}
-        {exceptions.length > 0 && <ShortAllocations analysis={analysis} />}
-        {turnovers.length > 0 && <TightTurnovers analysis={analysis} />}
-      </details>
+      <Collapsible className="font-normal">
+        <CollapsibleTrigger className="cursor-pointer text-left font-medium">{summary}</CollapsibleTrigger>
+        <CollapsibleContent>
+          {actualConflicts && <ActualConflicts analysis={analysis} />}
+          {exceptions.length > 0 && <ShortAllocations analysis={analysis} />}
+          {turnovers.length > 0 && <TightTurnovers analysis={analysis} />}
+        </CollapsibleContent>
+      </Collapsible>
     </InlineAlert>
   );
 }
