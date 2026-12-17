@@ -1049,6 +1049,38 @@ describe("one change to many reservations", () => {
     expect((await reservationsOf(venueId)).map((row) => [row.status, row.version])).toEqual([["cancelled", 2], ["cancelled", 2]]);
   });
 
+  it("moves them all to another day with one approval, each keeping its time, and says the day each had", async () => {
+    const first = await book(owner, venueId, { name: "Ana" });
+    const second = await book(owner, venueId, { name: "Luis" }, "t5");
+    const [was] = await reservationsOf(venueId);
+    const to = addDays(was?.date ?? "", 1);
+    setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "move", date: to, reservationIds: [first, second] }, id: "move" }], { text: "Done." }));
+    const asked = await chat(owner, venueId, [userMessage("move them all to the next day")]);
+    expect(toolParts(asked.assistant)[0]?.state).toBe("approval-requested");
+    const done = await chat(owner, venueId, decide(asked.messages, true));
+    expect(toolParts(done.assistant)[0]?.output).toMatchObject({
+      ok: true,
+      changed: [{ guestName: "Ana", date: to, time: "20:00", previousDate: was?.date }, { guestName: "Luis", date: to, previousDate: was?.date }],
+      refused: [],
+    });
+    expect((await reservationsOf(venueId)).map((row) => row.date)).toEqual([to, to]);
+  });
+
+  it("gives a moved party a free table when its own is taken on the new day, and says so when there is none", async () => {
+    const to = addDays(DATE, 1);
+    await book(owner, venueId, { name: "There already" }, "t1", to);
+    const ana = await book(owner, venueId, { name: "Ana" });
+    setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "move", date: to, reservationIds: [ana] }, id: "move-free" }], { text: "Done." }));
+    const asked = await chat(owner, venueId, [userMessage("move Ana to the next day")]);
+    const done = await chat(owner, venueId, decide(asked.messages, true));
+    expect(toolParts(done.assistant)[0]?.output).toMatchObject({ ok: true, changed: [{ guestName: "Ana", date: to, tables: [{ id: "t5" }], previousDate: DATE }] });
+
+    const luis = await book(owner, venueId, { name: "Luis" });
+    setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "move", date: to, reservationIds: [luis] }, id: "move-full" }], { text: "No." }));
+    const full = await chat(owner, venueId, [userMessage("move Luis too")]);
+    expect(toolParts((await chat(owner, venueId, decide(full.messages, true))).assistant)[0]?.output).toMatchObject({ ok: false, code: "slot_taken" });
+  });
+
   it("is a failure when none could change", async () => {
     const id = await book(owner, venueId, { name: "Ana" });
     setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "attended", reservationIds: [id] } }], { text: "No." }));

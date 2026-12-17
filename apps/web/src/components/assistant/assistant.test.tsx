@@ -861,6 +861,26 @@ describe("a change to several reservations at once", () => {
     restore = null;
   });
 
+  it("moves them all to another day on one card that says where to, and Undo puts each back on its day", async () => {
+    const move = proposal("changeManyReservations", { action: "move", date: "2030-05-20", reservationIds: ["r2", "r1"] });
+    const changed = [{ id: "r1", previousDate: "2030-05-10" }, { id: "r2", previousDate: "2030-05-11" }];
+    const server = mockServer({
+      routes: { ...routes, "POST /reservations/r1/modify": reservation, "POST /reservations/r2/modify": second },
+      answers: [move, applied({ ok: true, changed, refused: [] })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("move them all to the 20th");
+
+    const card = await screen.findByRole("region", { name: "Move 2 reservations to another day" });
+    expect(await within(card).findAllByRole("listitem")).toHaveLength(2);
+    expect(within(card).getByText(/^To .*20.* Each keeps its time/)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("2 reservations moved")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(server.sent.filter((request) => request.path.endsWith("/modify")).map((request) => request.body)).toEqual([{ date: "2030-05-10" }, { date: "2030-05-11" }]));
+  });
+
   it("is one card that lists every one of them, and one approval", async () => {
     const changed = [{ id: "r1", previousStatus: "booked" }];
     const server = mockServer({
@@ -1145,6 +1165,24 @@ const OPEN_ONLINE = {
 };
 
 describe("a change made through the app's general tool", () => {
+  it("lists every request of a change that makes several, on one card with one approval", async () => {
+    const closed = (date: string) => ({ method: "POST", path: "/closed-dates", body: { date } });
+    const requests = [...["2030-12-24", "2030-12-25", "2030-12-26", "2030-12-27", "2030-12-28", "2030-12-29"].map(closed), { method: "DELETE", path: "/closed-dates/c7" }];
+    const server = mockServer({ role: "admin", answers: [proposal("changeApp", { requests, summary: "Close for the holidays." }), applied({ ok: true, done: 7, refused: 0 })] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("close for the holidays");
+
+    const card = await screen.findByRole("region", { name: "Change in the app" });
+    expect(within(card).getByText("7 changes, made in this order:")).toBeInTheDocument();
+    expect(within(card).getAllByRole("listitem")).toHaveLength(5);
+    await user.click(within(card).getByRole("button", { name: "Show all 7 changes" }));
+    expect(within(card).getAllByRole("listitem")).toHaveLength(7);
+    expect(within(card).getByText("Remove Closed dates › c7")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(server.chats()).toHaveLength(2));
+    expect(await screen.findByText("Applied")).toBeInTheDocument();
+  });
+
   it("shows the assistant's sentence and exactly what will be saved, and its way back is asking the assistant", async () => {
     const server = mockServer({ role: "admin", answers: [proposal("changeApp", OPEN_ONLINE), applied({ ok: true, data: { enabled: true } }), [{ type: "start", messageId: "m2" }, { type: "start-step" }, { type: "text-start", id: "t2" }, { type: "text-delta", id: "t2", delta: "Here is the reverse." }, { type: "text-end", id: "t2" }, { type: "finish-step" }, { type: "finish", finishReason: "stop" }]] });
     renderWithApp(<AssistantDock />);
