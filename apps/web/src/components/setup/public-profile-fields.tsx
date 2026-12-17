@@ -32,6 +32,7 @@ function ProfileField({ id, label, name, form, errors, onChange, help, className
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
+        name={name}
         {...input}
         value={form[name]}
         aria-invalid={error ? true : undefined}

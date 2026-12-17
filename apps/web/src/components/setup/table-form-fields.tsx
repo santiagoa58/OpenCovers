@@ -109,6 +109,7 @@ export function TableIdField({ form, editing }: FieldsProps) {
       <Label htmlFor="table-id">{t("setup.table.id")}</Label>
       <Input
         id="table-id"
+        spellCheck={false}
         placeholder="t1" // i18n-ok
         disabled={editing}
         aria-describedby="table-id-help"

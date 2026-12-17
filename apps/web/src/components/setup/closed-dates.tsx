@@ -73,12 +73,13 @@ function ClosedDateAdder({ backwards, from, to, onFrom, onTo, onAdd }: {
     <div className="flex flex-wrap items-end gap-3">
       <div className="max-w-full min-w-0 space-y-1.5">
         <Label htmlFor="blocked-from">{t("setup.policy.blockedFrom")}</Label>
-        <Input id="blocked-from" type="date" className="w-44 max-w-full" value={from} onChange={(e) => onFrom(e.target.value)} />
+        <Input id="blocked-from" name="blockedFrom" type="date" className="w-44 max-w-full" value={from} onChange={(e) => onFrom(e.target.value)} />
       </div>
       <div className="max-w-full min-w-0 space-y-1.5">
         <Label htmlFor="blocked-to">{t("setup.policy.blockedTo")}</Label>
         <Input
           id="blocked-to"
+          name="blockedTo"
           type="date"
           className="w-44 max-w-full"
           min={from || undefined}

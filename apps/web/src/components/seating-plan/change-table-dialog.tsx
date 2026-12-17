@@ -33,7 +33,7 @@ function WhatToDo({ change, day, date }: { change: ChangeTable; day: DayTables; 
   return (
     <div className="space-y-2">
       <Label htmlFor="change-table-seats">{t("setup.table.seats")}</Label>
-      <Input id="change-table-seats" inputMode="numeric" value={seats} aria-invalid={!seatsOk} aria-describedby="change-table-seats-help" onChange={(event) => setSeats(event.target.value)} />
+      <Input id="change-table-seats" name="seats" inputMode="numeric" value={seats} aria-invalid={!seatsOk} aria-describedby="change-table-seats-help" onChange={(event) => setSeats(event.target.value)} />
       <p id="change-table-seats-help" className="text-sm text-muted-foreground">{seatsOk ? t("seating.tables.seatsHint") : t("setup.table.seatsMin")}</p>
     </div>
   );

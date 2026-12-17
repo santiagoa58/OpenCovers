@@ -40,6 +40,7 @@ function OutsideBookingFields({ venueId, config }: { venueId: string; config: Ve
         <Label htmlFor="notice-address">{t("setup.venue.noticeAddress")}</Label>
         <Input
           id="notice-address"
+          name="noticeAddress"
           type="email"
           placeholder={t("common.emailPlaceholder")}
           aria-describedby="notice-address-help"

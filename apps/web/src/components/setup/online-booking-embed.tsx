@@ -129,7 +129,7 @@ function EmbedCode({ bookingKey, host, followDark, locale, onHostChange, onFollo
   return (
     <div className="space-y-2">
       <Label htmlFor="ob-host">{t("onlinebooking.host.label")}</Label>
-      <Input id="ob-host" value={host} onChange={(e) => onHostChange(e.target.value)} className="font-mono" />
+      <Input id="ob-host" name="host" type="url" spellCheck={false} value={host} onChange={(e) => onHostChange(e.target.value)} className="font-mono" />
       <p className="text-sm text-muted-foreground">
         {withCode(t("onlinebooking.host.help"), { path: `/w/${bookingKey}` })}
       </p>

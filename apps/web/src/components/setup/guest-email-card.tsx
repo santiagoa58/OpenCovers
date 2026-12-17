@@ -43,6 +43,7 @@ function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueC
           <Label htmlFor="from-email">{t("setup.venue.fromAddress")}</Label>
           <Input
             id="from-email"
+            name="fromEmail"
             type="email"
             placeholder={t("setup.venue.fromAddressPlaceholder")}
             value={fromEmail}
@@ -53,6 +54,8 @@ function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueC
           <Label htmlFor="resend-key">{t("setup.venue.resendKey")}</Label>
           <Input
             id="resend-key"
+            name="resendApiKey"
+            spellCheck={false}
             type="password"
             autoComplete="off"
             placeholder={config.resendConfigured ? t("setup.venue.resendConfigured") : "re_..."} // i18n-ok

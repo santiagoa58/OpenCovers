@@ -50,6 +50,7 @@ function LimitField({ id, label, name, help, form, errors, disabled, onChange }:
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
+        name={name}
         type="text"
         inputMode="numeric"
         placeholder={t("setup.policy.noLimit")}

@@ -109,6 +109,7 @@ export function CreateKeyDialog({
               <Label htmlFor="key-principal">{t("setup.keys.principal")}</Label>
               <Input
                 id="key-principal"
+                spellCheck={false}
                 placeholder={t("setup.keys.principalPlaceholder")}
                 {...register("principal", { required: t("setup.keys.principalRequired") })}
               />

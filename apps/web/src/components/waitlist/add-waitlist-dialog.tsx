@@ -119,13 +119,15 @@ function GuestFields({
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-2">
         <Label htmlFor="wl-name">{t("waitlist.add.name")}</Label>
-        <Input id="wl-name" autoComplete="off" placeholder={t("waitlist.add.namePlaceholder")} value={name} onChange={(e) => onName(e.target.value)} />
+        <Input id="wl-name" name="name" autoComplete="off" placeholder={t("waitlist.add.namePlaceholder")} value={name} onChange={(e) => onName(e.target.value)} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="wl-contact">{t("waitlist.add.contact")}</Label>
         <Input
           id="wl-contact"
+          name="contact"
           autoComplete="off"
+          spellCheck={false}
           inputMode="email"
           aria-describedby="wl-contact-hint"
           placeholder={t("waitlist.add.contactPlaceholder")}

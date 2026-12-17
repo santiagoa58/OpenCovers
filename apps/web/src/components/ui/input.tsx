@@ -5,6 +5,9 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
+      // Not a sign-in field unless it says so: the browser's autofill and spelling help stay out of emails and addresses.
+      autoComplete="off"
+      spellCheck={type === "email" || type === "url" ? false : undefined}
       data-slot="input"
       className={cn(
         "h-11 w-full sm:h-9 min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30",
