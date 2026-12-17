@@ -83,8 +83,8 @@ function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: s
     touched:
       timeChanged || moved || zone !== row.zone || partySize !== row.partySize || end - start !== row.endsAt.getTime() - row.startsAt.getTime(),
     stale: sent !== undefined && sent.expectedVersion !== row.version,
-    // Somebody who is written to keeps a reservation of their own, and so does a party already at its table (ADR-0035).
-    joinable: row.status === "booked" && row.guestContact === "",
+    // A party already at its table stays a party of its own (ADR-0035).
+    joinable: row.status === "booked",
   };
 }
 

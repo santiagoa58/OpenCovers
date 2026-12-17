@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { BlocklistReason } from "../lib/blocklist";
 import type { Consent } from "../lib/consent";
+import type { Joined } from "../lib/joined";
 import type { ContactKey } from "../lib/contact";
 import type { Rating } from "../lib/rating";
 import type { Reconfirmation } from "../lib/reconfirmation";
@@ -243,6 +244,8 @@ export const reservations = pgTable(
     reconfirmation: text("reconfirmation").$type<Reconfirmation>().notNull().default("none"),
     reconfirmationRecordedAt: timestamp("reconfirmation_recorded_at", { withTimezone: true }),
     commentary: text("commentary").notNull().default(""),
+    /** The parties a seating plan joined into this one, so the plan can take it apart again (ADR-0035). */
+    joined: jsonb("joined").$type<Joined>(),
     erased: boolean("erased").notNull().default(false),
     guestLocale: text("guest_locale"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -259,7 +262,7 @@ export const reservations = pgTable(
     index("idx_reservations_venue_guest").on(t.venueId, t.guestId),
     index("idx_reservations_unlinked_retention")
       .on(t.venueId, t.endsAt, t.id)
-      .where(sql`${t.guestId} is null and ${t.erased} = false and (${t.guestName} <> '' or ${t.guestContact} <> '' or ${t.commentary} <> '')`),
+      .where(sql`${t.guestId} is null and ${t.erased} = false and (${t.guestName} <> '' or ${t.guestContact} <> '' or ${t.commentary} <> '' or ${t.joined} is not null)`),
   ],
 );
 

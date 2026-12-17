@@ -27,7 +27,10 @@ seatingPlanRoutes.post("/v1/venues/:venueId/seating-plan", async (c) => {
     void notifyReservation(db, venueId, party.id, party.version, "confirmation");
     void notifyReservation(db, venueId, party.id, party.version, "notice");
   }
-  for (const party of result.cancelled) void notifyReservation(db, venueId, party.id, party.version, "cancellation");
+  const replaced = new Set(parsed.data.cancel.filter((party) => party.replaced).map((party) => party.id));
+  for (const party of result.cancelled) {
+    if (!replaced.has(party.id)) void notifyReservation(db, venueId, party.id, party.version, "cancellation");
+  }
   return c.json({
     applied: true,
     changed: result.changed.map(({ id, version }) => ({ id, version })),

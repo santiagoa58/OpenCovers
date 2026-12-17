@@ -166,7 +166,6 @@ describe("a seating plan over the stored day", () => {
           durationMinutes: 120,
           tables: [],
           // Somebody who is written to keeps a reservation of their own: the engine never joins it with another.
-          ownTable: true,
         },
         { id: "a", expectedVersion: 3, pinned: true },
         { id: "b", expectedVersion: 1, durationMinutes: 60 },

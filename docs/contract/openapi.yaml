@@ -3872,6 +3872,28 @@ components:
                   pinned: { type: boolean }
                   zone: { type: string }
                   ownTable: { type: boolean, description: "Never joined with another party, whatever the instructions (ADR-0035): for a party somebody writes to." }
+    JoinedParties:
+      type: object
+      additionalProperties: false
+      required: [members]
+      description: >-
+        The parties a seating plan joined into one reservation (ADR-0035), kept so the plan can take it apart again.
+        Personal data: an erasure blanks it, also one asked by the contact of a member.
+      properties:
+        members:
+          type: array
+          minItems: 2
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, partySize]
+            properties:
+              name: { type: string, maxLength: 200 }
+              contact: { type: string, maxLength: 320 }
+              partySize: { type: integer, minimum: 1 }
+              commentary: { type: string, maxLength: 500 }
+              durationMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        byHand: { type: boolean, enum: [true], description: A person joined them, so a change of the seating instructions leaves them together. }
     SeatingRules:
       type: object
       additionalProperties: false
@@ -3880,9 +3902,9 @@ components:
         with each check; the engine stores none. Without a may-sit-together instruction every party gets a table of its
         own. `suggest` seats parties together at one table only when giving each its own leaves someone without one, only
         among parties that arrive at the same time and are allowed to sit together, and never two kept apart: parties the
-        plan adds without `ownTable`, and `booked` reservations with no contact. It marks them `joined`: the plan then
-        makes them one party, a single new reservation with all their guests, and names the reservations it replaces in
-        `cancel`. A seated party and one with a contact are never joined. It never joins tables or shortens a visit for that.
+        plan adds without `ownTable`, and `booked` reservations. It marks them `joined`: the plan then makes them one
+        party, a single new reservation with all their guests that keeps who it is made of in `joined`, and names the
+        reservations it replaces in `cancel`. A seated party is never joined. It never joins tables or shortens a visit for that.
       properties:
         shareUpTo:
           description: Parties of at most this many guests may be seated together; 1 is people coming alone, `any` every party.
@@ -4072,9 +4094,13 @@ components:
                   name: { type: string, maxLength: 200 }
                   contact: { type: string, maxLength: 320 }
               commentary: { type: string }
+              joined: { $ref: "#/components/schemas/JoinedParties" }
         cancel:
           type: array
           maxItems: 500
+          description: >-
+            With `replaced`, the guests stay booked as part of another party of this plan (ADR-0035), so no
+            cancellation email is sent.
           items:
             type: object
             additionalProperties: false
@@ -4082,6 +4108,7 @@ components:
             properties:
               id: { type: string }
               expectedVersion: { type: integer, minimum: 1 }
+              replaced: { type: boolean, enum: [true] }
     SeatingPlanApplied:
       type: object
       required: [applied, changed, created, cancelled]
@@ -4523,6 +4550,10 @@ components:
           format: date-time
           readOnly: true
           description: When the reservation was made.
+        joined:
+          allOf: [{ $ref: "#/components/schemas/JoinedParties" }]
+          readOnly: true
+          description: Left out for a party of its own.
         guestLocale:
           type: string
           nullable: true

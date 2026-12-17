@@ -11,7 +11,8 @@ vi.mock("../src/lib/mailer", async (original) => ({
 
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { events, sentEmails, venues } from "../src/db/schema";
+import { events, reservations, sentEmails, venues } from "../src/db/schema";
+import { addKey } from "../src/lib/api-keys";
 import { saturdayAhead } from "./dates";
 import type { ReservationBody } from "./api-body";
 import { seatingVenue } from "./seating-helpers";
@@ -224,6 +225,26 @@ describe("who gets an email", () => {
     expect(await settled(4)).toEqual(["gone", "new", "size", "time"]);
     expect((await v.apply(body, "mail-key")).status).toBe(200);
     expect(await settled(4)).toEqual(["gone", "new", "size", "time"]);
+  });
+
+  it("tells nobody of a cancellation when the plan replaces a reservation by a joined party, and erasing a member's contact erases that party", async () => {
+    const v = await seatingVenue("mail", ROOM, on);
+    const lee = await v.book({ date: DATE, time: "20:00", partySize: 1, tables: ["t1"], guest: guest("lee") });
+    await settled(1);
+    mail.sent.length = 0;
+    const joined = { members: [{ name: "lee", contact: "lee@example.com", partySize: 1 }, { name: "Kim", partySize: 1 }] };
+    const saved = await v.apply({
+      date: DATE,
+      create: [{ clientId: "j", time: "20:00", partySize: 2, tables: ["t1"], guest: { name: "lee · Kim" }, joined }],
+      cancel: [{ id: lee.id, expectedVersion: 1, replaced: true }],
+    });
+    expect(saved.status).toBe(200);
+    expect(await settled(0)).toEqual([]);
+    const id = saved.body.created[0]?.id ?? "";
+    await addKey(db, `admin-${v.id}`, "admin", [v.id], "admin");
+    expect((await v.send("/erasure", { guestId: "lee@example.com" }, undefined, `admin-${v.id}`)).status).toBe(200);
+    const [row] = await db.select().from(reservations).where(eq(reservations.id, id));
+    expect(row).toMatchObject({ erased: true, guestName: "", joined: null });
   });
 
   it("no longer writes when an ordinary change only moves the table", async () => {

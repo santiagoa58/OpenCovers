@@ -30,6 +30,7 @@ export function useNewParty(id: string, state: PlanState, onAdd: (party: NewPart
     pinned: false,
     seated: false,
     members: [],
+    byHand: false,
     changed: [],
     elsewhere: null,
   };

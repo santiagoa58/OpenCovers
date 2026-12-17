@@ -1,4 +1,5 @@
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import type { Joined } from "./joined";
 import type * as schema from "../db/schema";
 import type { reservations, services, venues } from "../db/schema";
 import type { Consent } from "./consent";
@@ -26,6 +27,7 @@ export interface CreateReservationInput {
   consent?: Consent;
   rating?: Rating | null;
   commentary?: string;
+  joined?: Joined;
   reconfirmation?: Reconfirmation;
   bookedVia?: string;
   basis?: string;
@@ -114,6 +116,7 @@ export interface Reservation {
   reconfirmation: Reconfirmation;
   reconfirmationRecordedAt: string | null;
   guestLocale: string | null;
+  joined: Joined | null;
   createdAt: string;
   tableIds: string[];
 }

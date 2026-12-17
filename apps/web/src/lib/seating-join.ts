@@ -4,8 +4,8 @@ import type { Member, NewParty, Plan, PlanRow } from "@/lib/seating-draft";
 /**
  * Parties that sit at one table become one party (ADR-0035): one reservation with everybody's guests, named after all
  * of them. A party the plan adds and a reservation that is already saved are joined alike: a saved one is replaced by
- * the joined party when the plan is saved. The plan keeps who is in the party, so Undo or "Separate" gives each one
- * back as it was. Once saved, it is an ordinary reservation.
+ * the joined party when the plan is saved. The plan keeps who is in the party, and so does the reservation once it is
+ * saved, so "Separate" gives each one back at any time.
  */
 
 const NAME_MAX = 200;
@@ -32,11 +32,11 @@ const savedMember = (row: PlanRow, stored: Reservation): Member => ({
   clientId: stored.id,
   version: stored.version,
   name: row.name,
+  ...(row.contact ? { contact: row.contact } : {}),
   ...(row.note ? { note: row.note } : {}),
   time: row.time,
   partySize: row.partySize,
   stay: row.stay,
-  tables: stored.tables ?? [],
 });
 
 /** The ref of the party `refs` are joined into. */
@@ -78,8 +78,11 @@ export function joinParties(plan: Plan, rows: PlanRow[], refs: string[], tables:
   const members = parties.flatMap((row) => {
     const party = added.get(row.ref);
     if (party) return memberOf(party);
-    return row.stored ? [savedMember(row, row.stored)] : [];
+    if (!row.stored) return [];
+    // A saved joined party goes in as the people it is made of.
+    return row.members.length ? row.members : [savedMember(row, row.stored)];
   });
+  const split = Object.fromEntries(parties.flatMap((row) => (row.stored && row.members.length ? [[row.ref, row.stored.version]] : [])));
   const kept = byHand || parties.some((row) => added.get(row.ref)?.byHand);
   const joined: NewParty = { ...joinedParty(joinedRef(refs), members, tables), ...(kept ? { byHand: true } : {}) };
   const first = plan.added.findIndex((party) => refs.includes(party.clientId));
@@ -87,31 +90,43 @@ export function joinParties(plan: Plan, rows: PlanRow[], refs: string[], tables:
   const at = first < 0 ? rest.length : first;
   // A saved party that is replaced holds no edit of its own any more.
   const edits = Object.fromEntries(Object.entries(plan.edits).filter(([id]) => !refs.includes(id)));
-  return { ...plan, edits, added: [...rest.slice(0, at), joined, ...rest.slice(at)] };
+  return { ...plan, ...taken(plan, split), edits, added: [...rest.slice(0, at), joined, ...rest.slice(at)] };
 }
 
-/** Every member of a joined party back on its own: a new one without a table, a saved one as it is saved. */
-export function separateParty(plan: Plan, ref: string): Plan {
-  const party = plan.added.find((one) => one.clientId === ref);
-  if (!party?.members) return plan;
-  const own = party.members.flatMap((member): NewParty[] => {
+/** The saved joined parties the plan has taken apart, with `more` of them. */
+const taken = (plan: Plan, more: Record<string, number>) => (Object.keys(more).length ? { split: { ...plan.split, ...more } } : {});
+
+/** The members of a joined party, each a party of its own without a table. One that is saved is on the day as it is saved. */
+const onTheirOwn = (members: Member[]) =>
+  members.flatMap((member): NewParty[] => {
     if (member.version) return [];
-    const { version: _version, tables: _tables, ...fields } = member;
+    const { version: _version, ...fields } = member;
     return [{ ...fields, tables: [] }];
   });
-  return { ...plan, added: plan.added.flatMap((one) => (one.clientId === ref ? own : [one])) };
+
+/**
+ * Every member of the joined party `ref` back on its own: `rows` is the day as the plan leaves it. A saved joined
+ * party is replaced by its members when the plan is saved.
+ */
+export function separateParty(plan: Plan, rows: PlanRow[], ref: string): Plan {
+  const party = plan.added.find((one) => one.clientId === ref);
+  if (party?.members) return { ...plan, added: plan.added.flatMap((one) => (one.clientId === ref ? onTheirOwn(party.members ?? []) : [one])) };
+  const row = rows.find((one) => one.ref === ref);
+  if (!(row?.stored && row.members.length && !row.seated && row.elsewhere === null)) return plan;
+  const edits = Object.fromEntries(Object.entries(plan.edits).filter(([id]) => id !== ref));
+  return { ...plan, ...taken(plan, { [ref]: row.stored.version }), edits, added: [...plan.added, ...onTheirOwn(row.members)] };
 }
 
 /**
  * Every party the plan joined to share a table, back as its members without a table: the seating rules changed, so who
  * shares is worked out again. What the person joined themselves stays together.
  */
-export const separateShared = (plan: Plan): Plan =>
-  plan.added.filter((party) => party.members && !party.byHand).reduce((next, party) => separateParty(next, party.clientId), plan);
+export const separateShared = (plan: Plan, rows: PlanRow[]): Plan =>
+  rows.filter((row) => row.members.length > 0 && !row.byHand).reduce((next, row) => separateParty(next, rows, row.ref), plan);
 
-/** A party that may be joined at all: one nobody writes to, since a joined party has no one address, and not at its table yet. */
+/** A party that may be joined at all: one that is not at its table yet. */
 export function joinable(row: PlanRow): boolean {
-  return row.contact === "" && !row.seated && row.elsewhere === null && (!row.stored || row.stored.status === "booked");
+  return !row.seated && row.elsewhere === null && (!row.stored || row.stored.status === "booked");
 }
 
 /** The parties `row` may be joined with by hand: of the same time, and not kept apart from it. */

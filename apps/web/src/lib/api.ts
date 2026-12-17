@@ -329,6 +329,13 @@ export interface Reservation {
   reconfirmationRecordedAt?: string | null;
   zone?: string;
   tables?: string[];
+  joined?: Joined;
+}
+
+/** The parties a seating plan joined into one reservation, kept so the plan can take it apart again (ADR-0035). */
+export interface Joined {
+  members: { name: string; contact?: string; partySize: number; commentary?: string; durationMinutes?: number }[];
+  byHand?: true;
 }
 
 /** Who gets a table when not everyone fits. */
@@ -365,7 +372,7 @@ export interface PlanCheck {
   rules?: PlanRules;
   parties: (({ id: string; expectedVersion: number } | { clientId: string; time: string; partySize: number }) &
     PlanFields & { pinned?: boolean; ownTable?: boolean })[];
-  cancel?: PlanApply["cancel"];
+  cancel?: { id: string; expectedVersion: number }[];
 }
 
 export interface PlanFix {
@@ -430,8 +437,9 @@ export interface PlanApply {
     tables: string[];
     guest?: { name?: string; contact?: string };
     commentary?: string;
+    joined?: Joined;
   }[];
-  cancel: { id: string; expectedVersion: number }[];
+  cancel: { id: string; expectedVersion: number; replaced?: true }[];
 }
 
 export interface PlanApplied {

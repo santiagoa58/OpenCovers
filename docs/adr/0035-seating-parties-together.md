@@ -33,15 +33,24 @@ a change of reservations, not of the no-overlap rule.
    new parties until they are saved. A members column would store more guest data for a step the owner does not want
    (taking one person out of a saved party), and a joined reservation of guests would need erasure and retention rules
    of its own. Joining saved reservations (cancel some, grow one) is not offered.
-3. **Parties arriving at the same time, nobody written to, saved or not.** A joined party has one time, so only
-   parties of one arrival time are joined, by the suggestion or by hand ("Seat with" in the sheet lists only those). A
-   party with a contact is never joined (`ownTable` in the check for one the plan adds), since a joined party has no one
-   address to write to, and neither is a party already seated. A saved reservation is joined like a party the plan
-   adds (changed December 2026: saving a plan keeps the work, it does not settle the seating, so a later change of the
-   instructions seats saved parties together too). The plan then replaces it: the check and the save take the saved
-   reservations to replace in `cancel`, the joined party is created, and Undo after the save cancels the joined party
-   and books each replaced one again, as a new reservation. Two parties kept apart are never
-   joined, and preferably not seated at neighbouring tables.
+3. **Parties arriving at the same time, saved or not, with or without a contact.** A joined party has one time, so
+   only parties of one arrival time are joined, by the suggestion or by hand ("Seat with" in the sheet lists only
+   those). A party already seated is never joined. Two parties kept apart are never joined, and preferably not seated
+   at neighbouring tables. Changed December 2026, on the owner's word that saving a plan keeps the work and does not
+   settle the seating:
+   - A saved reservation is joined like a party the plan adds. The plan replaces it: the check and the save take the
+     reservations to replace in `cancel`, and the joined party is created. A cancel marked `replaced` sends no
+     cancellation email, since the guest is still booked.
+   - A party with a contact is joined too. The joined reservation has no contact of its own.
+   - The joined reservation keeps who it is made of (`joined.members`: name, contact, guests, note, stay; and `byHand`
+     when a person joined them), so the plan can take it apart after it is saved: the joined reservation is replaced
+     by its members, each a reservation again with its contact. A change of the seating instructions takes apart what
+     a suggestion joined, saved or not, and leaves what a person joined.
+   - Undo after a save books each replaced reservation again exactly as it was saved, as a new reservation.
+   - An erasure by a contact covers a joined reservation one of whose members gave it, and blanks the whole
+     reservation, `joined` included. Retention treats `joined` as personal data.
+   - Still open: a member with a contact gets no email about the joined reservation (no reminder, no link to it).
+     Its earlier confirmation links to the reservation that was replaced, which reads as cancelled.
 4. **Seating instructions live in the plan on the device and come with each check** (as ADR-0031 keeps plans there):
    `shareUpTo` (1 = people coming alone, `any`), named `shareSets`, `keepApart` pairs and `firstFrom` (default 3).
    Without an instruction to seat parties together everything is as before: one party per table. With one, sharing is
