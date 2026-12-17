@@ -22,3 +22,10 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+/**
+ * For what the whole team changes at once, each on their own device: the bookings of a day, the waitlist. It is read
+ * again every 20 seconds while the screen is looked at, and at once when the window is come back to, so what another
+ * device booked, cancelled or deleted does not stay on this one.
+ */
+export const SHARED_WITH_THE_TEAM = { refetchInterval: 20_000, refetchOnWindowFocus: "always" } as const;
