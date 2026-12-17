@@ -46,6 +46,17 @@ describe("a booking no single table seats", () => {
     expect(api.calls("POST", "/v1/venues/v1/reservations")).toHaveLength(1);
   });
 
+  it("treats the refusal as an answer: the app writes nothing to the console", async () => {
+    const spies = (["error", "warn", "log"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    try {
+      const { user } = setup();
+      await refusedAlert(user);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it("books exactly the named tables when the join is tapped", async () => {
     const { api, onOpenChange, user } = setup();
     const alert = await refusedAlert(user);

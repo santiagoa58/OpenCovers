@@ -316,6 +316,23 @@ describe("NewReservationDialog", () => {
     expect(screen.queryByText("20:30 is full for 2 guests.")).not.toBeInTheDocument();
   });
 
+  it("suggests no free time for a party no single table seats, however many tables could be joined", async () => {
+    const { user } = setup({
+      [DAY]: { body: { availability: { dinner: [
+        { time: "20:30", available: false, type: "standard" },
+        { time: "20:45", available: true, type: "standard" },
+      ] } } },
+    }, TABLES, 12);
+    const time = await screen.findByRole("combobox", { name: "Time" });
+    await waitFor(() => expect(screen.getByTestId("reservation-auto-table")).toHaveTextContent("No free table seats 12 guests at 20:30."));
+    // The day counts joined tables, but a staff booking joins nothing: no time is offered as free, none is moved to.
+    expect(time).toHaveValue("20:30");
+    expect(screen.queryByRole("button", { name: "Use 20:45" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "20:45 · full" })).toBeInTheDocument();
+    await user.selectOptions(time, "20:45");
+    expect(screen.queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
+  });
+
   it("moves a time that is not one of the venue's slots to the next free slot, until the host picks one", async () => {
     setup({
       [DAY]: { body: { availability: { dinner: [

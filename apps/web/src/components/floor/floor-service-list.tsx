@@ -107,7 +107,7 @@ function ServiceGroups({
       </Group>
       <Group title={t("floor.service.missed")} count={groups.missed.length}>
         {groups.missed.map((r) => (
-          <Row key={r.id} reservation={r} late action={seatOf(r)} {...shared} />
+          <Row key={r.id} reservation={r} late={live} action={seatOf(r)} {...shared} />
         ))}
       </Group>
     </>

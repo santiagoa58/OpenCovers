@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanCheck, PlanProblem } from "@/lib/api";
 import { shiftIso, todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
@@ -85,6 +85,20 @@ describe("SeatingPlanView", () => {
     useSeatingStore.getState().forget();
     window.history.replaceState(null, "", "/");
     resetApiMocks();
+  });
+
+  it("leaves room under the list for the floating save bar, as tall as the bar", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches("[data-testid=plan-bar]") ? 114 : 0;
+    });
+    try {
+      setup();
+      await screen.findByTestId("plan-status");
+      expect(screen.getByTestId("plan-bar")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("plan-content")).toHaveStyle({ paddingBottom: "114px" }));
+    } finally {
+      height.mockRestore();
+    }
   });
 
   it("offers the smallest way out first, keeps the others behind a button, and never names the party to itself", async () => {

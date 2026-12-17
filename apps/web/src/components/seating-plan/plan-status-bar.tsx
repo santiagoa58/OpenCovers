@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Redo2Icon, Undo2Icon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -92,9 +93,13 @@ function SaveButtons({ screen }: { screen: PlanScreen }) {
 }
 
 /** Above the bottom bar of a phone, so the state of the plan and the way out are always in reach. */
-export function PlanStatusBar({ screen }: { screen: PlanScreen }) {
+export function PlanStatusBar({ screen, barRef }: { screen: PlanScreen; barRef?: Ref<HTMLDivElement> }) {
   return (
-    <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-background/95 p-2 pl-3 shadow-lg backdrop-blur lg:bottom-4">
+    <div
+      ref={barRef}
+      data-testid="plan-bar"
+      className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-background/95 p-2 pl-3 shadow-lg backdrop-blur lg:bottom-4"
+    >
       <PlanStatus screen={screen} />
       <History screen={screen} />
       <div className="flex items-center gap-2 max-sm:basis-full max-sm:*:flex-1">
