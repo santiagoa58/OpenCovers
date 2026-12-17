@@ -18,7 +18,7 @@ function withCode(text: string, parts: Record<string, string>) {
     const start = offset;
     offset += piece.length;
     const name = /^\{(\w+)\}$/.exec(piece)?.[1];
-    return name && name in parts ? <code key={start} className="break-all">{parts[name]}</code> : piece;
+    return name && name in parts ? <code key={start} translate="no" className="break-all">{parts[name]}</code> : piece;
   });
 }
 
@@ -67,7 +67,7 @@ function BookingKey({ bookingKey }: { bookingKey: string | null }) {
     <div className="space-y-2">
       <Label htmlFor="ob-key">{t("onlinebooking.key.label")}</Label>
       <div className="flex gap-2">
-        <Input id="ob-key" readOnly value={bookingKey} className="font-mono" />
+        <Input id="ob-key" readOnly translate="no" value={bookingKey} className="font-mono" />
         <Button
           type="button"
           variant="outline"
@@ -97,7 +97,7 @@ function CopyableCode({ id, label, copyLabel, rows, value, invalid }: {
     <>
       <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-2">
-        <Textarea id={id} readOnly rows={rows} value={value} aria-invalid={invalid} className="font-mono" />
+        <Textarea id={id} readOnly translate="no" spellCheck={false} rows={rows} value={value} aria-invalid={invalid} className="font-mono" />
         <Button
           type="button"
           variant="outline"
@@ -129,7 +129,7 @@ function EmbedCode({ bookingKey, host, followDark, locale, onHostChange, onFollo
   return (
     <div className="space-y-2">
       <Label htmlFor="ob-host">{t("onlinebooking.host.label")}</Label>
-      <Input id="ob-host" name="host" type="url" spellCheck={false} value={host} onChange={(e) => onHostChange(e.target.value)} className="font-mono" />
+      <Input id="ob-host" name="host" type="url" translate="no" spellCheck={false} value={host} onChange={(e) => onHostChange(e.target.value)} className="font-mono" />
       <p className="text-sm text-muted-foreground">
         {withCode(t("onlinebooking.host.help"), { path: `/w/${bookingKey}` })}
       </p>

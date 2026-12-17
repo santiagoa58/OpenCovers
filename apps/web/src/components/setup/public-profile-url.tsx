@@ -26,7 +26,7 @@ export function PublicProfileUrl({ venueId }: { venueId: string }) {
       <div className="space-y-2">
         <Label htmlFor="pp-url">{t("publicprofile.url.label")}</Label>
         <div className="flex gap-2">
-          <Input id="pp-url" readOnly value={url} className="font-mono" />
+          <Input id="pp-url" readOnly translate="no" value={url} className="font-mono" />
           <Button type="button" variant="outline" size="icon" aria-label={t("publicprofile.url.copyAria")} onClick={() => void copy()}>
             <CopyIcon className="size-4" />
           </Button>
