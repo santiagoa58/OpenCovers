@@ -1,6 +1,7 @@
 import { useId, useRef, type Ref } from "react";
 import type { CanvasItem, CanvasTable, FloorCanvasHandle } from "./canvas-model";
 import { JoinBands } from "./join-bands";
+import { withoutCovered } from "./geometry";
 import { layoutSender } from "./plan-edits";
 import { PlanFrame } from "./plan-frame";
 import { PlanItems, PlanTables, type NodeContext, type TableCallbacks } from "./plan-nodes";
@@ -51,6 +52,8 @@ interface FloorCanvasProps extends TableCallbacks {
   /** A tap on a table of a locked editor's plan, which makes each table a button. `picked` are the ones chosen so far. */
   onPick?: (tableId: string) => void;
   picked?: string[];
+  /** On a locked editor's plan: a table can also be dragged to another place, which is sent to `onTableUpdate`. */
+  dragToMove?: boolean;
 }
 
 /** The floor plan: looked at during service, arranged in the editor, or picked from in a locked editor. */
@@ -69,17 +72,21 @@ export function FloorCanvas({
   onDeleteItem,
   itemsFixed = false,
   picked = [],
+  dragToMove = false,
   ...calls
 }: FloorCanvasProps) {
   // Arranged: tables and pieces can be dragged, turned and stepped with the keys. Otherwise the plan is a picture.
   const arranging = mode === "edit" && !locked;
-  const plan: PlanState = { mode, arranging, picking: mode === "edit" && locked && calls.onPick !== undefined, moving };
+  const picking = mode === "edit" && locked && calls.onPick !== undefined;
+  const draggable = arranging || (picking && dragToMove);
+  const plan: PlanState = { mode, arranging, picking, moving, draggable };
   const hintId = useId();
   const canvasRef = useRef<HTMLDivElement>(null);
   const { selected, select } = useNodeSelection(chosen, onSelect);
   const sendLayout = layoutSender(onTableUpdate, onItemUpdate);
-  const gestures = usePlanGestures({ arranging, canvasRef, select, sendLayout });
-  const view = usePlanView({ tables, items, mode, placement: gestures, heldScale: gestures.heldScale });
+  const gestures = usePlanGestures({ arranging, draggable, canvasRef, select, sendLayout });
+  const drawn = withoutCovered(tables);
+  const view = usePlanView({ tables: drawn, items, mode, placement: gestures, heldScale: gestures.heldScale });
   useCanvasHandle(handle, canvasRef, view.frameRef, view);
 
   const ctx: NodeContext = {
@@ -95,8 +102,8 @@ export function FloorCanvas({
   return (
     <PlanFrame view={view} canvasRef={canvasRef} arranging={arranging} hintId={hintId} onDeselect={() => select(null)}>
       <PlanItems items={items} ctx={ctx} itemsFixed={itemsFixed} onDeleteItem={onDeleteItem} />
-      <JoinBands tables={tables} posOf={gestures.posOf} crop={ctx.crop} />
-      <PlanTables tables={tables} ctx={ctx} picked={picked} highlight={highlight} calls={calls} />
+      <JoinBands tables={drawn} posOf={gestures.posOf} crop={ctx.crop} />
+      <PlanTables tables={drawn} ctx={ctx} picked={picked} highlight={highlight} calls={calls} />
     </PlanFrame>
   );
 }

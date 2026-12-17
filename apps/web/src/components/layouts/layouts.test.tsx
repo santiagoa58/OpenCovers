@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigationProvider } from "@/components/layout/navigation";
@@ -187,6 +187,41 @@ describe("changing the tables of a layout", () => {
     expect(dialog.getByRole("button", { name: "Save changes" })).toBeEnabled();
     await user.click(dialog.getByRole("button", { name: "Undo last change" }));
     expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("moves a table by dragging it, and a tap alone still picks it", async () => {
+    const { api, user, dialog } = await newLayout();
+    const t1 = await dialog.findByRole("button", { name: "T1, 2 seats" });
+    fireEvent.pointerDown(t1, { clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(t1, { clientX: 140, clientY: 124 });
+    fireEvent.pointerUp(t1);
+    // The click that follows a drag is not a tap: the table stays picked, with what can be done with it.
+    fireEvent.click(t1);
+    expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    await user.click(dialog.getByRole("button", { name: "Undo last change" }));
+    expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    // A press that never leaves its place moves nothing, and the tap picks the table.
+    fireEvent.pointerDown(t1, { clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(t1);
+    await user.click(t1);
+    expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("keeps a closed table where it is when it is dragged", async () => {
+    const { user, dialog } = await newLayout();
+    await user.click(await dialog.findByRole("button", { name: "T1, 2 seats" }));
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    const closed = dialog.getByRole("button", { name: "T1, 2 seats, closed" });
+    fireEvent.pointerDown(closed, { clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(closed, { clientX: 140, clientY: 124 });
+    fireEvent.pointerUp(closed);
+    // The drag was no step: one Undo takes back the closing.
+    await user.click(dialog.getByRole("button", { name: "Undo last change" }));
+    expect(dialog.getByRole("button", { name: "T1, 2 seats" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Undo last change" })).toBeDisabled();
   });
 
   it("asks before work that is not saved is left", async () => {

@@ -1,3 +1,5 @@
+import { NODE } from "./canvas-styles";
+
 /** Pure table layout geometry; no React state or DOM dependencies. */
 export const GRID_SNAP = 8;
 
@@ -154,4 +156,13 @@ export function freeSpot(view: PlanRect, size: { width: number; height: number }
   }
   // A view with no room left still shows the piece: in its middle, over whatever is there.
   return best ? { x: best.x, y: best.y } : { x: Math.max(0, snap(middleX)), y: Math.max(0, snap(middleY)) };
+}
+
+/**
+ * The tables to draw. A table that the layout closes, with another table standing on its place, is left out: the room
+ * has the other one there, and the two drawn on top of each other cannot be read.
+ */
+export function withoutCovered<T extends { id: string; posX: number; posY: number; closed?: boolean; occupied?: boolean }>(tables: T[]): T[] {
+  const covers = (top: T, under: T) => !top.closed && top.id !== under.id && Math.abs(top.posX - under.posX) < NODE && Math.abs(top.posY - under.posY) < NODE;
+  return tables.filter((table) => !table.closed || table.occupied || !tables.some((other) => covers(other, table)));
 }

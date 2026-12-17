@@ -20,8 +20,38 @@ type DragTarget = {
   offsetX: number;
   offsetY: number;
   scale: number;
+  /** Where the node stood when it was taken. A press that never leaves it is a tap, not a drag. */
+  from: Point;
   last?: Point;
 };
+
+/** Whether the gesture that just ended moved its node, which the click after it asks once: that click is not a tap. */
+function useAskedOnce() {
+  const value = useRef(false);
+  const ask = useCallback(() => {
+    const was = value.current;
+    value.current = false;
+    return was;
+  }, []);
+  const set = (next: boolean) => {
+    value.current = next;
+  };
+  return { ask, set };
+}
+
+/** A node taken at the pointer, with where the pointer is on it and where it stands. */
+function grab(e: React.PointerEvent, node: DragNode, scale: number, rect: DOMRect): DragTarget {
+  return {
+    kind: node.kind,
+    id: node.id,
+    pointerId: e.pointerId,
+    node: e.currentTarget,
+    offsetX: (e.clientX - rect.left) / scale - node.x,
+    offsetY: (e.clientY - rect.top) / scale - node.y,
+    scale,
+    from: { x: node.x, y: node.y },
+  };
+}
 
 /**
  * Moves a table or a piece with the pointer, on the grid. The place shown during the drag is dropped when it ends:
@@ -34,6 +64,7 @@ export function useDragGesture(
 ) {
   const [overrides, setOverrides] = useState<Record<string, Point>>({});
   const dragRef = useRef<DragTarget | null>(null);
+  const moved = useAskedOnce();
 
   const posOf = (kind: NodeKind, id: string, x: number, y: number) => overrides[nodeKey(kind, id)] ?? { x, y };
 
@@ -41,15 +72,8 @@ export function useDragGesture(
   function start(e: React.PointerEvent, node: DragNode, scale: number): boolean {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return false;
-    dragRef.current = {
-      kind: node.kind,
-      id: node.id,
-      pointerId: e.pointerId,
-      node: e.currentTarget,
-      offsetX: (e.clientX - rect.left) / scale - node.x,
-      offsetY: (e.clientY - rect.top) / scale - node.y,
-      scale,
-    };
+    dragRef.current = grab(e, node, scale, rect);
+    moved.set(false);
     e.currentTarget.setPointerCapture(e.pointerId);
     return true;
   }
@@ -61,6 +85,7 @@ export function useDragGesture(
     if (!rect) return;
     const x = Math.max(0, snap((e.clientX - rect.left) / drag.scale - drag.offsetX));
     const y = Math.max(0, snap((e.clientY - rect.top) / drag.scale - drag.offsetY));
+    if (!drag.last && x === drag.from.x && y === drag.from.y) return;
     drag.last = { x, y };
     setOverrides((prev) => ({ ...prev, [nodeKey(drag.kind, drag.id)]: { x, y } }));
   }
@@ -70,6 +95,7 @@ export function useDragGesture(
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
+    moved.set(drag.last !== undefined);
     if (drag.last) onDrop(drag.kind, drag.id, drag.last);
     setOverrides({});
   }
@@ -85,5 +111,5 @@ export function useDragGesture(
 
   const active = useCallback(() => dragRef.current !== null, []);
 
-  return { posOf, start, move, drop, cancel, active };
+  return { posOf, start, move, drop, cancel, active, consumeMoved: moved.ask };
 }
