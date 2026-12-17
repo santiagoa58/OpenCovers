@@ -47,7 +47,8 @@ function Worksheet({ screen }: { screen: PlanScreen }) {
   const [barRef, barHeight] = useHeight<HTMLDivElement>();
   return (
     <>
-      {state.rows.length > 0 && <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>}
+      {/* Said until the first change: after it the bar at the bottom says what is not saved. */}
+      {state.rows.length > 0 && state.changed.length === 0 && <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>}
       <PlanAlerts screen={screen} />
       <PlanToolbar screen={screen} />
       {state.rows.length > 0 && <PlanRules screen={screen} />}

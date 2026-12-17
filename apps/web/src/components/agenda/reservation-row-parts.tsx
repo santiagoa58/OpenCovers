@@ -79,7 +79,8 @@ export function RowControls({
       {quick && (
         <Button
           size="sm"
-          variant={quick.status === "seated" ? "default" : "outline"}
+          // One per row: filled softly, so a list of them does not shout over the screen's own main button.
+          variant={quick.status === "seated" ? "secondary" : "outline"}
           className="min-w-[4.75rem] max-2xs:flex-1"
           aria-label={t(quick.status === "seated" ? "agenda.seatNamed" : "agenda.endNamed", { name: guestLabel })}
           onClick={() => handlers.onStatus(quick.status)}

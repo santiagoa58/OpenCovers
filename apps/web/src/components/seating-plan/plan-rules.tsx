@@ -1,3 +1,4 @@
+import { SeatFirstField } from "./seat-first-field";
 import { useId, useState } from "react";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
@@ -134,18 +135,21 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
 export function PlanRules({ screen }: { screen: PlanScreen }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const rules = screen.state.entry.plan.rules;
+  const { entry } = screen.state;
+  const { rules } = entry.plan;
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
       <section className="rounded-xl border bg-card">
+        {/* One line while closed: what is set reads beside the name, and the parties start sooner below. */}
         <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 py-2 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-          <span className="min-w-0">
-            <span className="font-semibold">{t("seating.rules.title")}</span>
-            <span className="block text-muted-foreground">{summary(rules, t)}</span>
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0 font-semibold">{t("seating.rules.title")}</span>
+            <span className="truncate text-muted-foreground">{[t(`seating.seatFirst.${entry.seatFirst}`), summary(rules, t)].join(" · ")}</span>
           </span>
           <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-base", open && "rotate-180")} />
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-4 border-t px-4 py-3 animate-reveal">
+          <SeatFirstField planKey={screen.state.key} value={entry.seatFirst} disabled={screen.locked} />
           <DayChoices screen={screen} />
           <PairList screen={screen} />
         </CollapsibleContent>
