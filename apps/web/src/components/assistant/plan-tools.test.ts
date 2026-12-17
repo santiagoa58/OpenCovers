@@ -68,6 +68,18 @@ describe("the assistant's seating plan tools", () => {
     expect(Object.keys(useSeatingStore.getState().entries)).toEqual([planKey("v2", DATE)]);
   });
 
+  it("adds a party once however often it is asked for, and another of the same only when told so", async () => {
+    const { call } = setup();
+    const sato = { name: "Sato", guests: 2, time: "20:00" };
+    await call("editSeatingPlan", { add: [sato, sato] });
+    expect(plan()?.added).toHaveLength(1);
+    const again = await call("editSeatingPlan", { add: [{ ...sato, name: " sato " }, { name: "Ito", guests: 3, time: "19:30" }] });
+    expect(again).toMatchObject({ ok: true, alreadyOnTheDayAndNotAddedAgain: [" sato "] });
+    expect(plan()?.added.map((party) => party.name)).toEqual(["Sato", "Ito"]);
+    await call("editSeatingPlan", { add: [{ ...sato, another: true }] });
+    expect(plan()?.added).toHaveLength(3);
+  });
+
   it("opens the day on screen, and not one that is over", async () => {
     window.history.replaceState(null, "", "/");
     const { call } = setup();

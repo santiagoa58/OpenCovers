@@ -66,7 +66,7 @@ export const planTools = {
   }),
   editSeatingPlan: tool({
     description:
-      "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. Change tables before times: a guest agreed to their time. Answers with what still does not fit, with the ways out.",
+      "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. A party already on the day with the same name, time and guests is not added twice, so asking again is safe. Change tables before times: a guest agreed to their time. Answers with what still does not fit, with the ways out.",
     inputSchema: z.object({
       date: planDay,
       add: z
@@ -79,6 +79,7 @@ export const planTools = {
             stayMinutes: stayMinutes.optional(),
             note: z.string().trim().max(500).optional(),
             keepAtTable: keepAtTable.optional(),
+            another: z.boolean().optional().describe("True for a second party with the same name, time and guests as one already on the day"),
           }),
         )
         .max(MAX_LIST_ROWS)
