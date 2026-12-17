@@ -32,9 +32,8 @@ export interface DaySuggestion extends RuledSuggestion {
 }
 
 /**
- * Tables for everyone, out of what the layouts offer each visit, under the person's instructions. A party the first
- * answer leaves without one, because the layout closed tables of the area it asked for, may then be given one
- * elsewhere (ADR-0032).
+ * Tables for everyone, out of what the layouts offer each visit, under the person's instructions, and the offers that
+ * would seat who is left: each offer is worked out only when someone is left, by solves of the same model.
  */
 export function suggestDay(room: DayRoom, entries: Entry[], taken: Taken[], ask: DayAsk): DaySuggestion {
   const rules = rulesOf(room, entries, ask.rules);
@@ -92,19 +91,21 @@ function shorterVisits(room: DayRoom, entries: Entry[], taken: Taken[], seatFirs
   return { minutes: minutes / MINUTE, shortened: added.filter((entry) => entry.end - entry.start > minutes).length, unseated: fewest };
 }
 
-/** The sizes an offer to share tries, smallest first: people coming alone, then parties of two. */
-const SHARE_SIZES = [1, 2];
-
 /**
- * When parties are left without a table and the instructions do not let the smallest parties share yet: the
- * smallest size of party that, sharing, seats everyone, else the one that seats the most, with what it would do.
+ * When parties are left without a table and the instructions do not let every small party share yet: the smallest
+ * size of party that, sharing, seats everyone, else the one that seats the most, with what it would do. The sizes tried
+ * are those of the parties that may be joined, below `firstFrom`: parties of `firstFrom` and more are the larger ones
+ * that get tables first (ADR-0035), never asked to squeeze together. One solve per size tried, smallest first.
  */
 function shareOption(room: DayRoom, entries: Entry[], taken: Taken[], ask: DayAsk, tables: Map<string, string[]>): ShareOption | null {
   const before = unseated(entries, tables);
-  const { shareUpTo } = ask.rules;
+  const { shareUpTo, firstFrom } = ask.rules;
   if (before === 0 || shareUpTo === "any") return null;
+  const sizes = [...new Set(entries.filter((entry) => free(entry) && entry.joinable).map((entry) => entry.size))]
+    .filter((size) => size < firstFrom && (shareUpTo === undefined || size > shareUpTo))
+    .sort((a, b) => a - b);
   let best: ShareOption | null = null;
-  for (const upTo of SHARE_SIZES.filter((size) => shareUpTo === undefined || shareUpTo < size)) {
+  for (const upTo of sizes) {
     const trial = suggestAs(room, entries, taken, ask.seatFirst, rulesOf(room, entries, { ...ask.rules, shareUpTo: upTo }));
     const left = unseated(entries, trial.tables);
     if (left >= before || (best && left >= best.unseated)) continue;
@@ -117,11 +118,17 @@ function shareOption(room: DayRoom, entries: Entry[], taken: Taken[], ask: DayAs
   return best;
 }
 
+/**
+ * One solve of the model for the day. A party whose area the layout closed tables of (ADR-0032) may be given a table
+ * elsewhere, at a cost that comes right after who is left without a table: it sits outside its area only when that
+ * seats more.
+ */
 function suggestAs(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: SeatFirst, rules: SeatingRules): RuledSuggestion {
   const units = new Map<string, Unit>();
   const parties = entries.map((entry) => ({
     ...entry,
     fixed: entry.seated || entry.pinned,
+    anywhere: room.zoneShrinks(entry),
     units: room.layout.unitsDuring(new Date(entry.start), new Date(entry.end)).map((unit) => {
       // A join can have other seats under another layout, and is then another choice.
       const id = (units.get(unit.id)?.seats ?? unit.seats) === unit.seats ? unit.id : `${unit.id} ${unit.seats}`;
@@ -129,11 +136,7 @@ function suggestAs(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: S
       return id;
     }),
   }));
-  const first = suggestWithRules(parties, [...units.values()], taken, seatFirst, rules);
-  const left = new Set(parties.filter((party) => !first.tables.get(party.ref)?.length && room.zoneShrinks(party)).map((party) => party.ref));
-  if (left.size === 0) return first;
-  const anywhere = parties.map((party) => (left.has(party.ref) ? { ...party, zone: "" } : party));
-  return suggestWithRules(anywhere, [...units.values()], taken, seatFirst, rules);
+  return suggestWithRules(parties, [...units.values()], taken, seatFirst, rules);
 }
 
 /** What the answer says about the suggestion besides the tables. */

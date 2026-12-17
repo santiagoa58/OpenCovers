@@ -48,17 +48,15 @@ function neighbourTest(layout: LayoutRoom): (a: string, b: string) => boolean {
 export function seatingRulesFor(input: SeatingRulesInput, sizes: Map<string, number>, layout: LayoutRoom): SeatingRules {
   const { shareUpTo } = input;
   const bySize = (ref: string) => shareUpTo === "any" || (shareUpTo !== undefined && (sizes.get(ref) ?? Number.POSITIVE_INFINITY) <= shareUpTo);
-  const sets = new Map<string, Set<number>>();
+  // Circle 0 is the parties of a size the person lets share; circle i + 1 is the named set i.
+  const sets = new Map<string, number[]>();
   for (const [i, set] of (input.shareSets ?? []).entries()) {
-    for (const ref of set) sets.set(refKey(ref), new Set([...(sets.get(refKey(ref)) ?? []), i]));
+    for (const ref of set) sets.set(refKey(ref), [...(sets.get(refKey(ref)) ?? []), i + 1]);
   }
   const apart = new Set((input.keepApart ?? []).map(([a, b]) => pairKey(refKey(a), refKey(b))));
-  const together = (a: string, b: string) => [...(sets.get(a) ?? [])].some((i) => sets.get(b)?.has(i));
-  const kept = (a: string, b: string) => apart.has(pairKey(a, b));
   return {
-    sharer: (ref) => sizes.has(ref) && (bySize(ref) || sets.has(ref)),
-    mayShare: (a, b) => sizes.has(a) && sizes.has(b) && !kept(a, b) && ((bySize(a) && bySize(b)) || together(a, b)),
-    apart: kept,
+    circles: (ref) => (sizes.has(ref) ? [...(bySize(ref) ? [0] : []), ...new Set(sets.get(ref) ?? [])] : []),
+    apart: (a, b) => apart.has(pairKey(a, b)),
     neighbours: neighbourTest(layout),
     firstFrom: input.firstFrom,
   };

@@ -152,6 +152,113 @@ function bruteForceUnits(day: OddDay, seatFirst: SeatFirst): number[] {
   return must(best);
 }
 
+/** A small day with sharing: circles of parties that may sit together, pairs kept apart, neighbouring tables, and parties free to sit anywhere. */
+interface SharingDay extends OddDay {
+  apart: [string, string][];
+  neighbours: [string, string][];
+}
+
+function sharingDay(next: (below: number) => number): SharingDay {
+  const day = oddDay(next);
+  // Few arrival times, so parties often arrive together; one to three guests, so they often fit together.
+  const parties = day.parties.map((p) => {
+    const start = (19 + next(3) / 2) * HOUR;
+    const circles = [[], [0], [1], [0, 1]][next(4)];
+    return { ...p, size: 1 + next(3), start, end: start + (1 + next(2)) * HOUR, circles, anywhere: p.zone !== "" && next(2) === 0 };
+  });
+  const refs = parties.map((p) => p.ref);
+  const apart: [string, string][] = next(2) === 0 ? [[refs[0], refs[1]]] : [];
+  const singles = day.units.filter((unit) => !unit.members).map((unit) => unit.id);
+  const neighbours: [string, string][] = singles.slice(1).filter(() => next(2) === 0).map((id, i) => [singles[i], id]);
+  return { ...day, parties, apart, neighbours };
+}
+
+const keepOf = (day: SharingDay) => ({
+  apart: (a: string, b: string) => day.apart.some(([x, y]) => (x === a && y === b) || (x === b && y === a)),
+  neighbours: (a: string, b: string) => day.neighbours.some(([x, y]) => (x === a && y === b) || (x === b && y === a)),
+});
+
+/** Whether a placement keeps every rule: one thing at a time per table, and shared tables only within the rules. */
+function validSharing(day: SharingDay, placed: Record<string, string[]>): boolean {
+  const free = day.parties.filter((p) => !p.fixed);
+  const keep = keepOf(day);
+  for (const [i, p] of free.entries()) {
+    for (const o of free.slice(i + 1)) {
+      if (!clash(p, o) || !placed[p.ref].some((id) => placed[o.ref].includes(id))) continue;
+      // Only one shared table, of parties arriving together and not kept apart.
+      if (!sameSet(placed[p.ref], placed[o.ref]) || p.start !== o.start || keep.apart(p.ref, o.ref)) return false;
+    }
+  }
+  const groups = new Map<string, SuggestParty[]>();
+  for (const p of free.filter((one) => placed[one.ref].length > 0)) {
+    const key = `${[...placed[p.ref]].sort().join()} ${p.start}`;
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  return [...groups.values()].every((group) => {
+    if (group.length === 1) return true;
+    const seats = must(day.units.find((unit) => sameSet(membersOf(unit), placed[group[0].ref]))).seats;
+    // Everyone of one circle, and all their guests fit the table.
+    const circle = [0, 1].some((c) => group.every((p) => p.circles?.includes(c)));
+    return circle && group.reduce((sum, p) => sum + p.size, 0) <= seats;
+  });
+}
+
+/** What a placement with sharing is worth, worked out apart from the code under test. Smaller is better, first number first. */
+function sharingScore(day: SharingDay, placed: Record<string, string[]>, seatFirst: SeatFirst): number[] {
+  const free = day.parties.filter((p) => !p.fixed);
+  const base = unitScore(day, placed, seatFirst);
+  const lead = base.slice(0, base.length - 3);
+  const seated = free.filter((p) => placed[p.ref].length > 0);
+  const seats = (ids: string[]) => must(day.units.find((unit) => sameSet(membersOf(unit), ids))).seats;
+  const zoneOf = (ids: string[]) => must(day.units.find((unit) => sameSet(membersOf(unit), ids))).zone;
+  const groups = new Map<string, SuggestParty[]>();
+  for (const p of seated) {
+    const key = `${[...placed[p.ref]].sort().join()} ${p.start}`;
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const keep = keepOf(day);
+  const near = (a: string[], b: string[]) => a.some((x) => b.some((y) => x === y || keep.neighbours(x, y)));
+  const pairs = day.parties.flatMap((p, i) => day.parties.slice(i + 1).map((o) => [p, o] as const));
+  return [
+    ...lead,
+    seated.filter((p) => !sameSet(placed[p.ref], p.tables) && p.zone !== "" && zoneOf(placed[p.ref]) !== p.zone).length,
+    [...groups.values()].reduce((sum, group) => sum + group.length - 1, 0),
+    pairs.filter(([p, o]) => keep.apart(p.ref, o.ref) && clash(p, o) && near(placed[p.ref] ?? p.tables, placed[o.ref] ?? o.tables)).length,
+    seated.filter((p) => !sameSet(placed[p.ref], p.tables)).length,
+    0,
+    [...groups.values()].reduce((sum, group) => sum + seats(placed[group[0].ref]) - group.reduce((guests, p) => guests + p.size, 0), 0),
+  ];
+}
+
+/** The best score of every placement that keeps the rules, by trying them all. */
+function bruteForceSharing(day: SharingDay, seatFirst: SeatFirst): number[] {
+  const free = day.parties.filter((p) => !p.fixed);
+  const held = (p: SuggestParty, id: string) =>
+    day.taken.some((t) => t.tableId === id && t.start < p.end && p.start < t.end) || day.parties.some((o) => o.fixed && clash(o, p) && o.tables.includes(id));
+  const fits = (p: SuggestParty, unit: SuggestTable) => unit.seats >= p.size && !membersOf(unit).some((id) => held(p, id));
+  const sent = (p: SuggestParty) => day.units.find((unit) => !unit.members && p.tables.length === 1 && unit.id === p.tables[0] && fits(p, unit));
+  const keeps = (p: SuggestParty) => sent(p) !== undefined && !free.some((o) => o !== p && clash(o, p) && o.tables.some((id) => p.tables.includes(id)));
+  const options = free.map((p) => [
+    ...(keeps(p) ? [] : [[] as string[]]),
+    ...day.units.filter((unit) => fits(p, unit) && (unit === sent(p) || p.zone === "" || p.anywhere || unit.zone === p.zone)).map(membersOf),
+  ]);
+  let best: number[] | null = null;
+  const placed: Record<string, string[]> = {};
+  (function walk(i: number) {
+    if (i === free.length) {
+      if (!validSharing(day, placed)) return;
+      const value = sharingScore(day, placed, seatFirst);
+      if (!best || less(value, best)) best = value;
+      return;
+    }
+    for (const ids of options[i]) {
+      placed[free[i].ref] = ids;
+      walk(i + 1);
+    }
+  })(0);
+  return must(best);
+}
+
 describe("suggestTables", () => {
   it("finds the best placement there is, on small days, for each Seat first", () => {
     const next = sequence(11);
@@ -180,6 +287,30 @@ describe("suggestTables", () => {
         expect(unitScore(day, found, seatFirst), label).toEqual(bruteForceUnits(day, seatFirst));
       }
     }
+  });
+
+  it("finds the best placement there is with shared tables, parties kept apart and areas, for each Seat first", () => {
+    const next = sequence(47);
+    for (let round = 0; round < 200; round++) {
+      const day = sharingDay(next);
+      for (const seatFirst of SEAT_FIRST) {
+        const found = Object.fromEntries(suggestTables(day.parties, day.units, day.taken, seatFirst, day.firstFrom, keepOf(day)).tables);
+        const label = JSON.stringify({ round, seatFirst, ...day });
+        expect(validSharing(day, found), label).toBe(true);
+        expect(sharingScore(day, found, seatFirst), label).toEqual(bruteForceSharing(day, seatFirst));
+      }
+    }
+  });
+
+  it("says which parties share a table, and shares none without circles", () => {
+    const tables = [table("T1", 4)];
+    const parties = ["a", "b", "c"].map((ref) => party(ref, 1, 20, [], { circles: [0] }));
+    const shared = suggestTables(parties, tables, []);
+    expect([...shared.shared].sort()).toEqual(["a", "b", "c"]);
+    expect(Object.values(Object.fromEntries(shared.tables))).toEqual([["t1"], ["t1"], ["t1"]]);
+    const alone = suggestTables(parties.map(({ circles: _, ...p }) => p), tables, []);
+    expect(alone.shared.size).toBe(0);
+    expect(Object.values(Object.fromEntries(alone.tables)).filter((ids) => ids.length)).toHaveLength(1);
   });
 
   it("seats the biggest group first by default, and lets the person choose otherwise", () => {

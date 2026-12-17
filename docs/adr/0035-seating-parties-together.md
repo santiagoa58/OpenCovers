@@ -40,15 +40,21 @@ a change of reservations, not of the no-overlap rule.
    joined, and preferably not seated at neighbouring tables.
 4. **Seating instructions live in the plan on the device and come with each check** (as ADR-0031 keeps plans there):
    `shareUpTo` (1 = people coming alone, `any`), named `shareSets`, `keepApart` pairs and `firstFrom` (default 3).
-   Without an instruction to seat parties together everything is as before: one party per table. With one, the
-   suggestion first gives tables one per party; only if someone is left does it pack the parties allowed together at
-   one table (best fit, same arrival time, never two kept apart), and it keeps the result only when it seats more. It
-   marks them `joined`; the plan joins each table's group and tells it in one line ("3 people coming alone sit together
-   at T2"). Parties of `firstFrom` and more come first, then `seatFirst`.
+   Without an instruction to seat parties together everything is as before: one party per table. With one, sharing is
+   part of the one seating model of ADR-0036, solved exactly in the same solve: parties of a size the person lets
+   share are one circle, each named set another, and a table may be shared by parties of one circle that arrive at the
+   same time, when all their guests fit its seats; a party shares only within one circle, so a named set is never
+   mixed with others. Two parties kept apart never share a table, and sitting at neighbouring tables at the same time
+   costs a goal of its own. After who is left without a table comes the fewest parties seated at a table another party
+   already has: parties share only when that seats more, never otherwise. A seated or pinned party keeps its tables to
+   itself. The suggestion marks them `joined`; the plan joins each table's group and tells it in one line ("3 people
+   coming alone sit together at T2"). Parties of `firstFrom` and more come first, then `seatFirst`.
 5. **What is left is said, with options; nothing is applied.** The answer names who has no table and why
    (`too_large`, `kept_apart`, `full`) and offers the smallest size of party that seating together would seat everyone
-   with, with its effect (`shareOption`: parties, guests, tables used instead of one each, still left), next to the
-   shorter visits of ADR-0033. The staff app shows the options that change nobody's time first: "Seat people coming
+   with, else the one that seats the most, with its effect (`shareOption`: parties, guests, tables used instead of one
+   each, still left), next to the shorter visits of ADR-0033. The sizes tried are those of the parties that may be
+   joined, below `firstFrom`: the larger parties are the ones seated first, never asked to squeeze together. Each size
+   tried is one solve, and no offer is worked out when nobody is left. The staff app shows the options that change nobody's time first: "Seat people coming
    alone together", then adding or changing tables, then shorter visits.
 6. **A plan can be saved with parties still waiting for a table.** In a signed-in staff session the overbooking ceiling
    does not stop a plan from leaving `booked` parties without a table. They keep their reservation and show "Needs a
@@ -74,8 +80,7 @@ a change of reservations, not of the no-overlap rule.
 - A joined party has no contact, so nobody of it gets the plan's emails. People with a contact are not joined.
 - A plan's instructions are not stored on the server, so another device does not see them.
 - Bookings without a table are something the staff app shows as work to do (amber), not an error.
-- The suggestion does a second search only when someone is left and seating together is allowed, so a day without
-  instructions costs what it did.
+- Sharing costs no extra search: it is rows of the same model. A day without instructions has exactly the model it had.
 - ADR-0033 decision 2 no longer holds for a single staff booking.
 
 ## Alternatives considered
