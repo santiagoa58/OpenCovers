@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LayoutChanges, PlanCheck, PlanProblem } from "@/lib/api";
+import type { LayoutChanges, LayoutSchedule, PlanCheck, PlanProblem } from "@/lib/api";
 import { shiftIso, todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
 import { planKey, useSeatingStore } from "@/stores/seating-store";
@@ -25,8 +25,8 @@ const table = (id: string, seats: number) => ({ id, name: id, seats, zone: "", s
 /** A table that stands somewhere on the floor plan, and so is drawn there. */
 const placed = (id: string, seats: number, posX: number, posY: number, extra = false) => ({ ...table(id, seats), posX, posY, rotation: 0, ...(extra ? { layoutOnly: true } : {}) });
 const NO_CHANGES: LayoutChanges = { closed: [], extra: [], joins: [], moved: [] };
-const layoutsOn = (changes: LayoutChanges) => ({
-  version: 0, layouts: [], schedules: [], extraTables: [], choices: [], needTable: [], undo: null,
+const layoutsOn = (changes: LayoutChanges, schedules: LayoutSchedule[] = []) => ({
+  version: 0, layouts: [], schedules, extraTables: [], choices: [], needTable: [], undo: null,
   on: { layoutId: null, changes, changed: true, reason: "choice", choiceId: null, scheduleId: null, until: null, lastDate: null, by: null, otherwise: null },
 });
 
@@ -40,7 +40,10 @@ function setup({
   list = { body: { rows: [] } },
   tables = [table("T1", 4), table("T2", 2), table("T3", 4)],
   changes = NO_CHANGES,
+  layouts = () => ({ body: layoutsOn(changes) }),
 }: {
+  /** The layouts as the server tells them at the date and time asked. */
+  layouts?: (asked: { date: string | null; time: string | null }) => MockResponse;
   /** The tables of the venue, extra ones flagged. */
   tables?: unknown[];
   /** What the layout on the day changes of the room. */
@@ -59,7 +62,10 @@ function setup({
     "GET /v1/venues/v1/reservations/search": () => ({ body: { reservations: day() } }),
     ...Object.fromEntries(left.map((one) => [`GET /v1/venues/v1/reservations/${one.id}`, { body: one }])),
     "GET /v1/venues/v1/tables": { body: { tables } },
-    "GET /v1/venues/v1/layouts": { body: layoutsOn(changes) },
+    "GET /v1/venues/v1/layouts": (req) => {
+      const query = new URLSearchParams(req.path.split("?")[1] ?? "");
+      return layouts({ date: query.get("date"), time: query.get("time") });
+    },
     "GET /v1/venues/v1/services": { body: { services: [{ name: "Dinner", days: [1, 2, 3, 4, 5, 6, 7], openStart: "18:00", openEnd: "22:00" }] } },
     "GET /v1/venues/v1/config": { body: { notificationsEnabled: true, resendConfigured: true, slotIntervalMinutes: 15 } },
     "GET /v1/venues/v1/availability": { body: { availability: { Dinner: [{ time: "19:00", available: false }] } } },
@@ -529,6 +535,8 @@ describe("SeatingPlanView", () => {
     const slider = () => screen.getByRole("slider", { name: "Time" });
     const tableNode = (id: string) => document.querySelector(`[data-node="table:${id}"]`) as HTMLElement;
     const block = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
+    /** The times of the day the plan asked which layout is on. Layouts asked without a time are those on now. */
+    const askedAt = (api: ReturnType<typeof mockApi>) => api.calls("GET", "/v1/venues/v1/layouts").flatMap((req) => req.path.split("time=")[1] ?? []);
     const scheduleLine = (id: string) => document.querySelector(`[data-plan-table="${id}"]`) as HTMLElement;
 
     it("opens at the busiest time, and the room follows the time", async () => {
@@ -606,6 +614,61 @@ describe("SeatingPlanView", () => {
       expect(tableNode("T1")).toBeNull();
       const waiting = screen.getByRole("heading", { name: "Waiting for a table" }).closest("section") as HTMLElement;
       expect(within(waiting).getByRole("button", { name: /Lee/ })).toBeInTheDocument();
+    });
+
+    describe("on a day whose layout changes at eight", () => {
+      // From 20:00 to 23:00 a schedule closes T1, puts the extra table X out and moves T2.
+      const late = { id: "late", layoutId: "terrace", from: null, until: null, days: [1, 2, 3, 4, 5, 6, 7], start: "20:00", end: "23:00" };
+      const LATE: LayoutChanges = { closed: ["T1"], extra: ["X"], joins: [], moved: [{ id: "T2", x: 100, y: 100, rotation: 0 }] };
+      const lateDay = () =>
+        setup({
+          // Ito sits at the extra table once it is out: before then it is not in the room.
+          day: () => [
+            party("lee", "Lee", "18:00", 4, ["T1"]),
+            party("kim", "Kim", "18:30", 2, ["T2"]),
+            party("ruiz", "Ruiz", "20:30", 2, ["T1"]),
+            party("ito", "Ito", "21:30", 2, ["X"]),
+          ],
+          tables: [placed("T1", 4, 0, 0), placed("T2", 2, 100, 0), placed("X", 2, 200, 0, true)],
+          layouts: ({ time }) => ({ body: layoutsOn(time !== null && time >= "20:00" && time < "23:00" ? LATE : NO_CHANGES, [late]) }),
+        });
+      const top = (id: string) => Number.parseFloat(tableNode(id).style.top);
+
+      it("draws the room as the layout makes it at the time shown, and again once the time passes the change", async () => {
+        const { api } = lateDay();
+        await screen.findByTestId("plan-status");
+        fireEvent.change(slider(), { target: { value: String(19 * 60) } });
+        expect(screen.getByRole("button", { name: /^T1: Lee/ })).toBeInTheDocument();
+        expect(tableNode("X")).toBeNull();
+        expect(top("T2")).toBe(top("T1"));
+        expect(screen.getByRole("region", { name: "Guests over the day" })).toHaveTextContent("0 of 2 tables free");
+
+        fireEvent.change(slider(), { target: { value: String(20 * 60 + 30) } });
+        expect(tableNode("T1")).toBeNull();
+        expect(tableNode("X")).toHaveTextContent("X");
+        expect(top("T2") - top("X")).toBe(100);
+        expect(screen.getByRole("region", { name: "Guests over the day" })).toHaveTextContent("2 of 2 tables free");
+        // Asked at the opening, then from each time the layout can change: where the schedule begins and ends.
+        expect(askedAt(api)).toEqual(["18:00", "20:00", "23:00"]);
+      });
+
+      it("has a line for every table in the room at some time, and a party whose table is closed at its time waits for one", async () => {
+        lateDay();
+        await screen.findByTestId("plan-status");
+        expect(["T1", "T2", "X"].map((id) => scheduleLine(id) !== null)).toEqual([true, true, true]);
+        expect(within(scheduleLine("T1")).getByRole("button", { name: /^Lee, / })).toBeInTheDocument();
+        expect(within(scheduleLine("T1")).queryByRole("button", { name: /^Ruiz, / })).not.toBeInTheDocument();
+        expect(within(scheduleLine("")).getByRole("button", { name: /^Ruiz, / })).toBeInTheDocument();
+        fireEvent.change(slider(), { target: { value: String(20 * 60 + 30) } });
+        const waiting = screen.getByRole("heading", { name: "Waiting for a table" }).closest("section") as HTMLElement;
+        expect(within(waiting).getByRole("button", { name: /Ruiz/ })).toBeInTheDocument();
+      });
+    });
+
+    it("asks once which layout is on when nothing can change it inside the day", async () => {
+      const { api } = setup();
+      await screen.findByTestId("plan-status");
+      expect(askedAt(api)).toEqual(["18:00"]);
     });
 
     it("lists a party without a table beside the room", async () => {

@@ -74,7 +74,7 @@ export function usePlanScreen(venueId: string, date: string) {
   // A plan whose answer never came is settled first: another edit would be an edit of nobody knows what.
   const locked = entry.sent !== null;
   const groups = planGroups(rows, services.data?.services ?? [], date, view.service);
-  const moment = usePlanMoment(venueId, groups.inView, state.dayTables, view);
+  const moment = usePlanMoment(venueId, groups.inView, { tables: state.dayTables, roomAt: state.roomAt }, view);
   return {
     ...{ venueId, date, state, applying, view, suggesting, edits, told, toSettle, showNext, locked, moment },
     words: planWords(rows, state.tables, t, displayTime),

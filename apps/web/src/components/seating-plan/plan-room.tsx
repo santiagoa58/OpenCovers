@@ -97,7 +97,6 @@ function RoomKey() {
 export function PlanRoom({
   venueId,
   moment,
-  tables,
   words,
   marks,
   disabled,
@@ -105,8 +104,6 @@ export function PlanRoom({
 }: {
   venueId: string;
   moment: PlanMoment;
-  /** Every table of the day, to tell a party at a removed table from one at a table of the room. */
-  tables: Table[];
   words: PlanWords;
   marks: ReadonlyMap<string, PlanMark>;
   disabled: boolean;
@@ -136,7 +133,7 @@ export function PlanRoom({
         onMove={disabled ? undefined : moveTo}
       />
       <RoomKey />
-      <PartyList title={t("seating.room.waiting")} rows={waitingAt(present, tables, at)} {...{ moment, marks, words }} places={false} />
+      <PartyList title={t("seating.room.waiting")} rows={waitingAt(present, room, at)} {...{ moment, marks, words }} places={false} />
       <PartyList title={t("seating.room.sharing")} rows={sharingAt(present, room, at)} {...{ moment, marks, words }} places />
     </section>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
@@ -10,8 +10,8 @@ import { toast } from "@/lib/toast";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { readUrlParam, setUrlParams } from "@/lib/url-state";
 import { NO_ENTRY, planKey, useSeatingStore, type SentPlan } from "@/stores/seating-store";
-import { roomOfDay } from "./day-room";
-import { useDayLayouts } from "./use-day-tables";
+import { roomAt, roomWith, tablesOverDay } from "./day-room";
+import { useDayStretches } from "./use-day-tables";
 import { countProblems, planMarks, sawChange, shownProblems } from "./plan-problems";
 
 type TurnTimes = Parameters<typeof planRows>[2];
@@ -78,12 +78,26 @@ function useCheck(venueId: string, date: string, plan: Plan, rows: PlanRow[], se
 /** The first thing that went wrong while reading, for a part that has nothing to show yet. */
 const readError = (...reads: { data?: unknown; error: unknown }[]) => reads.map((read) => (read.data ? null : read.error)).find(Boolean) || null;
 
-/** The room of the day: the tables of the venue as the layout on that day makes them. Not known until that layout is. */
+/**
+ * The rooms of the day: the tables of the venue as the layout on in each stretch of it makes them, each from the minute
+ * that stretch begins. Not known until every one of those layouts is.
+ */
 function useDayRoom(venueId: string, date: string, tables: Table[] | undefined) {
-  const { layouts, services } = useDayLayouts(venueId, date);
-  const known = Boolean(layouts.data && !layouts.isPlaceholderData);
-  const room = useMemo(() => (known && tables ? roomOfDay(tables, layouts.data?.on.changes) : []), [known, tables, layouts.data]);
-  return { tables: room, layouts, pending: services.isPending || !known };
+  const day = useDayStretches(venueId, date);
+  const { stretches } = day;
+  const rooms = useMemo(
+    () => (stretches && tables ? stretches.map(({ from, changes }) => ({ from, tables: roomWith(tables, changes) })) : []),
+    [stretches, tables],
+  );
+  const dayTables = useMemo(() => tablesOverDay(rooms), [rooms]);
+  const tablesAt = useCallback((minute: number) => roomAt(rooms, minute), [rooms]);
+  const tablesOfDay = {
+    /** Every table that is in the room at some time of the day: the schedule has a line for each. */
+    dayTables,
+    /** The room at a minute of the day: the tables the layout on then makes. */
+    roomAt: tablesAt,
+  };
+  return { tables: tablesOfDay, day };
 }
 
 /** Read the day again once the engine has said something changed in it. */
@@ -121,8 +135,7 @@ export function usePlan(venueId: string, date: string) {
     nearby,
     /** Every table of the venue, closed ones and extra ones included: what a party may be named at or moved to. */
     tables: tables.data?.tables ?? [],
-    /** The room of the day: the tables the layout on that day makes. The room and the schedule are drawn from it. */
-    dayTables: room.tables,
+    ...room.tables,
     turnTimes,
     sendsEmail: Boolean(config.data?.notificationsEnabled && config.data.resendConfigured),
     changed: changedRows(rows),
@@ -141,10 +154,10 @@ export function usePlan(venueId: string, date: string) {
     fresh: fresh && !unread,
     checkError: check.isError ? check.error : null,
     recheck: () => void check.refetch(),
-    pending: day.isPending || tables.isPending || config.isPending || room.pending,
-    error: readError(day, tables, config, room.layouts),
-    reload: () => void Promise.all([day.refetch(), tables.refetch(), config.refetch(), room.layouts.refetch()]),
-    reloading: day.isRefetching || tables.isRefetching || config.isRefetching || room.layouts.isRefetching,
+    pending: day.isPending || tables.isPending || config.isPending || room.day.pending,
+    error: readError(day, tables, config) || room.day.error,
+    reload: () => void Promise.all([day.refetch(), tables.refetch(), config.refetch(), room.day.refetch()]),
+    reloading: day.isRefetching || tables.isRefetching || config.isRefetching || room.day.refetching,
   };
 }
 

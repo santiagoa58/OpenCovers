@@ -254,7 +254,7 @@ export function PlanTimeline({
   const marker = useRef<HTMLDivElement>(null);
   useKeepInView(dragging.scroller, marker, at, moment.table);
   if (present.length === 0) return null;
-  const lines = timelineLines(present, tables, t("seating.noTable"));
+  const lines = timelineLines(present, tables, moment.roomAt, t("seating.noTable"));
   const hours = range.hours.length;
 
   return (

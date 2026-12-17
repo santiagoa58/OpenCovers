@@ -15,7 +15,7 @@ import { longDate, todayIso } from "@/lib/date";
 import { validDate } from "@/lib/url-state";
 import { listParties, listRows, missingIn, type GuestList, type ListField, type ListRow } from "@/lib/guest-list";
 import { bookingMinutes } from "@/lib/planning-conflicts";
-import type { NewParty } from "@/lib/seating-draft";
+import { minutesOf, type NewParty } from "@/lib/seating-draft";
 import { ArrivalField } from "./arrival-field";
 import { tablesToChoose } from "./day-room";
 import { StayField } from "./stay-field";
@@ -256,7 +256,7 @@ function TimeAndTable({ id, row, state, words, venueId, date, onSet }: Omit<RowF
         >
           <option value="">{t("seating.noTable")}</option>
           {row.tables.length > 1 && <option value={joined}>{words.at(row.tables)}</option>}
-          {tablesToChoose(state.tables, state.dayTables, row.tables).map((table) => (
+          {tablesToChoose(state.tables, row.time ? state.roomAt(minutesOf(row.time)) : state.dayTables, row.tables).map((table) => (
             <option key={table.id} value={table.id}>
               {table.name}
             </option>
