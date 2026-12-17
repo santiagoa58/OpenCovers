@@ -103,11 +103,10 @@ export function trimTables(choices: TableChoice[], selected: string[], partySize
 }
 
 /**
- * What a tap on a table does to the choice. Combining tables is only for a party that does not fit yet: while the
- * chosen tables are too small the tapped one is added, and once they seat everyone it takes the place of the last
- * one chosen, so a party of two cannot end up holding five tables. A table added to ones that were too small can
- * make an earlier one unnecessary (a table for six after a table for two): that one is let go, oldest first. A tap
- * on a chosen table drops it. Tables that a layout joins are one table here: they come and go together.
+ * What a tap on a table does to the choice. A tap on a chosen table drops it. A table that seats the whole party by
+ * itself takes the place of what was chosen, so changing table is one tap. A smaller one is added to the chosen ones,
+ * as many as the person taps: nothing is taken away for them, and the picker says when there are more than needed.
+ * Tables that a layout joins are one table here: they come and go together.
  */
 export function tapTable(choices: TableChoice[], selected: string[], id: string, partySize: number): string[] {
   const tapped = choices.find((choice) => choice.id === id);
@@ -115,15 +114,8 @@ export function tapTable(choices: TableChoice[], selected: string[], id: string,
   const ids = idsOf(tapped);
   const others = without(selected, ids);
   if (isWhole(tapped, selected)) return others;
-  const groups = chosenGroups(choices, others);
-  if (groups.length > 0 && seatsOf(choices, others) >= partySize) return [...groups.slice(0, -1).flat(), ...ids];
-  let next = [...others, ...ids];
-  if (!(partySize > 0)) return next;
-  for (const earlier of groups) {
-    const rest = without(next, earlier);
-    if (seatsOf(choices, rest) >= partySize) next = rest;
-  }
-  return next;
+  const seatsEveryone = !(partySize > 0) || tapped.seats >= partySize;
+  return seatsEveryone ? ids : [...others, ...ids];
 }
 
 /**

@@ -18,9 +18,8 @@ const CHIP =
  * joined tables seat together, or that the party holds more tables than it needs (with one tap to keep only the
  * ones it does). One table that fits says nothing more: its own card already shows it as chosen.
  *
- * A party takes one table unless it does not fit: a tap on another table switches to it, and tables are joined
- * only while the chosen ones are too small (`tapTable`). The engine still accepts any list of tables from other
- * clients, so a reservation made elsewhere can arrive here holding more than it needs.
+ * A tap on a table that seats the party by itself switches to it; a smaller one is added, as many as are tapped
+ * (`tapTable`). More tables than the party needs are said, with one tap to keep only the ones it does.
  *
  * A table another party holds during this reservation's table time says so. By default it stays choosable (the
  * engine decides, and its refusal is shown as a message); with `lockTaken` it cannot be chosen.

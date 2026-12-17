@@ -49,19 +49,24 @@ export function PlanToolbar({ screen }: { screen: PlanScreen }) {
         <ClipboardListIcon aria-hidden="true" />
         {t("seating.list.add")}
       </Button>
-      <SeatFirstField planKey={key} value={entry.seatFirst} disabled={locked} />
-      <Button
-        // With parties that need a table and nothing done about it yet, this is the next step.
-        variant={fresh && changed.length === 0 && waiting + needTable > 0 ? "default" : "secondary"}
-        className="@max-3xl:col-span-full"
-        pending={suggesting.suggesting}
-        pendingLabel={t("seating.suggesting")}
-        disabled={locked || rows.length === 0}
-        onClick={() => void suggesting.suggest()}
-      >
-        <SparklesIcon aria-hidden="true" />
-        {t("seating.suggest")}
-      </Button>
+      {/* Who goes first and asking for tables are about parties: a day without any has neither. */}
+      {rows.length > 0 && (
+        <>
+        <SeatFirstField planKey={key} value={entry.seatFirst} disabled={locked} />
+        <Button
+          // With parties that need a table and nothing done about it yet, this is the next step.
+          variant={fresh && changed.length === 0 && waiting + needTable > 0 ? "default" : "secondary"}
+          className="@max-3xl:col-span-full"
+          pending={suggesting.suggesting}
+          pendingLabel={t("seating.suggesting")}
+          disabled={locked || rows.length === 0}
+          onClick={() => void suggesting.suggest()}
+        >
+          <SparklesIcon aria-hidden="true" />
+          {t("seating.suggest")}
+        </Button>
+        </>
+      )}
     </div>
   );
 }

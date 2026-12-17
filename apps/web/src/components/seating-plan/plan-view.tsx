@@ -47,16 +47,17 @@ function Worksheet({ screen }: { screen: PlanScreen }) {
   const [barRef, barHeight] = useHeight<HTMLDivElement>();
   return (
     <>
-      <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>
+      {state.rows.length > 0 && <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>}
       <PlanAlerts screen={screen} />
       <PlanToolbar screen={screen} />
-      <PlanRules screen={screen} />
+      {state.rows.length > 0 && <PlanRules screen={screen} />}
       <SuggestAlerts screen={screen} />
       {/* The save bar floats over the end of the list: the list keeps a bar's height free below it, so its last row scrolls clear. */}
       <div className="space-y-4" data-testid="plan-content" style={{ paddingBottom: barHeight }}>
         <PlanBody screen={screen} />
       </div>
-      <PlanStatusBar screen={screen} barRef={barRef} />
+      {/* A day with no party and no step made has nothing to save or take back. */}
+      {(state.rows.length > 0 || state.entry.past.length + state.entry.future.length > 0) && <PlanStatusBar screen={screen} barRef={barRef} />}
       {!isEmptyPlan(state.entry.plan) && !applying.sending && (
         <Button variant="ghost" className="text-muted-foreground" onClick={() => view.setDialog("discard")}>
           {t("seating.discard")}
@@ -85,6 +86,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
         what={t("seating.loadWhat")}
         empty={false}
         emptyContent={null}
+        className="space-y-4"
         loadingContent={
           <div className="space-y-3">
             <Skeleton className="h-12 w-full" />
