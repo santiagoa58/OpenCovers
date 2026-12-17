@@ -2,6 +2,7 @@ import { useEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode }
 import { ArrowUpIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
 import { attachmentAccept, attachmentKind, type AttachmentKind } from "@/lib/assistant-files";
 import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
@@ -69,7 +70,7 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, documents
       )}
       {draft.error && <FieldMessage className="mb-2 text-xs">{draft.error}</FieldMessage>}
       <div className="rounded-xl border border-input bg-card shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-        <textarea
+        <Textarea
           ref={field}
           rows={1}
           value={draft.text}
@@ -79,7 +80,8 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, documents
           aria-label={t("assistant.input.label")}
           aria-describedby="assistant-input-hint"
           placeholder={t("assistant.input.placeholder")}
-          className="block field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+          // The box around it draws the border and the ring, so the field itself draws none.
+          className="block max-h-40 min-h-11 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 pb-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
         <div className="flex items-center gap-2 px-2 pb-2">
           <input ref={fileInput} type="file" accept={attachmentAccept(documents)} multiple hidden
