@@ -2,11 +2,13 @@ import { TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import type { CanvasTable } from "@/components/floor/canvas-model";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
+import { Button } from "@/components/ui/button";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { useT } from "@/i18n";
 import type { Table } from "@/lib/api";
 import { clockOf, minutesOf, type PlanRow } from "@/lib/seating-draft";
-import { partiesAtTable, sharingAt, waitingAt } from "./plan-at";
+import { useTimeDisplay } from "@/lib/time-format";
+import { nextAfter, partiesAtTable, sharingAt, waitingAt, waitingElsewhere } from "./plan-at";
 import type { PlanMark } from "./plan-problems";
 import { hasPlaces, roomPlaces } from "@/lib/room-places";
 import { blockTone } from "./timeline-layout";
@@ -72,6 +74,26 @@ function PartyList({ title, rows, moment, marks, words, places }: {
   );
 }
 
+/**
+ * The parties that need a table at other times of the day. The room shows one time, so they are not in its list: this
+ * says how many they are, and leads to the time of the next one.
+ */
+function WaitingElsewhere({ moment, here }: { moment: PlanMoment; here: number }) {
+  const t = useT();
+  const displayTime = useTimeDisplay();
+  const others = waitingElsewhere(moment.present, moment.roomAt, moment.at);
+  const next = nextAfter(others, moment.at);
+  if (!next) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+      {t(here > 0 ? "seating.room.waitingMore" : "seating.room.waitingOther", { count: others.length })}
+      <Button type="button" variant="outline" size="sm" onClick={() => moment.showParty(next.ref)}>
+        {t("seating.room.goTo", { time: displayTime(next.time) })}
+      </Button>
+    </p>
+  );
+}
+
 /** What the colours of the room say. */
 function RoomKey() {
   const t = useT();
@@ -110,7 +132,9 @@ export function PlanRoom({
   onMove: (row: PlanRow, from: string, to: string) => void;
 }) {
   const t = useT();
+  const displayTime = useTimeDisplay();
   const { present, at, room } = moment;
+  const waiting = waitingAt(present, room, at);
   const placed = hasPlaces(room);
   const items = useFloorItems(placed ? venueId : null).data?.items ?? [];
   const drawn = roomPlaces(room).map((table) => tableAt(table, present, at, words));
@@ -133,7 +157,8 @@ export function PlanRoom({
         onMove={disabled ? undefined : moveTo}
       />
       <RoomKey />
-      <PartyList title={t("seating.room.waiting")} rows={waitingAt(present, room, at)} {...{ moment, marks, words }} places={false} />
+      <PartyList title={t("seating.room.waitingAt", { time: displayTime(clockOf(at)) })} rows={waiting} {...{ moment, marks, words }} places={false} />
+      <WaitingElsewhere moment={moment} here={waiting.length} />
       <PartyList title={t("seating.room.sharing")} rows={sharingAt(present, room, at)} {...{ moment, marks, words }} places />
     </section>
   );

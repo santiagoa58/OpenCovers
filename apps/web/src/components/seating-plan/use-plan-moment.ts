@@ -11,6 +11,16 @@ export interface DayRoom {
   roomAt: (minute: number) => Table[];
 }
 
+/** The steps of the day on screen with how busy each is, and the one shown: the one chosen, or else the busiest. */
+function timesOf(present: PlanRow[], step: number, chosen: number | null) {
+  const range = timelineRange(present);
+  const times = busyTimes(present, range.first, range.last, step);
+  const lastStep = times.at(-1)?.at ?? range.first;
+  // Until the person moves it, the time is where the most guests are; and it stays in the part of the day on screen.
+  const at = Math.min(Math.max(chosen ?? busiestTime(times) ?? range.first, range.first), lastStep);
+  return { range, times, lastStep, at };
+}
+
 /**
  * The moment the schedule and the room look at, and the party and table picked out in both. A tap picks a party out,
  * and a tap on the party picked out opens it.
@@ -18,11 +28,7 @@ export interface DayRoom {
 export function usePlanMoment(venueId: string, inView: PlanRow[], { tables, roomAt }: DayRoom, view: PlanView) {
   const step = useVenueConfig(venueId).data?.slotIntervalMinutes ?? 15;
   const present = inView.filter((row) => row.elsewhere !== "gone");
-  const range = timelineRange(present);
-  const times = busyTimes(present, range.first, range.last, step);
-  const lastStep = times.at(-1)?.at ?? range.first;
-  // Until the person moves it, the time is where the most guests are; and it stays in the part of the day on screen.
-  const at = Math.min(Math.max(view.at ?? busiestTime(times) ?? range.first, range.first), lastStep);
+  const { range, times, lastStep, at } = timesOf(present, step, view.at);
   // An extra table the layout has not put out then is in the room only while a party sits at it, not all day.
   const room = roomTables(
     present.filter((row) => hereAt(row, at)),
@@ -30,16 +36,18 @@ export function usePlanMoment(venueId: string, inView: PlanRow[], { tables, room
   );
   const selectedRow = present.find((row) => row.ref === view.selected) ?? null;
 
-  function pickParty(ref: string) {
+  /** Pick a party out, at the time it arrives when it is not there at the time shown. */
+  function showParty(ref: string) {
     const row = present.find((one) => one.ref === ref);
     if (!row) return;
-    if (view.selected === ref) {
-      view.setOpenRef(ref);
-      return;
-    }
     view.setSelected(ref);
     view.setTable(null);
     if (!hereAt(row, at)) view.setAt(Math.min(stepAtOrAfter(minutesOf(row.time), range.first, step), lastStep));
+  }
+
+  function pickParty(ref: string) {
+    if (view.selected === ref && selectedRow) view.setOpenRef(ref);
+    else showParty(ref);
   }
 
   function pickTable(id: string) {
@@ -68,6 +76,7 @@ export function usePlanMoment(venueId: string, inView: PlanRow[], { tables, room
     pointed: [...(selectedRow?.tables ?? []), ...(view.table ? [view.table] : [])].filter((id) => tables.some((table) => table.id === id)),
     table: view.table,
     pickParty,
+    showParty,
     pickTable,
   };
 }

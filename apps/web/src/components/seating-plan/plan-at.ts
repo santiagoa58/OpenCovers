@@ -29,6 +29,20 @@ export function waitingAt(present: PlanRow[], tables: Table[], at: number): Plan
   return present.filter((row) => hereAt(row, at) && !row.tables.some((id) => known.has(id)));
 }
 
+/**
+ * The parties that need a table at another time of the day: no table of theirs is in the room when they arrive, and
+ * they are not there at that minute. The first to arrive first.
+ */
+export function waitingElsewhere(present: PlanRow[], roomAt: (minute: number) => Table[], at: number): PlanRow[] {
+  const inRoom = (row: PlanRow) => roomAt(minutesOf(row.time)).some((table) => row.tables.includes(table.id));
+  return present.filter((row) => !hereAt(row, at) && !inRoom(row)).sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
+}
+
+/** Of parties in the order they arrive, the first to arrive after that minute; after the last of them, the first of the day. */
+export function nextAfter(rows: PlanRow[], at: number): PlanRow | null {
+  return rows.find((row) => minutesOf(row.time) > at) ?? rows[0] ?? null;
+}
+
 /** The parties there at that minute at a table another party, which arrived first, already has. */
 export function sharingAt(present: PlanRow[], tables: Table[], at: number): PlanRow[] {
   return tables.flatMap((table) => partiesAtTable(present, table.id, at).slice(1)).filter((row, i, all) => all.indexOf(row) === i);

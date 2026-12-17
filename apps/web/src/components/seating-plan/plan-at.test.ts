@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Table } from "@/lib/api";
 import type { PlanRow } from "@/lib/seating-draft";
-import { busiestTime, busyTimes, hereAt, partiesAtTable, sharingAt, stepAtOrAfter, waitingAt } from "./plan-at";
+import { busiestTime, busyTimes, hereAt, nextAfter, partiesAtTable, sharingAt, stepAtOrAfter, waitingAt, waitingElsewhere } from "./plan-at";
 
 const row = (ref: string, time: string, partySize: number, tables: string[], stay = 90): PlanRow => ({
   ref,
@@ -42,6 +42,19 @@ describe("who is where at a time", () => {
   it("says who waits for a table, a party at a table that is gone included", () => {
     expect(waitingAt(rows, [table("T1")], at("20:00")).map((one) => one.ref)).toEqual(["sato", "kim"]);
     expect(waitingAt(rows, [table("T1")], at("18:00"))).toEqual([]);
+  });
+
+  it("says who waits for a table at another time, by the room at each one's own time, and which is next", () => {
+    // T1 is in the room until eight, and no table is from then on.
+    const roomAt = (minute: number) => (minute < at("20:00") ? [table("T1")] : []);
+    const late = [...rows, row("ito", "20:30", 2, ["T1"]), row("abe", "18:00", 2, [])];
+    const others = waitingElsewhere(late, roomAt, at("20:00"));
+    // Sato is there at eight; Kim came at 19:15 and is there too: neither is at another time.
+    expect(others.map((one) => one.ref)).toEqual(["abe", "ito"]);
+    expect(nextAfter(others, at("20:00"))?.ref).toBe("ito");
+    // After the last of them, round again from the first of the day.
+    expect(nextAfter(others, at("21:00"))?.ref).toBe("abe");
+    expect(nextAfter([], at("20:00"))).toBeNull();
   });
 
   it("says who is at a table another party already has", () => {
