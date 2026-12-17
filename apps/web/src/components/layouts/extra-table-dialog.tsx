@@ -18,8 +18,8 @@ function SeatsAndShape({ id, form }: { id: string; form: ExtraTableForm }) {
     <div className="grid grid-cols-2 gap-4">
       <div className="space-y-2">
         <Label htmlFor={`${id}-seats`}>{t("layouts.extra.seats")}</Label>
-        <Input id={`${id}-seats`} type="number" inputMode="numeric" min={1} value={seats} aria-invalid={(tried && seatsProblem !== null) || undefined} onChange={(event) => setSeats(event.target.value)} />
-        {tried && seatsProblem && <FieldMessage>{seatsProblem}</FieldMessage>}
+        <Input id={`${id}-seats`} type="number" inputMode="numeric" min={1} value={seats} aria-invalid={(tried && seatsProblem !== null) || undefined} aria-describedby={tried && seatsProblem ? `${id}-seats-error` : undefined} onChange={(event) => setSeats(event.target.value)} />
+        {tried && seatsProblem && <FieldMessage id={`${id}-seats-error`}>{seatsProblem}</FieldMessage>}
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-shape`}>{t("layouts.extra.shape")}</Label>
@@ -44,8 +44,8 @@ function ExtraTableFields({ id, form, others }: { id: string; form: ExtraTableFo
     <>
       <div className="space-y-2">
         <Label htmlFor={`${id}-name`}>{t("layouts.extra.name")}</Label>
-        <Input id={`${id}-name`} value={name} aria-invalid={(tried && nameProblem !== null) || undefined} onChange={(event) => setName(event.target.value)} />
-        {tried && nameProblem && <FieldMessage>{nameProblem}</FieldMessage>}
+        <Input id={`${id}-name`} value={name} aria-invalid={(tried && nameProblem !== null) || undefined} aria-describedby={tried && nameProblem ? `${id}-name-error` : undefined} onChange={(event) => setName(event.target.value)} />
+        {tried && nameProblem && <FieldMessage id={`${id}-name-error`}>{nameProblem}</FieldMessage>}
       </div>
       <SeatsAndShape id={id} form={form} />
       <div className="space-y-2">

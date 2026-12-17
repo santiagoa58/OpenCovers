@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { focusFirstError } from "@/lib/focus-first-error";
 import { bookingMinutes } from "@/lib/planning-conflicts";
 import type { NewParty, PlanRow } from "@/lib/seating-draft";
 import type { PlanState } from "./use-plan";
@@ -36,7 +37,7 @@ export function useNewParty(id: string, state: PlanState, onAdd: (party: NewPart
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setTried(true);
-    if (!time || !validSize) return;
+    if (!time || !validSize) return focusFirstError(event.currentTarget as HTMLElement);
     onAdd({
       clientId: crypto.randomUUID(),
       name: name.trim(),

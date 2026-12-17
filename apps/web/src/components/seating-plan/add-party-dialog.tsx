@@ -30,13 +30,13 @@ function PartyBasics({ id, form, venueId, date }: SectionProps & { venueId: stri
       </div>
       <div className="space-y-1.5">
         <span className="block text-sm leading-none font-medium">{t("seating.party.guests")}</span>
-        <PartySizeField id={`${id}-guests`} label={t("seating.party.guests")} value={partySize} onChange={setPartySize} invalid={!validSize} />
-        {tried && !validSize && <FieldMessage>{t("reservation.partySizeRequired")}</FieldMessage>}
+        <PartySizeField id={`${id}-guests`} label={t("seating.party.guests")} value={partySize} onChange={setPartySize} invalid={!validSize} describedBy={tried && !validSize ? `${id}-guests-error` : undefined} />
+        {tried && !validSize && <FieldMessage id={`${id}-guests-error`}>{t("reservation.partySizeRequired")}</FieldMessage>}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-time`}>{t("seating.party.time")}</Label>
-        <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={time} onChange={setTime} />
-        {tried && !time && <FieldMessage>{t("seating.addForm.time")}</FieldMessage>}
+        <ArrivalField id={`${id}-time`} label={t("seating.party.time")} venueId={venueId} date={date} value={time} onChange={setTime} invalid={tried && !time} describedBy={tried && !time ? `${id}-time-error` : undefined} />
+        {tried && !time && <FieldMessage id={`${id}-time-error`}>{t("seating.addForm.time")}</FieldMessage>}
       </div>
     </>
   );

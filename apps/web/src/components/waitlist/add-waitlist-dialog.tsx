@@ -48,9 +48,9 @@ export function AddWaitlistDialog({
           {/* The same control as a reservation and a walk-in: eight sizes one tap away, and "9+" for a bigger party. */}
           <div className="space-y-2">
             <p className="text-sm font-medium">{t("waitlist.add.partySize")}</p>
-            <PartySizeField id="wl-party" label={t("waitlist.add.partySize")} value={partySize} invalid={!validParty} onChange={fields.setPartySize} />
+            <PartySizeField id="wl-party" label={t("waitlist.add.partySize")} value={partySize} invalid={!validParty} describedBy={validParty ? undefined : "wl-party-error"} onChange={fields.setPartySize} />
             {!validParty && (
-              <FieldMessage>{t("waitlist.add.partyRange", { max: MAX_PARTY })}</FieldMessage>
+              <FieldMessage id="wl-party-error">{t("waitlist.add.partyRange", { max: MAX_PARTY })}</FieldMessage>
             )}
           </div>
 

@@ -14,6 +14,9 @@ interface TimeFieldProps {
   onChange: (value: string) => void;
   onBlur?: () => void;
   disabled?: boolean;
+  /** The time is wrong: the field is marked, and `describedBy` names the message that says why. */
+  invalid?: boolean;
+  describedBy?: string;
   className?: string;
   /**
    * The times to choose from, as one list: a venue that books in slots picks a slot, not an hour and a minute.
@@ -55,7 +58,7 @@ export function TimeField({ options, step, hours, ...field }: TimeFieldProps) {
 
 /** One list of the times to choose from. */
 function TimeList({
-  id, label, value, onChange, onBlur, disabled, className, groups, onWholeDay,
+  id, label, value, onChange, onBlur, disabled, invalid, describedBy, className, groups, onWholeDay,
 }: PartsProps & { groups: TimeOptionGroup[]; onWholeDay?: () => void }) {
   const t = useT();
   const format = useUiStore((state) => state.timeFormat);
@@ -76,6 +79,8 @@ function TimeList({
         className="font-medium tabular-nums"
         id={id}
         aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         value={valid ? value : ""}
         disabled={disabled}
         onBlur={onBlur}
@@ -116,7 +121,7 @@ function shownHour(hours: number, format: TimeFormat): string {
 }
 
 /** A free hour and minute (and AM or PM on a 12-hour clock), each its own list. */
-function TimeParts({ id, label, value, onChange, onBlur, disabled, className }: PartsProps) {
+function TimeParts({ id, label, value, onChange, onBlur, disabled, invalid, describedBy, className }: PartsProps) {
   const t = useT();
   const format = useUiStore((state) => state.timeFormat);
   const valid = isTime(value);
@@ -142,7 +147,7 @@ function TimeParts({ id, label, value, onChange, onBlur, disabled, className }: 
         className,
       )}
     >
-      <TimePart id={id} label={`${label} ${t("dates.time.hour")}`} value={hour} disabled={disabled} onBlur={onBlur} onChange={(next) => change(next, minute || "00", period)}>
+      <TimePart id={id} label={`${label} ${t("dates.time.hour")}`} value={hour} disabled={disabled} invalid={invalid} describedBy={describedBy} onBlur={onBlur} onChange={(next) => change(next, minute || "00", period)}>
         {!valid && <option value="">--</option>}
         {(format === "12h" ? HOURS_12 : HOURS_24).map((h) => <option key={h} value={h}>{h}</option>)}
       </TimePart>
@@ -170,6 +175,8 @@ function TimePart({
   label,
   value,
   disabled,
+  invalid,
+  describedBy,
   onBlur,
   onChange,
   children,
@@ -178,6 +185,8 @@ function TimePart({
   label: string;
   value: string;
   disabled?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
   onBlur?: () => void;
   onChange: (value: string) => void;
   children: ReactNode;
@@ -189,6 +198,8 @@ function TimePart({
       className="w-auto"
       id={id}
       aria-label={label}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
       value={value}
       disabled={disabled}
       onBlur={onBlur}
