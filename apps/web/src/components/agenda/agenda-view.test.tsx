@@ -422,6 +422,18 @@ describe("AgendaView overview", () => {
     expect(screen.queryByText("Ana")).not.toBeInTheDocument();
   });
 
+  it("opens the cancelled bookings when they are all the day has, and a tap still folds them", async () => {
+    mockApi({
+      [AGENDA]: () => ({ body: { reservations: reservations.filter((r) => r.status === "cancelled") } }),
+      [TABLES_ROUTE]: () => ({ body: { tables: TABLES } }),
+    });
+    renderWithApp(<AgendaView venueId="v1" />);
+    const user = userEvent.setup();
+    expect(await screen.findByText("Cris")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "1 cancelled or no-show" }));
+    expect(screen.queryByText("Cris")).not.toBeInTheDocument();
+  });
+
   it("finds a reservation by guest or by table, and says when nothing matches", async () => {
     const { user } = setupDay();
     await screen.findByText("Ana");
