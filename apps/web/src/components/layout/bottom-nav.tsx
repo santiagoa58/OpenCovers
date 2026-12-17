@@ -14,8 +14,8 @@ const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[
   { id: "waitlist", labelKey: "layout.tab.waitlist", icon: UsersIcon },
 ];
 
-// Written out, so the style sheet sees every class: Floor, Agenda, Plan, Waitlist and More, with the + among them.
-const COLUMNS: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6" };
+// Written out, so the style sheet sees every class. With the + there are five places, so it stands in the middle.
+const COLUMNS: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5" };
 
 const TAB =
   "group relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium text-muted-foreground outline-none pill-ink focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -45,7 +45,9 @@ export function BottomNav({
 }) {
   const t = useT();
   const group = useId();
-  const tabs = TABS.filter((tab) => planning || tab.id !== "plan");
+  // Three screens beside More, so the + has two places on each side: whoever plans seating gets the plan, and finds
+  // the waitlist behind More; everyone else gets the waitlist.
+  const tabs = TABS.filter((tab) => tab.id !== (planning ? "waitlist" : "plan"));
   // More is lit for a screen that lives in its menu. The free times are in no menu, so they light nothing.
   const elsewhere = inMenu(active) && !tabs.some((tab) => tab.id === active);
   const tab = (item: (typeof TABS)[number]) => {

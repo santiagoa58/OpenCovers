@@ -55,11 +55,11 @@ describe("the Plan entry", () => {
     expect(screen.queryByRole("link", { name: "Plan" })).not.toBeInTheDocument();
   });
 
-  it("sits in the bottom bar between the + and the waitlist, and is lit on its screen", async () => {
+  it("sits in the bottom bar after the +, which stands in the middle, and is lit on its screen", async () => {
     const onSelect = vi.fn();
     renderWithApp(<BottomNav active="plan" onSelect={onSelect} onAdd={() => {}} onMore={() => {}} />);
     const labels = entriesOf("bottom-nav").map((entry) => entry.getAttribute("aria-label") ?? entry.textContent);
-    expect(labels).toEqual(["Floor", "Agenda", "Add a reservation or a walk-in", "Plan", "Waitlist", "More"]);
+    expect(labels).toEqual(["Floor", "Agenda", "Add a reservation or a walk-in", "Plan", "More"]);
     expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
     await userEvent.click(screen.getByRole("link", { name: "Plan" }));

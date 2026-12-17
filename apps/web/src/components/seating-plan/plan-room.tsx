@@ -8,7 +8,7 @@ import type { Table } from "@/lib/api";
 import { clockOf, minutesOf, type PlanRow } from "@/lib/seating-draft";
 import { partiesAtTable, sharingAt, waitingAt } from "./plan-at";
 import type { PlanMark } from "./plan-problems";
-import { hasPlaces, roomPlaces } from "./room-places";
+import { hasPlaces, roomPlaces } from "@/lib/room-places";
 import { blockTone } from "./timeline-layout";
 import type { PlanMoment } from "./use-plan-moment";
 import type { PlanWords } from "./words";

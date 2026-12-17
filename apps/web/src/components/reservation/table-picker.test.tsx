@@ -247,3 +247,25 @@ describe("TablePicker", () => {
     });
   });
 });
+
+describe("TablePicker with a drawn room", () => {
+  const placed = TABLES.map((one, i) => ({ ...one, posX: i * 150, posY: 0 }));
+
+  it("chooses on the floor plan first, and the list is one tap away in the order a person counts", async () => {
+    const onChange = vi.fn();
+    const many = [...placed, { ...table("t10", 2), posX: 900 }];
+    render(<TablePicker tables={many} selected={[]} onChange={onChange} partySize={2} />);
+    expect(screen.getByRole("radio", { name: "Room" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: /T2/ }));
+    expect(onChange).toHaveBeenCalledWith(["t2"]);
+
+    await userEvent.click(screen.getByRole("radio", { name: "List" }));
+    const names = screen.getAllByRole("button").map((button) => button.textContent ?? "");
+    expect(names.findIndex((name) => name.startsWith("T3"))).toBeLessThan(names.findIndex((name) => name.startsWith("T10")));
+  });
+
+  it("offers only the list while the tables have no places of their own", () => {
+    render(<TablePicker tables={TABLES} selected={[]} onChange={() => {}} partySize={2} />);
+    expect(screen.queryByRole("radio", { name: "Room" })).not.toBeInTheDocument();
+  });
+});
