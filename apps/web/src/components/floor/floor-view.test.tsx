@@ -22,6 +22,13 @@ function table(overrides: Partial<FloorTable> = {}): FloorTable {
   };
 }
 
+/** The summary line of a folded warning, which unfolds its details. */
+function summaryOf(warning: HTMLElement): HTMLElement {
+  const summary = warning.querySelector("summary");
+  if (!summary) throw new Error("The warning has no summary line");
+  return summary;
+}
+
 const FLOOR = "GET /v1/venues/v1/floor";
 const ITEMS = "GET /v1/venues/v1/floor-items";
 
@@ -674,7 +681,7 @@ describe("FloorView", () => {
     renderWithApp(<FloorView venueId="v1" />);
     const warning = await screen.findByTestId("floor-planning-conflicts");
     expect(warning).toHaveTextContent("1 overlap on the same table");
-    await userEvent.click(warning.querySelector("summary")!);
+    await userEvent.click(summaryOf(warning));
     expect(warning).toHaveTextContent("First Guest");
     expect(warning).toHaveTextContent("Next Guest");
     expect(warning).toHaveTextContent("30 min overlap");
@@ -696,7 +703,7 @@ describe("FloorView", () => {
     renderWithApp(<FloorView venueId="v1" />);
     const warning = await screen.findByTestId("floor-planning-conflicts");
     expect(warning).toHaveTextContent("Tight timings");
-    await userEvent.click(warning.querySelector("summary")!);
+    await userEvent.click(summaryOf(warning));
     expect(warning).toHaveTextContent("Reservations shorter than usual");
     expect(warning).toHaveTextContent("First Guest");
     expect(warning).toHaveTextContent("60 min, usually 90");

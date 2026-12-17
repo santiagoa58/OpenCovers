@@ -127,10 +127,19 @@ export const defaultThemeForm = (): ThemeForm => themeToForm({});
 
 const HEX = /^#[0-9a-f]{6}$/;
 
+/** Whether the text holds whitespace or a control character (U+0000 to U+001F, or U+007F). */
+function hasSpaceOrControl(text: string): boolean {
+  if (/\s/.test(text)) return true;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /** A logo address the API accepts: `https`, a host, no credentials, no spaces, up to 2048 characters. */
 export function isLogoUrl(text: string): boolean {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
-  if (text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
+  if (text.length > 2048 || hasSpaceOrControl(text)) return false;
   try {
     const u = new URL(text);
     return u.protocol === "https:" && u.hostname !== "" && u.username === "" && u.password === "";
@@ -144,8 +153,7 @@ export function isLogoUrl(text: string): boolean {
  * whitespace or control characters, up to 2048 characters.
  */
 export function isPrivacyNoticeUrl(text: string): boolean {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses
-  if (!/^https:\/\//i.test(text) || text.length > 2048 || /[\s\x00-\x1f\x7f]/.test(text)) return false;
+  if (!/^https:\/\//i.test(text) || text.length > 2048 || hasSpaceOrControl(text)) return false;
   const authority = text.slice(8).split(/[/?#]/, 1)[0] ?? "";
   if (authority === "" || authority.includes("@")) return false;
   try {
@@ -156,24 +164,27 @@ export function isPrivacyNoticeUrl(text: string): boolean {
   }
 }
 
+type ColorMap = Partial<Record<ColorKey, string>>;
+
+/** The colors that differ from the built-in ones, lowercased. */
+function changedColors(colors: ColorMap | undefined, defaults: Record<ColorKey, string>): ColorMap {
+  const changed: ColorMap = {};
+  for (const k of COLOR_KEYS) {
+    const c = colors?.[k]?.toLowerCase();
+    if (c && c !== defaults[k]) changed[k] = c;
+  }
+  return changed;
+}
+
 /** The theme with every key that equals the built-in value left out, in a fixed key order. */
 function compact(theme: Theme): Theme {
   const out: Theme = {};
-  const colors: Partial<Record<ColorKey, string>> = {};
-  for (const k of COLOR_KEYS) {
-    const c = theme.colors?.[k]?.toLowerCase();
-    if (c && c !== DEFAULT_THEME.colors[k]) colors[k] = c;
-  }
+  const colors = changedColors(theme.colors, DEFAULT_THEME.colors);
   if (Object.keys(colors).length > 0) out.colors = colors;
   // Any part of a dark look (colors, radius or font) means the widget offers dark mode, and that is kept even when
   // everything equals the built-in value, so it is written as a possibly empty `darkColors`.
   if (theme.darkColors !== undefined || theme.darkRadius !== undefined || theme.darkFont !== undefined) {
-    const dark: Partial<Record<ColorKey, string>> = {};
-    for (const k of COLOR_KEYS) {
-      const c = theme.darkColors?.[k]?.toLowerCase();
-      if (c && c !== DEFAULT_DARK_COLORS[k]) dark[k] = c;
-    }
-    out.darkColors = dark;
+    out.darkColors = changedColors(theme.darkColors, DEFAULT_DARK_COLORS);
   }
   if (theme.radius !== undefined && theme.radius !== DEFAULT_THEME.radius) out.radius = theme.radius;
   if (theme.font !== undefined && theme.font !== DEFAULT_THEME.font) out.font = theme.font;
@@ -184,45 +195,40 @@ function compact(theme: Theme): Theme {
   return out;
 }
 
+const hasBadColor = (colors: Record<ColorKey, string>) => COLOR_KEYS.some((k) => !HEX.test(colors[k].toLowerCase()));
+
+/** Writes the errors of the theme form into `errors`. */
+function checkTheme(form: ThemeForm, errors: FormErrors, radius: number | null | undefined, darkRadius: number | undefined): void {
+  const darkRadiusText = form.darkRadius.trim();
+  const logo = form.logoUrl.trim();
+  if (radius == null) errors.themeRadius = t("onlinebooking.error.radius");
+  if (form.darkColors && darkRadiusText !== "" && darkRadius === undefined) {
+    errors.themeDarkRadius = t("onlinebooking.error.darkRadius");
+  }
+  if (logo !== "" && !isLogoUrl(logo)) errors.themeLogoUrl = t("onlinebooking.error.logoUrl");
+  if (hasBadColor(form.colors)) errors.themeColors = t("onlinebooking.error.colors");
+  if (form.darkColors && hasBadColor(form.darkColors)) errors.themeDarkColors = t("onlinebooking.error.colors");
+}
+
 /** The theme the form describes, or null after writing its errors into `errors`. */
 function parseTheme(form: ThemeForm, errors: FormErrors): Theme | null {
   const radius = int(form.radius, 0, 24, false);
   const darkRadiusText = form.darkRadius.trim();
   const darkRadius = darkRadiusText === "" ? undefined : (int(darkRadiusText, 0, 24, false) ?? undefined);
   const logo = form.logoUrl.trim();
-  let ok = true;
-  if (radius == null) {
-    errors.themeRadius = t("onlinebooking.error.radius");
-    ok = false;
-  }
-  if (form.darkColors && darkRadiusText !== "" && darkRadius === undefined) {
-    errors.themeDarkRadius = t("onlinebooking.error.darkRadius");
-    ok = false;
-  }
-  if (logo !== "" && !isLogoUrl(logo)) {
-    errors.themeLogoUrl = t("onlinebooking.error.logoUrl");
-    ok = false;
-  }
-  if (COLOR_KEYS.some((k) => !HEX.test(form.colors[k].toLowerCase()))) {
-    errors.themeColors = t("onlinebooking.error.colors");
-    ok = false;
-  }
+  const before = Object.keys(errors).length;
+  checkTheme(form, errors, radius, darkRadius);
+  if (Object.keys(errors).length > before) return null;
   const dark = form.darkColors;
-  if (dark && COLOR_KEYS.some((k) => !HEX.test(dark[k].toLowerCase()))) {
-    errors.themeDarkColors = t("onlinebooking.error.colors");
-    ok = false;
-  }
-  return ok
-    ? compact({
-        colors: form.colors,
-        darkColors: dark ?? undefined,
-        radius: radius ?? undefined,
-        font: form.font,
-        darkRadius: dark ? (darkRadius ?? undefined) : undefined,
-        darkFont: dark && form.darkFont !== "" ? form.darkFont : undefined,
-        logoUrl: logo || undefined,
-      })
-    : null;
+  return compact({
+    colors: form.colors,
+    darkColors: dark ?? undefined,
+    radius: radius ?? undefined,
+    font: form.font,
+    darkRadius: dark ? (darkRadius ?? undefined) : undefined,
+    darkFont: dark && form.darkFont !== "" ? form.darkFont : undefined,
+    logoUrl: logo || undefined,
+  });
 }
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -289,20 +295,15 @@ function sameSet<T>(a: readonly T[] | null, b: readonly T[] | null): boolean {
   return a.length === b.length && a.every((x) => b.includes(x));
 }
 
-/**
- * The fields that differ from the stored settings, as a partial PUT body.
- * `serviceNames` are all of the venue's services, so ticking every one sends null.
- */
-export function parseForm(
-  form: OnlineBookingForm,
-  stored: OnlineBooking,
-  serviceNames: readonly string[],
-): { ok: true; update: OnlineBookingUpdate } | { ok: false; errors: FormErrors } {
-  const errors: FormErrors = {};
-  const update: OnlineBookingUpdate = {};
+/** Where a check writes what it finds: the error to show for a field, or the change to send. */
+interface FormCheck {
+  form: OnlineBookingForm;
+  stored: OnlineBooking;
+  errors: FormErrors;
+  update: OnlineBookingUpdate;
+}
 
-  if (form.enabled !== stored.enabled) update.enabled = form.enabled;
-
+function checkPartySizes({ form, stored, errors, update }: FormCheck): void {
   const min = int(form.minPartySize, 1, 100, false);
   const max = int(form.maxPartySize, 1, 100, false);
   if (min == null) errors.minPartySize = t("onlinebooking.error.partySize");
@@ -310,7 +311,9 @@ export function parseForm(
   if (min != null && max != null && min > max) errors.maxPartySize = t("onlinebooking.error.partyOrder");
   if (min != null && min !== stored.minPartySize) update.minPartySize = min;
   if (max != null && max !== stored.maxPartySize) update.maxPartySize = max;
+}
 
+function checkTimings({ form, stored, errors, update }: FormCheck): void {
   const lead = int(form.leadTimeMinutes, 0, 10080, false);
   if (lead == null) errors.leadTimeMinutes = t("onlinebooking.error.minutes");
   else if (lead !== stored.leadTimeMinutes) update.leadTimeMinutes = lead;
@@ -326,49 +329,81 @@ export function parseForm(
   const open = int(form.maxOpenBookingsPerContact, 1, 20, true);
   if (open === undefined) errors.maxOpenBookingsPerContact = t("onlinebooking.error.openPerContact");
   else if (open !== stored.maxOpenBookingsPerContact) update.maxOpenBookingsPerContact = open;
+}
 
+function checkOrigins({ form, stored, errors, update }: FormCheck): void {
   const origins = form.allowedOrigins
     .split(/[\n,]/)
     .map((o) => o.trim().toLowerCase())
     .filter((o) => o !== "");
   if (origins.length > 10) errors.allowedOrigins = t("onlinebooking.error.originsMax");
-  else if (origins.some((o) => !ORIGIN.test(o)))
-    errors.allowedOrigins =
-      t("onlinebooking.error.originsFormat");
+  else if (origins.some((o) => !ORIGIN.test(o))) errors.allowedOrigins = t("onlinebooking.error.originsFormat");
   else if (!sameSet(origins, stored.allowedOrigins)) update.allowedOrigins = origins;
+}
 
-  if (form.weekdays.length === 0) errors.weekdays = t("onlinebooking.error.weekdays");
-  else {
-    const days = form.weekdays.length === 7 ? null : [...form.weekdays].sort((a, b) => a - b);
-    if (!sameSet(days, stored.weekdays)) update.weekdays = days;
+function checkWeekdays({ form, stored, errors, update }: FormCheck): void {
+  if (form.weekdays.length === 0) {
+    errors.weekdays = t("onlinebooking.error.weekdays");
+    return;
   }
+  const days = form.weekdays.length === 7 ? null : [...form.weekdays].sort((a, b) => a - b);
+  if (!sameSet(days, stored.weekdays)) update.weekdays = days;
+}
 
-  if (form.services !== null && form.services.length === 0) errors.services = t("onlinebooking.error.services");
-  else {
-    const everyService =
-      form.services !== null &&
-      serviceNames.length > 0 &&
-      serviceNames.every((n) => form.services?.includes(n));
-    const services = everyService ? null : form.services;
-    if (!sameSet(services, stored.services)) update.services = services;
+function checkServices({ form, stored, errors, update }: FormCheck, serviceNames: readonly string[]): void {
+  if (form.services !== null && form.services.length === 0) {
+    errors.services = t("onlinebooking.error.services");
+    return;
   }
+  const everyService =
+    form.services !== null && serviceNames.length > 0 && serviceNames.every((n) => form.services?.includes(n));
+  const services = everyService ? null : form.services;
+  if (!sameSet(services, stored.services)) update.services = services;
+}
 
-  if (form.locale !== stored.locale) update.locale = form.locale;
-
+function checkPrivacyNotice({ form, stored, errors, update }: FormCheck): void {
   const notice = form.privacyNoticeUrl.trim();
-  if (notice !== "" && !isPrivacyNoticeUrl(notice))
-    errors.privacyNoticeUrl = t("onlinebooking.error.privacyUrl");
+  if (notice !== "" && !isPrivacyNoticeUrl(notice)) errors.privacyNoticeUrl = t("onlinebooking.error.privacyUrl");
   else if (notice !== (stored.privacyNoticeUrl ?? "")) update.privacyNoticeUrl = notice === "" ? null : notice;
+}
 
+function checkPublicZones({ form, stored, errors, update }: FormCheck): void {
   if (form.publicZones.length === 1) errors.publicZones = t("onlinebooking.error.zonesOne");
   else if (form.publicZones.length > 10) errors.publicZones = t("onlinebooking.error.zonesMax");
   else if (!sameSet(form.publicZones, stored.publicZones ?? [])) update.publicZones = [...form.publicZones];
+}
 
+function checkLook({ form, stored, errors, update }: FormCheck): void {
   if (form.showServiceNames !== (stored.showServiceNames ?? false)) update.showServiceNames = form.showServiceNames;
-
   const theme = parseTheme(form.theme, errors);
-  if (theme && JSON.stringify(theme) !== JSON.stringify(compact(stored.theme)))
+  if (theme && JSON.stringify(theme) !== JSON.stringify(compact(stored.theme))) {
     update.theme = Object.keys(theme).length === 0 ? null : theme;
+  }
+}
+
+/**
+ * The fields that differ from the stored settings, as a partial PUT body.
+ * `serviceNames` are all of the venue's services, so ticking every one sends null.
+ */
+export function parseForm(
+  form: OnlineBookingForm,
+  stored: OnlineBooking,
+  serviceNames: readonly string[],
+): { ok: true; update: OnlineBookingUpdate } | { ok: false; errors: FormErrors } {
+  const errors: FormErrors = {};
+  const update: OnlineBookingUpdate = {};
+  const check: FormCheck = { form, stored, errors, update };
+
+  if (form.enabled !== stored.enabled) update.enabled = form.enabled;
+  checkPartySizes(check);
+  checkTimings(check);
+  checkOrigins(check);
+  checkWeekdays(check);
+  checkServices(check, serviceNames);
+  if (form.locale !== stored.locale) update.locale = form.locale;
+  checkPrivacyNotice(check);
+  checkPublicZones(check);
+  checkLook(check);
 
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, update };
 }

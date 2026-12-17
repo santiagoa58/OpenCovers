@@ -4,7 +4,9 @@ import { idempotencyKeys, reservations, venues, waitlist } from "../db/schema";
 import * as schema from "../db/schema";
 import { claimKey } from "./idempotency";
 import type { Origin } from "./origin";
-import { cancelReservation, walkIn, type WriteErrorCode } from "./reservations";
+import { walkIn } from "./reservation-create";
+import { cancelReservation } from "./reservation-status";
+import type { WriteErrorCode } from "./reservation-types";
 import { localDateTime } from "./time";
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -130,6 +132,32 @@ export async function listWaitlist(db: Db, venueId: string, date?: string): Prom
   return rows.map(toEntry);
 }
 
+type EntryRow = typeof waitlist.$inferSelect;
+type StoredKey = NonNullable<Awaited<ReturnType<typeof claimKey>>>;
+
+async function lockEntry(tx: DbTx, venueId: string, entryId: string): Promise<EntryRow | undefined> {
+  const [row] = await tx
+    .select()
+    .from(waitlist)
+    .where(and(eq(waitlist.venueId, venueId), eq(waitlist.id, entryId)))
+    .for("update");
+  return row;
+}
+
+function replaySeat(stored: StoredKey, row: EntryRow): SeatResult {
+  if (stored.kind === "create" && row.reservationId === stored.reservationId) {
+    return { ok: true, reservationId: stored.reservationId };
+  }
+  // Any other stored key (another entry's seat, an unrelated create or write) is a reused key.
+  return { ok: false, code: "invalid_request" };
+}
+
+async function seatsToday(tx: DbTx, venueId: string, row: EntryRow): Promise<boolean> {
+  if (row.status !== "waiting") return false;
+  // A seat is a walk-in now, so only today's queue seats: an entry for another date stays waiting (C77, Q8).
+  return row.date === null || row.date === (await venueToday(tx, venueId));
+}
+
 export async function seatWaitlist(
   db: Db,
   venueId: string,
@@ -140,24 +168,10 @@ export async function seatWaitlist(
   return db.transaction(async (tx): Promise<SeatResult> => {
     // Key lock first, then the entry row, the order cancelWaitlist takes them in.
     const stored = await claimKey(tx, venueId, key);
-    const row = (
-      await tx
-        .select()
-        .from(waitlist)
-        .where(and(eq(waitlist.venueId, venueId), eq(waitlist.id, entryId)))
-        .for("update")
-    )[0];
+    const row = await lockEntry(tx, venueId, entryId);
     if (!row) return { ok: false, code: "waitlist_entry_not_found" };
-    if (stored) {
-      if (stored.kind === "create" && row.reservationId === stored.reservationId) {
-        return { ok: true, reservationId: stored.reservationId };
-      }
-      // Any other stored key (another entry's seat, an unrelated create or write) is a reused key.
-      return { ok: false, code: "invalid_request" };
-    }
-    if (row.status !== "waiting") return { ok: false, code: "invalid_transition" };
-    // A seat is a walk-in now, so only today's queue seats: an entry for another date stays waiting (C77, Q8).
-    if (row.date !== null && row.date !== (await venueToday(tx, venueId))) return { ok: false, code: "invalid_transition" };
+    if (stored) return replaySeat(stored, row);
+    if (!(await seatsToday(tx, venueId, row))) return { ok: false, code: "invalid_transition" };
 
     const result = await walkIn(
       tx,
@@ -182,6 +196,31 @@ export async function seatWaitlist(
   });
 }
 
+function replayUnseat(stored: StoredKey, row: EntryRow): UnseatResult {
+  // The entry leaves `seated` only through an unseat, so a cancel key of its walk-in on an entry that no longer
+  // sits is this unseat. On an entry still `seated` it is a direct cancel of the booking: a reused key.
+  if (stored.kind === "cancel" && row.reservationId === stored.reservationId && row.status !== "seated") {
+    return { ok: true, reservationId: stored.reservationId, version: stored.version };
+  }
+  // Any other stored key (another entry's unseat, a seat, an unrelated write) is a reused key.
+  throw new WaitlistFailure("invalid_request");
+}
+
+/** The walk-in a seated entry created, locked, while it is still seated. */
+async function lockSeatedWalkIn(tx: DbTx, venueId: string, row: EntryRow) {
+  if (row.status !== "seated" || !row.reservationId) throw new WaitlistFailure("invalid_transition");
+  const reservationId = row.reservationId;
+  const booking = (
+    await tx
+      .select({ status: reservations.status, version: reservations.version })
+      .from(reservations)
+      .where(and(eq(reservations.venueId, venueId), eq(reservations.id, reservationId)))
+      .for("update")
+  )[0];
+  if (!booking || booking.status !== "seated") throw new WaitlistFailure("invalid_transition");
+  return { reservationId, booking };
+}
+
 /**
  * Takes a seat back (C80): the walk-in the seat created is cancelled and the entry waits again, in one transaction,
  * with its place in the queue (its `createdAt`) and, for a public entry, its leave link. Only while that walk-in is
@@ -201,33 +240,10 @@ export async function unseatWaitlist(
     return await db.transaction(async (tx): Promise<UnseatResult> => {
       // Key lock first, then the entry row, the order seatWaitlist and cancelWaitlist take them in.
       const stored = await claimKey(tx, venueId, key);
-      const row = (
-        await tx
-          .select()
-          .from(waitlist)
-          .where(and(eq(waitlist.venueId, venueId), eq(waitlist.id, entryId)))
-          .for("update")
-      )[0];
+      const row = await lockEntry(tx, venueId, entryId);
       if (!row) throw new WaitlistFailure("waitlist_entry_not_found");
-      if (stored) {
-        // The entry leaves `seated` only through an unseat, so a cancel key of its walk-in on an entry that no longer
-        // sits is this unseat. On an entry still `seated` it is a direct cancel of the booking: a reused key.
-        if (stored.kind === "cancel" && row.reservationId === stored.reservationId && row.status !== "seated") {
-          return { ok: true, reservationId: stored.reservationId, version: stored.version };
-        }
-        // Any other stored key (another entry's unseat, a seat, an unrelated write) is a reused key.
-        throw new WaitlistFailure("invalid_request");
-      }
-      if (row.status !== "seated" || !row.reservationId) throw new WaitlistFailure("invalid_transition");
-      const reservationId = row.reservationId;
-      const booking = (
-        await tx
-          .select({ status: reservations.status, version: reservations.version })
-          .from(reservations)
-          .where(and(eq(reservations.venueId, venueId), eq(reservations.id, reservationId)))
-          .for("update")
-      )[0];
-      if (!booking || booking.status !== "seated") throw new WaitlistFailure("invalid_transition");
+      if (stored) return replayUnseat(stored, row);
+      const { reservationId, booking } = await lockSeatedWalkIn(tx, venueId, row);
 
       const cancelled = await cancelReservation(tx, venueId, reservationId, key, origin);
       if (!cancelled.ok) throw new WaitlistFailure("invalid_transition");
@@ -253,22 +269,14 @@ export async function cancelWaitlist(
 ): Promise<CancelResult> {
   try {
     return await db.transaction(async (tx) => {
-      if (key !== undefined) {
-        const stored = await claimKey(tx, venueId, key);
-        if (stored) {
-          if (stored.kind !== "waitlist_cancel" || stored.reservationId !== entryId) {
-            throw new WaitlistFailure("invalid_request");
-          }
-          return { ok: true as const };
+      const stored = key === undefined ? undefined : await claimKey(tx, venueId, key);
+      if (stored) {
+        if (stored.kind !== "waitlist_cancel" || stored.reservationId !== entryId) {
+          throw new WaitlistFailure("invalid_request");
         }
+        return { ok: true as const };
       }
-      const row = (
-        await tx
-          .select()
-          .from(waitlist)
-          .where(and(eq(waitlist.venueId, venueId), eq(waitlist.id, entryId)))
-          .for("update")
-      )[0];
+      const row = await lockEntry(tx, venueId, entryId);
       if (!row) throw new WaitlistFailure("waitlist_entry_not_found");
       if (row.status !== "waiting") throw new WaitlistFailure("invalid_transition");
       await markCancelled(tx, venueId, entryId);

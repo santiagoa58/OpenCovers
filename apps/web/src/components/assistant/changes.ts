@@ -217,20 +217,21 @@ export const reservationIdsOf = (call: ToolCall): string[] => [...new Set(names(
 
 const MODIFY_FIELDS = ["date", "time", "partySize", "tables", "guestName", "note"];
 
+/** A reservation edit that only sets the tables is a move; any other is a modify. */
+function modifyKind(call: ToolCall): ChangeKind {
+  const sent = MODIFY_FIELDS.filter((field) => call.input[field] !== undefined);
+  return sent.length === 1 && sent[0] === "tables" ? "move" : "modify";
+}
+
+/** What a status change is for: any other status than these is a booking being brought back. */
+const STATUS_KIND: Record<string, ChangeKind> = { seated: "seat", attended: "finish", no_show: "noShow" };
+
 export function changeKind(call: ToolCall): ChangeKind {
   switch (call.name) {
-    case "modifyReservation": {
-      const sent = MODIFY_FIELDS.filter((field) => call.input[field] !== undefined);
-      return sent.length === 1 && sent[0] === "tables" ? "move" : "modify";
-    }
+    case "modifyReservation":
+      return modifyKind(call);
     case "setReservationStatus":
-      return call.input.status === "seated"
-        ? "seat"
-        : call.input.status === "attended"
-          ? "finish"
-          : call.input.status === "no_show"
-            ? "noShow"
-            : "rebook";
+      return STATUS_KIND[String(call.input.status)] ?? "rebook";
     case "cancelReservation":
       return "cancel";
     case "createReservation":
@@ -322,27 +323,48 @@ export interface ModifyRow {
   after: string | number | string[];
 }
 
+/** What the call sets in one field, when that differs from the reservation. */
+type RowOf = (call: ToolCall, reservation: Reservation, tables: Table[]) => ModifyRow | undefined;
+
+const dateRow: RowOf = (call, reservation) => {
+  const date = text(call.input.date);
+  return date && date !== reservation.date ? { field: "date", before: reservation.date, after: date } : undefined;
+};
+
+const timeRow: RowOf = (call, reservation) => {
+  const time = text(call.input.time);
+  return time && time !== reservation.time ? { field: "time", before: reservation.time, after: time } : undefined;
+};
+
+const partyRow: RowOf = (call, reservation) => {
+  const party = count(call.input.partySize);
+  return party !== undefined && party !== reservation.partySize ? { field: "party", before: reservation.partySize, after: party } : undefined;
+};
+
+const tablesRow: RowOf = (call, reservation, tables) => {
+  const wanted = names(call.input.tables);
+  if (!wanted) return undefined;
+  const current = reservation.tables ?? [];
+  const next = wanted.map((value) => tableId(value, tables));
+  return sameSet(current, next) ? undefined : { field: "tables", before: tableNames(current, tables), after: tableNames(next, tables) };
+};
+
+const nameRow: RowOf = (call, reservation) => {
+  const name = text(call.input.guestName);
+  return name && name !== (reservation.guest.name ?? "") ? { field: "name", before: reservation.guest.name ?? "", after: name } : undefined;
+};
+
+// An empty note is a change too: it clears the one that is there.
+const noteRow: RowOf = (call, reservation) => {
+  const { note } = call.input;
+  return typeof note === "string" && note !== (reservation.commentary ?? "") ? { field: "note", before: reservation.commentary ?? "", after: note } : undefined;
+};
+
 /** What a modify call would change, compared with the reservation as it is now. A field sent unchanged is left out. */
 export function modifyRows(call: ToolCall, reservation: Reservation, tables: Table[]): ModifyRow[] {
-  const rows: ModifyRow[] = [];
-  const date = text(call.input.date);
-  if (date && date !== reservation.date) rows.push({ field: "date", before: reservation.date, after: date });
-  const time = text(call.input.time);
-  if (time && time !== reservation.time) rows.push({ field: "time", before: reservation.time, after: time });
-  const party = count(call.input.partySize);
-  if (party !== undefined && party !== reservation.partySize) rows.push({ field: "party", before: reservation.partySize, after: party });
-  const wanted = names(call.input.tables);
-  if (wanted) {
-    const current = reservation.tables ?? [];
-    const next = wanted.map((value) => tableId(value, tables));
-    if (!sameSet(current, next)) rows.push({ field: "tables", before: tableNames(current, tables), after: tableNames(next, tables) });
-  }
-  const name = text(call.input.guestName);
-  if (name && name !== (reservation.guest.name ?? "")) rows.push({ field: "name", before: reservation.guest.name ?? "", after: name });
-  // An empty note is a change too: it clears the one that is there.
-  const { note } = call.input;
-  if (typeof note === "string" && note !== (reservation.commentary ?? "")) rows.push({ field: "note", before: reservation.commentary ?? "", after: note });
-  return rows;
+  return [dateRow, timeRow, partyRow, tablesRow, nameRow, noteRow]
+    .map((rowOf) => rowOf(call, reservation, tables))
+    .filter((row): row is ModifyRow => row !== undefined);
 }
 
 /**
@@ -413,25 +435,23 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
   }
 }
 
-/** Take an applied change back through the staff API, as the person. Throws what the API answers. */
-export async function undoChange(venueId: string, call: ToolCall, before: Reservation | undefined): Promise<void> {
-  if (call.name === "createReservation" || call.name === "addWalkIn") {
-    const id = resultReservation(call)?.id;
-    if (!id) throw new Error("nothing to undo");
-    await api.cancelReservation(venueId, id);
-    return;
-  }
-  if (call.name === "addToWaitlist" || call.name === "seatFromWaitlist") {
-    const id = waitlistEntryIdOf(call);
-    if (!id) throw new Error("nothing to undo");
-    if (call.name === "addToWaitlist") await api.cancelWaitlist(venueId, id);
-    else await api.unseatWaitlist(venueId, id);
-    return;
-  }
-  if (isSetup(call)) {
-    await undoSetup(venueId, call);
-    return;
-  }
+/** A booking made by mistake is taken back by cancelling it. */
+async function undoCreated(venueId: string, call: ToolCall): Promise<void> {
+  const id = resultReservation(call)?.id;
+  if (!id) throw new Error("nothing to undo");
+  await api.cancelReservation(venueId, id);
+}
+
+/** A party added to the waitlist is removed again; one seated from it goes back to its place. */
+async function undoWaitlist(venueId: string, call: ToolCall): Promise<void> {
+  const id = waitlistEntryIdOf(call);
+  if (!id) throw new Error("nothing to undo");
+  if (call.name === "addToWaitlist") await api.cancelWaitlist(venueId, id);
+  else await api.unseatWaitlist(venueId, id);
+}
+
+/** A change of a reservation goes back to the reservation as it was. */
+async function undoEdit(venueId: string, call: ToolCall, before: Reservation | undefined): Promise<void> {
   if (!before) throw new Error("nothing to undo");
   if (call.name === "setReservationStatus") {
     await api.setStatus(venueId, before.id, before.status);
@@ -446,6 +466,14 @@ export async function undoChange(venueId: string, call: ToolCall, before: Reserv
     ...(text(call.input.guestName) && before.guest.name ? { guest: { name: before.guest.name } } : {}),
     ...(typeof call.input.note === "string" ? { commentary: before.commentary ?? "" } : {}),
   });
+}
+
+/** Take an applied change back through the staff API, as the person. Throws what the API answers. */
+export async function undoChange(venueId: string, call: ToolCall, before: Reservation | undefined): Promise<void> {
+  if (call.name === "createReservation" || call.name === "addWalkIn") return undoCreated(venueId, call);
+  if (call.name === "addToWaitlist" || call.name === "seatFromWaitlist") return undoWaitlist(venueId, call);
+  if (isSetup(call)) return undoSetup(venueId, call);
+  return undoEdit(venueId, call, before);
 }
 
 /**

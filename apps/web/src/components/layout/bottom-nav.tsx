@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { CalendarDaysIcon, LayoutGridIcon, MenuIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { type MessageKey, useT } from "@/i18n";
-import { inMenu, type ViewId } from "./sidebar";
+import { inMenu, type ViewId } from "./nav-items";
 
 const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[] = [
   { id: "floor", labelKey: "layout.tab.floor", icon: LayoutGridIcon },

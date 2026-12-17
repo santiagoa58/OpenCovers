@@ -75,18 +75,19 @@ export function changesText(changes: LayoutChanges, tables: Table[]): string {
   return parts.length ? parts.join(" · ") : t("layouts.has.nothing");
 }
 
+/** The dates of a schedule: one day, a range, or an open end on either side. */
+function dateRangeText(from: string | null, until: string | null): string | null {
+  if (from && until) {
+    return from === until ? shortDate(from) : t("layouts.dates.between", { from: shortDate(from), until: shortDate(until) });
+  }
+  if (from) return t("layouts.dates.from", { from: shortDate(from) });
+  if (until) return t("layouts.dates.until", { until: shortDate(until) });
+  return null;
+}
+
 /** When a schedule applies: "Dec 1 to Mar 15 · Sat, Sun · 18:00 to 23:00". */
 export function scheduleText({ from, until, days, start, end }: LayoutSchedule): string {
-  const dates =
-    from && until
-      ? from === until
-        ? shortDate(from)
-        : t("layouts.dates.between", { from: shortDate(from), until: shortDate(until) })
-      : from
-        ? t("layouts.dates.from", { from: shortDate(from) })
-        : until
-          ? t("layouts.dates.until", { until: shortDate(until) })
-          : null;
+  const dates = dateRangeText(from, until);
   const hours = start && end ? t("layouts.hours.between", { start: clock(start), end: clock(end) }) : null;
   const weekdays = from && from === until ? null : formatDays(days);
   return [dates, weekdays, hours].filter(Boolean).join(" · ");

@@ -13,7 +13,9 @@ import "./styles.css";
 if (followsSystemScheme(window)) document.documentElement.dataset.scheme = "system";
 
 const locale = localeOf(document.documentElement.lang);
-const root = createRoot(document.getElementById("root")!);
+const container = document.getElementById("root");
+if (!container) throw new Error("The page has no #root element.");
+const root = createRoot(container);
 
 if (window.location.pathname === "/r") {
   // Read once, before anything renders, and cleared from the address bar at once.

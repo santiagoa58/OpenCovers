@@ -12,6 +12,6 @@ describe("text for people", () => {
     } catch (error) {
       out = (error as { stdout?: string }).stdout ?? String(error);
     }
-    expect(out.trim(), "text written in English in the source (move it to the catalog, or end the line with // i18n-ok):\n" + out).toBe("");
+    expect(out.trim(), `text written in English in the source (move it to the catalog, or end the line with // i18n-ok):\n${out}`).toBe("");
   });
 });

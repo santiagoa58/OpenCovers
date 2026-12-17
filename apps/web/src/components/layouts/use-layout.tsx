@@ -7,30 +7,46 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useLayoutActions } from "@/hooks/use-layouts";
 import { useT } from "@/i18n";
-import { api, type LayoutChanges, type Layouts, type LayoutWhen, type Table } from "@/lib/api";
+import { api, type Layouts } from "@/lib/api";
 import { nextQuarter, nowTime, shiftIso, todayIso } from "@/lib/date";
-import { layoutName, onNowText, plannedText, shortDate } from "@/lib/layout-words";
+import { layoutName, shortDate } from "@/lib/layout-words";
 import { LayoutPreview } from "./layout-preview";
+import { layoutWhen, saidAfter, type Length, type LayoutPick } from "./layout-pick";
 
-/** What to put on: a layout, the normal plan (null), or changes made just for that time. */
-export interface LayoutPick {
-  layoutId: string | null;
-  changes?: LayoutChanges;
-  extraTables?: Table[];
-}
+type Hours = { start: string; end: string };
 
-type Length = "today" | "until" | "open" | "allDay" | "hours";
-
-/** What a change of the layout in use says once it is done: what is on now, or what is planned, and what comes after it. */
-export function saidAfter(view: Layouts, date: string | null, pick: LayoutPick, t: ReturnType<typeof useT>): string {
-  const { layoutId, changed, reason } = view.on;
-  // A plan for all of today has begun already.
-  const begun = date === todayIso() && reason === "choice" && layoutId === pick.layoutId && changed === Boolean(pick.changes);
-  if (date && !begun) return t("layouts.said.planned", { name: layoutName(view, pick.layoutId, Boolean(pick.changes)), date: shortDate(date) });
-  const now = Date.now();
-  const next = view.choices.find((choice) => Date.parse(choice.startsAt) > now);
-  const said = onNowText(view);
-  return next ? `${said} ${t("layouts.said.next", { name: layoutName(view, next.layoutId, Boolean(next.changes)), date: plannedText(next) })}` : said;
+/** The time the layout goes off, or the hours of a day it is on for. */
+function LengthFields({
+  length,
+  until,
+  onUntil,
+  hours,
+  onHours,
+}: {
+  length: Length;
+  until: string;
+  onUntil: (until: string) => void;
+  hours: Hours;
+  onHours: (hours: Hours) => void;
+}) {
+  const t = useT();
+  if (length === "until") {
+    // Midnight is the end of today to anyone who picks it.
+    const tomorrow = until !== "00:00" && until <= nowTime();
+    return (
+      <div className="space-y-1">
+        <TimeField label={t("layouts.use.untilTime")} value={until} onChange={onUntil} step={15} />
+        {tomorrow && <p className="text-sm text-muted-foreground">{t("layouts.use.tomorrow", { date: shortDate(shiftIso(todayIso(), 1)) })}</p>}
+      </div>
+    );
+  }
+  if (length !== "hours") return null;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <TimeField label={t("layouts.use.from")} value={hours.start} onChange={(start) => onHours({ ...hours, start })} step={15} />
+      <TimeField label={t("layouts.use.to")} value={hours.end} onChange={(end) => onHours({ ...hours, end })} step={15} />
+    </div>
+  );
 }
 
 /**
@@ -63,11 +79,7 @@ export function UseLayout({
   const name = layoutName(view, pick.layoutId, false);
   const label = pick.changes ? t("layouts.use.changes") : t("layouts.use.title", { name });
   const titleOn = (day: string) => (pick.changes ? t("layouts.use.changesDate", { date: day }) : t("layouts.use.titleDate", { name, date: day }));
-  const when: LayoutWhen = date
-    ? { date, ...(length === "hours" ? hours : {}) }
-    : { now: true, until: length === "today" ? "today" : length === "until" ? until : null };
-  // Midnight is the end of today to anyone who picks it.
-  const tomorrow = until !== "00:00" && until <= nowTime();
+  const when = layoutWhen(date, length, until, hours);
   const sameHours = length === "hours" && hours.start === hours.end;
   const body = { ...pick, when, expectedVersion: view.version };
   const lengths: { value: Length; label: string }[] = date
@@ -92,18 +104,7 @@ export function UseLayout({
         <DialogDescription id={lengthId}>{t("layouts.use.how")}</DialogDescription>
       </DialogHeader>
       <SegmentedControl fill labelledBy={lengthId} value={length} onChange={setLength} options={lengths} className="[&>button]:px-2" />
-      {length === "until" && (
-        <div className="space-y-1">
-          <TimeField label={t("layouts.use.untilTime")} value={until} onChange={setUntil} step={15} />
-          {tomorrow && <p className="text-sm text-muted-foreground">{t("layouts.use.tomorrow", { date: shortDate(shiftIso(todayIso(), 1)) })}</p>}
-        </div>
-      )}
-      {length === "hours" && (
-        <div className="grid grid-cols-2 gap-3">
-          <TimeField label={t("layouts.use.from")} value={hours.start} onChange={(start) => setHours({ ...hours, start })} step={15} />
-          <TimeField label={t("layouts.use.to")} value={hours.end} onChange={(end) => setHours({ ...hours, end })} step={15} />
-        </div>
-      )}
+      <LengthFields length={length} until={until} onUntil={setUntil} hours={hours} onHours={setHours} />
 
       {sameHours ? (
         <InlineAlert>{t("layouts.use.sameHours")}</InlineAlert>

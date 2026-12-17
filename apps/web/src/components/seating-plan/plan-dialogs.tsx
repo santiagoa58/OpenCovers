@@ -1,0 +1,156 @@
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useT } from "@/i18n";
+import type { GuestList } from "@/lib/guest-list";
+import { addParties, applyEdits, resetParty } from "@/lib/seating-draft";
+import { setUrlParams } from "@/lib/url-state";
+import { planKey, useSeatingStore } from "@/stores/seating-store";
+import { AddListDialog } from "./add-list-dialog";
+import { AddPartyDialog } from "./add-party-dialog";
+import { CheckListDialog } from "./check-list-dialog";
+import { PartySheet } from "./party-sheet";
+import { ReviewDialog } from "./review-dialog";
+import { SuggestionDialog } from "./suggestion-dialog";
+import type { PlanScreen } from "./use-plan-screen";
+
+/** Everything the plan can change about the party that was opened. */
+function PartySheetOf({ screen }: { screen: PlanScreen }) {
+  const { state, view, edits, words, venueId, date } = screen;
+  const openRow = state.rows.find((row) => row.ref === view.openRef && row.elsewhere !== "gone") ?? null;
+  return (
+    <PartySheet
+      row={openRow}
+      state={state}
+      words={words}
+      venueId={venueId}
+      date={date}
+      onPatch={(value) => openRow && edits.patch(openRow, value)}
+      onReset={() => openRow && edits.change((plan) => resetParty(plan, openRow.ref))}
+      onClose={() => view.setOpenRef(null)}
+    />
+  );
+}
+
+/** Adding a party by hand, adding a list for the assistant to read, and checking what it read. */
+function AddDialogs({ screen }: { screen: PlanScreen }) {
+  const { state, view, edits, words, venueId, date, locked } = screen;
+  const { key } = state;
+  const read = useSeatingStore((store) => store.list);
+  const showList = useSeatingStore((store) => store.showList);
+  // Read by Add a list while one from the assistant was being checked: it comes next.
+  const [nextList, setNextList] = useState<GuestList | null>(null);
+  const [listsChecked, setListsChecked] = useState(0);
+  const closeList = () => {
+    showList(nextList && { key, list: nextList });
+    setNextList(null);
+    setListsChecked((count) => count + 1);
+  };
+  return (
+    <>
+      {view.dialog === "add" && (
+        <AddPartyDialog
+          state={state}
+          venueId={venueId}
+          date={date}
+          onClose={() => view.setDialog(null)}
+          onAdd={(party) => {
+            edits.change((plan) => addParties(plan, [party]));
+            view.setDialog(null);
+          }}
+        />
+      )}
+      {view.dialog === "list" && (
+        <AddListDialog
+          venueId={venueId}
+          onClose={() => view.setDialog(null)}
+          onAddByHand={() => view.setDialog("add")}
+          onRead={(list) => {
+            view.setDialog(null);
+            if (read?.key === key) setNextList(list);
+            else showList({ key, list });
+          }}
+        />
+      )}
+      {/* Opened by Add a list, or by the assistant when it read one in the chat. */}
+      {read?.key === key && !state.pending && !locked && (
+        <CheckListDialog
+          key={listsChecked}
+          list={read.list}
+          state={state}
+          words={words}
+          venueId={venueId}
+          date={date}
+          onClose={closeList}
+          onAdd={(parties) => {
+            edits.change((plan) => addParties(plan, parties));
+            closeList();
+          }}
+          onChangeDay={(day) => {
+            showList({ key: planKey(venueId, day), list: read.list });
+            setUrlParams({ plan: day });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** The suggested tables, the last look before the plan is sent, and the question before it is thrown away. */
+function DecisionDialogs({ screen }: { screen: PlanScreen }) {
+  const t = useT();
+  const { state, view, edits, suggesting, applying, words } = screen;
+  const { key, entry, rows, changed } = state;
+  const { suggestion } = suggesting;
+  return (
+    <>
+      {suggestion && (
+        <SuggestionDialog
+          suggestion={suggestion.read}
+          words={words}
+          onClose={suggesting.dismiss}
+          onUse={() => {
+            // An answer about another plan than the one on screen is not used.
+            if (suggestion.plan === entry.plan) edits.change((plan) => applyEdits(plan, rows, suggestion.read.edits));
+            else suggesting.markOutdated();
+            suggesting.dismiss();
+          }}
+        />
+      )}
+      {view.dialog === "review" && (
+        <ReviewDialog
+          state={state}
+          words={words}
+          onClose={() => view.setDialog(null)}
+          onApply={() => {
+            // Closed first: an open dialog holds the page still, and the answer may need to be brought into view.
+            view.setDialog(null);
+            void applying.apply();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={view.dialog === "discard"}
+        title={t("seating.discard.title", { count: Math.max(changed.length, 1) })}
+        description={t("seating.discard.description")}
+        confirmLabel={t("seating.discard")}
+        keepLabel={t("seating.review.back")}
+        onClose={() => view.setDialog(null)}
+        onConfirm={() => {
+          useSeatingStore.getState().discard(key);
+          view.setDialog(null);
+        }}
+      />
+    </>
+  );
+}
+
+/** The sheet of one party and every dialog of the worksheet. */
+export function PlanDialogs({ screen }: { screen: PlanScreen }) {
+  return (
+    <>
+      <PartySheetOf screen={screen} />
+      <AddDialogs screen={screen} />
+      <DecisionDialogs screen={screen} />
+    </>
+  );
+}

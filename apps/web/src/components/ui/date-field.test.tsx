@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { todayIso } from "@/lib/date";
-import { DateField, dayWord } from "./date-field";
+import { DateField } from "./date-field";
+import { dayWord } from "./date-words";
 
 const WORDS = { today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday" };
 

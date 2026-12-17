@@ -9,7 +9,8 @@ import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { NavigationProvider } from "@/components/layout/navigation";
-import { AssistantDock, recent } from "./assistant-dock";
+import { AssistantDock } from "./assistant-dock";
+import { recent } from "./conversation-history";
 import { AssistantToggle } from "./assistant-toggle";
 
 // Only the sign-out itself is replaced: the test watches what has been sent by the time it is called.
@@ -96,11 +97,52 @@ interface Sent {
   body: unknown;
 }
 
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+interface Served {
+  enabled: boolean;
+  role: string;
+  models: typeof MODELS;
+}
+
+/** What the staff routes answer when a test has not scripted them: a body for each path, whatever the method. */
+function answersOf({ enabled, role, models }: Served): Record<string, unknown> {
+  const venue = `/v1/venues/${VENUE}`;
+  return {
+    [`${venue}/waitlist`]: { entries: [] },
+    "/v1/venues": { venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] },
+    [`${venue}/assistant`]: { enabled },
+    [`${venue}/assistant/models`]: { models, defaultModel: models[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 },
+    [`${venue}/reservations/search`]: { reservations: [reservation] },
+    [`${venue}/config`]: { slotIntervalMinutes: 15 },
+    [`${venue}/tables`]: { tables },
+    [`${venue}/reservations/r1`]: reservation,
+  };
+}
+
+/** The same for the routes that change something, which only a POST reaches. */
+function postAnswersOf(): Record<string, unknown> {
+  const venue = `/v1/venues/${VENUE}`;
+  return {
+    [`${venue}/reservations/r1/modify`]: { ...reservation, version: 3 },
+    [`${venue}/reservations/r1/cancel`]: { ...reservation, status: "cancelled" },
+    [`${venue}/waitlist/w7/cancel`]: { entries: [] },
+    [`${venue}/waitlist/w3/unseat`]: { entries: [] },
+    [`${venue}/seating-plan/check`]: { parties: [], problems: [], summary: { parties: 1, guests: 4, busiest: null }, suggestion: null },
+  };
+}
+
+/** The answer to a chat request: its scripted stream, or the code of a chat the server turns down before any answer. */
+function chatAnswer(refusal: string, queue: Chunk[][]): Response {
+  return refusal ? json({ code: refusal, message: refusal, retryable: false }, 400) : stream(queue.shift() ?? []);
+}
+
 /** The API as these tests need it: JSON for the staff routes, and one scripted stream for each chat request. */
 function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][], models = MODELS, refusal = "", routes = {} as Record<string, unknown> } = {}) {
   const sent: Sent[] = [];
   const queue = [...answers];
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const answered = answersOf({ enabled, role, models });
+  const postAnswered = postAnswersOf();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -110,23 +152,9 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][],
       const own = routes[`${method} ${path.replace(`/v1/venues/${VENUE}`, "")}`];
       if (own instanceof Response) return own.clone();
       if (own !== undefined) return json(own);
-      // `refusal` is the code of a chat the server turns down before any answer.
-      if (method === "POST" && path === CHAT && refusal) return json({ code: refusal, message: refusal, retryable: false }, 400);
-      if (method === "POST" && path === CHAT) return stream(queue.shift() ?? []);
-      if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/modify`) return json({ ...reservation, version: 3 });
-      if (method === "POST" && path === `/v1/venues/${VENUE}/reservations/r1/cancel`) return json({ ...reservation, status: "cancelled" });
-      if (method === "POST" && path === `/v1/venues/${VENUE}/waitlist/w7/cancel`) return json({ entries: [] });
-      if (method === "POST" && path === `/v1/venues/${VENUE}/waitlist/w3/unseat`) return json({ entries: [] });
-      if (path === `/v1/venues/${VENUE}/waitlist`) return json({ entries: [] });
-      if (path === "/v1/venues") return json({ venues: [{ id: VENUE, name: "Casa Uno", timezone: "Europe/Madrid", enabled: true, role }] });
-      if (path === `/v1/venues/${VENUE}/assistant`) return json({ enabled });
-      if (path === `/v1/venues/${VENUE}/assistant/models`) return json({ models, defaultModel: models[0]?.id, maxAttachmentBytes: 8 * 1024 * 1024 });
-      if (method === "POST" && path === `/v1/venues/${VENUE}/seating-plan/check`) return json({ parties: [], problems: [], summary: { parties: 1, guests: 4, busiest: null }, suggestion: null });
-      if (path === `/v1/venues/${VENUE}/reservations/search`) return json({ reservations: [reservation] });
-      if (path === `/v1/venues/${VENUE}/config`) return json({ slotIntervalMinutes: 15 });
-      if (path === `/v1/venues/${VENUE}/tables`) return json({ tables });
-      if (path === `/v1/venues/${VENUE}/reservations/r1`) return json(reservation);
-      return json({ code: "not_found" }, 404);
+      if (method === "POST" && path === CHAT) return chatAnswer(refusal, queue);
+      const body = (method === "POST" ? postAnswered[path] : undefined) ?? answered[path];
+      return body === undefined ? json({ code: "not_found" }, 404) : json(body);
     }),
   );
   return { sent, chats: () => sent.filter((request) => request.method === "POST" && request.path === CHAT) };
@@ -326,6 +354,14 @@ const applied = (output: Chunk, words = "Done."): Chunk[] => [
   { type: "finish-step" },
   { type: "finish", finishReason: "stop" },
 ];
+
+/** The same answer for a second call of a second message. */
+function renamed(chunks: Chunk[], toolCallId: string, messageId: string): Chunk[] {
+  return chunks.map((chunk) => {
+    if (chunk.toolCallId) return { ...chunk, toolCallId };
+    return chunk.messageId ? { ...chunk, messageId } : chunk;
+  });
+}
 
 const CANCEL = proposal("cancelReservation", { reservationId: "r1" });
 const CANCELLED = applied({ ok: true, reservation: { id: "r1", time: "19:00", partySize: 4, guestName: "Patel", status: "cancelled", tables: [] } }, "Cancelled.");
@@ -1023,10 +1059,8 @@ describe("a change to the restaurant", () => {
       answers: [
         proposal("removeOpeningHours", { name: "test" }),
         applied({ ok: true, before: hours, reservationsStillBooked: 3 }),
-        proposal("removeTable", { table: "T1" }).map((part) => (part.toolCallId ? { ...part, toolCallId: "c2" } : part)).map((part) => (part.messageId ? { ...part, messageId: "m2" } : part)),
-        applied({ ok: false, code: "table_in_use", reservations: 2, nextDate: "2030-05-10" }).map((part) =>
-          part.toolCallId ? { ...part, toolCallId: "c2" } : part.messageId ? { ...part, messageId: "m2" } : part,
-        ),
+        renamed(proposal("removeTable", { table: "T1" }), "c2", "m2"),
+        renamed(applied({ ok: false, code: "table_in_use", reservations: 2, nextDate: "2030-05-10" }), "c2", "m2"),
       ],
     });
     renderWithApp(<AssistantDock />);

@@ -11,6 +11,7 @@ import { removeMember } from "../src/lib/members";
 import { createVenue } from "../src/lib/venue";
 import { createWebhook, listWebhooks } from "../src/lib/webhooks";
 import { sha256Hex } from "../src/lib/reservations";
+import { credentialsOf } from "./credentials";
 
 beforeAll(async () => {
   await migrateDb();
@@ -71,8 +72,7 @@ async function memberOf(venueId: string, role: Role): Promise<Account> {
 }
 
 function call(who: Who, method: string, path: string, body?: unknown) {
-  const credentials =
-    who === null ? {} : "cookie" in who ? { Cookie: who.cookie } : { apikey: who.apikey };
+  const credentials = credentialsOf(who);
   return app.request(path, {
     method,
     headers: { ...credentials, "content-type": "application/json" },

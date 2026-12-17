@@ -1,9 +1,9 @@
 import { currentLocale, t } from "@/i18n";
 import type { LayoutChanges, LayoutChoice, Layouts, LayoutSchedule, Table } from "@/lib/api";
-import type { LayoutProposal, LayoutSubject } from "@/lib/assistant-api";
-import { changesText, layoutName, onNowText, plannedText, scheduleText, shortDate } from "@/lib/layout-words";
+import type { LayoutSubject } from "@/lib/assistant-api";
+import { changesText, layoutName, onNowText, plannedText, scheduleText } from "@/lib/layout-words";
 import { NO_CHANGES, schedulesMeet } from "@/lib/layouts";
-import { count, record, text } from "./changes";
+import { record, text } from "./changes";
 import type { SetupRow } from "./setup-changes";
 
 /**

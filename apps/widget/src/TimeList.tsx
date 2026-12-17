@@ -1,6 +1,6 @@
 import type { Failure, PublicSlot } from "./api";
 import type { Translate } from "./messages";
-import { chipClass, secondaryButton } from "./ui";
+import { chipClass, secondaryButton } from "./ui-classes";
 import { groupSlots, zonesToShow } from "./zones";
 
 export type Times =

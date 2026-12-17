@@ -29,27 +29,32 @@ export function tableChoices(tables: Table[], availability: TableAvailability[] 
   return tables.flatMap((table): TableChoice[] => {
     if (inJoin.has(table.id)) return [];
     const entry = entries.get(table.id);
-    const { id, name, seats, zone } = table;
-    if (table.layoutOnly && !entry) {
-      if (!selected.includes(id)) return [];
-      const gone = availability !== undefined && !keeps.includes(id);
-      return [{ id, name, seats, zone, ...(gone ? { unavailable: { reason: "closed", until: null } } : {}) }];
-    }
-    const { joined } = entry ?? {};
-    if (joined) {
+    if (table.layoutOnly && !entry) return extraTableChoice(table, availability, selected, keeps);
+    if (entry?.joined) {
+      const { joined } = entry;
       const members = tables.filter((other) => joined.tables.includes(other.id));
       for (const member of members) inJoin.add(member.id);
-      return [{ id, name: members.map((member) => member.name).join(" + "), seats: joined.seats, zone, members }];
+      return [{ id: table.id, name: members.map((member) => member.name).join(" + "), seats: joined.seats, zone: table.zone, members }];
     }
+    const { id, name, seats, zone } = table;
     return [{ id, name, seats, zone, ...(entry?.unavailable && !keeps.includes(id) ? { unavailable: entry.unavailable } : {}) }];
   });
+}
+
+/** A table of another layout that this time does not have: only a party that already has it sees it, as closed. */
+function extraTableChoice(table: Table, availability: TableAvailability[] | undefined, selected: string[], keeps: string[]): TableChoice[] {
+  const { id, name, seats, zone } = table;
+  if (!selected.includes(id)) return [];
+  const gone = availability !== undefined && !keeps.includes(id);
+  return [{ id, name, seats, zone, ...(gone ? { unavailable: { reason: "closed", until: null } } : {}) }];
 }
 
 /** The chosen tables the party cannot have then, and why: a closed one, or part of a join. */
 export function unavailableChosen(choices: TableChoice[], selected: string[], keeps: string[] = []): UnavailableTable[] {
   return choices.flatMap((choice) => {
     const chosen = membersOf(choice).filter((table) => selected.includes(table.id) && !keeps.includes(table.id));
-    if (choice.unavailable) return chosen.map(({ id, name }) => ({ id, name, reason: choice.unavailable!.reason, until: choice.unavailable!.until }));
+    const { unavailable } = choice;
+    if (unavailable) return chosen.map(({ id, name }) => ({ id, name, reason: unavailable.reason, until: unavailable.until }));
     if (isWhole(choice, selected)) return [];
     return chosen.map(({ id, name }) => ({
       id,

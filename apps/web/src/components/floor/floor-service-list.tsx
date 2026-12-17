@@ -7,27 +7,15 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { useTimeDisplay } from "@/lib/time-format";
+import { dueBack, LATE_AFTER_MINUTES, minutes, serviceGroups } from "./service-times";
 
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-const clock = (total: number) => {
-  const m = ((total % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-};
-
-/** A booked party is late once it is this long past its time. */
-export const LATE_AFTER_MINUTES = 10;
-const WINDOW_BEFORE = 120;
-const WINDOW_AFTER = 180;
-
-/** The parties the list shows at `time`: the seated ones, and the booked ones that are due, late or never arrived. */
-export function shownInService(reservations: Reservation[], time: string): number {
-  const now = minutes(time);
-  return reservations.filter((r) => r.status === "seated" || (r.status === "booked" && minutes(r.time) <= now + WINDOW_AFTER)).length;
-}
-
-/** When the table is due back: the arrival time plus the minutes the engine holds it. */
-function dueBack(reservation: Reservation): string | null {
-  return reservation.durationMinutes ? clock(minutes(reservation.time) + reservation.durationMinutes) : null;
+/** What every row of the list does, whoever it shows. */
+interface RowShared {
+  tableNames: Map<string, string>;
+  pending: boolean;
+  onOpen: (reservation: Reservation) => void;
+  onStatus: (reservation: Reservation, status: "seated" | "attended") => void;
+  onPoint: (tableIds: string[] | null) => void;
 }
 
 /**
@@ -38,33 +26,19 @@ export function FloorServiceList({
   reservations,
   time,
   live,
-  tableNames,
   readOnly,
-  pending,
-  onOpen,
-  onStatus,
-  onPoint,
   onOpenAgenda,
-}: {
+  ...shared
+}: RowShared & {
   reservations: Reservation[];
   time: string;
   live: boolean;
-  tableNames: Map<string, string>;
   readOnly: boolean;
-  pending: boolean;
-  onOpen: (reservation: Reservation) => void;
-  onStatus: (reservation: Reservation, status: "seated" | "attended") => void;
-  onPoint: (tableIds: string[] | null) => void;
   onOpenAgenda?: () => void;
 }) {
   const t = useT();
-  const now = minutes(time);
-  const booked = reservations.filter((r) => r.status === "booked");
-  const arriving = booked.filter((r) => minutes(r.time) >= now - WINDOW_BEFORE && minutes(r.time) <= now + WINDOW_AFTER);
-  // A party two hours past its time has not been seated or marked: it stays in sight until someone decides.
-  const missed = booked.filter((r) => minutes(r.time) < now - WINDOW_BEFORE);
-  const later = booked.filter((r) => minutes(r.time) > now + WINDOW_AFTER).length;
-  const seated = reservations.filter((r) => r.status === "seated");
+  const groups = serviceGroups(reservations, time);
+  const none = groups.arriving.length === 0 && groups.seated.length === 0 && groups.missed.length === 0;
 
   return (
     <aside aria-labelledby="floor-service-title" data-testid="floor-service" className="flex min-h-0 min-w-0 flex-col rounded-xl border bg-card print:hidden">
@@ -77,62 +51,58 @@ export function FloorServiceList({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {arriving.length === 0 && seated.length === 0 && missed.length === 0 ? (
+        {none ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">{t("floor.service.none")}</p>
         ) : (
-          <>
-            <Group title={t("floor.service.arriving")} count={arriving.length}>
-              {arriving.map((r) => (
-                <Row
-                  key={r.id}
-                  reservation={r}
-                  tableNames={tableNames}
-                  late={live && now - minutes(r.time) >= LATE_AFTER_MINUTES}
-                  action={readOnly ? null : "seated"}
-                  pending={pending}
-                  onOpen={onOpen}
-                  onStatus={onStatus}
-                  onPoint={onPoint}
-                />
-              ))}
-            </Group>
-            <Group title={t("floor.service.seated")} count={seated.length}>
-              {seated.map((r) => (
-                <Row
-                  key={r.id}
-                  reservation={r}
-                  tableNames={tableNames}
-                  overdue={live && dueBack(r) !== null && minutes(r.time) + (r.durationMinutes ?? 0) <= now}
-                  action={readOnly ? null : "attended"}
-                  pending={pending}
-                  onOpen={onOpen}
-                  onStatus={onStatus}
-                  onPoint={onPoint}
-                />
-              ))}
-            </Group>
-            <Group title={t("floor.service.missed")} count={missed.length}>
-              {missed.map((r) => (
-                <Row
-                  key={r.id}
-                  reservation={r}
-                  tableNames={tableNames}
-                  late
-                  action={readOnly ? null : "seated"}
-                  pending={pending}
-                  onOpen={onOpen}
-                  onStatus={onStatus}
-                  onPoint={onPoint}
-                />
-              ))}
-            </Group>
-          </>
+          <ServiceGroups groups={groups} now={minutes(time)} live={live} readOnly={readOnly} shared={shared} />
         )}
-        {later > 0 && (
-          <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t("floor.service.more", { count: later })}</p>
+        {groups.later > 0 && (
+          <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t("floor.service.more", { count: groups.later })}</p>
         )}
       </div>
     </aside>
+  );
+}
+
+function ServiceGroups({
+  groups,
+  now,
+  live,
+  readOnly,
+  shared,
+}: {
+  groups: ReturnType<typeof serviceGroups>;
+  now: number;
+  live: boolean;
+  readOnly: boolean;
+  shared: RowShared;
+}) {
+  const t = useT();
+  const seat = readOnly ? null : "seated";
+  return (
+    <>
+      <Group title={t("floor.service.arriving")} count={groups.arriving.length}>
+        {groups.arriving.map((r) => (
+          <Row key={r.id} reservation={r} late={live && now - minutes(r.time) >= LATE_AFTER_MINUTES} action={seat} {...shared} />
+        ))}
+      </Group>
+      <Group title={t("floor.service.seated")} count={groups.seated.length}>
+        {groups.seated.map((r) => (
+          <Row
+            key={r.id}
+            reservation={r}
+            overdue={live && dueBack(r) !== null && minutes(r.time) + (r.durationMinutes ?? 0) <= now}
+            action={readOnly ? null : "attended"}
+            {...shared}
+          />
+        ))}
+      </Group>
+      <Group title={t("floor.service.missed")} count={groups.missed.length}>
+        {groups.missed.map((r) => (
+          <Row key={r.id} reservation={r} late action={seat} {...shared} />
+        ))}
+      </Group>
+    </>
   );
 }
 
@@ -159,16 +129,11 @@ function Row({
   onOpen,
   onStatus,
   onPoint,
-}: {
+}: RowShared & {
   reservation: Reservation;
-  tableNames: Map<string, string>;
   late?: boolean;
   overdue?: boolean;
   action: "seated" | "attended" | null;
-  pending: boolean;
-  onOpen: (reservation: Reservation) => void;
-  onStatus: (reservation: Reservation, status: "seated" | "attended") => void;
-  onPoint: (tableIds: string[] | null) => void;
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();

@@ -375,46 +375,53 @@ describe("party size limits per service", () => {
   });
 });
 
+const GRID_TIMES = [
+  "11:45", "12:00", "12:10", "13:00", "15:30", "15:45", "16:00", "19:00", "19:30",
+  "20:00", "20:30", "21:15", "21:30", "22:00", "22:15", "22:30", "22:45",
+];
+const GRID_PARTIES = [1, 2, 4, 6, 7, 11, 13];
+
+async function seedGridVenue(venueId: string) {
+  await seedVenue(venueId, [2, 4, 6], { leadTimeMinutes: 60, lastSeatingOffsetMinutes: 30 });
+  expect((await setConfig(venueId, { turnTimes: TURN_TIMES })).status).toBe(200);
+  expect((await setService(venueId, { minPartySize: 2, maxPartySize: 6 })).status).toBe(200);
+  expect((await setService(venueId, { name: "lunch", openStart: "12:00", openEnd: "16:00", maxPartySize: 10 })).status).toBe(200);
+  const held = await call(venueId, "/reservations", {
+    key: `write-${venueId}`,
+    method: "POST",
+    body: { date: DATE, time: "20:00", partySize: 6, tables: ["3"] },
+  });
+  expect(held.status).toBe(200);
+}
+
+const count = (seen: Map<string, number>, key: string) => seen.set(key, (seen.get(key) ?? 0) + 1);
+
+/** Whether the three ways of asking agree about one time and party size; the rules that ruled it out are counted in `seen`. */
+async function expectAgreement(venueId: string, time: string, partySize: number, listed: Set<string>, seen: Map<string, number>) {
+  const explained = await explain(venueId, time, partySize);
+  const created = await book(venueId, time, partySize);
+  const label = `${time} party ${partySize}`;
+  expect(created.status === 200, label).toBe(explained.available);
+  expect(listed.has(time), label).toBe(explained.available);
+  for (const r of explained.reasons) count(seen, `${r.code}/${r.details.rule ?? ""}`);
+  if (!explained.available) {
+    expect(created.body.code, label).toBe(explained.reasons[0].code);
+    return;
+  }
+  count(seen, "available");
+  await cancel(venueId, created.body.id);
+}
+
 describe("availability, create, and explain agree with turn times and limits", () => {
   it("matches over a grid of times and party sizes", { timeout: 120000 }, async () => {
     setClock(new Date("2026-11-12T11:00:00Z"));
     const venueId = "tl-grid";
-    await seedVenue(venueId, [2, 4, 6], { leadTimeMinutes: 60, lastSeatingOffsetMinutes: 30 });
-    expect((await setConfig(venueId, { turnTimes: TURN_TIMES })).status).toBe(200);
-    expect((await setService(venueId, { minPartySize: 2, maxPartySize: 6 })).status).toBe(200);
-    expect((await setService(venueId, { name: "lunch", openStart: "12:00", openEnd: "16:00", maxPartySize: 10 })).status).toBe(200);
-    const held = await call(venueId, "/reservations", {
-      key: `write-${venueId}`,
-      method: "POST",
-      body: { date: DATE, time: "20:00", partySize: 6, tables: ["3"] },
-    });
-    expect(held.status).toBe(200);
+    await seedGridVenue(venueId);
 
-    const times = [
-      "11:45", "12:00", "12:10", "13:00", "15:30", "15:45", "16:00", "19:00", "19:30",
-      "20:00", "20:30", "21:15", "21:30", "22:00", "22:15", "22:30", "22:45",
-    ];
-    const parties = [1, 2, 4, 6, 7, 11, 13];
     const seen = new Map<string, number>();
-    for (const partySize of parties) {
+    for (const partySize of GRID_PARTIES) {
       const listed = new Set(await availableTimes(venueId, partySize));
-      for (const time of times) {
-        const explained = await explain(venueId, time, partySize);
-        const created = await book(venueId, time, partySize);
-        const label = `${time} party ${partySize}`;
-        expect(created.status === 200, label).toBe(explained.available);
-        expect(listed.has(time), label).toBe(explained.available);
-        for (const r of explained.reasons) {
-          const key = `${r.code}/${r.details.rule ?? ""}`;
-          seen.set(key, (seen.get(key) ?? 0) + 1);
-        }
-        if (explained.available) {
-          seen.set("available", (seen.get("available") ?? 0) + 1);
-          await cancel(venueId, created.body.id);
-        } else {
-          expect(created.body.code, label).toBe(explained.reasons[0].code);
-        }
-      }
+      for (const time of GRID_TIMES) await expectAgreement(venueId, time, partySize, listed, seen);
     }
     expect(seen.get("available")).toBeGreaterThan(10);
     for (const key of [

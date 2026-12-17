@@ -490,40 +490,53 @@ async function endChoice({ tx, now }: Change, choice: ChoiceRow) {
   else await tx.delete(floorLayoutChoices).where(row);
 }
 
+type ChoiceWhen = LayoutChoiceInput["when"];
+type ChoiceSpan = { startsAt: Date; endsAt: Date | null };
+
+/** Adds the extra tables a choice brings to those the venue already has out. */
+async function addExtraTables(current: Change, venueId: string, extra: LayoutChoiceInput["extraTables"]) {
+  const own = current.tables.filter((table) => table.layoutOnly).map(({ venueId: _venue, layoutOnly: _extra, ...table }) => table);
+  await setExtraTables(current, venueId, [...own.filter((table) => !extra.some((other) => other.id === table.id)), ...extra]);
+}
+
+/** A choice from now: until the end of today, a time, or for good. */
+async function spanFromNow(current: Change, until: Extract<ChoiceWhen, { now: true }>["until"]): Promise<ChoiceSpan> {
+  const { timezone, services: hours } = current;
+  let endsAt: Date | null = null;
+  if (until === "today") endsAt = dayBounds(hours, dayOf(hours, current.now, timezone), timezone).end;
+  else if (until !== null) {
+    const local = localDateTime(current.now, timezone);
+    endsAt = hoursOn(local.date, local.time, until, timezone).end;
+  }
+  // A switch takes effect now, so it ends what is on now and would win over it.
+  for (const choice of current.choices) {
+    if (choice.startsAt <= current.now && (choice.endsAt !== null || endsAt === null)) await endChoice(current, choice);
+  }
+  return { startsAt: current.now, endsAt };
+}
+
+/** A choice for a date: its own hours, or the whole service day. */
+async function spanOnDate(current: Change, when: Exclude<ChoiceWhen, { now: true }>): Promise<ChoiceSpan> {
+  const { timezone, services: hours } = current;
+  const span = when.start !== undefined && when.end !== undefined ? hoursOn(when.date, when.start, when.end, timezone) : dayBounds(hours, when.date, timezone);
+  if (span.end <= current.now) throw invalid();
+  // The one made last wins, so an earlier choice that lies within this one could never be on again.
+  for (const choice of current.choices) {
+    if (choice.endsAt !== null && choice.startsAt >= span.start && choice.endsAt <= span.end) await endChoice(current, choice);
+  }
+  return { startsAt: span.start, endsAt: span.end };
+}
+
 /** Puts a layout, the normal plan, or changes just for that time, on for a stretch of time. */
 export function chooseLayout(db: Db, venueId: string, input: LayoutChoiceInput, by: string, now?: Date): Promise<LayoutsResult> {
   return change(db, venueId, by, { ...input, now }, async (current) => {
-    const { tx, timezone, services: hours, stored, tables: rows, choices } = current;
+    const { tx, stored, tables: rows } = current;
     const { when, layoutId } = input;
     if (layoutId !== null && !stored.layouts.some((layout) => layout.id === layoutId)) throw invalid();
-    if (input.extraTables.length) {
-      const own = rows.filter((table) => table.layoutOnly).map(({ venueId: _venue, layoutOnly: _extra, ...table }) => table);
-      await setExtraTables(current, venueId, [...own.filter((table) => !input.extraTables.some((other) => other.id === table.id)), ...input.extraTables]);
-    }
+    if (input.extraTables.length) await addExtraTables(current, venueId, input.extraTables);
     if (input.changes) assertKnown(input.changes, [...rows, ...input.extraTables.map((table) => ({ id: table.id, layoutOnly: true }))]);
 
-    let startsAt = current.now;
-    let endsAt: Date | null = null;
-    if ("now" in when) {
-      if (when.until === "today") endsAt = dayBounds(hours, dayOf(hours, current.now, timezone), timezone).end;
-      else if (when.until !== null) {
-        const local = localDateTime(current.now, timezone);
-        endsAt = hoursOn(local.date, local.time, when.until, timezone).end;
-      }
-      // A switch takes effect now, so it ends what is on now and would win over it.
-      for (const choice of choices) {
-        if (choice.startsAt <= current.now && (choice.endsAt !== null || endsAt === null)) await endChoice(current, choice);
-      }
-    } else {
-      const span = when.start !== undefined && when.end !== undefined ? hoursOn(when.date, when.start, when.end, timezone) : dayBounds(hours, when.date, timezone);
-      if (span.end <= current.now) throw invalid();
-      startsAt = span.start;
-      endsAt = span.end;
-      // The one made last wins, so an earlier choice that lies within this one could never be on again.
-      for (const choice of choices) {
-        if (choice.endsAt !== null && choice.startsAt >= span.start && choice.endsAt <= span.end) await endChoice(current, choice);
-      }
-    }
+    const { startsAt, endsAt } = "now" in when ? await spanFromNow(current, when.until) : await spanOnDate(current, when);
     // Hours that a clock change leaves nothing of.
     if (endsAt !== null && endsAt <= startsAt) throw invalid();
     await tx.insert(floorLayoutChoices).values({

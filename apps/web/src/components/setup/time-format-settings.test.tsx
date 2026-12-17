@@ -3,13 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderWithApp } from "@/test/mock-api";
 import { useUiStore } from "@/stores/ui-store";
-import { useTimeDisplay } from "@/lib/time-format";
+import { SampleClock } from "@/test/sample-clock";
 import { TimeFormatSettings } from "./time-format-settings";
-
-function SampleClock() {
-  const formatTime = useTimeDisplay();
-  return <output data-testid="sample-time">{formatTime("16:45")}</output>;
-}
 
 describe("Time format preference", () => {
   afterEach(() => useUiStore.setState({ timeFormat: "24h", locale: "en" }));

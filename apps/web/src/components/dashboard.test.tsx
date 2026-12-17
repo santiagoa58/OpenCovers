@@ -82,7 +82,7 @@ describe("Dashboard accessibility", () => {
     expect(document.title).toBe("OpenCovers");
   });
 
-  it("offers a link to skip the navigation, as the first thing the keyboard reaches", async () => {
+  it("offers a button to skip the navigation, as the first thing the keyboard reaches", async () => {
     const user = userEvent.setup();
     renderWithApp(
       <ThemeProvider>
@@ -93,10 +93,10 @@ describe("Dashboard accessibility", () => {
 
     await user.tab();
 
-    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Skip to content" })).toHaveFocus();
   });
 
-  it("moves the focus to the main content from that link, without changing the address", async () => {
+  it("moves the focus to the main content from that button, without changing the address", async () => {
     const user = userEvent.setup();
     const before = window.location.hash;
     renderWithApp(
@@ -106,7 +106,7 @@ describe("Dashboard accessibility", () => {
     );
     await screen.findByText("FloorView");
 
-    await user.click(screen.getByRole("link", { name: "Skip to content" }));
+    await user.click(screen.getByRole("button", { name: "Skip to content" }));
 
     expect(screen.getByRole("main")).toHaveFocus();
     expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");

@@ -2,7 +2,8 @@ import { useId, useState } from "react";
 import { selfServiceUrl, type Created } from "./api";
 import { formatDate } from "./dates";
 import type { Translate } from "./messages";
-import { inputClass, secondaryButton, Section } from "./ui";
+import { Section } from "./ui";
+import { inputClass, secondaryButton } from "./ui-classes";
 
 export function Confirmation({ t, locale, created }: { t: Translate; locale: string; created: Created }) {
   const { reservation, selfServiceToken } = created;

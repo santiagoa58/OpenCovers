@@ -47,7 +47,8 @@ export function validDate(value: string | null): value is string {
 
 export function useUrlDate(initialDate?: string): [string, (date: string) => void] {
   const value = useUrlParam("date");
-  return [validDate(value) ? value : (validDate(initialDate ?? null) ? initialDate! : todayIso()), (date) => {
+  const fallback = initialDate !== undefined && validDate(initialDate) ? initialDate : todayIso();
+  return [validDate(value) ? value : fallback, (date) => {
     if (validDate(date)) setUrlParams({ date });
   }];
 }

@@ -24,25 +24,13 @@ export function CancelReservationDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const displayTime = useTimeDisplay();
   return (
     <Dialog open={reservation !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("reservation.cancel.title")}</DialogTitle>
           <DialogDescription>
-            {reservation
-              ? reservation.guest.name
-                ? t("reservation.cancel.description", {
-                    time: displayTime(reservation.time),
-                    count: reservation.partySize,
-                    name: reservation.guest.name,
-                  })
-                : t("reservation.cancel.descriptionUnnamed", {
-                    time: displayTime(reservation.time),
-                    count: reservation.partySize,
-                  })
-              : null}
+            {reservation && <CancelSummary reservation={reservation} />}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -56,4 +44,15 @@ export function CancelReservationDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Which booking is about to be cancelled: the time and the party, with the name when there is one. */
+function CancelSummary({ reservation }: { reservation: Reservation }) {
+  const t = useT();
+  const displayTime = useTimeDisplay();
+  const time = displayTime(reservation.time);
+  if (!reservation.guest.name) {
+    return <>{t("reservation.cancel.descriptionUnnamed", { time, count: reservation.partySize })}</>;
+  }
+  return <>{t("reservation.cancel.description", { time, count: reservation.partySize, name: reservation.guest.name })}</>;
 }

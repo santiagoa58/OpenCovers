@@ -8,7 +8,13 @@ const collator = new Intl.Collator("en", { numeric: true });
 
 /** The fixed order of two tables that are equal in every other way: by name as people count ("T2" before "T10"), then by id. */
 export function compareTables(a: PickTable, b: PickTable): number {
-  return collator.compare(a.name ?? "", b.name ?? "") || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return collator.compare(a.name ?? "", b.name ?? "") || compareIds(a.id, b.id);
+}
+
+function compareIds(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 /**
@@ -28,6 +34,16 @@ export function pickTables(free: PickTable[], partySize: number): string[] | nul
   const single = sizes.find((seats) => seats >= partySize);
   if (single !== undefined) return [bySize.get(single)!.sort(compareTables)[0].id];
 
+  const needed = fewestTables(bySize, sizes, partySize);
+  if (needed === null) return null;
+  const sums = reachableSums(bySize, sizes, needed);
+  let total = partySize;
+  while (((sums[0][needed] >> BigInt(total)) & 1n) === 0n) total++;
+  return takeTables(bySize, sizes, sums, needed, total);
+}
+
+/** How many tables the party needs at least, largest first. Null when all of them cannot seat it. */
+function fewestTables(bySize: Map<number, PickTable[]>, sizes: number[], partySize: number): number | null {
   let needed = 0;
   let reached = 0;
   for (const seats of [...sizes].reverse()) {
@@ -36,8 +52,11 @@ export function pickTables(free: PickTable[], partySize: number): string[] | nul
       needed++;
     }
   }
-  if (reached < partySize) return null;
+  return reached < partySize ? null : needed;
+}
 
+/** `sums[i][n]`: every seat total, as bits, that exactly `n` tables of the sizes from `i` on can reach. */
+function reachableSums(bySize: Map<number, PickTable[]>, sizes: number[], needed: number): bigint[][] {
   const sums: bigint[][] = Array.from({ length: sizes.length + 1 }, () => Array<bigint>(needed + 1).fill(0n));
   sums[sizes.length][0] = 1n;
   for (let i = sizes.length - 1; i >= 0; i--) {
@@ -48,18 +67,21 @@ export function pickTables(free: PickTable[], partySize: number): string[] | nul
       }
     }
   }
-  let total = partySize;
-  while (((sums[0][needed] >> BigInt(total)) & 1n) === 0n) total++;
+  return sums;
+}
 
+/** Walks the sizes from the smallest, taking as many of each as still lets the rest reach `total` exactly. */
+function takeTables(bySize: Map<number, PickTable[]>, sizes: number[], sums: bigint[][], needed: number, total: number): string[] {
   const picked: string[] = [];
   let left = needed;
+  let rest = total;
   for (let i = 0; i < sizes.length && left > 0; i++) {
     const tables = bySize.get(sizes[i])!.sort(compareTables);
     let take = Math.min(tables.length, left);
-    while (take * sizes[i] > total || ((sums[i + 1][left - take] >> BigInt(total - take * sizes[i])) & 1n) === 0n) take--;
+    while (take * sizes[i] > rest || ((sums[i + 1][left - take] >> BigInt(rest - take * sizes[i])) & 1n) === 0n) take--;
     picked.push(...tables.slice(0, take).map((table) => table.id));
     left -= take;
-    total -= take * sizes[i];
+    rest -= take * sizes[i];
   }
   return picked;
 }

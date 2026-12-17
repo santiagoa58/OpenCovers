@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
 import { InlineAlert } from "@/components/inline-alert";
 import { NeedTableList } from "@/components/layouts/need-table";
@@ -6,29 +5,12 @@ import { openPlan } from "@/components/seating-plan/plan-entry";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { Layouts, Table } from "@/lib/api";
-import { previewLayoutChange } from "@/lib/assistant-api";
 import { shortDate } from "@/lib/layout-words";
 import { newlyWithoutTable } from "@/lib/layouts";
 import { useAssistantStore } from "@/stores/assistant-store";
-import { useBeside } from "./assistant-panel";
+import { useBeside } from "./use-beside";
 import { Row, Shift } from "./change-rows";
-import { isLayout, type ToolCall } from "./changes";
 import { layoutNotes, layoutRows, layoutSentence, type LayoutOutcome } from "./layout-changes";
-import { useAssistantSession } from "./session";
-
-/** A layout can change on another device while the card waits, so the card keeps asking what it would do. */
-const REFRESH_MS = 20_000;
-
-/** What a proposed change of the layouts would do as things are now. */
-export function useLayoutChange(call: ToolCall, pending: boolean) {
-  const { venueId } = useAssistantSession();
-  return useQuery({
-    queryKey: ["layout-proposal", venueId, call.id],
-    queryFn: () => previewLayoutChange(venueId, { tool: call.name, input: call.input }),
-    enabled: pending && isLayout(call),
-    refetchInterval: REFRESH_MS,
-  });
-}
 
 /** What will be true, the tables by name, and who will need another one. */
 export function LayoutDetails({ outcome, tables }: { outcome: LayoutOutcome; tables: Table[] }) {

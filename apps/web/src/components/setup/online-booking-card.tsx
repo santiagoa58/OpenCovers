@@ -1,250 +1,92 @@
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "@/lib/toast";
-import { cn } from "cn";
-import { InlineAlert } from "@/components/inline-alert";
-import { Pill } from "@/components/pill";
-import { SaveBar, SettingsCard } from "./form-parts";
+import { useState } from "react";
+import { SaveBar, SettingsCard, StatusPanel } from "./form-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { useOnlineBooking } from "@/hooks/use-online-booking";
 import { useServices } from "@/hooks/use-services";
-import { useTables } from "@/hooks/use-tables";
-import { useVenues } from "@/hooks/use-venues";
-import { api } from "@/lib/api";
-import { errorMessage, isApiError } from "@/lib/error-message";
-import {
-  parseForm,
-  toForm,
-  type OnlineBookingForm,
-  type FormErrors,
-  type ThemeForm,
-} from "@/lib/online-booking";
+import type { OnlineBooking } from "@/lib/online-booking";
 import { OnlineBookingThemeEditor } from "./online-booking-theme-editor";
 import { OnlineBookingEmbed } from "./online-booking-embed";
 import { OnlineBookingAvailabilityFields } from "./online-booking-availability-fields";
 import { OnlineBookingGuestFields } from "./online-booking-guest-fields";
+import { OnlineBookingIncomplete } from "./online-booking-incomplete";
+import { RotateKeyDialog } from "./rotate-key-dialog";
+import { useOnlineBookingForm } from "./use-online-booking-form";
+import { useTableZones } from "./use-table-zones";
 
-export function OnlineBookingCard({ venueId, embedded }: { venueId: string; /** Inside a row of Extras, which shows the title. */ embedded?: boolean }) {
+function OnlineBookingForm({ venueId, data }: { venueId: string; data: OnlineBooking }) {
   const t = useT();
-  const queryClient = useQueryClient();
-  const { data, isPending, isError, error: loadError, isRefetching, refetch } = useOnlineBooking(venueId);
-  const { data: serviceData } = useServices(venueId);
-  const { data: venueData } = useVenues();
-  const { data: tableData } = useTables(venueId);
-  const services = serviceData?.services ?? [];
-  const serviceNames = services.map((s) => s.name);
-  const venueName = venueData?.venues.find((v) => v.id === venueId)?.name;
-  const [form, setForm] = useState<OnlineBookingForm | null>(null);
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [incomplete, setIncomplete] = useState(false);
+  const serviceNames = (useServices(venueId).data?.services ?? []).map((s) => s.name);
+  const { zones, ready } = useTableZones(venueId);
+  const { form, setForm, errors, incomplete, lowContrast, lowContrastDark, saving, submit, setTheme } = useOnlineBookingForm(venueId, data, serviceNames);
   const [host, setHost] = useState(window.location.origin);
   const [followDark, setFollowDark] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
-  const [lowContrast, setLowContrast] = useState<number | null>(null);
-  const [lowContrastDark, setLowContrastDark] = useState<number | null>(null);
-
-  // Reset the form only when the saved server value changes, so a refetch that returns the same
-  // settings does not wipe edits that are not saved yet.
-  const savedKey = useRef<string | null>(null);
-  useEffect(() => {
-    if (!data) return;
-    const next = JSON.stringify(data);
-    if (next === savedKey.current) return;
-    savedKey.current = next;
-    setForm(toForm(data));
-    setErrors({});
-    setIncomplete(false);
-  }, [data]);
-
-  const save = useMutation({
-    mutationFn: (update: Parameters<typeof api.setOnlineBooking>[1]) =>
-      api.setOnlineBooking(venueId, update),
-    onSuccess: ({ warnings, ...settings }) => {
-      queryClient.setQueryData(["online-booking", venueId], settings);
-      setIncomplete(false);
-      toast.success(t("onlinebooking.saved"));
-      const low = warnings.find((w) => w.code === "low_contrast" && w.palette !== "dark");
-      setLowContrast(low ? (low.ratio ?? 0) : null);
-      const lowDark = warnings.find((w) => w.code === "low_contrast" && w.palette === "dark");
-      setLowContrastDark(lowDark ? (lowDark.ratio ?? 0) : null);
-    },
-    onError: (err) => {
-      if (isApiError(err, "online_booking_incomplete")) {
-        // The server kept online booking off: show that, and keep the other edits.
-        setForm((f) => (f && data ? { ...f, enabled: data.enabled } : f));
-        setIncomplete(true);
-        return;
-      }
-      toast.error(
-        isApiError(err, "forbidden")
-          ? t("onlinebooking.forbidden")
-          : errorMessage(err, t("onlinebooking.saveFailed")),
-      );
-    },
-  });
-
-  const rotate = useMutation({
-    mutationFn: () => api.rotateBookingKey(venueId),
-    onSuccess: (settings) => {
-      queryClient.setQueryData(["online-booking", venueId], settings);
-      setConfirmRotate(false);
-      toast.success(t("onlinebooking.rotated"));
-    },
-    onError: (err) => {
-      setConfirmRotate(false);
-      toast.error(
-        isApiError(err, "forbidden")
-          ? t("onlinebooking.rotateForbidden")
-          : errorMessage(err, t("onlinebooking.rotateFailed")),
-      );
-    },
-  });
-
-  function submit() {
-    if (!data || !form) return;
-    const result = parseForm(form, data, serviceNames);
-    if (!result.ok) {
-      setErrors(result.errors);
-      return;
-    }
-    setErrors({});
-    setIncomplete(false);
-    setLowContrast(null);
-    setLowContrastDark(null);
-    if (Object.keys(result.update).length === 0) {
-      toast.info(t("onlinebooking.nothingToSave"));
-      return;
-    }
-    save.mutate(result.update);
-  }
-
-  function setTheme(patch: Partial<ThemeForm>) {
-    if (form) setForm({ ...form, theme: { ...form.theme, ...patch } });
-  }
-
-  // The zone names the venue's tables carry, without the extra ones of a floor layout. A saved name no table has is still listed, so it can be removed.
-  const tableZones = [...new Set((tableData?.tables ?? []).filter((tb) => !tb.layoutOnly).map((tb) => tb.zone.trim()).filter((z) => z !== ""))];
-  const zonesReady = tableData !== undefined;
-
-  const bookable = services.some(
-    (s) =>
-      (form?.services == null || form.services.includes(s.name)) &&
-      (form === null || s.days.some((d) => form.weekdays.includes(d))),
-  );
-  const missing: string[] = [];
-  if (venueName !== undefined && venueName.trim() === "") missing.push(t("onlinebooking.missing.name"));
-  if (services.length === 0) missing.push(t("onlinebooking.missing.services"));
-  else if (!bookable)
-    missing.push(t("onlinebooking.missing.bookable"));
-  if (missing.length === 0) missing.push(t("onlinebooking.missing.generic"));
 
   return (
+    <>
+      <StatusPanel
+        id="ob-enabled"
+        label={t("onlinebooking.enabled.label")}
+        description={t("onlinebooking.enabled.help")}
+        live={data.enabled}
+        checked={form.enabled}
+        onCheckedChange={(enabled) => setForm({ ...form, enabled })}
+        onLabel={t("onlinebooking.live")}
+        offLabel={t("onlinebooking.off")}
+      />
+
+      {incomplete && <OnlineBookingIncomplete venueId={venueId} form={form} />}
+
+      <OnlineBookingAvailabilityFields form={form} errors={errors} serviceNames={serviceNames} onChange={setForm} />
+      <OnlineBookingGuestFields form={form} errors={errors} tableZones={zones} zonesReady={ready} onChange={setForm} />
+
+      <OnlineBookingThemeEditor
+        theme={form.theme}
+        errors={errors}
+        lowContrast={lowContrast}
+        lowContrastDark={lowContrastDark}
+        onThemeChange={setTheme}
+      />
+
+      <OnlineBookingEmbed
+        bookingKey={data.bookingKey}
+        enabled={data.enabled}
+        host={host}
+        followDark={followDark}
+        locale={data.locale}
+        onHostChange={setHost}
+        onFollowDarkChange={setFollowDark}
+        onRotate={() => setConfirmRotate(true)}
+      />
+
+      <SaveBar hint={t("onlinebooking.saveHint")}>
+        <Button onClick={submit} disabled={saving}>
+          {saving ? t("common.saving") : t("onlinebooking.saveButton")}
+        </Button>
+      </SaveBar>
+
+      <RotateKeyDialog venueId={venueId} open={confirmRotate} onOpenChange={setConfirmRotate} />
+    </>
+  );
+}
+
+/** The online booking form once its settings have loaded, or what stands in for it until they have. */
+function OnlineBookingBody({ venueId }: { venueId: string }) {
+  const t = useT();
+  const { data, isPending, error, isRefetching, refetch } = useOnlineBooking(venueId);
+  if (data) return <OnlineBookingForm venueId={venueId} data={data} />;
+  if (isPending) return <Skeleton className="h-24 w-full" />;
+  return <LoadError compact what={t("onlinebooking.loadWhat")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />;
+}
+
+export function OnlineBookingCard({ venueId, embedded }: { venueId: string; /** Inside a row of Extras, which shows the title. */ embedded?: boolean }) {
+  const t = useT();
+  return (
     <SettingsCard title={t("onlinebooking.title")} description={t("onlinebooking.description")} embedded={embedded}>
-        {isError && !data ? (
-          <LoadError compact what={t("onlinebooking.loadWhat")} error={loadError} retrying={isRefetching} onRetry={() => void refetch()} />
-        ) : isPending || !form || !data ? (
-          <Skeleton className="h-24 w-full" />
-        ) : (
-          <>
-            <div
-              className={cn(
-                "flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors",
-                form.enabled && "border-transparent bg-success-soft",
-              )}
-            >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Label htmlFor="ob-enabled">{t("onlinebooking.enabled.label")}</Label>
-                  <Pill tone={data.enabled ? "success" : "muted"} dot>
-                    {data.enabled ? t("onlinebooking.live") : t("onlinebooking.off")}
-                  </Pill>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {t("onlinebooking.enabled.help")}
-                </p>
-              </div>
-              <Switch
-                id="ob-enabled"
-                checked={form.enabled}
-                onCheckedChange={(v) => setForm({ ...form, enabled: v })}
-              />
-            </div>
-
-            {incomplete && (
-              <InlineAlert title={t("onlinebooking.incomplete")}>
-                <ul className="list-disc pl-5">
-                  {missing.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
-              </InlineAlert>
-            )}
-
-            <OnlineBookingAvailabilityFields form={form} errors={errors} serviceNames={serviceNames} onChange={setForm} />
-            <OnlineBookingGuestFields form={form} errors={errors} tableZones={tableZones} zonesReady={zonesReady} onChange={setForm} />
-
-            <OnlineBookingThemeEditor
-              theme={form.theme}
-              errors={errors}
-              lowContrast={lowContrast}
-              lowContrastDark={lowContrastDark}
-              onThemeChange={setTheme}
-            />
-
-            <OnlineBookingEmbed
-              bookingKey={data.bookingKey}
-              enabled={data.enabled}
-              host={host}
-              followDark={followDark}
-              locale={data.locale}
-              onHostChange={setHost}
-              onFollowDarkChange={setFollowDark}
-              onRotate={() => setConfirmRotate(true)}
-            />
-
-            <SaveBar hint={t("onlinebooking.saveHint")}>
-              <Button onClick={submit} disabled={save.isPending}>
-                {save.isPending ? t("common.saving") : t("onlinebooking.saveButton")}
-              </Button>
-            </SaveBar>
-          </>
-        )}
-
-      <Dialog open={confirmRotate} onOpenChange={setConfirmRotate}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("onlinebooking.rotate.title")}</DialogTitle>
-            <DialogDescription>
-              {t("onlinebooking.rotate.description")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmRotate(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={rotate.isPending}
-              onClick={() => rotate.mutate()}
-            >
-              {rotate.isPending ? t("onlinebooking.rotating") : t("onlinebooking.rotateKey")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <OnlineBookingBody venueId={venueId} />
     </SettingsCard>
   );
 }

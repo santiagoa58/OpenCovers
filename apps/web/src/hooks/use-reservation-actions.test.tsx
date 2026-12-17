@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/api";
 import { flushDeferred, setUndoWindow } from "@/lib/deferred";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { useAgenda } from "./use-agenda";
-import { useReservationActions } from "./use-reservation-actions";
+import { Harness } from "@/test/reservation-actions-harness";
 
 const DATE = "2026-11-20";
 
@@ -32,40 +31,6 @@ const AGENDA = "GET /v1/venues/v1/agenda";
 const CANCEL = "/v1/venues/v1/reservations/r1/cancel";
 const MODIFY = "/v1/venues/v1/reservations/r1/modify";
 
-function Harness({ target = reservation() }: { target?: Reservation }) {
-  const { data } = useAgenda("v1", DATE);
-  const actions = useReservationActions("v1");
-  return (
-    <div>
-      <ul>
-        {(data?.reservations ?? []).map((r) => (
-          <li key={r.id}>
-            {r.guest.name}: {r.status}
-          </li>
-        ))}
-      </ul>
-      <button type="button" onClick={() => void actions.cancel(target)}>
-        cancel
-      </button>
-      <button type="button" onClick={() => void actions.setStatus(target, "seated")}>
-        seat
-      </button>
-      <button type="button" onClick={() => void actions.setTables(target, ["t2"])}>
-        assign
-      </button>
-      <button type="button" onClick={() => void actions.setTables(target, [])}>
-        clear
-      </button>
-      <button type="button" onClick={() => actions.announceCreated(target, "Reservation created")}>
-        created
-      </button>
-      <button type="button" onClick={() => actions.announceEdited(target, "Reservation updated")}>
-        edited
-      </button>
-    </div>
-  );
-}
-
 describe("useReservationActions", () => {
   let restore: number | null = null;
   afterEach(() => {
@@ -88,7 +53,7 @@ describe("useReservationActions", () => {
       },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness />);
+    renderWithApp(<Harness target={reservation()} date={DATE} />);
     await screen.findByText("Jane Doe: booked");
 
     await user.click(screen.getByRole("button", { name: "cancel" }));
@@ -106,7 +71,7 @@ describe("useReservationActions", () => {
     hold();
     const api = mockApi({ [AGENDA]: { body: { reservations: [reservation()] } } });
     const user = userEvent.setup();
-    renderWithApp(<Harness />);
+    renderWithApp(<Harness target={reservation()} date={DATE} />);
     await screen.findByText("Jane Doe: booked");
 
     await user.click(screen.getByRole("button", { name: "cancel" }));
@@ -122,7 +87,7 @@ describe("useReservationActions", () => {
     hold();
     mockApi({ [AGENDA]: { body: { reservations: [reservation()] } } });
     const user = userEvent.setup();
-    const { queryClient } = renderWithApp(<Harness />);
+    const { queryClient } = renderWithApp(<Harness target={reservation()} date={DATE} />);
     await screen.findByText("Jane Doe: booked");
     await user.click(screen.getByRole("button", { name: "cancel" }));
     // The server still says booked: nothing was sent.
@@ -138,7 +103,7 @@ describe("useReservationActions", () => {
       [`POST ${CANCEL}`]: { status: 500, body: {} },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness />);
+    renderWithApp(<Harness target={reservation()} date={DATE} />);
     await screen.findByText("Jane Doe: booked");
     await user.click(screen.getByRole("button", { name: "cancel" }));
     await flushDeferred();
@@ -154,7 +119,7 @@ describe("useReservationActions", () => {
       "POST /v1/venues/v1/reservations/r1/status": { status: 409, body: { code: "invalid_transition", message: "no" } },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness />);
+    renderWithApp(<Harness target={reservation()} date={DATE} />);
     await screen.findByText("Jane Doe: booked");
     await user.click(screen.getByRole("button", { name: "cancel" }));
     await user.click(screen.getByRole("button", { name: "seat" }));
@@ -168,7 +133,7 @@ describe("useReservationActions", () => {
       [`POST ${MODIFY}`]: { body: reservation() },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness target={reservation({ tables: [] })} />);
+    renderWithApp(<Harness target={reservation({ tables: [] })} date={DATE} />);
     await user.click(screen.getByRole("button", { name: "assign" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.calls("POST", MODIFY)).toHaveLength(2));
@@ -182,7 +147,7 @@ describe("useReservationActions", () => {
       [`POST ${MODIFY}`]: { body: reservation() },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness target={reservation({ tables: [], status: "seated" })} />);
+    renderWithApp(<Harness target={reservation({ tables: [], status: "seated" })} date={DATE} />);
     await user.click(screen.getByRole("button", { name: "assign" }));
     await screen.findByText("Tables assigned");
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
@@ -194,7 +159,7 @@ describe("useReservationActions", () => {
       [`POST ${CANCEL}`]: { body: reservation({ status: "cancelled" }) },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness />);
+    renderWithApp(<Harness target={reservation()} date={DATE} />);
     await user.click(screen.getByRole("button", { name: "created" }));
     expect(await screen.findByText("Reservation created")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -208,7 +173,7 @@ describe("useReservationActions", () => {
       [`POST ${MODIFY}`]: { body: reservation() },
     });
     const user = userEvent.setup();
-    renderWithApp(<Harness />);
+    renderWithApp(<Harness target={reservation()} date={DATE} />);
     await user.click(screen.getByRole("button", { name: "edited" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.calls("POST", MODIFY)).toHaveLength(1));

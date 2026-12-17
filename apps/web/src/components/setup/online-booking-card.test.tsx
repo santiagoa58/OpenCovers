@@ -12,6 +12,12 @@ import { SetupView } from "./setup-view";
 const PATH = "/v1/venues/v1/online-booking";
 const ROTATE = `${PATH}/rotate-key`;
 
+/** The dark palette of a look. The looks these tests pick are never the default one, so it is always there. */
+function darkOf(look: ReturnType<typeof lookFor>) {
+  if (!look.darkColors) throw new Error("the look has no dark colors");
+  return look.darkColors;
+}
+
 const SETTINGS = {
   enabled: false,
   bookingKey: null as string | null,
@@ -396,6 +402,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
     const look = lookFor("#1f5c45");
+    const darkLook = darkOf(look);
 
     await user.click(pressed("Forest"));
     await user.click(pressed("Round"));
@@ -410,9 +417,9 @@ describe("OnlineBookingCard", () => {
 
     await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(screen.getByRole("img", { name: "Preview of the booking page in dark mode" })).toHaveStyle({
-      background: look.darkColors!.background,
+      background: darkLook.background,
     });
-    expect(part("book")).toHaveStyle({ background: look.darkColors!.primary, color: look.darkColors!.onPrimary });
+    expect(part("book")).toHaveStyle({ background: darkLook.primary, color: darkLook.onPrimary });
 
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
@@ -455,6 +462,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
     const look = lookFor("#000000");
+    const darkLook = darkOf(look);
 
     fireEvent.change(screen.getByLabelText("Another color"), { target: { value: "#000000" } });
     // Black reads on white as it is, so nothing is "made darker"; what changes is the dark page.
@@ -466,13 +474,13 @@ describe("OnlineBookingCard", () => {
     // The two shades are shown side by side: the one picked and the one a dark page uses.
     const [light, dark] = [...note.querySelectorAll<HTMLElement>("[style]")];
     expect(light).toHaveStyle({ background: "#000000" });
-    expect(dark).toHaveStyle({ background: look.darkColors!.primary });
+    expect(dark).toHaveStyle({ background: darkLook.primary });
 
     await user.click(screen.getByRole("radio", { name: "Dark" }));
-    expect(part("book")).toHaveStyle({ background: look.darkColors!.primary, color: look.darkColors!.onPrimary });
+    expect(part("book")).toHaveStyle({ background: darkLook.primary, color: darkLook.onPrimary });
     // Readable in both: the pair the note describes keeps the contrast the page promises.
-    expect(contrast(look.darkColors!.primary, look.darkColors!.background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(look.darkColors!.onPrimary, look.darkColors!.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(darkLook.primary, darkLook.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(darkLook.onPrimary, darkLook.primary)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("does not describe a dark shade for a look whose colors were set one by one", async () => {
@@ -528,7 +536,7 @@ describe("OnlineBookingCard", () => {
     await user.type(screen.getByLabelText("Link to your privacy notice"), "  https://example.com/privacy  ");
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0]!.body).toEqual({ privacyNoticeUrl: "https://example.com/privacy" });
+    expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ privacyNoticeUrl: "https://example.com/privacy" });
   });
 
   it("shows the stored address and clears it with null when emptied", async () => {
@@ -542,7 +550,7 @@ describe("OnlineBookingCard", () => {
     await user.clear(field);
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0]!.body).toEqual({ privacyNoticeUrl: null });
+    expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ privacyNoticeUrl: null });
   });
 
   it("refuses a privacy notice address the API would refuse and sends nothing", async () => {
@@ -754,7 +762,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await user.click(screen.getByLabelText("indoor"));
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0]!.body).toEqual({ publicZones: ["terrace", "indoor"] });
+    expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ publicZones: ["terrace", "indoor"] });
   });
 
   it("blocks saving exactly one zone with a message", async () => {
@@ -781,7 +789,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await user.click(screen.getByLabelText("indoor"));
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0]!.body).toEqual({ publicZones: [] });
+    expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ publicZones: [] });
   });
 
   it("blocks more than 10 zones", async () => {
@@ -820,7 +828,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await user.click(garden);
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0]!.body).toEqual({ publicZones: ["terrace", "indoor"] });
+    expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ publicZones: ["terrace", "indoor"] });
   });
 
   it("toggles show service names and sends it", async () => {
@@ -834,7 +842,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await user.click(sw);
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0]!.body).toEqual({ showServiceNames: true });
+    expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ showServiceNames: true });
   });
 
   it("sends neither field when they are untouched", async () => {

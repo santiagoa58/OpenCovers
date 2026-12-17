@@ -64,25 +64,32 @@ export function createTicketSource(deps: {
 }) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  let next: { receivedAt: number; ticket: Promise<Ticket> } | null = null;
+  type Pending = { receivedAt: number; ticket: Promise<Ticket> };
+  let next: Pending | null = null;
 
-  function offer(challenge: FormChallenge) {
+  function start(challenge: FormChallenge): Pending {
     const ticket = deps.solve(challenge).then((solution) => ({ challenge, solution }));
     // A failure surfaces when the ticket is taken, not as an unhandled rejection while it waits.
     ticket.catch(() => undefined);
-    next = { receivedAt: now(), ticket };
+    return { receivedAt: now(), ticket };
   }
 
-  async function fetchNext(): Promise<boolean> {
+  function offer(challenge: FormChallenge) {
+    next = start(challenge);
+  }
+
+  async function fetchNext(): Promise<Pending | null> {
     const challenge = await deps.fetchChallenge().catch(() => null);
-    if (challenge) offer(challenge);
-    return challenge !== null;
+    if (!challenge) return null;
+    const started = start(challenge);
+    next = started;
+    return started;
   }
 
   /** A solved challenge, or null when no new challenge could be fetched. */
   async function take(): Promise<Ticket | null> {
-    if ((!next || now() - next.receivedAt > MAX_TICKET_AGE_MS) && !(await fetchNext())) return null;
-    const taken = next!;
+    const taken = next && now() - next.receivedAt <= MAX_TICKET_AGE_MS ? next : await fetchNext();
+    if (!taken) return null;
     next = null;
     // The next attempt's challenge starts solving now, so a guest who must try again does not wait for it.
     void fetchNext();

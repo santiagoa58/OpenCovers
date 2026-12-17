@@ -25,6 +25,8 @@ export const venueConfigSchema = z.strictObject({
   ])).max(BLOCKED_DATES_MAX).optional(),
 });
 
+export type VenueConfigBody = z.infer<typeof venueConfigSchema>;
+
 export const webhookCreateSchema = z.object({
   url: z.string(),
 });

@@ -2,32 +2,12 @@ import { ArrowRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
-import type { PlanAnswer, PlanFix } from "@/lib/api";
-import { refOf, type PlanRow } from "@/lib/seating-draft";
 import { useTimeDisplay } from "@/lib/time-format";
+import type { Suggestion } from "./read-suggestion";
 import type { PlanWords } from "./words";
 
-/** What a suggestion would do to the plan as it stands. */
-export function readSuggestion(answer: PlanAnswer, rows: PlanRow[]) {
-  const byRef = new Map(rows.map((row) => [row.ref, row]));
-  const moves = answer.parties.flatMap((party) => {
-    const row = byRef.get(refOf(party));
-    return row && party.moved ? [{ row, tables: party.tables }] : [];
-  });
-  return {
-    moves,
-    moved: moves.filter(({ row }) => row.tables.length > 0).length,
-    seated: moves.filter(({ row }) => row.tables.length === 0).length,
-    without: answer.parties.flatMap((party) => {
-      const row = byRef.get(refOf(party));
-      return row && party.tables.length === 0 ? [row] : [];
-    }),
-    complete: answer.suggestion?.complete ?? true,
-    edits: moves.map(({ row, tables }): PlanFix["edits"][number] => (row.stored ? { id: row.ref, tables } : { clientId: row.ref, tables })),
-  };
-}
-
-export type Suggestion = ReturnType<typeof readSuggestion>;
+// Kept for the assistant, which still reads suggestions from here.
+export { readSuggestion } from "./read-suggestion";
 
 /** The suggestion before it is in the plan: who would sit where, and who still would not. */
 export function SuggestionDialog({
@@ -49,13 +29,14 @@ export function SuggestionDialog({
     seated > 0 && t("seating.suggestion.seat", { count: seated }),
     without.length > 0 && t("seating.suggestion.without", { count: without.length }),
   ].filter(Boolean);
+  const nothingToMove = without.length ? t("seating.suggestion.noneLeft") : t("seating.suggestion.none");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("seating.suggestion.title")}</DialogTitle>
           <DialogDescription>
-            {moves.length ? counts.join(" · ") : without.length ? t("seating.suggestion.noneLeft") : t("seating.suggestion.none")}
+            {moves.length ? counts.join(" · ") : nothingToMove}
           </DialogDescription>
         </DialogHeader>
         {moves.length > 0 && (

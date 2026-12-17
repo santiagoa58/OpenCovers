@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useT } from "@/i18n";
 import { useNavigation } from "./navigation";
-import { THEME_MODES, ThemeName, ThemeSwatch } from "./theme-options";
+import { THEME_MODES } from "./theme-modes";
+import { ThemeName, ThemeSwatch } from "./theme-swatch";
 
 /**
  * How the app looks on this device: light or dark, and which named set of colours. The same choices, with the

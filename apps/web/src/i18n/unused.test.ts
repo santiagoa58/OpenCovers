@@ -19,7 +19,7 @@ const app = sources(SRC).map((path) => readFileSync(path, "utf8")).join("\n");
 
 // `elements.${type}` in the source makes `elements.` a prefix the app fills in while it runs.
 const areas = Object.keys(AREAS).join("|");
-const built = [...app.matchAll(new RegExp("`((?:" + areas + ")\\.[\\w.-]*)\\$\\{", "g"))].map((match) => match[1] as string);
+const built = [...app.matchAll(new RegExp(`\`((?:${areas})\\.[\\w.-]*)\\$\\{`, "g"))].map((match) => match[1] as string);
 
 describe("the catalog has nothing the app cannot show", () => {
   const keys = Object.keys(CATALOG.en);

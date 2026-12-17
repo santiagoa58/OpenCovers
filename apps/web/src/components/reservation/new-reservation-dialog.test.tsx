@@ -1,9 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { NavigationProvider } from "@/components/layout/navigation";
+import { LiveFloor } from "@/test/live-floor-harness";
 import { NewReservationDialog } from "./new-reservation-dialog";
 
 const TABLES = [
@@ -59,14 +59,6 @@ const formAlert = () => document.querySelector<HTMLElement>("[data-slot=inline-a
 async function refused() {
   await waitFor(() => expect(formAlert()).not.toBeNull());
   return formAlert() as HTMLElement;
-}
-
-/** The live floor, whose clock moves on while the form is open. */
-let tick = () => {};
-function LiveFloor() {
-  const [time, setTime] = useState("20:30");
-  tick = () => setTime("20:31");
-  return <NewReservationDialog venueId="v1" date="2026-11-20" time={time} partySize={2} open onOpenChange={() => {}} />;
 }
 
 describe("NewReservationDialog", () => {
@@ -531,11 +523,12 @@ describe("NewReservationDialog", () => {
       "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
       "GET /v1/venues/v1/tables/availability": { body: { tables: TABLES.map((t) => ({ id: t.id, available: true })) } },
     });
-    renderWithApp(<LiveFloor />);
+    const tick = { current: () => {} };
+    renderWithApp(<LiveFloor tick={tick} />);
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Guest name"), "Ana Souza");
     await user.click(screen.getByRole("radio", { name: "4 guests" }));
-    act(() => tick());
+    act(() => tick.current());
     expect(screen.getByLabelText("Guest name")).toHaveValue("Ana Souza");
     expect(screen.getByRole("radio", { name: "4 guests" })).toBeChecked();
     expect(screen.getByTestId("reservation-summary")).toHaveTextContent("at 20:30 · 4 guests");

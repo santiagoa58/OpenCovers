@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/App";
 import type { DayStatus, PublicApi, PublicConfig, PublicDay } from "../src/api";
 import { addDays, formatDate, todayLocal } from "../src/dates";

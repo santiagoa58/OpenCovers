@@ -21,25 +21,20 @@ function nextDay(date: string): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
 }
 
-// Entries are "YYYY-MM-DD" or { from, to }. The result is sorted, with
-// overlapping and adjacent ranges merged, so equal sets store equally.
-export function parseBlockedDates(value: unknown): DateRange[] | null {
-  if (!Array.isArray(value) || value.length > BLOCKED_DATES_MAX) return null;
-  const ranges: DateRange[] = [];
-  for (const entry of value) {
-    if (isCalendarDate(entry)) {
-      ranges.push({ from: entry, to: entry });
-      continue;
-    }
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
-    if (Object.keys(entry).some((k) => k !== "from" && k !== "to")) return null;
-    const { from, to } = entry as Record<string, unknown>;
-    if (!isCalendarDate(from) || !isCalendarDate(to) || from > to) return null;
-    ranges.push({ from, to });
-  }
-  ranges.sort((a, b) => a.from.localeCompare(b.from));
+/** One entry as a range: a date is a range of one day. Null when the entry is neither. */
+function entryRange(entry: unknown): DateRange | null {
+  if (isCalendarDate(entry)) return { from: entry, to: entry };
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+  if (Object.keys(entry).some((k) => k !== "from" && k !== "to")) return null;
+  const { from, to } = entry as Record<string, unknown>;
+  if (!isCalendarDate(from) || !isCalendarDate(to) || from > to) return null;
+  return { from, to };
+}
+
+/** Sorted ranges with the overlapping and adjacent ones merged. */
+function mergeRanges(ranges: DateRange[]): DateRange[] {
   const merged: DateRange[] = [];
-  for (const range of ranges) {
+  for (const range of [...ranges].sort((a, b) => a.from.localeCompare(b.from))) {
     const last = merged[merged.length - 1];
     if (last && range.from <= nextDay(last.to)) {
       if (range.to > last.to) last.to = range.to;
@@ -48,6 +43,19 @@ export function parseBlockedDates(value: unknown): DateRange[] | null {
     }
   }
   return merged;
+}
+
+// Entries are "YYYY-MM-DD" or { from, to }. The result is sorted, with
+// overlapping and adjacent ranges merged, so equal sets store equally.
+export function parseBlockedDates(value: unknown): DateRange[] | null {
+  if (!Array.isArray(value) || value.length > BLOCKED_DATES_MAX) return null;
+  const ranges: DateRange[] = [];
+  for (const entry of value) {
+    const range = entryRange(entry);
+    if (!range) return null;
+    ranges.push(range);
+  }
+  return mergeRanges(ranges);
 }
 
 export function blockedRange(ranges: DateRange[], date: string): DateRange | undefined {

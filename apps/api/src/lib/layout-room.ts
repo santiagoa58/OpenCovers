@@ -135,6 +135,12 @@ export function hoursOn(date: string, start: string, end: string, timezone: stri
   return { start: toTimestamp(date, start, timezone), end: toTimestamp(end <= start ? addDays(date, 1) : date, end, timezone) };
 }
 
+/** The span a schedule covers on a date it applies to: its own hours, or the whole service day without them. */
+function scheduleSpan(schedule: LayoutSchedule, date: string, services: Hours[], timezone: string): Span {
+  if (schedule.start !== null && schedule.end !== null) return hoursOn(date, schedule.start, schedule.end, timezone);
+  return dayBounds(services, date, timezone);
+}
+
 /** The changes without what is no longer in the room. A join keeps the tables that are left while there are two. */
 export function tidyChanges(changes: LayoutChanges, tables: RoomTable[]): LayoutChanges {
   const byId = new Map(tables.map((table) => [table.id, table]));
@@ -312,11 +318,7 @@ export class LayoutRoom {
     const applies =
       schedule.days.includes(isoWeekday(date)) && (schedule.from === null || schedule.from <= date) && (schedule.until === null || date <= schedule.until);
     const { services, timezone } = this.book;
-    const span = !applies
-      ? null
-      : schedule.start !== null && schedule.end !== null
-        ? hoursOn(date, schedule.start, schedule.end, timezone)
-        : dayBounds(services, date, timezone);
+    const span = applies ? scheduleSpan(schedule, date, services, timezone) : null;
     this.windows.set(key, span);
     return span;
   }

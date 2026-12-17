@@ -61,11 +61,10 @@ describe("ServerBanner", () => {
     const user = userEvent.setup();
     const fn = vi.fn().mockResolvedValue("ok");
     const observer = queryClient.getQueryCache().build(queryClient, { queryKey: ["live"], queryFn: fn });
-    const sub = observer.addObserver(
+    observer.addObserver(
       // an observer keeps the query active, as a mounted screen would
       new (await import("@tanstack/react-query")).QueryObserver(queryClient, { queryKey: ["live"], queryFn: fn, staleTime: 0 }),
     );
-    void sub;
     useServerStatus.setState({ down: true });
     show();
     const before = fn.mock.calls.length;

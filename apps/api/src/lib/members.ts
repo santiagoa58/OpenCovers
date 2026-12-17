@@ -78,6 +78,56 @@ export type RemoveResult =
     }
   | { ok: false; code: "venue_not_found" | "member_not_found" | "last_admin" };
 
+type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Keys this person minted for this venue lose this venue's grant, the same
+ * as an admin revoking them. A key with no grant left is deleted.
+ */
+async function revokeKeys(tx: DbTx, venueId: string, targetId: string): Promise<number> {
+  const mine = await tx
+    .select({ hash: apiKeys.hash })
+    .from(apiKeys)
+    .innerJoin(grants, eq(grants.keyHash, apiKeys.hash))
+    .where(and(eq(apiKeys.createdBy, targetId), eq(grants.venueId, venueId)));
+  for (const { hash } of mine) {
+    await tx.delete(grants).where(and(eq(grants.keyHash, hash), eq(grants.venueId, venueId)));
+    const left = await tx.select().from(grants).where(eq(grants.keyHash, hash)).limit(1);
+    if (left.length === 0) await tx.delete(apiKeys).where(eq(apiKeys.hash, hash));
+  }
+  return mine.length;
+}
+
+/**
+ * Sessions belong to the account, not to a venue. Revoke them only when
+ * this was the account's last membership, so other venues keep working.
+ */
+async function revokeSessionsIfLast(tx: DbTx, targetId: string): Promise<number> {
+  const [stillMember] = await tx
+    .select({ venueId: venueMemberships.venueId })
+    .from(venueMemberships)
+    .where(eq(venueMemberships.userId, targetId))
+    .limit(1);
+  if (stillMember) return 0;
+  return (await tx.delete(session).where(eq(session.userId, targetId)).returning({ id: session.id })).length;
+}
+
+/** Webhooks keep delivering. Mark them so an admin can review. */
+async function flagWebhooks(tx: DbTx, venueId: string, targetId: string): Promise<number> {
+  const flagged = await tx
+    .update(webhookEndpoints)
+    .set({ creatorDepartedAt: sql`now()` })
+    .where(
+      and(
+        eq(webhookEndpoints.venueId, venueId),
+        eq(webhookEndpoints.createdBy, targetId),
+        isNull(webhookEndpoints.creatorDepartedAt),
+      ),
+    )
+    .returning({ id: webhookEndpoints.id });
+  return flagged.length;
+}
+
 export async function removeMember(
   db: Db,
   venueId: string,
@@ -112,49 +162,13 @@ export async function removeMember(
       targetUserId: targetId,
       role: target.role as Role,
     });
-
-    // Keys this person minted for this venue lose this venue's grant, the same
-    // as an admin revoking them. A key with no grant left is deleted.
-    const mine = await tx
-      .select({ hash: apiKeys.hash })
-      .from(apiKeys)
-      .innerJoin(grants, eq(grants.keyHash, apiKeys.hash))
-      .where(and(eq(apiKeys.createdBy, targetId), eq(grants.venueId, venueId)));
-    for (const { hash } of mine) {
-      await tx.delete(grants).where(and(eq(grants.keyHash, hash), eq(grants.venueId, venueId)));
-      const left = await tx.select().from(grants).where(eq(grants.keyHash, hash)).limit(1);
-      if (left.length === 0) await tx.delete(apiKeys).where(eq(apiKeys.hash, hash));
-    }
-
-    // Sessions belong to the account, not to a venue. Revoke them only when
-    // this was the account's last membership, so other venues keep working.
-    const [stillMember] = await tx
-      .select({ venueId: venueMemberships.venueId })
-      .from(venueMemberships)
-      .where(eq(venueMemberships.userId, targetId))
-      .limit(1);
-    const sessionsRevoked = stillMember
-      ? 0
-      : (await tx.delete(session).where(eq(session.userId, targetId)).returning({ id: session.id }))
-          .length;
-
-    // Webhooks keep delivering. Mark them so an admin can review.
-    const flagged = await tx
-      .update(webhookEndpoints)
-      .set({ creatorDepartedAt: sql`now()` })
-      .where(
-        and(
-          eq(webhookEndpoints.venueId, venueId),
-          eq(webhookEndpoints.createdBy, targetId),
-          isNull(webhookEndpoints.creatorDepartedAt),
-        ),
-      )
-      .returning({ id: webhookEndpoints.id });
-
+    const keys = await revokeKeys(tx, venueId, targetId);
+    const sessions = await revokeSessionsIfLast(tx, targetId);
+    const webhooksFlagged = await flagWebhooks(tx, venueId, targetId);
     return {
       ok: true,
       member: { userId: targetId, role: target.role as Role },
-      revoked: { keys: mine.length, sessions: sessionsRevoked, webhooksFlagged: flagged.length },
+      revoked: { keys, sessions, webhooksFlagged },
     };
   });
 }

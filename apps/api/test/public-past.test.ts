@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(() => {
@@ -21,22 +21,14 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import {
-  guests,
   reservations,
-  selfServiceLinks,
-  sentEmails,
   services,
   tables,
-  venueOnlineBooking,
   venues,
 } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-import { GUEST_MODIFY_EMAILS } from "../src/lib/notifications";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
-import { runRetention } from "../src/lib/retention";
-import { findLink } from "../src/lib/self-service";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
-import { widgetCsp } from "../src/lib/widget-page";
 
 const REAL_START = Date.now();
 const config = challengeConfigFromEnv();
@@ -109,17 +101,6 @@ function publicCreate(bookingKey: string, payload: unknown, key: string = crypto
     body: JSON.stringify(payload),
   });
 }
-
-async function book(v: Venue, overrides: Record<string, unknown> = {}) {
-  const createKey = crypto.randomUUID();
-  const body = createBody(v.key, overrides);
-  const res = await publicCreate(v.key, body, createKey);
-  if (res.status !== 200) throw new Error(`create failed: ${await res.text()}`);
-  const { selfServiceToken } = await res.json();
-  const link = await findLink(db, selfServiceToken);
-  return { id: link!.reservationId, token: selfServiceToken as string, createKey, body };
-}
-
 
 const NOW_TIME = "21:00";
 const setClock = () => {

@@ -4,7 +4,8 @@ import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { and, asc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { events, venues, webhookEndpoints } from "../db/schema";
-import { getEvents, getEventsWatermark, type Db } from "./reservations";
+import { getEvents, getEventsWatermark } from "./event-feed";
+import type { Db } from "./reservation-types";
 import {
   checkTarget,
   hostOf,

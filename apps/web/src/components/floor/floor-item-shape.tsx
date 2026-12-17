@@ -5,13 +5,11 @@ const WOOD = "fill-wood stroke-wood-edge";
 const STONE = "fill-muted stroke-muted-foreground/40";
 const STROKE = { vectorEffect: "non-scaling-stroke" as const, strokeWidth: 1 };
 
-const LEAF_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
-
 function Foliage({ size, layers }: { size: number; layers: { count: number; len: number; width: number; turn: number; tone: string }[] }) {
   const c = size / 2;
   return (
     <>
-      {layers.map((l, li) =>
+      {layers.map((l) =>
         Array.from({ length: l.count }, (_, i) => {
           const a = (360 / l.count) * i + l.turn;
           const tip = c - l.len;

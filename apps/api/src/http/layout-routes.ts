@@ -1,52 +1,53 @@
-import type { Hono, MiddlewareHandler } from "hono";
+import { Hono } from "hono";
 import { db } from "../db/client";
 import { chooseLayout, dropChoice, layoutChoiceSchema, layoutsSchema, layoutStepSchema, layoutsView, saveLayouts, undoLayouts, type LayoutsResult } from "../lib/layouts";
 import { isCalendarDate } from "../lib/time";
 import { sendError } from "./send-error";
+import { staffSessionOnly } from "./staff-auth";
 import type { AppEnv } from "./types";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Floor layouts (ADR-0032). Anyone on the team reads them; Admin and Can edit change them, signed in and never with a key. */
-export function registerLayoutRoutes(app: Hono<AppEnv>, staffSessionOnly: MiddlewareHandler<AppEnv>) {
-  const answer = (c: Parameters<typeof sendError>[0], result: LayoutsResult) => {
-    if (result.ok) return c.json(result.view);
-    if (result.code === "layouts_changed") return sendError(c, result.code, { details: { by: result.by } });
-    return sendError(c, result.code);
-  };
+export const layoutRoutes = new Hono<AppEnv>();
 
-  app.get("/v1/venues/:venueId/layouts", async (c) => {
-    const { date, time } = c.req.query();
-    const asked = date !== undefined || time !== undefined;
-    if (asked && !(isCalendarDate(date ?? "") && TIME.test(time ?? ""))) return sendError(c, "invalid_request");
-    const view = await db.transaction((tx) => layoutsView(tx, c.req.param("venueId"), new Date(), asked ? { date, time } : undefined), {
-      isolationLevel: "repeatable read",
-      accessMode: "read only",
-    });
-    return view ? c.json(view) : sendError(c, "venue_not_found");
-  });
+const answer = (c: Parameters<typeof sendError>[0], result: LayoutsResult) => {
+  if (result.ok) return c.json(result.view);
+  if (result.code === "layouts_changed") return sendError(c, result.code, { details: { by: result.by } });
+  return sendError(c, result.code);
+};
 
-  app.put("/v1/venues/:venueId/layouts", staffSessionOnly, async (c) => {
-    const parsed = layoutsSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return sendError(c, "invalid_request");
-    return answer(c, await saveLayouts(db, c.req.param("venueId"), parsed.data, c.get("principal")));
+layoutRoutes.get("/v1/venues/:venueId/layouts", async (c) => {
+  const { date, time } = c.req.query();
+  const asked = date !== undefined || time !== undefined;
+  if (asked && !(isCalendarDate(date ?? "") && TIME.test(time ?? ""))) return sendError(c, "invalid_request");
+  const view = await db.transaction((tx) => layoutsView(tx, c.req.param("venueId"), new Date(), asked ? { date, time } : undefined), {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
   });
+  return view ? c.json(view) : sendError(c, "venue_not_found");
+});
 
-  app.post("/v1/venues/:venueId/layouts/choices", staffSessionOnly, async (c) => {
-    const parsed = layoutChoiceSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return sendError(c, "invalid_request");
-    return answer(c, await chooseLayout(db, c.req.param("venueId"), parsed.data, c.get("principal")));
-  });
+layoutRoutes.put("/v1/venues/:venueId/layouts", staffSessionOnly, async (c) => {
+  const parsed = layoutsSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return sendError(c, "invalid_request");
+  return answer(c, await saveLayouts(db, c.req.param("venueId"), parsed.data, c.get("principal")));
+});
 
-  app.delete("/v1/venues/:venueId/layouts/choices/:choiceId", staffSessionOnly, async (c) => {
-    const parsed = layoutStepSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return sendError(c, "invalid_request");
-    return answer(c, await dropChoice(db, c.req.param("venueId"), c.req.param("choiceId"), parsed.data, c.get("principal")));
-  });
+layoutRoutes.post("/v1/venues/:venueId/layouts/choices", staffSessionOnly, async (c) => {
+  const parsed = layoutChoiceSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return sendError(c, "invalid_request");
+  return answer(c, await chooseLayout(db, c.req.param("venueId"), parsed.data, c.get("principal")));
+});
 
-  app.post("/v1/venues/:venueId/layouts/undo", staffSessionOnly, async (c) => {
-    const parsed = layoutStepSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return sendError(c, "invalid_request");
-    return answer(c, await undoLayouts(db, c.req.param("venueId"), parsed.data, c.get("principal")));
-  });
-}
+layoutRoutes.delete("/v1/venues/:venueId/layouts/choices/:choiceId", staffSessionOnly, async (c) => {
+  const parsed = layoutStepSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return sendError(c, "invalid_request");
+  return answer(c, await dropChoice(db, c.req.param("venueId"), c.req.param("choiceId"), parsed.data, c.get("principal")));
+});
+
+layoutRoutes.post("/v1/venues/:venueId/layouts/undo", staffSessionOnly, async (c) => {
+  const parsed = layoutStepSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return sendError(c, "invalid_request");
+  return answer(c, await undoLayouts(db, c.req.param("venueId"), parsed.data, c.get("principal")));
+});

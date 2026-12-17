@@ -148,6 +148,33 @@ function readAll(): Record<string, PlanEntry> {
   return entries;
 }
 
+/** The entry with the plan changed. Steps of one kind in a row (typing, say) count as one step to undo. */
+function editEntry(entry: PlanEntry, change: (plan: Plan) => Plan, step: string | undefined): PlanEntry {
+  const plan = change(entry.plan);
+  if (JSON.stringify(plan) === JSON.stringify(entry.plan)) return entry;
+  const goesOn = step !== undefined && step === entry.step;
+  return { ...entry, plan, past: goesOn ? entry.past : [...entry.past, entry.plan], future: [], step };
+}
+
+function undoEntry(entry: PlanEntry): PlanEntry {
+  const plan = entry.past.at(-1);
+  if (!plan) return entry;
+  return { ...entry, plan, past: entry.past.slice(0, -1), future: [entry.plan, ...entry.future], step: undefined };
+}
+
+function redoEntry(entry: PlanEntry): PlanEntry {
+  const [plan, ...future] = entry.future;
+  if (!plan) return entry;
+  return { ...entry, plan, past: [...entry.past, entry.plan], future, step: undefined };
+}
+
+/** The plans to forget: those of a day gone by at this venue, and any that nobody touched for a long time. */
+function expiredKeys(entries: Record<string, PlanEntry>, venueId: string, today: string, now: number): string[] {
+  return Object.entries(entries)
+    .filter(([key, entry]) => (key.startsWith(`${venueId}:`) && key.slice(-10) < today) || now - entry.editedAt > KEEP_MS)
+    .map(([key]) => key);
+}
+
 export const useSeatingStore = create<SeatingState>()((set, get) => {
   const put = (key: string, change: (entry: PlanEntry) => PlanEntry) => {
     const before = get().entries[key] ?? NO_ENTRY;
@@ -174,41 +201,15 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     askUndo: (undoing) => set({ undoing }),
     list: null,
     showList: (list) => set({ list }),
-    edit: (key, change, step) =>
-      put(key, (entry) => {
-        const plan = change(entry.plan);
-        if (JSON.stringify(plan) === JSON.stringify(entry.plan)) return entry;
-        const goesOn = step !== undefined && step === entry.step;
-        return { ...entry, plan, past: goesOn ? entry.past : [...entry.past, entry.plan], future: [], step };
-      }),
-    undo: (key) =>
-      put(key, (entry) => {
-        const plan = entry.past.at(-1);
-        return plan
-          ? {
-              ...entry,
-              plan,
-              past: entry.past.slice(0, -1),
-              future: [entry.plan, ...entry.future],
-              step: undefined,
-            }
-          : entry;
-      }),
-    redo: (key) =>
-      put(key, (entry) => {
-        const [plan, ...future] = entry.future;
-        return plan ? { ...entry, plan, past: [...entry.past, entry.plan], future, step: undefined } : entry;
-      }),
+    edit: (key, change, step) => put(key, (entry) => editEntry(entry, change, step)),
+    undo: (key) => put(key, undoEntry),
+    redo: (key) => put(key, redoEntry),
     setSeatFirst: (key, seatFirst) => put(key, (entry) => ({ ...entry, seatFirst })),
     setSent: (key, sent) => put(key, (entry) => ({ ...entry, sent })),
     discard: (key) => drop([key]),
     sweep: (venueId, today) => {
       const now = Date.now();
-      drop(
-        Object.entries(get().entries)
-          .filter(([key, entry]) => (key.startsWith(`${venueId}:`) && key.slice(-10) < today) || now - entry.editedAt > KEEP_MS)
-          .map(([key]) => key),
-      );
+      drop(expiredKeys(get().entries, venueId, today, now));
     },
     reread: (key) => {
       const entry = read(key);

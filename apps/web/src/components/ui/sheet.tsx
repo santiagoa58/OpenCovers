@@ -2,7 +2,8 @@ import type * as React from "react";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
-import { DragHandle, useDragDismiss } from "@/components/ui/drag-dismiss";
+import { DragHandle } from "@/components/ui/drag-handle";
+import { useDragDismiss } from "@/components/ui/use-drag-dismiss";
 import { t } from "@/i18n";
 
 /** A panel that slides in from the right edge: the detail of one thing, with the screen behind it still in view. */

@@ -6,6 +6,14 @@ import { useUiStore } from "@/stores/ui-store";
 
 afterEach(cleanup);
 
+// jsdom has no ResizeObserver, and Radix measures some of its parts with one. Nothing has a size here, so it never fires.
+class NoResizeObserver implements ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver ??= NoResizeObserver;
+
 // A change that waits for Undo (a cancel, a removal from the waitlist) is sent after a few seconds in the app.
 // Tests do not wait that long: the window is a few milliseconds, so `waitFor` sees the request. A test of the
 // window itself sets its own and sends with `flushDeferred`. Nothing that waits leaks into the next test.

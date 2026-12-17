@@ -94,13 +94,13 @@ function coordinate(raw: string, limit: number): number | null | undefined {
   return Math.abs(n) <= limit ? n : undefined;
 }
 
-/** Validates the form and returns only the fields that differ from `initial`. */
-export function parseForm(form: PublicProfileForm, initial: PublicProfile): ParseResult {
-  const errors: FormErrors = {};
-  const next: Partial<PublicProfile> = {};
+/** Where the checks write what they find: an error per field, or the cleaned value. */
+interface Checked {
+  errors: FormErrors;
+  next: Partial<PublicProfile>;
+}
 
-  next.publicProfileEnabled = form.publicProfileEnabled;
-
+function checkTexts(form: PublicProfileForm, { errors, next }: Checked): void {
   for (const key of Object.keys(TEXT_LIMITS) as (keyof typeof TEXT_LIMITS)[]) {
     const value = form[key].trim();
     if (value.length > TEXT_LIMITS[key]) {
@@ -112,37 +112,37 @@ export function parseForm(form: PublicProfileForm, initial: PublicProfile): Pars
       next[key] = value === "" ? null : value;
     }
   }
+}
 
+function checkCountryAndPhone(form: PublicProfileForm, { errors, next }: Checked): void {
   const country = form.country.trim();
   if (country === "") next.country = null;
-  else if (!/^[A-Z]{2}$/.test(country)) {
-    errors.country = t("publicprofile.error.country");
-  } else next.country = country;
+  else if (!/^[A-Z]{2}$/.test(country)) errors.country = t("publicprofile.error.country");
+  else next.country = country;
 
   const phone = form.phone.trim();
   if (phone === "") next.phone = null;
-  else if (!PHONE.test(phone)) {
-    errors.phone = t("publicprofile.error.phone");
-  } else next.phone = phone;
+  else if (!PHONE.test(phone)) errors.phone = t("publicprofile.error.phone");
+  else next.phone = phone;
+}
 
+function checkUrls(form: PublicProfileForm, { errors, next }: Checked): void {
   for (const key of ["websiteUrl", "bookingUrl"] as const) {
     const value = form[key].trim();
-    if (value === "") next[key] = null;
-    else {
-      const href = httpsHref(value);
-      if (href) next[key] = href;
-      else {
-        errors[key] =
-          t("publicprofile.error.url");
-      }
-    }
+    const href = value === "" ? null : httpsHref(value);
+    if (value !== "" && !href) errors[key] = t("publicprofile.error.url");
+    else next[key] = href;
   }
+}
 
+function checkPriceRange(form: PublicProfileForm, { errors, next }: Checked): void {
   if (form.priceRange === "") next.priceRange = null;
-  else if ((PRICE_RANGES as readonly string[]).includes(form.priceRange)) {
-    next.priceRange = form.priceRange;
-  } else errors.priceRange = t("publicprofile.error.priceRange");
+  else if ((PRICE_RANGES as readonly string[]).includes(form.priceRange)) next.priceRange = form.priceRange;
+  else errors.priceRange = t("publicprofile.error.priceRange");
+}
 
+/** Both coordinates or neither: one alone cannot place the venue on a map. */
+function checkCoordinates(form: PublicProfileForm, { errors, next }: Checked): void {
   const lat = coordinate(form.latitude, 90);
   const lon = coordinate(form.longitude, 180);
   if (lat === undefined) errors.latitude = t("publicprofile.error.latitude");
@@ -150,15 +150,24 @@ export function parseForm(form: PublicProfileForm, initial: PublicProfile): Pars
   if (lon === undefined) errors.longitude = t("publicprofile.error.longitude");
   else next.longitude = lon;
   if (lat !== undefined && lon !== undefined && (lat === null) !== (lon === null)) {
-    errors[lat === null ? "latitude" : "longitude"] =
-      t("publicprofile.error.bothCoordinates");
+    errors[lat === null ? "latitude" : "longitude"] = t("publicprofile.error.bothCoordinates");
   }
+}
 
-  if (Object.keys(errors).length > 0) return { ok: false, errors };
+/** Validates the form and returns only the fields that differ from `initial`. */
+export function parseForm(form: PublicProfileForm, initial: PublicProfile): ParseResult {
+  const checked: Checked = { errors: {}, next: { publicProfileEnabled: form.publicProfileEnabled } };
+  checkTexts(form, checked);
+  checkCountryAndPhone(form, checked);
+  checkUrls(form, checked);
+  checkPriceRange(form, checked);
+  checkCoordinates(form, checked);
+
+  if (Object.keys(checked.errors).length > 0) return { ok: false, errors: checked.errors };
 
   const update: Record<string, unknown> = {};
-  for (const key of Object.keys(next) as (keyof PublicProfile)[]) {
-    if (next[key] !== initial[key]) update[key] = next[key];
+  for (const key of Object.keys(checked.next) as (keyof PublicProfile)[]) {
+    if (checked.next[key] !== initial[key]) update[key] = checked.next[key];
   }
   return { ok: true, update: update as ProfileUpdate };
 }

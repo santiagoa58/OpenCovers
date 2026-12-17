@@ -10,7 +10,11 @@ const css = readFileSync(path.resolve(import.meta.dirname, "../src/styles.css"),
 
 function applied(theme: unknown): Record<string, string> {
   const set: Record<string, string> = {};
-  applyTheme(theme, { setProperty: (name: string, value: string | null) => void (set[name] = value ?? "") });
+  applyTheme(theme, {
+    setProperty: (name: string, value: string | null) => {
+      set[name] = value ?? "";
+    },
+  });
   return set;
 }
 
@@ -177,7 +181,9 @@ describe("dark mode", () => {
     const dataset: DOMStringMap = scheme ? { scheme } : {};
     const documentElement = {
       style: {
-        setProperty: (n: string, v: string | null) => void (set[n] = v ?? ""),
+        setProperty: (n: string, v: string | null) => {
+          set[n] = v ?? "";
+        },
         removeProperty: (n: string) => {
           const old = set[n] ?? "";
           delete set[n];

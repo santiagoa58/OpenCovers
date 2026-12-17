@@ -56,7 +56,7 @@ async function makeVenue(
   });
   const names = opts.serviceNames ?? ["dinner"];
   await db.insert(services).values(
-    names.map((name, i) => ({
+    names.map((name) => ({
       venueId: id,
       name,
       openStart: "20:00",

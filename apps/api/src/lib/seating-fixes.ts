@@ -146,40 +146,51 @@ function moveOneOther(room: DayRoom, party: DayParty): Fix | null {
   return best?.fix ?? null;
 }
 
+/** A shorter stay that makes the party fit, and by how much it cuts the stay it shortens. */
+type Cut = { cut: number; fix: Fix };
+
+/** Nobody is asked to give up more than half of their stay, nor to stay less than the shortest turn. */
+const shortestStay = (stay: Span) => Math.max(TURN_MINUTES_MIN * MINUTE, (stay.end - stay.start) / 2);
+
+/** The cuts that free one place: the party's own stay, ending when the next party needs it, or that of the one party before it. */
+function cutsAt(room: DayRoom, party: DayParty, place: string[]): Cut[] {
+  const tables = same(place, party.tables) ? {} : { tables: [...place].sort() };
+  const holders = place.flatMap((id) => room.holders(id, party, [party.ref]));
+  if (holders.length === 0) return [];
+  const cuts: Cut[] = [];
+  const next = Math.min(...holders.map((hold) => hold.start));
+  const ownStay = Math.floor((next - party.start) / MINUTE) * MINUTE;
+  if (ownStay >= shortestStay(party)) {
+    const edits = [{ ref: party.ref, ...tables, durationMinutes: ownStay / MINUTE }];
+    cuts.push({ cut: party.end - party.start - ownStay, fix: { kind: "stay", edits } });
+  }
+  const refs = new Set(holders.map((hold) => hold.ref));
+  const before = refs.size === 1 ? room.parties.find((other) => refs.has(other.ref)) : undefined;
+  if (!before || before.seated || before.start >= party.start) return cuts;
+  const theirStay = Math.floor((party.start - before.start) / MINUTE) * MINUTE;
+  if (theirStay < shortestStay(before)) return cuts;
+  const edits: FixEdit[] = [
+    { ref: before.ref, durationMinutes: theirStay / MINUTE },
+    ...(tables.tables ? [{ ref: party.ref, ...tables }] : []),
+  ];
+  cuts.push({ cut: before.end - before.start - theirStay, fix: { kind: "stay", edits } });
+  return cuts;
+}
+
 /**
  * The smallest cut to one stay that makes the party fit: its own, ending when the next party needs the table, or
  * that of the party before it. Nobody is asked to give up more than half of their stay.
  */
 function shorterStay(room: DayRoom, party: DayParty, own: string[]): Fix | null {
-  const shortest = (stay: Span) => Math.max(TURN_MINUTES_MIN * MINUTE, (stay.end - stay.start) / 2);
   const places = [
     ...(own.length ? [own] : []),
     ...(party.seated ? [] : room.allowed(party, party).filter((unit) => unit.seats >= party.size).map((unit) => unit.members)),
   ];
-  let best: { cut: number; fix: Fix } | null = null;
-  const offer = (cut: number, edits: FixEdit[]) => {
-    if (!best || cut < best.cut) best = { cut, fix: { kind: "stay", edits } };
-  };
-  for (const place of places) {
-    const tables = same(place, party.tables) ? {} : { tables: [...place].sort() };
-    const holders = place.flatMap((id) => room.holders(id, party, [party.ref]));
-    if (holders.length === 0) continue;
-    const next = Math.min(...holders.map((hold) => hold.start));
-    const ownStay = Math.floor((next - party.start) / MINUTE) * MINUTE;
-    if (ownStay >= shortest(party)) {
-      offer(party.end - party.start - ownStay, [{ ref: party.ref, ...tables, durationMinutes: ownStay / MINUTE }]);
-    }
-    const refs = new Set(holders.map((hold) => hold.ref));
-    const before = refs.size === 1 ? room.parties.find((other) => refs.has(other.ref)) : undefined;
-    if (!before || before.seated || before.start >= party.start) continue;
-    const theirStay = Math.floor((party.start - before.start) / MINUTE) * MINUTE;
-    if (theirStay < shortest(before)) continue;
-    offer(before.end - before.start - theirStay, [
-      { ref: before.ref, durationMinutes: theirStay / MINUTE },
-      ...(tables.tables ? [{ ref: party.ref, ...tables }] : []),
-    ]);
+  let best: Cut | null = null;
+  for (const candidate of places.flatMap((place) => cutsAt(room, party, place))) {
+    if (!best || candidate.cut < best.cut) best = candidate;
   }
-  return (best as { fix: Fix } | null)?.fix ?? null;
+  return best?.fix ?? null;
 }
 
 /** The nearest earlier and the nearest later arrival that fits, at the party's own tables when they are free then. */

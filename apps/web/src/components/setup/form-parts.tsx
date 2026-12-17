@@ -1,17 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-
-/**
- * For a part of Settings that a link or the search scrolls to: room above it, so it stops below the top bar and the
- * tabs instead of under them, and no outline of the browser's when the focus is moved there (the search marks the
- * place with a ring of its own that fades).
- */
-export const ANCHOR = "scroll-mt-36 outline-none";
+import { ANCHOR } from "./form-anchor";
 
 /** A titled block inside a settings card, with one line saying what it is for. */
 export function Group({
@@ -134,21 +128,4 @@ export function SaveBar({ children, hint }: { children: ReactNode; hint?: string
       {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
     </div>
   );
-}
-
-/**
- * Calls `apply` when the saved value first arrives and each time it really changes. A refetch, or another card
- * saving a different part of the same record, brings the same value again: that must not wipe what is being typed.
- */
-export function useSavedValue<T>(saved: T | undefined, apply: (saved: T) => void): void {
-  const key = saved === undefined ? null : JSON.stringify(saved);
-  const applied = useRef<string | null>(null);
-  const latest = useRef({ saved, apply });
-  latest.current = { saved, apply };
-  useEffect(() => {
-    if (key === null || key === applied.current) return;
-    applied.current = key;
-    const now = latest.current;
-    if (now.saved !== undefined) now.apply(now.saved);
-  }, [key]);
 }

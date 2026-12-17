@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CalendarPlusIcon, CalendarSearchIcon, ClockPlusIcon, UserRoundCheckIcon } from "lucide-react";
-import { AddOpeningHoursDialog, NoOpeningHours, useNoOpeningHours } from "@/components/no-opening-hours";
+import { AddOpeningHoursDialog, NoOpeningHours } from "@/components/no-opening-hours";
+import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { ChoiceButton } from "@/components/ui/choice-button";

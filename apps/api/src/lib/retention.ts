@@ -3,10 +3,10 @@ import { guestAudit, guestBlocklist, guests, membershipAudit, reservations, venu
 import { appendEvents } from "./events";
 import { forgetMergeState } from "./guests";
 import { deleteLapsedInvitations } from "./invitations";
-import { pruneEvents } from "./reservations";
+import { pruneEvents } from "./event-feed";
 import { deleteLapsedLinks } from "./self-service";
 import { localDateTime } from "./time";
-import { eraseReservations, withMerged, type Db } from "./venue";
+import { eraseReservations, withMerged, type Db, type DbTx } from "./venue";
 
 export interface RetentionBatch {
   size: number;
@@ -46,60 +46,69 @@ async function inBatches(batch: RetentionBatch, step: (limit: number) => Promise
   }
 }
 
+/** The unmerged guests with personal data whose last visit is before `cutoff` and who hold no later booking. */
+function expiredGuestRoots(tx: DbTx, venueId: string, cutoff: Date, limit: number) {
+  return tx
+    .select()
+    .from(guests)
+    .where(
+      and(
+        eq(guests.venueId, venueId),
+        isNull(guests.mergedInto),
+        lt(guests.lastVisitAt, cutoff),
+        or(isNotNull(guests.email), isNotNull(guests.phone), ne(guests.name, "")),
+        notExists(
+          tx
+            .select({ id: reservations.id })
+            .from(reservations)
+            .where(
+              and(
+                eq(reservations.venueId, venueId),
+                eq(reservations.guestId, guests.id),
+                eq(reservations.erased, false),
+                ne(reservations.status, "cancelled"),
+                gte(reservations.endsAt, cutoff),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(guests.lastVisitAt, guests.id)
+    .limit(limit)
+    .for("update", { skipLocked: true });
+}
+
+/** Clears the guests and erases their reservations. False, with nothing written, when another write holds one of them. */
+async function eraseGuests(tx: DbTx, venueId: string, ids: string[]): Promise<boolean> {
+  const owned = and(eq(reservations.venueId, venueId), inArray(reservations.guestId, ids), eq(reservations.erased, false));
+  // Erasure and merge lock a guest's reservations before the guest (ADR-0026). This holds the guests already, so
+  // waiting on a reservation could close a cycle: a reservation another write holds leaves the batch to the next run.
+  const visits = await tx
+    .select({ id: reservations.id, version: reservations.version })
+    .from(reservations)
+    .where(owned)
+    .for("update", { skipLocked: true });
+  const [{ total }] = await tx.select({ total: count() }).from(reservations).where(owned);
+  if (visits.length < total) return false;
+  const erased = await eraseReservations(tx, venueId, visits);
+  await tx
+    .update(guests)
+    .set({ email: null, phone: null, name: "" })
+    .where(and(eq(guests.venueId, venueId), inArray(guests.id, ids)));
+  await tx
+    .insert(guestAudit)
+    .values(ids.map((id) => ({ venueId, guestId: id, action: "expired" as const, principal: "retention" })));
+  await forgetMergeState(tx, venueId, ids);
+  await appendEvents(tx, venueId, erased);
+  return true;
+}
+
 async function expireGuests(db: Db, venueId: string, cutoff: Date, limit: number): Promise<number> {
   return db.transaction(async (tx) => {
-    const roots = await tx
-      .select()
-      .from(guests)
-      .where(
-        and(
-          eq(guests.venueId, venueId),
-          isNull(guests.mergedInto),
-          lt(guests.lastVisitAt, cutoff),
-          or(isNotNull(guests.email), isNotNull(guests.phone), ne(guests.name, "")),
-          notExists(
-            tx
-              .select({ id: reservations.id })
-              .from(reservations)
-              .where(
-                and(
-                  eq(reservations.venueId, venueId),
-                  eq(reservations.guestId, guests.id),
-                  eq(reservations.erased, false),
-                  ne(reservations.status, "cancelled"),
-                  gte(reservations.endsAt, cutoff),
-                ),
-              ),
-          ),
-        ),
-      )
-      .orderBy(guests.lastVisitAt, guests.id)
-      .limit(limit)
-      .for("update", { skipLocked: true });
+    const roots = await expiredGuestRoots(tx, venueId, cutoff, limit);
     if (roots.length === 0) return 0;
-
     const ids = (await withMerged(tx, venueId, roots)).map((g) => g.id);
-    const owned = and(eq(reservations.venueId, venueId), inArray(reservations.guestId, ids), eq(reservations.erased, false));
-    // Erasure and merge lock a guest's reservations before the guest (ADR-0026). This holds the guests already, so
-    // waiting on a reservation could close a cycle: a reservation another write holds leaves the batch to the next run.
-    const visits = await tx
-      .select({ id: reservations.id, version: reservations.version })
-      .from(reservations)
-      .where(owned)
-      .for("update", { skipLocked: true });
-    const [{ total }] = await tx.select({ total: count() }).from(reservations).where(owned);
-    if (visits.length < total) return 0;
-    const erased = await eraseReservations(tx, venueId, visits);
-    await tx
-      .update(guests)
-      .set({ email: null, phone: null, name: "" })
-      .where(and(eq(guests.venueId, venueId), inArray(guests.id, ids)));
-    await tx
-      .insert(guestAudit)
-      .values(ids.map((id) => ({ venueId, guestId: id, action: "expired" as const, principal: "retention" })));
-    await forgetMergeState(tx, venueId, ids);
-    await appendEvents(tx, venueId, erased);
-    return roots.length;
+    return (await eraseGuests(tx, venueId, ids)) ? roots.length : 0;
   });
 }
 

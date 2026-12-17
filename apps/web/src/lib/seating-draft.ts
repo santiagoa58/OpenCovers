@@ -105,78 +105,94 @@ export function leftDay(plan: Plan, day: Reservation[]): string[] {
  * Their edits stay in view until the person drops them, also while the reservation itself is not read.
  */
 export function planRows(plan: Plan, day: Reservation[], turnTimes: TurnTimes, left: Reservation[] = []): PlanRow[] {
-  const rows: PlanRow[] = leftDay(plan, day).map((id) => {
-    const stored = left.find((row) => row.id === id) ?? null;
-    const edit = plan.edits[id];
-    return {
-      ref: id,
-      stored: stored ?? ({ id, version: edit?.version ?? 1, status: "cancelled", guest: {} } as Reservation),
-      name: stored?.guest.name ?? "",
-      contact: "",
-      note: "",
-      time: edit?.time ?? stored?.time ?? "",
-      partySize: edit?.partySize ?? stored?.partySize ?? 0,
-      stay: edit?.stay ?? (stored ? storedStay(stored, turnTimes) : 0),
-      tables: edit?.tables ?? [],
-      pinned: false,
-      seated: false,
-      changed: [],
-      elsewhere: "gone",
-    };
-  });
+  const rows: PlanRow[] = leftDay(plan, day).map((id) => goneRow(id, plan, turnTimes, left));
   for (const stored of day) {
     const edit = plan.edits[stored.id];
-    const changes = edit && hasChanges(edit) ? edit : undefined;
     // A booking that was cancelled or finished stays in view only while the plan still wants to change it.
-    if (!isActive(stored) && !changes) continue;
-    const before = {
-      tables: stored.tables ?? [],
-      partySize: stored.partySize,
-      time: stored.time,
-      stay: storedStay(stored, turnTimes),
-    };
-    const now = {
-      tables: edit?.tables ?? before.tables,
-      partySize: edit?.partySize ?? before.partySize,
-      time: edit?.time ?? before.time,
-      stay: edit?.stay ?? before.stay,
-    };
-    const changed: PlanRow["changed"] = [];
-    if (!sameTables(now.tables, before.tables)) changed.push("tables");
-    if (now.partySize !== before.partySize) changed.push("partySize");
-    if (now.time !== before.time) changed.push("time");
-    if (now.stay !== before.stay) changed.push("stay");
-    rows.push({
-      ref: stored.id,
-      stored,
-      name: stored.guest.name ?? "",
-      contact: stored.guest.contact ?? "",
-      note: stored.commentary ?? "",
-      ...now,
-      pinned: edit?.pinned === true,
-      seated: stored.status === "seated",
-      changed,
-      elsewhere: !isActive(stored) ? "gone" : changes && changes.version !== stored.version ? "changed" : null,
-    });
+    if (!isActive(stored) && !(edit && hasChanges(edit))) continue;
+    rows.push(storedRow(stored, edit, turnTimes));
   }
-  for (const party of plan.added) {
-    rows.push({
-      ref: party.clientId,
-      stored: null,
-      name: party.name,
-      contact: party.contact ?? "",
-      note: party.note ?? "",
-      time: party.time,
-      partySize: party.partySize,
-      stay: party.stay ?? bookingMinutes(turnTimes, party.partySize),
-      tables: party.tables,
-      pinned: party.pinned === true,
-      seated: false,
-      changed: [],
-      elsewhere: null,
-    });
-  }
+  for (const party of plan.added) rows.push(addedRow(party, turnTimes));
   return rows.sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name) || a.ref.localeCompare(b.ref));
+}
+
+/** A party the plan changes whose reservation moved to another day. `left` has it when it was read. */
+function goneRow(id: string, plan: Plan, turnTimes: TurnTimes, left: Reservation[]): PlanRow {
+  const stored = left.find((row) => row.id === id) ?? null;
+  const edit = plan.edits[id];
+  return {
+    ref: id,
+    stored: stored ?? ({ id, version: edit?.version ?? 1, status: "cancelled", guest: {} } as Reservation),
+    name: stored?.guest.name ?? "",
+    contact: "",
+    note: "",
+    time: edit?.time ?? stored?.time ?? "",
+    partySize: edit?.partySize ?? stored?.partySize ?? 0,
+    stay: edit?.stay ?? (stored ? storedStay(stored, turnTimes) : 0),
+    tables: edit?.tables ?? [],
+    pinned: false,
+    seated: false,
+    changed: [],
+    elsewhere: "gone",
+  };
+}
+
+/** Whether somebody else changed the reservation behind the plan's back, or took it off the day. */
+function elsewhereOf(stored: Reservation, edit: PartyEdit | undefined): PlanRow["elsewhere"] {
+  if (!isActive(stored)) return "gone";
+  return edit && hasChanges(edit) && edit.version !== stored.version ? "changed" : null;
+}
+
+/** A reservation of the day, with the plan's edit on top of it. */
+function storedRow(stored: Reservation, edit: PartyEdit | undefined, turnTimes: TurnTimes): PlanRow {
+  const before = {
+    tables: stored.tables ?? [],
+    partySize: stored.partySize,
+    time: stored.time,
+    stay: storedStay(stored, turnTimes),
+  };
+  const now = {
+    tables: edit?.tables ?? before.tables,
+    partySize: edit?.partySize ?? before.partySize,
+    time: edit?.time ?? before.time,
+    stay: edit?.stay ?? before.stay,
+  };
+  const changed: PlanRow["changed"] = [];
+  if (!sameTables(now.tables, before.tables)) changed.push("tables");
+  if (now.partySize !== before.partySize) changed.push("partySize");
+  if (now.time !== before.time) changed.push("time");
+  if (now.stay !== before.stay) changed.push("stay");
+  return {
+    ref: stored.id,
+    stored,
+    name: stored.guest.name ?? "",
+    contact: stored.guest.contact ?? "",
+    note: stored.commentary ?? "",
+    ...now,
+    pinned: edit?.pinned === true,
+    seated: stored.status === "seated",
+    changed,
+    elsewhere: elsewhereOf(stored, edit),
+  };
+}
+
+/** A party that only exists in the plan. */
+function addedRow(party: NewParty, turnTimes: TurnTimes): PlanRow {
+  return {
+    ref: party.clientId,
+    stored: null,
+    name: party.name,
+    contact: party.contact ?? "",
+    note: party.note ?? "",
+    time: party.time,
+    partySize: party.partySize,
+    stay: party.stay ?? bookingMinutes(turnTimes, party.partySize),
+    tables: party.tables,
+    pinned: party.pinned === true,
+    seated: false,
+    changed: [],
+    elsewhere: null,
+  };
 }
 
 /** Parties the plan changes or adds. A party that is only kept at its table is not a change. */
@@ -191,16 +207,28 @@ export function patchParty(plan: Plan, row: PlanRow, patch: PartyPatch): Plan {
   const seats = patch.tables ?? row.tables;
   // Nothing to keep when there is no table.
   const keep = pinned && seats.length > 0 ? { pinned: true as const } : {};
-  const { stored } = row;
-  if (!stored) {
-    const added = plan.added.map((party) => {
-      if (party.clientId !== row.ref) return party;
-      const { pinned: _pinned, ...before } = party;
-      const { pinned: _asked, ...fields } = patch;
-      return { ...before, ...fields, tables: seats, ...keep };
-    });
-    return { ...plan, added };
-  }
+  if (!row.stored) return patchAdded(plan, row, patch, seats, keep);
+  return patchStored(plan, row, row.stored, patch, seats, keep);
+}
+
+function patchAdded(plan: Plan, row: PlanRow, patch: PartyPatch, seats: string[], keep: { pinned?: true }): Plan {
+  const added = plan.added.map((party) => {
+    if (party.clientId !== row.ref) return party;
+    const { pinned: _pinned, ...before } = party;
+    const { pinned: _asked, ...fields } = patch;
+    return { ...before, ...fields, tables: seats, ...keep };
+  });
+  return { ...plan, added };
+}
+
+/** The stay an edit holds: none when it was not touched or is back at the stored one. */
+function stayEdit(edit: PartyEdit | undefined, patch: PartyPatch, stay: number, stored: Reservation): { stay?: number } {
+  // `row.stay` without an edit is the stored one, whatever the venue's usual stay says today.
+  if (patch.stay === undefined && edit?.stay === undefined) return {};
+  return stay === stored.durationMinutes ? {} : { stay };
+}
+
+function patchStored(plan: Plan, row: PlanRow, stored: Reservation, patch: PartyPatch, seats: string[], keep: { pinned?: true }): Plan {
   const { [stored.id]: edit, ...others } = plan.edits;
   const next = {
     tables: seats,
@@ -213,8 +241,7 @@ export function patchParty(plan: Plan, row: PlanRow, patch: PartyPatch): Plan {
     ...(sameTables(next.tables, stored.tables ?? []) ? {} : { tables: next.tables }),
     ...(next.partySize === stored.partySize ? {} : { partySize: next.partySize }),
     ...(next.time === stored.time ? {} : { time: next.time }),
-    // `row.stay` without an edit is the stored one, whatever the venue's usual stay says today.
-    ...(patch.stay === undefined && edit?.stay === undefined ? {} : next.stay === stored.durationMinutes ? {} : { stay: next.stay }),
+    ...stayEdit(edit, patch, next.stay, stored),
     ...keep,
   };
   return {
@@ -306,36 +333,42 @@ export function checkRequest(plan: Plan, rows: PlanRow[], date: string, mode: Pl
   };
 }
 
+/** A party that only exists in the plan, as the engine is asked to create it. */
+function createRequest(row: PlanRow): PlanApply["create"][number] {
+  const guest = {
+    ...(row.name ? { name: row.name } : {}),
+    ...(row.contact ? { contact: row.contact } : {}),
+  };
+  return {
+    clientId: row.ref,
+    time: row.time,
+    partySize: row.partySize,
+    durationMinutes: row.stay,
+    tables: row.tables,
+    ...(Object.keys(guest).length ? { guest } : {}),
+    ...(row.note ? { commentary: row.note } : {}),
+  };
+}
+
+/** The edit of a stored party, as the engine is asked to change it. */
+function changeRequest(row: PlanRow, edit: PartyEdit): PlanApply["changes"][number] {
+  const { version, stay: durationMinutes, pinned: _pinned, ...fields } = edit;
+  return {
+    id: row.ref,
+    expectedVersion: version,
+    ...fields,
+    ...(durationMinutes ? { durationMinutes } : {}),
+  };
+}
+
 /** The plan as the engine is asked to make it real. */
 export function applyRequest(plan: Plan, rows: PlanRow[], date: string): PlanApply {
   const changes: PlanApply["changes"] = [];
   const create: PlanApply["create"] = [];
   for (const row of changedRows(rows)) {
-    if (!row.stored) {
-      const guest = {
-        ...(row.name ? { name: row.name } : {}),
-        ...(row.contact ? { contact: row.contact } : {}),
-      };
-      create.push({
-        clientId: row.ref,
-        time: row.time,
-        partySize: row.partySize,
-        durationMinutes: row.stay,
-        tables: row.tables,
-        ...(Object.keys(guest).length ? { guest } : {}),
-        ...(row.note ? { commentary: row.note } : {}),
-      });
-      continue;
-    }
     const edit = plan.edits[row.ref];
-    if (!edit) continue;
-    const { version, stay: durationMinutes, pinned: _pinned, ...fields } = edit;
-    changes.push({
-      id: row.ref,
-      expectedVersion: version,
-      ...fields,
-      ...(durationMinutes ? { durationMinutes } : {}),
-    });
+    if (!row.stored) create.push(createRequest(row));
+    else if (edit) changes.push(changeRequest(row, edit));
   }
   return { date, changes, create, cancel: [] };
 }

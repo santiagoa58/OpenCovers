@@ -35,7 +35,7 @@ describe("TimeField", () => {
     useUiStore.setState({ locale: "en", timeFormat: "12h" });
     function MidnightNoon() {
       const [value, setValue] = useState("00:15");
-      return <><TimeField label="Time" value={value} onChange={setValue} /><button onClick={() => setValue("12:15")}>Set noon</button></>;
+      return <><TimeField label="Time" value={value} onChange={setValue} /><button type="button" onClick={() => setValue("12:15")}>Set noon</button></>;
     }
     renderWithApp(<MidnightNoon />);
     expect(screen.getByRole("combobox", { name: "Time hour" })).toHaveValue("12");

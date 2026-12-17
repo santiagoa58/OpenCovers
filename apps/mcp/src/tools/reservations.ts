@@ -4,8 +4,7 @@ import { request } from "../client.js";
 import { fail } from "../fail.js";
 import { ok, consentSchema, ratingSchema, reconfirmationSchema, commentarySchema, idempotencyKeySchema, guestObject, mergeGuest, GUEST_NOTE, NOT_ENABLED, RETRY, idempotencyKey } from "./common.js";
 
-/** reservations MCP operations; registered in their original order. */
-export function registerReservationTools(server: McpServer) {
+function registerReservationAvailability(server: McpServer) {
   server.registerTool(
     "reservation.availability",
     {
@@ -31,7 +30,9 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationAgenda(server: McpServer) {
   server.registerTool(
     "reservation.agenda",
     {
@@ -51,7 +52,9 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationList(server: McpServer) {
   server.registerTool(
     "reservation.list",
     {
@@ -68,7 +71,9 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationSearch(server: McpServer) {
   server.registerTool(
     "reservation.search",
     {
@@ -96,7 +101,9 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationGet(server: McpServer) {
   server.registerTool(
     "reservation.get",
     {
@@ -113,13 +120,15 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationCreate(server: McpServer) {
   server.registerTool(
     "reservation.create",
     {
       title: "Create reservation",
       description:
-        "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + GUEST_NOTE + NOT_ENABLED + RETRY,
+        `Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size.${GUEST_NOTE}${NOT_ENABLED}${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -169,13 +178,15 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationWalkIn(server: McpServer) {
   server.registerTool(
     "reservation.walk_in",
     {
       title: "Walk-in",
       description:
-        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + GUEST_NOTE + NOT_ENABLED + RETRY,
+        `Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone.${GUEST_NOTE}${NOT_ENABLED}${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -217,12 +228,14 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationModify(server: McpServer) {
   server.registerTool(
     "reservation.modify",
     {
       title: "Modify reservation",
-      description: "Modify a reservation's party size, tables, contact consent, rating, booking note, and/or reconfirmation. Consent is consent, or guest.consent." + RETRY,
+      description: `Modify a reservation's party size, tables, contact consent, rating, booking note, and/or reconfirmation. Consent is consent, or guest.consent.${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -252,12 +265,14 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationCancel(server: McpServer) {
   server.registerTool(
     "reservation.cancel",
     {
       title: "Cancel reservation",
-      description: "Cancel a reservation." + RETRY,
+      description: `Cancel a reservation.${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -278,13 +293,15 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationStatus(server: McpServer) {
   server.registerTool(
     "reservation.status",
     {
       title: "Set reservation status",
       description:
-        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first." + RETRY,
+        `Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first.${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -307,7 +324,9 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationEvents(server: McpServer) {
   server.registerTool(
     "reservation.events",
     {
@@ -330,7 +349,9 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerReservationErasure(server: McpServer) {
   server.registerTool(
     "reservation.erasure",
     {
@@ -360,5 +381,20 @@ export function registerReservationTools(server: McpServer) {
       }
     },
   );
+}
 
+/** reservations MCP operations; registered in their original order. */
+export function registerReservationTools(server: McpServer) {
+  registerReservationAvailability(server);
+  registerReservationAgenda(server);
+  registerReservationList(server);
+  registerReservationSearch(server);
+  registerReservationGet(server);
+  registerReservationCreate(server);
+  registerReservationWalkIn(server);
+  registerReservationModify(server);
+  registerReservationCancel(server);
+  registerReservationStatus(server);
+  registerReservationEvents(server);
+  registerReservationErasure(server);
 }

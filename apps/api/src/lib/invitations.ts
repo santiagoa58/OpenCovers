@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { invitations } from "../db/schema";
 import { grantMembership, type Db, type Role } from "./memberships";
 import { recordMembershipAudit } from "./membership-audit";
-import { sha256Hex } from "./reservations";
+import { sha256Hex } from "./sha256";
 
 export const INVITATION_TOKEN_HEADER = "x-invitation-token";
 export const DEFAULT_EXPIRY_HOURS = 72;
@@ -28,14 +28,15 @@ export interface InvitationView {
 
 type Row = typeof invitations.$inferSelect;
 
+function statusOf(row: Row, now: Date): InvitationStatus {
+  if (row.redeemedAt) return "redeemed";
+  if (row.revokedAt) return "revoked";
+  if (row.expiresAt <= now) return "expired";
+  return "pending";
+}
+
 function toView(row: Row, now = new Date()): InvitationView {
-  const status: InvitationStatus = row.redeemedAt
-    ? "redeemed"
-    : row.revokedAt
-      ? "revoked"
-      : row.expiresAt <= now
-        ? "expired"
-        : "pending";
+  const status = statusOf(row, now);
   return {
     id: row.id,
     role: row.role as Role,

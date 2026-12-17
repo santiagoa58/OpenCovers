@@ -43,32 +43,51 @@ function payloadOf(part: FileUIPart): string | null {
   return payload.length > 0 && payload.length % 4 === 0 && BASE64.test(payload) ? payload : null;
 }
 
+/** The bytes a base64 payload ends with as padding. */
+function paddingOf(payload: string): number {
+  if (payload.endsWith("==")) return 2;
+  return payload.endsWith("=") ? 1 : 0;
+}
+
 function attachmentSize(part: FileUIPart, documents: boolean): number | null {
   if (part.providerReference || part.providerMetadata) return null;
   if (!isImage(part.mediaType) && !(documents && isDocument(part.mediaType))) return null;
   const payload = payloadOf(part);
   if (payload === null) return null;
-  return payload.length * 3 / 4 - (payload.endsWith("==") ? 2 : payload.endsWith("=") ? 1 : 0);
+  return payload.length * 3 / 4 - paddingOf(payload);
+}
+
+type MessageError = "invalid_request" | "assistant_attachment_invalid";
+
+/** What a user message adds to the bytes of files so far, or the error that refuses it. */
+function userMessageBytes(message: UIMessage, documents: boolean, bytesBefore: number): number | MessageError {
+  let bytes = bytesBefore;
+  let text = 0;
+  let hasFile = false;
+  for (const part of message.parts) {
+    if (part.type === "text") {
+      text += part.text.length;
+      continue;
+    }
+    if (part.type !== "file") return "invalid_request";
+    const size = attachmentSize(part, documents);
+    if (size === null || bytes + size > MAX_ASSISTANT_ATTACHMENT_BYTES) return "assistant_attachment_invalid";
+    bytes += size;
+    hasFile = true;
+  }
+  if ((!text && !hasFile) || text > ASSISTANT_MAX_USER_TEXT) return "invalid_request";
+  return bytes;
 }
 
 /** `documents` is whether the chosen model reads documents; every offered model reads images. */
-export function assistantMessageError(messages: UIMessage[], documents: boolean): "invalid_request" | "assistant_attachment_invalid" | undefined {
+export function assistantMessageError(messages: UIMessage[], documents: boolean): MessageError | undefined {
   let bytes = 0;
   for (const message of messages) {
     if (message.role === "assistant" && message.parts.every((part) => part.type !== "file" && part.type !== "reasoning-file")) continue;
     if (message.role !== "user") return "invalid_request";
-    let text = 0;
-    let hasFile = false;
-    for (const part of message.parts) {
-      if (part.type === "text") text += part.text.length;
-      else if (part.type === "file") {
-        const size = attachmentSize(part, documents);
-        if (size === null || bytes + size > MAX_ASSISTANT_ATTACHMENT_BYTES) return "assistant_attachment_invalid";
-        bytes += size;
-        hasFile = true;
-      } else return "invalid_request";
-    }
-    if ((!text && !hasFile) || text > ASSISTANT_MAX_USER_TEXT) return "invalid_request";
+    const used = userMessageBytes(message, documents, bytes);
+    if (typeof used !== "number") return used;
+    bytes = used;
   }
 }
 

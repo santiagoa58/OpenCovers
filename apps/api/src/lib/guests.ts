@@ -185,6 +185,105 @@ export async function lockReservations(tx: DbTx, venueId: string, ids: string[])
     .for("update");
 }
 
+/** Locks the source's reservations, then both guests, in the order erasure takes them. */
+async function lockMergePair(tx: DbTx, venueId: string, sourceId: string, targetId: string): Promise<Guest[]> {
+  // Reservations before guests, the order erasure takes: a read without locks learns which rows to lock.
+  const owned = await tx
+    .select({ id: reservations.id })
+    .from(reservations)
+    .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)));
+  await lockReservations(tx, venueId, owned.map((r) => r.id));
+  return tx
+    .select()
+    .from(guests)
+    .where(and(eq(guests.venueId, venueId), inArray(guests.id, [sourceId, targetId])))
+    .orderBy(guests.id)
+    .for("update");
+}
+
+/** A repeated merge key answers like the first merge, and only for the same pair. */
+async function replayMerge(
+  tx: DbTx,
+  venueId: string,
+  replay: typeof idempotencyKeys.$inferSelect,
+  sourceId: string,
+  targetId: string,
+): Promise<GuestWrite> {
+  if (replay.kind !== "guest_merge" || replay.reservationId !== sourceId) {
+    throw new GuestFailure("invalid_request");
+  }
+  const [entry] = await tx
+    .select({ targetGuestId: guestAudit.targetGuestId })
+    .from(guestAudit)
+    .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.id, replay.version)));
+  if (entry?.targetGuestId !== targetId) throw new GuestFailure("invalid_request");
+  return { ok: true as const, guestId: targetId };
+}
+
+function mergeablePair(locked: Guest[], sourceId: string, targetId: string): { source: Guest; target: Guest } {
+  const source = locked.find((g) => g.id === sourceId);
+  const target = locked.find((g) => g.id === targetId);
+  if (!source || !target || isCleared(source) || isCleared(target)) {
+    throw new GuestFailure("guest_not_found");
+  }
+  if (source.mergedInto || target.mergedInto) throw new GuestFailure("guest_merged");
+  return { source, target };
+}
+
+interface MergeWrite {
+  venueId: string;
+  source: Guest;
+  target: Guest;
+  key: string;
+  actor: string;
+}
+
+async function writeMerge(tx: DbTx, { venueId, source, target, key, actor }: MergeWrite): Promise<GuestWrite> {
+  const sourceId = source.id;
+  const targetId = target.id;
+  const moved = await tx
+    .update(reservations)
+    .set({ guestId: targetId })
+    .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)))
+    .returning({ id: reservations.id });
+  await tx
+    .update(guests)
+    .set({ mergedInto: targetId })
+    .where(and(eq(guests.venueId, venueId), eq(guests.id, sourceId)));
+  if (source.lastVisitAt > target.lastVisitAt) {
+    await tx
+      .update(guests)
+      .set({ lastVisitAt: source.lastVisitAt })
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, targetId)));
+  }
+  const [entry] = await tx
+    .insert(guestAudit)
+    .values({
+      venueId,
+      guestId: sourceId,
+      action: "merged",
+      principal: actor,
+      targetGuestId: targetId,
+      priorState: snapshot(source),
+      reservationIds: moved.map((r) => r.id),
+    })
+    .returning({ id: guestAudit.id });
+  await tx
+    .insert(idempotencyKeys)
+    .values({ key, venueId, reservationId: sourceId, kind: "guest_merge", version: entry.id });
+  return { ok: true as const, guestId: targetId };
+}
+
+/** Runs a guest write, turning its refusals into answers. */
+async function guestWrite(run: () => Promise<GuestWrite>): Promise<GuestWrite> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof GuestFailure) return { ok: false, code: error.code };
+    throw error;
+  }
+}
+
 export async function mergeGuest(
   db: Db,
   venueId: string,
@@ -194,126 +293,75 @@ export async function mergeGuest(
   actor: string,
 ): Promise<GuestWrite> {
   if (sourceId === targetId) return { ok: false, code: "invalid_request" };
-  try {
-    return await db.transaction(async (tx) => {
-      // Reservations before guests, the order erasure takes: a read without locks learns which rows to lock.
-      const owned = await tx
-        .select({ id: reservations.id })
-        .from(reservations)
-        .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)));
-      await lockReservations(tx, venueId, owned.map((r) => r.id));
-      const locked = await tx
-        .select()
-        .from(guests)
-        .where(and(eq(guests.venueId, venueId), inArray(guests.id, [sourceId, targetId])))
-        .orderBy(guests.id)
-        .for("update");
+  return guestWrite(() =>
+    db.transaction(async (tx) => {
+      const locked = await lockMergePair(tx, venueId, sourceId, targetId);
       const [replay] = await tx
         .select()
         .from(idempotencyKeys)
         .where(and(eq(idempotencyKeys.venueId, venueId), eq(idempotencyKeys.key, key)))
         .limit(1);
-      if (replay) {
-        if (replay.kind !== "guest_merge" || replay.reservationId !== sourceId) {
-          throw new GuestFailure("invalid_request");
-        }
-        const [entry] = await tx
-          .select({ targetGuestId: guestAudit.targetGuestId })
-          .from(guestAudit)
-          .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.id, replay.version)));
-        if (entry?.targetGuestId !== targetId) throw new GuestFailure("invalid_request");
-        return { ok: true as const, guestId: targetId };
-      }
-      const source = locked.find((g) => g.id === sourceId);
-      const target = locked.find((g) => g.id === targetId);
-      if (!source || !target || isCleared(source) || isCleared(target)) {
-        throw new GuestFailure("guest_not_found");
-      }
-      if (source.mergedInto || target.mergedInto) throw new GuestFailure("guest_merged");
+      if (replay) return replayMerge(tx, venueId, replay, sourceId, targetId);
+      const { source, target } = mergeablePair(locked, sourceId, targetId);
+      return writeMerge(tx, { venueId, source, target, key, actor });
+    }),
+  );
+}
 
-      const moved = await tx
-        .update(reservations)
-        .set({ guestId: targetId })
-        .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)))
-        .returning({ id: reservations.id });
-      await tx
-        .update(guests)
-        .set({ mergedInto: targetId })
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, sourceId)));
-      if (source.lastVisitAt > target.lastVisitAt) {
-        await tx
-          .update(guests)
-          .set({ lastVisitAt: source.lastVisitAt })
-          .where(and(eq(guests.venueId, venueId), eq(guests.id, targetId)));
-      }
-      const [entry] = await tx
-        .insert(guestAudit)
-        .values({
-          venueId,
-          guestId: sourceId,
-          action: "merged",
-          principal: actor,
-          targetGuestId: targetId,
-          priorState: snapshot(source),
-          reservationIds: moved.map((r) => r.id),
-        })
-        .returning({ id: guestAudit.id });
-      await tx
-        .insert(idempotencyKeys)
-        .values({ key, venueId, reservationId: sourceId, kind: "guest_merge", version: entry.id });
-      return { ok: true as const, guestId: targetId };
-    });
-  } catch (error) {
-    if (error instanceof GuestFailure) return { ok: false, code: error.code };
-    throw error;
-  }
+function latestMergeEntry(tx: DbTx, venueId: string, guestId: string) {
+  return tx
+    .select()
+    .from(guestAudit)
+    .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
+    .orderBy(desc(guestAudit.id))
+    .limit(1);
+}
+
+function lockGuest(tx: DbTx, venueId: string, guestId: string) {
+  return tx
+    .select()
+    .from(guests)
+    .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)))
+    .for("update");
+}
+
+/** The absorbed guest, the guest it went into and the merge entry, locked; refused when the merge cannot be undone. */
+async function lockUnmerge(tx: DbTx, venueId: string, guestId: string) {
+  // Reservations before guests, the order erasure takes: the merge entry names the rows this moves back.
+  const [mergedEntry] = await tx
+    .select({ reservationIds: guestAudit.reservationIds })
+    .from(guestAudit)
+    .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
+    .orderBy(desc(guestAudit.id))
+    .limit(1);
+  await lockReservations(tx, venueId, mergedEntry?.reservationIds ?? []);
+  // Absorbed before target, the order the booking path locks a merged chain in.
+  const [source] = await lockGuest(tx, venueId, guestId);
+  if (!source) throw new GuestFailure("guest_not_found");
+  if (!source.mergedInto) throw new GuestFailure("guest_not_merged");
+  const [target] = await lockGuest(tx, venueId, source.mergedInto);
+  const [entry] = await latestMergeEntry(tx, venueId, guestId);
+  if (!target || !entry?.priorState) throw new GuestFailure("unmerge_unavailable");
+  if (target.mergedInto) throw new GuestFailure("guest_merged");
+  return { target, entry, prior: entry.priorState };
+}
+
+async function restoreReservations(tx: DbTx, venueId: string, guestId: string, ids: string[], targetId: string) {
+  if (ids.length === 0) return [];
+  return tx
+    .update(reservations)
+    .set({ guestId })
+    .where(
+      and(eq(reservations.venueId, venueId), inArray(reservations.id, ids), eq(reservations.guestId, targetId)),
+    )
+    .returning({ id: reservations.id });
 }
 
 export async function unmergeGuest(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
-  try {
-    return await db.transaction(async (tx) => {
-      // Reservations before guests, the order erasure takes: the merge entry names the rows this moves back.
-      const [mergedEntry] = await tx
-        .select({ reservationIds: guestAudit.reservationIds })
-        .from(guestAudit)
-        .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
-        .orderBy(desc(guestAudit.id))
-        .limit(1);
-      await lockReservations(tx, venueId, mergedEntry?.reservationIds ?? []);
-      // Absorbed before target, the order the booking path locks a merged chain in.
-      const [source] = await tx
-        .select()
-        .from(guests)
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)))
-        .for("update");
-      if (!source) throw new GuestFailure("guest_not_found");
-      if (!source.mergedInto) throw new GuestFailure("guest_not_merged");
-      const [target] = await tx
-        .select()
-        .from(guests)
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, source.mergedInto)))
-        .for("update");
-      const [entry] = await tx
-        .select()
-        .from(guestAudit)
-        .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
-        .orderBy(desc(guestAudit.id))
-        .limit(1);
-      if (!target || !entry?.priorState) throw new GuestFailure("unmerge_unavailable");
-      if (target.mergedInto) throw new GuestFailure("guest_merged");
-
-      const ids = entry.reservationIds ?? [];
-      const restored =
-        ids.length > 0
-          ? await tx
-              .update(reservations)
-              .set({ guestId })
-              .where(
-                and(eq(reservations.venueId, venueId), inArray(reservations.id, ids), eq(reservations.guestId, target.id)),
-              )
-              .returning({ id: reservations.id })
-          : [];
-      const prior = entry.priorState;
+  return guestWrite(() =>
+    db.transaction(async (tx) => {
+      const { target, entry, prior } = await lockUnmerge(tx, venueId, guestId);
+      const restored = await restoreReservations(tx, venueId, guestId, entry.reservationIds ?? [], target.id);
       await tx
         .update(guests)
         .set({
@@ -338,11 +386,8 @@ export async function unmergeGuest(db: Db, venueId: string, guestId: string, act
         reservationIds: restored.map((r) => r.id),
       });
       return { ok: true as const, guestId };
-    });
-  } catch (error) {
-    if (error instanceof GuestFailure) return { ok: false, code: error.code };
-    throw error;
-  }
+    }),
+  );
 }
 
 export async function forgetMergeState(tx: DbTx, venueId: string, guestIds: string[]): Promise<void> {

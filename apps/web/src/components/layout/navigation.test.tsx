@@ -1,6 +1,7 @@
 import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canEditSetup, useNavigation, useScrollToSection } from "./navigation";
+import { canEditSetup, useScrollToSection } from "./navigation";
+import { Probe } from "@/test/navigation-probe";
 
 describe("canEditSetup", () => {
   // The engine accepts new tables, opening hours and floor pieces from an admin only; no button promises more.
@@ -11,10 +12,6 @@ describe("canEditSetup", () => {
     expect(canEditSetup(undefined)).toBe(false);
   });
 });
-
-function Probe() {
-  return <p>{useNavigation() === null ? "none" : "some"}</p>;
-}
 
 describe("useNavigation", () => {
   it("is null outside the dashboard", () => {

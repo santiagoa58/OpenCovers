@@ -86,7 +86,7 @@ describe("message catalog", () => {
     for (const [locale, catalog] of Object.entries(CATALOGS)) {
       for (const [id, text] of Object.entries(catalog)) {
         expect(text, `${locale} ${id}`).not.toMatch(/[!¡]/);
-        expect(text.replace(/\{\w+\}/g, ""), `${locale} ${id}`).not.toMatch(banned[locale]!);
+        expect(text.replace(/\{\w+\}/g, ""), `${locale} ${id}`).not.toMatch(banned[locale] ?? /$^/);
       }
     }
   });

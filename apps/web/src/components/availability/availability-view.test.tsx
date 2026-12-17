@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { NavigationProvider } from "@/components/layout/navigation";
-import { AvailabilityView, pastSlotCount } from "./availability-view";
+import { AvailabilityView } from "./availability-view";
+import { pastSlotCount } from "./slot-math";
 
 const ROUTE = "GET /v1/venues/v1/availability";
 
@@ -178,7 +179,9 @@ describe("AvailabilityView", () => {
     const form = await screen.findByRole("dialog");
     await user.type(within(form).getByLabelText("Name"), "dinner");
     // The form's own wording belongs to Settings, so its send button is found by what it is, not by its name.
-    await user.click(form.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+    const send = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!send) throw new Error("The opening hours form has no send button");
+    await user.click(send);
 
     await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/services")).toHaveLength(1));
     // The form closes and the screen asks again for what the new hours make bookable.

@@ -6,7 +6,7 @@ import { APP_THEMES } from "@/lib/app-themes";
 import { ThemeProvider } from "@/lib/theme";
 import { renderWithApp } from "@/test/mock-api";
 import { NavigationProvider } from "./navigation";
-import { THEME_MODES } from "./theme-options";
+import { THEME_MODES } from "./theme-modes";
 import { ThemeToggle } from "./theme-toggle";
 
 afterEach(() => localStorage.clear());

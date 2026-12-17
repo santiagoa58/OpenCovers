@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import type { PublicDay } from "./api";
 import { formatDate, formatWeekdayShort } from "./dates";
 import type { MessageId, Translate } from "./messages";
@@ -30,6 +29,16 @@ function Mark({ status, spaced = true }: { status: "available" | "full" | "close
   );
 }
 
+/**
+ * Keeps the selected chip in view by moving the strip itself, never the page: scrollIntoView would also scroll
+ * the host page when the widget is framed. Runs when a chip becomes the selected one.
+ */
+function centerInStrip(chip: HTMLElement | null) {
+  const box = chip?.parentElement;
+  if (!chip || !box) return;
+  box.scrollLeft = chip.offsetLeft - box.clientWidth / 2 + chip.offsetWidth / 2;
+}
+
 const arrow =
   "inline-flex min-h-11 min-w-10 shrink-0 items-center justify-center rounded-oc border border-border bg-surface " +
   "text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40";
@@ -45,26 +54,13 @@ export function DayStrip(props: {
   onNext?: () => void;
 }) {
   const { days, selected, t, locale } = props;
-  const scroller = useRef<HTMLDivElement>(null);
-
-  // Keeps the selected chip in view by moving the strip itself, never the page: scrollIntoView would also scroll
-  // the host page when the widget is framed.
-  useEffect(() => {
-    const box = scroller.current;
-    const chip = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!box || !chip) return;
-    box.scrollLeft = chip.offsetLeft - box.clientWidth / 2 + chip.offsetWidth / 2;
-  }, [selected, days]);
-
   return (
     <div className="space-y-2">
       <div className="flex items-stretch gap-1">
         <button type="button" className={arrow} aria-label={t("strip.prev")} disabled={!props.onPrev} onClick={props.onPrev}>
           <span aria-hidden="true">‹</span>
         </button>
-        <div
-          ref={scroller}
-          role="group"
+        <fieldset
           aria-label={t("strip.label")}
           className="relative flex min-w-0 flex-1 snap-x gap-1 overflow-x-auto pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
         >
@@ -75,6 +71,7 @@ export function DayStrip(props: {
             return (
               <button
                 key={day.date}
+                ref={isSelected ? centerInStrip : undefined}
                 type="button"
                 aria-label={t(NAME[status], { date: formatDate(day.date, locale) })}
                 aria-pressed={selectable ? isSelected : undefined}
@@ -97,7 +94,7 @@ export function DayStrip(props: {
               </button>
             );
           })}
-        </div>
+        </fieldset>
         <button type="button" className={arrow} aria-label={t("strip.next")} disabled={!props.onNext} onClick={props.onNext}>
           <span aria-hidden="true">›</span>
         </button>

@@ -190,36 +190,59 @@ function closedDates(sent: unknown, current: object | undefined, { t }: Words): 
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The opening hours a call sets: a removal sets nothing, and a new service with no days is open every day. */
+function sentHours(call: ToolCall, current: Service | undefined): Record<string, unknown> {
+  if (call.name === "removeOpeningHours") return {};
+  return current ? call.input : { ...call.input, days: call.input.days ?? null };
+}
+
+/** Why opening hours cannot be saved or removed: there is none of that name, or a new one lacks its times. */
+function hoursBlocked(call: ToolCall, current: Service | undefined): MessageKey | undefined {
+  if (call.name === "removeOpeningHours") return current ? undefined : "assistant.refused.hoursNotFound";
+  const incomplete = !current && !(call.input.openStart && call.input.openEnd);
+  return incomplete ? "assistant.refused.bothTimes" : undefined;
+}
+
+function hoursChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
+  const name = text(call.input.name) ?? "";
+  const current = now.services?.find((service) => sameName(service.name, name));
+  return {
+    subject: current?.name ?? name,
+    rows: changedRows(HOURS, sentHours(call, current), current, words),
+    blocked: hoursBlocked(call, current),
+  };
+}
+
+function tableChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
+  const { input } = call;
+  const asked = text(input.table);
+  const current = asked ? now.tables?.find((table) => table.id === tableId(asked, now.tables ?? [])) : undefined;
+  const subject = current?.name || asked || text(input.name);
+  if (current?.layoutOnly) return { subject, rows: [], blocked: "assistant.refused.extraTable" };
+  if (asked && !current) return { subject, rows: [], blocked: "assistant.refused.tableNotFound" };
+  if (call.name === "removeTable") return { subject, rows: [] };
+  if (!asked && now.tables?.some((table) => sameName(table.name, text(input.name) ?? ""))) {
+    return { subject, rows: [], blocked: "assistant.refused.tableNameTaken" };
+  }
+  const { name, ...rest } = input;
+  return { subject, rows: changedRows(TABLE, current ? { name, ...rest } : rest, current, words) };
+}
+
+function memberChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
+  const member = now.members?.find((one) => one.userId === call.input.userId);
+  if (!member) return { rows: [], blocked: "errors.api.member_not_found" };
+  return { subject: member.name, member, rows: changedRows({ role: ["assistant.field.role", role] }, call.input, member, words) };
+}
+
 export function setupChange(call: ToolCall, now: SetupNow, words: Words): SetupChange {
   const { input } = call;
   switch (changeKind(call)) {
     case "hoursSave":
-    case "hoursRemove": {
-      const name = text(input.name) ?? "";
-      const current = now.services?.find((service) => sameName(service.name, name));
-      const sent = call.name === "removeOpeningHours" ? {} : current ? input : { ...input, days: input.days ?? null };
-      const removes = call.name === "removeOpeningHours";
-      const incomplete = !removes && !current && !(input.openStart && input.openEnd);
-      return {
-        subject: current?.name ?? name,
-        rows: changedRows(HOURS, sent, current, words),
-        blocked: removes && !current ? "assistant.refused.hoursNotFound" : incomplete ? "assistant.refused.bothTimes" : undefined,
-      };
-    }
+    case "hoursRemove":
+      return hoursChange(call, now, words);
     case "tableSave":
-    case "tableRemove": {
-      const asked = text(input.table);
-      const current = asked ? now.tables?.find((table) => table.id === tableId(asked, now.tables ?? [])) : undefined;
-      const subject = current?.name || asked || text(input.name);
-      if (current?.layoutOnly) return { subject, rows: [], blocked: "assistant.refused.extraTable" };
-      if (asked && !current) return { subject, rows: [], blocked: "assistant.refused.tableNotFound" };
-      if (call.name === "removeTable") return { subject, rows: [] };
-      if (!asked && now.tables?.some((table) => sameName(table.name, text(input.name) ?? ""))) {
-        return { subject, rows: [], blocked: "assistant.refused.tableNameTaken" };
-      }
-      const { name, ...rest } = input;
-      return { subject, rows: changedRows(TABLE, current ? { name, ...rest } : rest, current, words) };
-    }
+    case "tableRemove":
+      return tableChange(call, now, words);
     case "bookingRules":
       return { rows: [...closedDates(input.blockedDates, now.settings, words), ...changedRows(RULES, input, now.settings, words)] };
     case "onlineBooking":
@@ -227,11 +250,8 @@ export function setupChange(call: ToolCall, now: SetupNow, words: Words): SetupC
     case "publicProfile":
       return { rows: changedRows(PROFILE, input, now.settings, words) };
     case "memberRole":
-    case "memberRemove": {
-      const member = now.members?.find((one) => one.userId === input.userId);
-      if (!member) return { rows: [], blocked: "errors.api.member_not_found" };
-      return { subject: member.name, member, rows: changedRows({ role: ["assistant.field.role", role] }, input, member, words) };
-    }
+    case "memberRemove":
+      return memberChange(call, now, words);
     default:
       return { rows: [] };
   }

@@ -39,3 +39,9 @@ export function refusalOf(err: unknown, title: string): Refusal {
   if (err instanceof ApiError && err.status === 429) return { title, reason: t("errors.api.rate_limited"), fixes: [] };
   return { title, reason: t("reservation.refused.nothingSaved"), fixes: [] };
 }
+
+/** Why the party size cannot be used, or null when it can. */
+export function partySizeError(partySize: number): string | null {
+  if (!Number.isFinite(partySize)) return t("reservation.partySizeRequired");
+  return partySize < 1 ? t("reservation.atLeastOne") : null;
+}

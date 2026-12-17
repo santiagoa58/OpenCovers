@@ -12,7 +12,10 @@ export type Params = Record<string, string | number>;
 const PLURAL_RULES = new Map<Locale, Intl.PluralRules>();
 function pluralForm(locale: Locale, count: number): "one" | "other" {
   let rules = PLURAL_RULES.get(locale);
-  if (!rules) PLURAL_RULES.set(locale, (rules = new Intl.PluralRules(locale)));
+  if (!rules) {
+    rules = new Intl.PluralRules(locale);
+    PLURAL_RULES.set(locale, rules);
+  }
   return rules.select(count) === "one" ? "one" : "other";
 }
 

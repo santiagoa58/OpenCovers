@@ -2,9 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setVenueTimezone, shiftIso, todayIso } from "@/lib/date";
-import { readableDate } from "@/components/ui/date-field";
+import { readableDate } from "@/components/ui/date-words";
 import { DayNav } from "./day-nav";
-import { everyMinutes, TimeField } from "./time-field";
+import { TimeField } from "./time-field";
+import { everyMinutes } from "./time-field-options";
 
 const WORDS = { today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday" };
 

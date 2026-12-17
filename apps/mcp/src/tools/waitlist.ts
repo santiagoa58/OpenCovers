@@ -4,8 +4,7 @@ import { request } from "../client.js";
 import { fail } from "../fail.js";
 import { ok, idempotencyKeySchema, guestObject, mergeGuest, NOT_ENABLED, RETRY, idempotencyKey } from "./common.js";
 
-/** waitlist MCP operations; registered in their original order. */
-export function registerWaitlistTools(server: McpServer) {
+function registerWaitlistList(server: McpServer) {
   server.registerTool(
     "waitlist.list",
     {
@@ -28,12 +27,14 @@ export function registerWaitlistTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerWaitlistAdd(server: McpServer) {
   server.registerTool(
     "waitlist.add",
     {
       title: "Add to waitlist",
-      description: "Add a guest to the waitlist when no table is available. Guest fields are guestName and guestContact, or the same as a guest object with name and contact." + RETRY,
+      description: `Add a guest to the waitlist when no table is available. Guest fields are guestName and guestContact, or the same as a guest object with name and contact.${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -60,15 +61,15 @@ export function registerWaitlistTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerWaitlistSeat(server: McpServer) {
   server.registerTool(
     "waitlist.seat",
     {
       title: "Seat a waitlist entry",
       description:
-        "Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or today can be seated; another date fails with invalid_transition." +
-        NOT_ENABLED +
-        RETRY,
+        `Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or today can be seated; another date fails with invalid_transition.${NOT_ENABLED}${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -89,12 +90,14 @@ export function registerWaitlistTools(server: McpServer) {
       }
     },
   );
+}
 
+function registerWaitlistCancel(server: McpServer) {
   server.registerTool(
     "waitlist.cancel",
     {
       title: "Cancel a waitlist entry",
-      description: "Remove a guest from the waitlist." + RETRY,
+      description: `Remove a guest from the waitlist.${RETRY}`,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -115,5 +118,12 @@ export function registerWaitlistTools(server: McpServer) {
       }
     },
   );
+}
 
+/** waitlist MCP operations; registered in their original order. */
+export function registerWaitlistTools(server: McpServer) {
+  registerWaitlistList(server);
+  registerWaitlistAdd(server);
+  registerWaitlistSeat(server);
+  registerWaitlistCancel(server);
 }

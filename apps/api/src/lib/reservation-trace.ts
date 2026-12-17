@@ -59,6 +59,36 @@ async function memberNames(db: Db, venueId: string, userIds: string[]): Promise<
   return new Map(rows.filter((r) => r.name.trim() !== "" && !r.name.includes("@")).map((r) => [r.id, r.name]));
 }
 
+type EventRow = typeof events.$inferSelect;
+type KeyRow = typeof idempotencyKeys.$inferSelect;
+
+// The public channel stores its client's key under a `public:` prefix, so the trace shows the key the client sent.
+// A guest's cancel of a booking an API key made is public too, so the prefix goes by the entry, not the booking.
+function keyOf(keys: KeyRow[], type: string, version: number, viaWidget: boolean): string | null {
+  const found = keys.find((k) => k.kind === KEY_KIND[type] && k.version === version);
+  if (!found) return null;
+  return viaWidget ? found.key.replace(/^public:/, "") : found.key;
+}
+
+/** Staff are shown by name; a key by what the entry stored; a guest or an unknown writer not at all. */
+function actorOf(names: Map<string, string>, channel: string | null, actor: string | null): string | null {
+  if (channel === "staff") return actor ? (names.get(actor) ?? null) : null;
+  return channel ? actor : null;
+}
+
+function traceEntry(e: EventRow, keys: KeyRow[], names: Map<string, string>, source: TraceSource): TraceEntry {
+  return {
+    eventId: String(e.id),
+    type: e.type,
+    version: e.version,
+    occurredAt: e.occurredAt.toISOString(),
+    idempotencyKey: keyOf(keys, e.type, e.version, e.channel === "widget" || (e.channel === null && source === "widget")),
+    channel: (e.channel as EventChannel | null) ?? (e.type === "created" ? source : null),
+    actor: actorOf(names, e.channel, e.actor),
+    recorded: e.channel !== null,
+  };
+}
+
 export async function getReservationTrace(
   db: Db,
   venueId: string,
@@ -94,24 +124,5 @@ export async function getReservationTrace(
     venueId,
     rows.filter((e) => e.channel === "staff" && e.actor).map((e) => e.actor as string),
   );
-  // The public channel stores its client's key under a `public:` prefix, so the trace shows the key the client sent.
-  // A guest's cancel of a booking an API key made is public too, so the prefix goes by the entry, not the booking.
-  const keyOf = (type: string, version: number, viaWidget: boolean) => {
-    const found = keys.find((k) => k.kind === KEY_KIND[type] && k.version === version);
-    return found ? (viaWidget ? found.key.replace(/^public:/, "") : found.key) : null;
-  };
-
-  return {
-    reservationId,
-    entries: rows.map((e) => ({
-      eventId: String(e.id),
-      type: e.type,
-      version: e.version,
-      occurredAt: e.occurredAt.toISOString(),
-      idempotencyKey: keyOf(e.type, e.version, e.channel === "widget" || (e.channel === null && source === "widget")),
-      channel: (e.channel as EventChannel | null) ?? (e.type === "created" ? source : null),
-      actor: e.channel === "staff" ? (e.actor ? (names.get(e.actor) ?? null) : null) : e.channel ? e.actor : null,
-      recorded: e.channel !== null,
-    })),
-  };
+  return { reservationId, entries: rows.map((e) => traceEntry(e, keys, names, source)) };
 }
