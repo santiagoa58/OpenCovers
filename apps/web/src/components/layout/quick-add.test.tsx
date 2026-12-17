@@ -95,7 +95,7 @@ describe("the + sheet", () => {
     expect(again.get("from")).toBe("agenda");
 
     // Leaving for another screen forgets it.
-    await user.click(screen.getAllByRole("button", { name: "Waitlist" })[0]);
+    await user.click(screen.getAllByRole("link", { name: "Waitlist" })[0]);
     expect(await screen.findByText("WaitlistView")).toBeInTheDocument();
     expect(new URLSearchParams(window.location.search).get("from")).toBeNull();
   });

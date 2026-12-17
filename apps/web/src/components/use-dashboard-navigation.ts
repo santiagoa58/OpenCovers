@@ -3,10 +3,16 @@ import { useScrollToSection } from "@/components/layout/navigation";
 import type { ViewId } from "@/components/layout/nav-items";
 import type { Role } from "@/lib/api";
 import { sectionForTarget } from "@/lib/settings-section";
-import { setUrlParams } from "@/lib/url-state";
+import { hrefWith, setUrlParams } from "@/lib/url-state";
 
 /** A screen that is opened starts at its top, not at the depth the one before it was scrolled to. */
 export const startAtTop = () => document.scrollingElement?.scrollTo?.(0, 0);
+
+/** The address of a screen (and of a place in Settings): what a link to it points at, for a new tab or a copy. */
+export function viewHref(view: ViewId, to?: string): string {
+  const section = view === "setup" && to ? sectionForTarget(to) : null;
+  return hrefWith({ view, section, from: null, plan: null });
+}
 
 /** How the screens are opened from anywhere in the app: by the menus, by links into Settings, and the free times. */
 export function useDashboardNavigation(active: ViewId, sectionParam: string | null, role: Role | undefined) {

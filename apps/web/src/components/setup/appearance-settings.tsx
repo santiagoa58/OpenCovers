@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { THEME_MODES } from "@/components/layout/theme-modes";
 import { ThemeName, ThemeSwatch } from "@/components/layout/theme-swatch";
 import { LOCALES, LOCALE_NAMES, useLocale, useT } from "@/i18n";
+import { AppLink } from "@/components/ui/app-link";
+import { hrefWith } from "@/lib/url-state";
 import { APP_THEMES, type AppTheme } from "@/lib/app-themes";
 import { useTheme } from "@/lib/theme-context";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
@@ -111,13 +113,13 @@ export function AppearanceSettings({ onOpenBookingPageColor }: { /** Given to an
         {onOpenBookingPageColor && (
           <p className="border-t pt-5 text-sm text-muted-foreground">
             {t("setup.appearance.notGuestPage")}{" "}
-            <button
-              type="button"
-              onClick={onOpenBookingPageColor}
-              className="rounded-sm text-left font-medium text-tint underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            <AppLink
+              href={hrefWith({ section: "online" })}
+              onNavigate={onOpenBookingPageColor}
+              className="rounded-sm font-medium text-tint underline underline-offset-4 outline-none hover:text-tint/80 focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               {t("setup.appearance.goToGuestPage")}
-            </button>
+            </AppLink>
           </p>
         )}
       </CardContent>

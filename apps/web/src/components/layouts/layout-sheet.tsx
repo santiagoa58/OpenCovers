@@ -2,8 +2,9 @@ import { BookmarkPlusIcon, CheckIcon, PencilRulerIcon, PlusIcon, SettingsIcon, X
 import { cn } from "cn";
 import { InlineAlert } from "@/components/inline-alert";
 import { useNavigation } from "@/components/layout/navigation";
+import { viewHref } from "@/components/use-dashboard-navigation";
 import { Button } from "@/components/ui/button";
-import { ChoiceButton } from "@/components/ui/choice-button";
+import { ChoiceButton, ChoiceLink } from "@/components/ui/choice-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
@@ -78,11 +79,12 @@ function LayoutMakers({ view, date, sheet, onClose }: Omit<SheetProps, "venueId"
       />
       <ChoiceButton look="quiet" icon={PlusIcon} title={t("layouts.sheet.new")} onClick={() => sheet.setEdit({ kind: "layout", layout: null })} />
       {view.layouts.length > 0 && nav && (
-        <ChoiceButton
+        <ChoiceLink
           look="quiet"
           icon={SettingsIcon}
           title={t("layouts.sheet.manage")}
-          onClick={() => {
+          href={viewHref("setup", "layouts")}
+          onNavigate={() => {
             onClose();
             nav.goTo("setup", "layouts");
           }}

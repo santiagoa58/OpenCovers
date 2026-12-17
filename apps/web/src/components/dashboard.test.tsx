@@ -65,9 +65,9 @@ describe("Dashboard accessibility", () => {
     );
     await waitFor(() => expect(document.title).toBe("Floor · La Taberna · OpenCovers"));
 
-    await user.click(screen.getAllByRole("button", { name: "Waitlist" })[0]);
+    await user.click(screen.getAllByRole("link", { name: "Waitlist" })[0]);
     await waitFor(() => expect(document.title).toBe("Waitlist · La Taberna · OpenCovers"));
-    await user.click(screen.getAllByRole("button", { name: "Settings" })[0]);
+    await user.click(screen.getAllByRole("link", { name: "Settings" })[0]);
     await waitFor(() => expect(document.title).toBe("Settings · La Taberna · OpenCovers"));
   });
 
@@ -146,7 +146,7 @@ describe("Dashboard accessibility", () => {
     renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
     expect(await screen.findByText("FloorView")).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole("button", { name: "Agenda" })[0]);
+    await user.click(screen.getAllByRole("link", { name: "Agenda" })[0]);
     expect(await screen.findByText("AgendaView")).toBeInTheDocument();
     expect(window.location.search).toBe("?view=agenda");
 
@@ -177,11 +177,11 @@ describe("Dashboard accessibility", () => {
     const user = userEvent.setup();
     renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
     await screen.findByText("FloorView");
-    await user.click(screen.getAllByRole("button", { name: "Plan" })[0]);
+    await user.click(screen.getAllByRole("link", { name: "Plan" })[0]);
     expect(await screen.findByRole("heading", { name: "Seating plans" })).toBeInTheDocument();
     expect(window.location.search).toBe("?view=plan");
     await waitFor(() => expect(document.title).toBe("Plan · La Taberna · OpenCovers"));
-    for (const item of screen.getAllByRole("button", { name: "Plan" })) expect(item).toHaveAttribute("aria-current", "page");
+    for (const item of screen.getAllByRole("link", { name: "Plan" })) expect(item).toHaveAttribute("aria-current", "page");
 
     await user.click(screen.getByRole("button", { name: "Plan this day" }));
     expect(await screen.findByTestId("seating-plan")).toBeInTheDocument();

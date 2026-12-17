@@ -515,7 +515,7 @@ describe("OnlineBookingCard", () => {
     const editor = screen.getByRole("group", { name: "Color of the guest booking page" });
     expect(within(editor).getByText(/Pick one color and the rest of the page/)).toBeInTheDocument();
     expect(within(editor).getByText("This doesn't change how OpenCovers looks for your team.")).toBeInTheDocument();
-    expect(within(editor).getByRole("button", { name: "Your team's colors are in Appearance" })).toBeInTheDocument();
+    expect(within(editor).getByRole("link", { name: "Your team's colors are in Appearance" })).toBeInTheDocument();
   });
 
   it("accepts only an https image address as a saved logo", () => {

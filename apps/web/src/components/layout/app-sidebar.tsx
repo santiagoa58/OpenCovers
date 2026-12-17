@@ -4,6 +4,8 @@ import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { BrandLogo } from "@/components/brand/brand-mark";
+import { AppLink } from "@/components/ui/app-link";
+import { viewHref } from "@/components/use-dashboard-navigation";
 import { ActivePill } from "@/components/ui/active-pill";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LanguageSelect } from "./language-select";
@@ -32,10 +34,10 @@ function NavList({
       {NAV.filter((item) => (!item.adminOnly || role === "admin") && !(item.hiddenForRead && role === "read")).map((item) => {
         const isActive = active === item.id;
         return (
-          <button
+          <AppLink
             key={item.id}
-            type="button"
-            onClick={() => onSelect(item.id)}
+            href={viewHref(item.id)}
+            onNavigate={() => onSelect(item.id)}
             aria-current={isActive ? "page" : undefined}
             title={collapsed ? t(item.labelKey) : undefined}
             // The icon stands in the same place whether the sidebar is wide or narrow; only the words come and go.
@@ -52,7 +54,7 @@ function NavList({
             )}
             <item.icon className="size-[1.125rem] shrink-0" />
             <Label hidden={collapsed}>{t(item.labelKey)}</Label>
-          </button>
+          </AppLink>
         );
       })}
     </nav>

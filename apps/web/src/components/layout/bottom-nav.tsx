@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { cn } from "cn";
 import { CalendarDaysIcon, LayoutGridIcon, MenuIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { AppLink } from "@/components/ui/app-link";
+import { viewHref } from "@/components/use-dashboard-navigation";
 import { ActivePill } from "@/components/ui/active-pill";
 import { type MessageKey, useT } from "@/i18n";
 import { inMenu, PlanIcon, type ViewId } from "./nav-items";
@@ -49,10 +51,10 @@ export function BottomNav({
   const tab = (item: (typeof TABS)[number]) => {
     const isActive = active === item.id;
     return (
-      <button
+      <AppLink
         key={item.id}
-        type="button"
-        onClick={() => onSelect(item.id)}
+        href={viewHref(item.id)}
+        onNavigate={() => onSelect(item.id)}
         aria-current={isActive ? "page" : undefined}
         className={cn(TAB, isActive && "text-tint")}
       >
@@ -61,7 +63,7 @@ export function BottomNav({
           <item.icon className="size-5" aria-hidden="true" />
         </span>
         <span className="max-w-full truncate px-1 max-2xs:sr-only">{t(item.labelKey)}</span>
-      </button>
+      </AppLink>
     );
   };
   return (

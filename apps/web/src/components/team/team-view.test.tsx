@@ -215,7 +215,7 @@ describe("TeamView", () => {
 describe("Sidebar", () => {
   it("shows the Team entry to admins only", () => {
     const admin = renderWithApp(<Sidebar active="agenda" onSelect={() => {}} role="admin" />);
-    expect(screen.getByRole("button", { name: "Team" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Team" })).toBeInTheDocument();
     admin.unmount();
     for (const role of ["write", "read", undefined] as const) {
       const other = renderWithApp(<Sidebar active="agenda" onSelect={() => {}} role={role} />);
