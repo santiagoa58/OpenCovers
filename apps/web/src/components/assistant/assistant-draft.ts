@@ -67,7 +67,7 @@ export function useAssistantDraft() {
 export type AssistantDraft = ReturnType<typeof useAssistantDraft>;
 
 /** The file as it is, in the form the chat carries it: its bytes untouched, under the type the assistant is told. */
-function readAttachment(file: File, mediaType: string): Promise<Attachment> {
+export function readAttachment(file: File, mediaType: string): Promise<Attachment> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);

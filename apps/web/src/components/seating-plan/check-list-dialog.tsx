@@ -1,0 +1,293 @@
+import { useId, useState } from "react";
+import { cn } from "cn";
+import { FieldMessage, StickyFooter } from "@/components/form-parts";
+import { InlineAlert } from "@/components/inline-alert";
+import { TakesFocus } from "@/components/takes-focus";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { useT, type MessageKey } from "@/i18n";
+import { longDate, todayIso } from "@/lib/date";
+import { validDate } from "@/lib/url-state";
+import { listParties, listRows, missingIn, type GuestList, type ListField, type ListRow } from "@/lib/guest-list";
+import { bookingMinutes } from "@/lib/planning-conflicts";
+import type { NewParty } from "@/lib/seating-draft";
+import { ArrivalField } from "./arrival-field";
+import { StayField } from "./stay-field";
+import type { PlanState } from "./use-plan";
+import { stayText, type PlanWords } from "./words";
+
+const FIELD: Record<ListField, MessageKey> = {
+  name: "seating.list.field.name",
+  guests: "seating.list.field.guests",
+  time: "seating.list.field.time",
+  tableNames: "seating.list.field.table",
+  stayMinutes: "seating.list.field.stay",
+  note: "seating.list.field.note",
+};
+
+/**
+ * What the assistant read, before any of it is in the plan. A handwritten 7 can be read as a 1 and nothing can tell, so
+ * each party stands beside its line of the list for a person to compare and correct.
+ */
+export function CheckListDialog({
+  list,
+  state,
+  words,
+  venueId,
+  date,
+  onAdd,
+  onChangeDay,
+  onClose,
+}: {
+  list: GuestList;
+  state: PlanState;
+  words: PlanWords;
+  venueId: string;
+  date: string;
+  onAdd: (parties: NewParty[]) => void;
+  /** Plan the day the list states instead. */
+  onChangeDay: (date: string) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const [rows, setRows] = useState(() => listRows(list, state.tables, state.rows));
+  const [tried, setTried] = useState(false);
+  const chosen = rows.filter((row) => row.include);
+  const otherDay = list.date && validDate(list.date) && list.date !== date ? list.date : null;
+
+  const set = (key: string, value: Partial<ListRow>, settles?: ListField) =>
+    setRows((all) => all.map((row) => (row.key === key ? { ...row, ...value, check: row.check.filter((field) => field !== settles) } : row)));
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setTried(true);
+    const unfinished = chosen.find((row) => missingIn(row).length > 0);
+    if (unfinished) document.getElementById(`${id}-${unfinished.key}-${missingIn(unfinished)[0]}`)?.focus();
+    else onAdd(listParties(rows));
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="gap-4 sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{t("seating.list.check")}</DialogTitle>
+          <DialogDescription>{t("seating.list.checkDescription", { count: rows.length })}</DialogDescription>
+        </DialogHeader>
+        {otherDay && (
+          <InlineAlert
+            tone="warning"
+            title={t("seating.list.otherDay", { date: longDate(otherDay) })}
+            action={
+              otherDay >= todayIso() && (
+                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => onChangeDay(otherDay)}>
+                  {t("seating.list.changeDay")}
+                </Button>
+              )
+            }
+          >
+            {t("seating.list.otherDayReason", { date: longDate(date) })}
+          </InlineAlert>
+        )}
+        <form noValidate onSubmit={submit} className="space-y-4">
+          {/* Enter after correcting one cell is not "add all of them". */}
+          <ul
+            className="divide-y rounded-xl border"
+            onKeyDown={(event) => event.key === "Enter" && event.target instanceof HTMLInputElement && event.preventDefault()}
+          >
+            {rows.map((row) => (
+              <ReadRow
+                key={row.key}
+                id={`${id}-${row.key}`}
+                row={row}
+                tried={tried}
+                state={state}
+                words={words}
+                venueId={venueId}
+                date={date}
+                onSet={(value, settles) => set(row.key, value, settles)}
+              />
+            ))}
+          </ul>
+          {list.skipped && list.skipped.length > 0 && (
+            <details className="text-sm">
+              <summary className="min-h-11 cursor-pointer content-center font-medium">
+                {t("seating.list.skipped", { count: list.skipped.length })}
+              </summary>
+              {/* As they stood on the list, one under the other. */}
+              <p className="break-words whitespace-pre-line text-muted-foreground">{list.skipped.join("\n")}</p>
+            </details>
+          )}
+          <StickyFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={chosen.length === 0}>
+              {t("seating.list.submit", { count: chosen.length })}
+            </Button>
+          </StickyFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReadRow({
+  id,
+  row,
+  tried,
+  state,
+  words,
+  venueId,
+  date,
+  onSet,
+}: {
+  id: string;
+  row: ListRow;
+  tried: boolean;
+  state: PlanState;
+  words: PlanWords;
+  venueId: string;
+  date: string;
+  onSet: (value: Partial<ListRow>, settles?: ListField) => void;
+}) {
+  const t = useT();
+  const [more, setMore] = useState(false);
+  const missing = missingIn(row);
+  const needed = t(missing.length > 1 ? "seating.list.missingBoth" : `seating.list.missing.${missing[0] ?? "time"}`);
+  const usual = bookingMinutes(state.turnTimes, row.guests ?? 1);
+  const joined = row.tables.join(" ");
+  const label = row.name || row.asWritten;
+  const stay = row.stay === null ? "" : t("seating.stay", { time: stayText(row.stay, t) });
+  const extras = [stay, row.note].filter(Boolean).join(" · ");
+  const unsure = (field: ListField) => (row.check.includes(field) || missing.some((one) => one === field) ? "border-warning" : "");
+
+  return (
+    <li className="flex gap-3 p-3.5">
+      <label className="-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={row.include}
+          aria-label={t("seating.list.include", { name: label })}
+          onChange={(event) => onSet({ include: event.target.checked })}
+        />
+      </label>
+      <div className="min-w-0 flex-1 space-y-2.5">
+        <div className="flex items-start justify-between gap-3">
+          <p className="min-w-0 text-sm break-words text-muted-foreground">{row.asWritten}</p>
+          {row.include && !more && (
+            <Button type="button" variant="ghost" size="sm" className="-my-2 shrink-0 max-sm:min-h-11 sm:-my-1.5" onClick={() => setMore(true)}>
+              {t("seating.list.more")}
+            </Button>
+          )}
+        </div>
+        {row.known && <p className="text-sm font-medium">{t("seating.list.known")}</p>}
+        {row.include && (
+          <>
+            <div className="grid grid-cols-6 gap-x-3 gap-y-2.5 sm:grid-cols-[minmax(0,1fr)_5rem_9rem_9rem]">
+              <div className="space-y-1 max-sm:col-span-4">
+                <Label htmlFor={`${id}-name`} className="text-xs">
+                  {t("seating.list.field.name")}
+                </Label>
+                <Input
+                  id={`${id}-name`}
+                  autoComplete="off"
+                  maxLength={200}
+                  className={unsure("name")}
+                  value={row.name}
+                  onChange={(event) => onSet({ name: event.target.value }, "name")}
+                />
+              </div>
+              <div className="space-y-1 max-sm:col-span-2">
+                <Label htmlFor={`${id}-guests`} className="text-xs">
+                  {t("seating.list.field.guests")}
+                </Label>
+                <Input
+                  id={`${id}-guests`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  className={unsure("guests")}
+                  aria-invalid={(tried && missing.includes("guests")) || undefined}
+                  value={row.guests ?? ""}
+                  onChange={(event) => onSet({ guests: event.target.value === "" ? null : Number(event.target.value) }, "guests")}
+                />
+              </div>
+              <div className="space-y-1 max-sm:col-span-3">
+                <Label htmlFor={`${id}-time`} className="text-xs">
+                  {t("seating.list.field.time")}
+                </Label>
+                <div className={cn("rounded-md", unsure("time") && "ring-1 ring-warning")}>
+                  <ArrivalField
+                    id={`${id}-time`}
+                    label={t("seating.list.field.time")}
+                    venueId={venueId}
+                    date={date}
+                    value={row.time}
+                    onChange={(time) => onSet({ time }, "time")}
+                    className=""
+                  />
+                </div>
+              </div>
+              <div className="space-y-1 max-sm:col-span-3">
+                <Label htmlFor={`${id}-table`} className="text-xs">
+                  {t("seating.list.field.table")}
+                </Label>
+                <NativeSelect
+                  id={`${id}-table`}
+                  className={unsure("tableNames")}
+                  value={joined}
+                  onChange={(event) => onSet({ tables: event.target.value ? [event.target.value] : [], unknownTables: [] }, "tableNames")}
+                >
+                  <option value="">{t("seating.noTable")}</option>
+                  {row.tables.length > 1 && <option value={joined}>{words.at(row.tables)}</option>}
+                  {state.tables.map((table) => (
+                    <option key={table.id} value={table.id}>
+                      {table.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+            {row.unknownTables.length > 0 && (
+              <p className="text-sm font-medium text-warning">{t("seating.list.unknownTable", { tables: row.unknownTables.join(", ") })}</p>
+            )}
+            {missing.length > 0 && <FieldMessage tone={tried ? "error" : "warning"}>{needed}</FieldMessage>}
+            {row.check.length > 0 && (
+              <p className="text-sm font-medium text-warning">
+                {t("seating.list.unsure", { fields: row.check.map((field) => t(FIELD[field])).join(", ") })}
+              </p>
+            )}
+            {more ? (
+              <TakesFocus className="space-y-2.5">
+                <StayField
+                  value={row.stay ?? usual}
+                  usual={usual}
+                  onChange={(stay) => onSet({ stay: stay === usual ? null : stay }, "stayMinutes")}
+                />
+                <div className="space-y-1">
+                  <Label htmlFor={`${id}-note`} className="text-xs">
+                    {t("seating.list.field.note")}
+                  </Label>
+                  <Input
+                    id={`${id}-note`}
+                    maxLength={500}
+                    className={unsure("note")}
+                    value={row.note}
+                    onChange={(event) => onSet({ note: event.target.value }, "note")}
+                  />
+                </div>
+              </TakesFocus>
+            ) : (
+              extras && <p className="text-sm break-words">{extras}</p>
+            )}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}

@@ -8,6 +8,7 @@ import { Dashboard } from "@/components/dashboard";
 import { authClient } from "@/lib/auth-client";
 import { forgetPerson } from "@/lib/forget";
 import { takeInviteToken } from "@/lib/invite-link";
+import { claimPlans } from "@/stores/seating-store";
 
 export default function App({ inviteToken = null }: { inviteToken?: string | null }) {
   const { data: session, isPending, error, refetch } = authClient.useSession();
@@ -23,6 +24,7 @@ export default function App({ inviteToken = null }: { inviteToken?: string | nul
   useEffect(() => {
     if (unread || holder === userId) return;
     if (holder) forgetPerson(queryClient);
+    if (userId) claimPlans(userId);
     setHolder(userId);
   }, [unread, holder, userId, queryClient]);
   // Someone else was signed in without a sign-out in between (from another tab, say): no screen until that is done.

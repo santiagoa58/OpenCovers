@@ -10,11 +10,13 @@ import { addKey } from "../src/lib/api-keys";
 import { assistantMessageError, MAX_ASSISTANT_INLINE_TEXT_BYTES } from "../src/lib/assistant/attachments";
 import { assistantAuth, assistantModel, setAssistantModel } from "../src/lib/assistant/model";
 import { ASSISTANT_MODELS, defaultAssistantModel } from "../src/lib/assistant/catalog";
+import { APP_TOOLS, MAX_LIST_ROWS } from "../src/lib/assistant/plan-tools";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
-import { assistantToolApproval, assistantTools, READ_TOOLS, WRITE_TOOLS } from "../src/lib/assistant/tools";
+import { ADMIN_TOOLS, assistantToolApproval, assistantTools, READ_TOOLS, WRITE_TOOLS, type VenueApi } from "../src/lib/assistant/tools";
 import { nameMatches } from "../src/lib/assistant/views";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
+import { addDays } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
 
 const DATE = saturdayAhead();
@@ -166,6 +168,9 @@ async function chat(who: Account, venueId: string, messages: UIMessage[], extra:
   return { status: 200, raw, chunks, assistant, messages: [...(continued ? messages.slice(0, -1) : messages), assistant] };
 }
 
+const refuse = async () => ({ ok: false as const, code: "x" });
+const NO_API: VenueApi = { get: refuse, post: refuse, put: refuse, patch: refuse, delete: refuse };
+
 /** What Apply and Dismiss do in the staff app: answer every approval the last assistant message is waiting for. */
 function decide(messages: UIMessage[], approved: boolean): UIMessage[] {
   const last = messages.at(-1);
@@ -312,14 +317,16 @@ describe("assistant catalog and attachments", () => {
       const call = model.doStreamCalls[index];
       // The bytes, the name and the type reach the model unchanged: the server reads none of them.
       expect(filesSent(call), filename).toEqual([{ type: "file", mediaType, filename, data: { type: "data", data: BINARY.toString("base64") } }]);
-      // Only a file that is neither an image nor a PDF asks the provider for its wider file input.
+      // Any file goes only to providers that keep nothing. Only a file that is neither an image nor a PDF asks the provider for its wider file input.
       expect(call?.providerOptions, filename).toEqual(
-        mediaType === "application/pdf" ? undefined : { openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } },
+        mediaType === "application/pdf"
+          ? { gateway: { zeroDataRetention: true } }
+          : { openai: { passThroughUnsupportedFiles: true }, gateway: { zeroDataRetention: true, order: ["openai"] } },
       );
     }
     const image = await chat(owner, venueId, [attached("Enter these", file("image/jpeg", "bookings.jpg", BINARY))]);
     expect(image.status).toBe(200);
-    expect(model.doStreamCalls.at(-1)?.providerOptions).toBeUndefined();
+    expect(model.doStreamCalls.at(-1)?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
   });
 
   it("refuses a file no model reads, before any model call", async () => {
@@ -355,7 +362,7 @@ describe("assistant catalog and attachments", () => {
     expect(code).toBeDefined();
     expect(inline).toBe(`[Attached file "bookings.csv" ${code}]\n${csv}\n[End of attached file ${code}]`);
     expect(words).toBe("Enter these");
-    expect(model.doStreamCalls[0]?.providerOptions).toBeUndefined();
+    expect(model.doStreamCalls[0]?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
     // The staff app's own copy of the conversation is not touched: the stream sends no file back.
     expect(first.raw).not.toContain("Peña");
 
@@ -372,7 +379,10 @@ describe("assistant catalog and attachments", () => {
     expect(filesSent(model.doStreamCalls[3])).toEqual([
       { type: "file", mediaType: "text/csv", filename: "bookings.csv", data: { type: "data", data: latin1.toString("base64") } },
     ]);
-    expect(model.doStreamCalls[3]?.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+    expect(model.doStreamCalls[3]?.providerOptions).toEqual({
+      openai: { passThroughUnsupportedFiles: true },
+      gateway: { zeroDataRetention: true, order: ["openai"] },
+    });
 
     // So is a text file too long to read in full.
     const long = Buffer.from("a".repeat(MAX_ASSISTANT_INLINE_TEXT_BYTES + 1), "utf8");
@@ -409,7 +419,10 @@ describe("assistant catalog and attachments", () => {
       { type: "file", mediaType: xlsx, filename: "bookings.xlsx", data: { type: "data", data: BINARY.toString("base64") } },
       { type: "text", text: "Enter these" },
     ]);
-    expect(posted[0]?.body.providerOptions).toEqual({ openai: { passThroughUnsupportedFiles: true }, gateway: { order: ["openai"] } });
+    expect(posted[0]?.body.providerOptions).toEqual({
+      openai: { passThroughUnsupportedFiles: true },
+      gateway: { zeroDataRetention: true, order: ["openai"] },
+    });
   });
 
   it("tells a refused file apart from a model that could not answer", async () => {
@@ -550,6 +563,7 @@ describe("the chat body", () => {
     const text = assistantInstructions({
       venueName: "Casa Ana",
       timezone: "Europe/Madrid",
+      admin: false,
       locale: "en",
       timeFormat: "24h",
       now: new Date("2026-12-15T23:30:00Z"),
@@ -569,7 +583,7 @@ describe("read tools", () => {
 
     const model = scripted(
       [
-        { tool: "listReservations", input: { date: DATE } },
+        { tool: "findReservations", input: { dateFrom: DATE, dateTo: DATE } },
         { tool: "findReservations", input: { name: "hidden", dateFrom: DATE, dateTo: DATE } },
         { tool: "getReservation", input: { reservationId: foreign } },
         { tool: "getFloorStatus", input: { date: DATE, time: "20:30" } },
@@ -581,7 +595,7 @@ describe("read tools", () => {
 
     expect(turn.status).toBe(200);
     const [agenda, search, single, floor] = toolParts(turn.assistant);
-    expect(agenda).toMatchObject({ type: "tool-listReservations", state: "output-available" });
+    expect(agenda).toMatchObject({ type: "tool-findReservations", state: "output-available" });
     expect(agenda?.output).toMatchObject({ ok: true, count: 1, reservations: [{ guestName: "Alice Patel", tables: [{ id: "t1", name: "T1" }] }] });
     expect(search?.output).toMatchObject({ ok: true, count: 0, reservations: [] });
     expect(single?.output).toEqual({ ok: false, code: "reservation_not_found" });
@@ -602,7 +616,7 @@ describe("read tools", () => {
 
     const model = scripted(
       [
-        { tool: "listReservations", input: { date: DATE } },
+        { tool: "findReservations", input: { dateFrom: DATE, dateTo: DATE } },
         { tool: "findReservations", input: { name: "ana", dateFrom: DATE, dateTo: DATE } },
         { tool: "getReservation", input: { reservationId: first?.id } },
         { tool: "getFloorStatus", input: { date: DATE, time: "20:30" } },
@@ -861,12 +875,391 @@ describe("write tools", () => {
 });
 
 describe("the approval policy", () => {
-  it("names every tool as a read or a write, and approves nothing it does not know as a read", () => {
-    const names = Object.keys(assistantTools({ api: { get: async () => ({ ok: false, code: "x" }), post: async () => ({ ok: false, code: "x" }) }, today: DATE }));
-    expect([...READ_TOOLS, ...WRITE_TOOLS].sort()).toEqual(names.sort());
-    for (const name of READ_TOOLS) expect(assistantToolApproval({ toolCall: { toolName: name } })).toBe("not-applicable");
+  it("names every tool as a read, a write or one the app runs, and lets nothing else run without approval", () => {
+    const names = Object.keys(assistantTools({ api: NO_API, today: DATE }));
+    expect([...READ_TOOLS, ...WRITE_TOOLS, ...APP_TOOLS].sort()).toEqual(names.sort());
+    for (const name of [...READ_TOOLS, ...APP_TOOLS]) expect(assistantToolApproval({ toolCall: { toolName: name } })).toBe("not-applicable");
     for (const name of [...WRITE_TOOLS, "aToolAddedLater"]) {
       expect(assistantToolApproval({ toolCall: { toolName: name } })).toBe("user-approval");
     }
+  });
+});
+
+describe("the seating plan's tools", () => {
+  it("are left to the staff app: the stream ends with the call and nothing waits for approval", async () => {
+    setAssistantModel(scripted([{ tool: "openSeatingPlan", input: { date: DATE }, id: "open" }], { text: "never asked" }));
+    const turn = await chat(owner, venueId, [userMessage("plan saturday")]);
+    const [call] = toolParts(turn.assistant);
+    expect(call).toMatchObject({ type: "tool-openSeatingPlan", state: "input-available", input: { date: DATE } });
+  });
+
+  it("go on with the app's result, and stop calling tools when the budget of one request is spent", async () => {
+    const model = scripted({ text: "Two things are left." });
+    setAssistantModel(model);
+    const step = (id: number) => [
+      { type: "step-start" as const },
+      { type: "tool-readSeatingPlan" as const, toolCallId: `read-${id}`, state: "output-available" as const, input: { date: DATE }, output: { ok: true, toSettle: 2 } },
+    ];
+    const answer = (steps: number): UIMessage => ({ id: "a1", role: "assistant", parts: Array.from({ length: steps }, (_, id) => step(id)).flat() });
+    await chat(owner, venueId, [userMessage("does it fit?"), answer(1)]);
+    expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).toContain('"toSettle":2');
+    expect(model.doStreamCalls[0]?.toolChoice).toEqual({ type: "auto" });
+    await chat(owner, venueId, [userMessage("does it fit?"), answer(24)]);
+    expect(model.doStreamCalls[1]?.toolChoice).toEqual({ type: "none" });
+  });
+
+  it("has to answer on the last call of a request, so a search that goes on and on never ends in silence", async () => {
+    const model = scripted([{ tool: "listTables", input: {} }]);
+    setAssistantModel(model);
+    await chat(owner, venueId, [userMessage("does it fit?")]);
+    expect(model.doStreamCalls.map((call) => call.toolChoice?.type)).toEqual([...Array.from({ length: 11 }, () => "auto"), "none"]);
+  });
+
+  it("count the calls of one request and of the requests before it together", async () => {
+    const model = scripted([{ tool: "listTables", input: {} }]);
+    setAssistantModel(model);
+    const step = (id: number) => [
+      { type: "step-start" as const },
+      { type: "tool-readSeatingPlan" as const, toolCallId: `read-${id}`, state: "output-available" as const, input: { date: DATE }, output: { ok: true } },
+    ];
+    await chat(owner, venueId, [userMessage("does it fit?"), { id: "a1", role: "assistant", parts: Array.from({ length: 22 }, (_, id) => step(id)).flat() }]);
+    expect(model.doStreamCalls.slice(0, 3).map((call) => call.toolChoice?.type)).toEqual(["auto", "auto", "none"]);
+  });
+
+  it("name the day they are about, so a late call cannot land on another day", () => {
+    const { readSeatingPlan, editSeatingPlan, suggestSeatingPlan } = assistantTools({ api: NO_API, today: DATE });
+    for (const { inputSchema } of [readSeatingPlan, editSeatingPlan, suggestSeatingPlan]) {
+      const schema = inputSchema as unknown as { safeParse(value: unknown): { success: boolean } };
+      expect(schema.safeParse({}).success).toBe(false);
+      expect(schema.safeParse({ date: DATE }).success).toBe(true);
+    }
+  });
+
+  it("have no field for a guest's contact", () => {
+    const { reportGuestList, editSeatingPlan } = assistantTools({ api: NO_API, today: DATE });
+    for (const { inputSchema } of [reportGuestList, editSeatingPlan]) {
+      expect(JSON.stringify(Object.keys((inputSchema as unknown as { shape: object }).shape))).not.toMatch(/contact|phone|email/i);
+    }
+  });
+});
+
+describe("reading a list of parties", () => {
+  const LIST = { rows: [{ asWritten: "Ruiz x4 21h T5", name: "Ruiz", guests: 4, time: "21:00", tableNames: ["T5"], unsure: ["time"] }], skipped: ["SATURDAY"] };
+  const TXT = file("text/plain", "list.txt", Buffer.from("SATURDAY\nRuiz x4 21h T5 600111222"));
+
+  function reader(input: unknown, tool = "reportGuestList") {
+    return new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "tool-call", toolCallId: "r1", toolName: tool, input: JSON.stringify(input) }],
+        finishReason: { unified: "tool-calls", raw: undefined },
+        usage,
+        warnings: [],
+      }),
+    });
+  }
+  const read = (who: Account | null, files: unknown[], more: object = {}) => send(who, "POST", `/v1/venues/${venueId}/assistant/guest-list`, { files, ...more });
+  const codeOf = async (res: Response) => ({ status: res.status, code: (await res.json()).code });
+
+  it("answers what the model read, writes nothing, and asks only providers that keep nothing", async () => {
+    const model = reader(LIST);
+    setAssistantModel(model);
+    const before = await db.select().from(reservations).where(eq(reservations.venueId, venueId));
+    const res = await read(owner, [TXT]);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(LIST);
+    expect(await db.select().from(reservations).where(eq(reservations.venueId, venueId))).toHaveLength(before.length);
+    const [call] = model.doGenerateCalls;
+    expect(call?.toolChoice).toEqual({ type: "tool", toolName: "reportGuestList" });
+    expect(call?.tools?.map((tool) => tool.name)).toEqual(["reportGuestList"]);
+    expect(call?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
+    expect(JSON.stringify(call?.prompt)).toContain("Ruiz x4 21h T5");
+  });
+
+  it("takes a photo larger than the other routes allow", async () => {
+    setAssistantModel(reader(LIST));
+    expect((await read(owner, [file("image/png", "list.png", Buffer.alloc(400 * 1024, 1))])).status).toBe(200);
+  });
+
+  it("says a list was not read when there is no party in it, or the answer has another shape", async () => {
+    for (const input of [{ rows: [] }, { rows: [{ name: "Ruiz" }] }, { rows: Array.from({ length: MAX_LIST_ROWS + 1 }, () => LIST.rows[0]) }, "no"]) {
+      setAssistantModel(reader(input));
+      expect(await codeOf(await read(owner, [TXT]))).toEqual({ status: 400, code: "assistant_list_unreadable" });
+    }
+  });
+
+  it("tells a refused file, a missing provider and an outage apart", async () => {
+    const failing = (fields: object, message = "x") =>
+      new MockLanguageModelV4({
+        doGenerate: async () => {
+          throw Object.assign(new Error(message), fields);
+        },
+      });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      setAssistantModel(failing({ type: "invalid_request_error", statusCode: 400 }));
+      expect((await codeOf(await read(owner, [TXT]))).code).toBe("assistant_list_unreadable");
+      const refusals = ["No ZDR (Zero Data Retention) providers available for model: x", "Zero Data Retention (ZDR) requires a paid account."];
+      for (const message of refusals) {
+        setAssistantModel(failing({ type: "invalid_request_error", statusCode: 400 }, message));
+        expect(await codeOf(await read(owner, [TXT]))).toEqual({ status: 503, code: "assistant_retention_unavailable" });
+      }
+      setAssistantModel(failing({ type: "internal_server_error", statusCode: 500 }));
+      expect((await codeOf(await read(owner, [TXT]))).code).toBe("transient");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("is for a member who may write, on an instance with a model, and takes files only", async () => {
+    setAssistantModel(reader(LIST));
+    expect((await codeOf(await read(null, [TXT]))).code).toBe("unauthorized");
+    const viewer = await signUp();
+    await addMembership(db, viewer.id, venueId, "read");
+    expect((await codeOf(await read(viewer, [TXT]))).code).toBe("forbidden");
+    expect((await codeOf(await read(await signUp(), [TXT]))).code).toBe("venue_not_found");
+    expect((await codeOf(await read(owner, [{ type: "text", text: "Ruiz x4" }]))).code).toBe("invalid_request");
+    expect((await codeOf(await read(owner, []))).code).toBe("invalid_request");
+    expect((await codeOf(await read(owner, [file("application/zip", "a.zip", BINARY)]))).code).toBe("assistant_attachment_invalid");
+    expect((await codeOf(await read(owner, [TXT], { model: "someone/else" }))).code).toBe("assistant_model_unavailable");
+    setAssistantModel(null);
+    vi.stubEnv("AI_GATEWAY_API_KEY", "");
+    vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+    vi.stubEnv("VERCEL", "");
+    try {
+      expect((await codeOf(await read(owner, [TXT]))).code).toBe("assistant_unavailable");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("finding reservations without being told where", () => {
+  const find = async (input: object) => {
+    setAssistantModel(scripted([{ tool: "findReservations", input }], { text: "ok" }));
+    const turn = await chat(owner, venueId, [userMessage("look")]);
+    return toolParts(turn.assistant)[0]?.output as {
+      ok: boolean; count: number; guests: number; truncated?: boolean; perDay: Record<string, { count: number; guests: number }>;
+      reservations: { guestName: string; service: string; hoursRemoved?: boolean }[];
+    };
+  };
+  const namesOf = (result: { reservations: { guestName: string }[] }) => result.reservations.map((row) => row.guestName);
+
+  beforeEach(async () => {
+    await db.insert(services).values([{ venueId, name: "test", openStart: "12:00", openEnd: "16:00" }]);
+    const make = async (guestName: string, date: string, time: string, partySize: number) => {
+      const res = await send(owner, "POST", `/v1/venues/${venueId}/reservations`, { date, time, partySize, guest: { name: guestName } }, { "Idempotency-Key": crypto.randomUUID() });
+      expect(res.status).toBe(200);
+    };
+    await make("Lunch One", DATE, "13:00", 2);
+    await make("Lunch Two", addDays(DATE, 7), "13:00", 3);
+    await make("Dinner", addDays(DATE, 30), "20:00", 4);
+    expect((await send(owner, "DELETE", `/v1/venues/${venueId}/services/test`)).status).toBe(200);
+  });
+
+  it("answers everything from today on when no day is given", async () => {
+    const all = await find({});
+    expect(namesOf(all)).toEqual(["Lunch One", "Lunch Two", "Dinner"]);
+    expect(all).toMatchObject({ count: 3, guests: 9 });
+    expect(all.perDay).toEqual({ [DATE]: { count: 1, guests: 2 }, [addDays(DATE, 7)]: { count: 1, guests: 3 }, [addDays(DATE, 30)]: { count: 1, guests: 4 } });
+    expect(all).not.toHaveProperty("truncated");
+  });
+
+  it("finds what was booked in hours that no longer exist, by their name or without it", async () => {
+    expect(namesOf(await find({ hours: "test" }))).toEqual(["Lunch One", "Lunch Two"]);
+    const removed = await find({ onlyRemovedHours: true });
+    expect(namesOf(removed)).toEqual(["Lunch One", "Lunch Two"]);
+    expect(removed.reservations.every((row) => row.service === "test" && row.hoursRemoved)).toBe(true);
+    expect((await find({ hours: "dinner" })).reservations[0]).not.toHaveProperty("hoursRemoved");
+  });
+
+  it("says it could not tell when the opening hours cannot be read", async () => {
+    const api: VenueApi = { ...NO_API, get: async (path) => (path === "/services" ? { ok: false, code: "transient" } : { ok: true, data: {} }) };
+    const { findReservations } = assistantTools({ api, today: DATE });
+    const answer = await findReservations.execute?.({ onlyRemovedHours: true }, { toolCallId: "x", messages: [], context: {} });
+    expect(answer).toEqual({ ok: false, code: "transient" });
+  });
+
+  it("narrows by size, time, table and range, in any mix", async () => {
+    expect(namesOf(await find({ minPartySize: 3 }))).toEqual(["Lunch Two", "Dinner"]);
+    expect(namesOf(await find({ minPartySize: 3, toTime: "16:00" }))).toEqual(["Lunch Two"]);
+    expect(namesOf(await find({ tables: ["T1", "T5"], dateTo: DATE }))).toEqual(["Lunch One"]);
+    expect(namesOf(await find({ withoutTable: true }))).toEqual([]);
+  });
+});
+
+describe("one change to many reservations", () => {
+  it("cancels them all with one approval, says which could not be, and applies once however often it is sent", async () => {
+    const first = await book(owner, venueId, { name: "Ana" });
+    const second = await book(owner, venueId, { name: "Luis", contact: PHONE }, "t5");
+    const other = await signUp();
+    const foreign = await book(other, await makeVenue(other, "Bar Otro"), { name: "Bob Hidden" });
+    setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "cancel", reservationIds: [first, second, foreign] }, id: "many" }], { text: "Done." }));
+    const asked = await chat(owner, venueId, [userMessage("cancel them all")]);
+    expect(toolParts(asked.assistant)[0]?.state).toBe("approval-requested");
+    expect((await reservationsOf(venueId)).map((row) => row.status)).toEqual(["booked", "booked"]);
+
+    const approved = decide(asked.messages, true);
+    const done = await chat(owner, venueId, approved);
+    const output = toolParts(done.assistant)[0]?.output as { ok: boolean; changed: object[]; refused: object[] };
+    expect(output).toMatchObject({
+      ok: true,
+      changed: [{ guestName: "Ana", status: "cancelled", previousStatus: "booked" }, { guestName: "Luis", status: "cancelled" }],
+      refused: [{ reservationId: foreign, code: "reservation_not_found" }],
+    });
+    expect(done.raw).not.toContain(PHONE);
+    await chat(owner, venueId, approved);
+    expect((await reservationsOf(venueId)).map((row) => [row.status, row.version])).toEqual([["cancelled", 2], ["cancelled", 2]]);
+  });
+
+  it("is a failure when none could change", async () => {
+    const id = await book(owner, venueId, { name: "Ana" });
+    setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "attended", reservationIds: [id] } }], { text: "No." }));
+    const asked = await chat(owner, venueId, [userMessage("finish them")]);
+    const done = await chat(owner, venueId, decide(asked.messages, true));
+    expect(toolParts(done.assistant)[0]?.output).toMatchObject({ ok: false, code: "invalid_transition" });
+  });
+});
+
+describe("the setup, by role", () => {
+  /** One call approved twice: the app sends the approval again when the first answer was lost. */
+  const twice = async (tool: string, input: object) => {
+    setAssistantModel(scripted([{ tool, input, id: `call-${crypto.randomUUID()}` }], { text: "ok" }));
+    const asked = await chat(owner, venueId, [userMessage("do it")]);
+    const outputs = [];
+    for (let sent = 0; sent < 2; sent++) {
+      const turn = await chat(owner, venueId, decide(asked.messages, true));
+      outputs.push(toolParts(turn.assistant)[0]?.output as Record<string, unknown>);
+    }
+    return outputs;
+  };
+  /** Let the model call one tool, approve it, and answer its result. */
+  const run = async (tool: string, input: object, who = owner) => {
+    setAssistantModel(scripted([{ tool, input, id: `call-${crypto.randomUUID()}` }], { text: "ok" }));
+    const asked = await chat(who, venueId, [userMessage("do it")]);
+    const done = toolParts(asked.assistant)[0]?.state === "approval-requested" ? await chat(who, venueId, decide(asked.messages, true)) : asked;
+    return { asked, done, output: toolParts(done.assistant)[0]?.output as Record<string, unknown> };
+  };
+  const hoursOf = async () => (await (await send(owner, "GET", `/v1/venues/${venueId}/services`)).json()).services as Record<string, unknown>[];
+  const tablesOf = async () => (await (await send(owner, "GET", `/v1/venues/${venueId}/tables`)).json()).tables as Record<string, unknown>[];
+
+  it("offers the admin tools to an admin only, and the route refuses anyone else who gets one through", async () => {
+    const waiter = await signUp();
+    await addMembership(db, waiter.id, venueId, "write");
+    const offered = async (who: Account) => {
+      const model = scripted({ text: "hi" });
+      setAssistantModel(model);
+      await chat(who, venueId, [userMessage("hello")]);
+      return (model.doStreamCalls[0]?.tools ?? []).map((tool) => tool.name);
+    };
+    expect(await offered(owner)).toEqual(expect.arrayContaining([...ADMIN_TOOLS]));
+    const forWaiter = await offered(waiter);
+    for (const name of ADMIN_TOOLS) expect(forWaiter).not.toContain(name);
+    expect(forWaiter).toContain("getSettings");
+
+    setAssistantModel(scripted([{ tool: "removeTable", input: { table: "T5" }, id: "x" }], { text: "ok" }));
+    const asked = await chat(owner, venueId, [userMessage("remove it")]);
+    const forged = await chat(waiter, venueId, decide(asked.messages, true));
+    expect(toolParts(forged.assistant)[0]?.output).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await tablesOf()).toHaveLength(2);
+  });
+
+  it("adds, changes and removes opening hours, and says what was there before and what stays booked", async () => {
+    const added = await run("saveOpeningHours", { name: "brunch", openStart: "10:00", openEnd: "13:00", days: [6, 7] });
+    expect(added.asked.chunks.some((chunk) => chunk.type === "tool-approval-request")).toBe(true);
+    expect(added.output).toMatchObject({ ok: true, before: null, now: { name: "brunch", days: [6, 7] } });
+    const changed = await run("saveOpeningHours", { name: "Brunch", openEnd: "14:00" });
+    expect(changed.output).toMatchObject({ ok: true, before: { openEnd: "13:00" }, now: { name: "brunch", openStart: "10:00", openEnd: "14:00", days: [6, 7] } });
+    expect((await run("saveOpeningHours", { name: "tea" })).output).toEqual({ ok: false, code: "opening_hours_need_both_times" });
+
+    await book(owner, venueId, { name: "Ana" });
+    const removed = await run("removeOpeningHours", { name: "dinner" });
+    expect(removed.output).toMatchObject({ ok: true, before: { name: "dinner", openStart: "19:00" }, reservationsStillBooked: 1 });
+    expect((await hoursOf()).map((row) => row.name)).toEqual(["brunch"]);
+  });
+
+  it("adds a table once on a free place, changes only what was asked, and says why one cannot go", async () => {
+    setAssistantModel(scripted([{ tool: "saveTable", input: { name: "Window 1", seats: 6, zone: "Terrace" }, id: "add" }], { text: "ok" }));
+    const asked = await chat(owner, venueId, [userMessage("add a table")]);
+    const approved = decide(asked.messages, true);
+    await chat(owner, venueId, approved);
+    const again = await chat(owner, venueId, approved);
+    expect(toolParts(again.assistant)[0]?.output).toMatchObject({ ok: true });
+    expect(await tablesOf()).toHaveLength(3);
+    expect((await tablesOf()).find((row) => row.name === "Window 1")).toMatchObject({ id: "window-1", seats: 6, zone: "Terrace", posX: 180 });
+
+    expect((await run("saveTable", { table: "window 1", seats: 8 })).output).toMatchObject({ before: { seats: 6 }, now: { name: "Window 1", seats: 8, zone: "Terrace" } });
+    expect((await run("saveTable", { name: "Window 1", seats: 2 })).output).toEqual({ ok: false, code: "table_name_taken" });
+    await book(owner, venueId, { name: "Ana" });
+    expect((await run("removeTable", { table: "T1" })).output).toEqual({ ok: false, code: "table_in_use", reservations: 1, nextDate: DATE });
+    expect((await run("removeTable", { table: "T5" })).output).toMatchObject({ ok: true, before: { id: "t5", seats: 4 } });
+  });
+
+  it("offers nothing to undo for a table that was already there, and says which limits hours did not have", async () => {
+    const same = await run("saveTable", { name: "T5", seats: 4 });
+    expect(same.output).toMatchObject({ ok: true, now: { id: "t5" } });
+    expect(same.output).not.toHaveProperty("before");
+    const limited = await run("saveOpeningHours", { name: "dinner", maxPartySize: 6 });
+    expect(limited.output).toMatchObject({ before: { minPartySize: null, maxPartySize: null }, now: { minPartySize: null, maxPartySize: 6 } });
+    await send(owner, "POST", `/v1/venues/${venueId}/services`, limited.output.before);
+    expect((await hoursOf())[0]).not.toHaveProperty("maxPartySize");
+  });
+
+  it("answers an approval sent twice as done, and does not make up what was there before", async () => {
+    const waiter = await signUp();
+    await addMembership(db, waiter.id, venueId, "write");
+    const calls: [string, object][] = [
+      ["saveOpeningHours", { name: "brunch", openStart: "10:00", openEnd: "13:00" }],
+      ["saveTable", { table: "T5", seats: 8 }],
+      ["updateBookingRules", { leadTimeMinutes: 45, turnTimes: [{ upTo: 2, minutes: 90 }] }],
+      ["changeMemberRole", { userId: waiter.id, role: "read" }],
+      ["removeOpeningHours", { name: "brunch" }],
+      ["removeTable", { table: "T5" }],
+      ["removeMember", { userId: waiter.id }],
+    ];
+    for (const [tool, input] of calls) {
+      const [first, second] = await twice(tool, input);
+      expect(first, tool).toMatchObject({ ok: true });
+      expect(first, tool).toHaveProperty("before");
+      expect(second, tool).toMatchObject({ ok: true });
+      expect(second, tool).not.toHaveProperty("before");
+    }
+    const seated = await book(owner, venueId, { name: "Ana" });
+    const [first, second] = await twice("changeManyReservations", { action: "seated", reservationIds: [seated] });
+    expect(first?.changed).toMatchObject([{ status: "seated", previousStatus: "booked" }]);
+    expect(second?.changed).toMatchObject([{ status: "seated" }]);
+    expect(JSON.stringify(second)).not.toContain("previousStatus");
+  });
+
+  it("changes settings, keeps the rest, and never shows a secret or an email address", async () => {
+    await send(owner, "PUT", `/v1/venues/${venueId}/config`, { noticeAddress: EMAIL, leadTimeMinutes: 30 });
+    const rules = await run("updateBookingRules", { blockedDates: [{ from: DATE, to: DATE }], maxAdvanceDays: 90 });
+    expect(rules.output).toMatchObject({ ok: true, before: { blockedDates: [], maxAdvanceDays: null }, now: { maxAdvanceDays: 90 } });
+    expect((await run("updateOnlineBooking", { maxPartySize: 6 })).output).toMatchObject({ ok: true, before: { maxPartySize: 8 }, now: { maxPartySize: 6 } });
+    expect((await run("updatePublicProfile", { cuisine: "Galician" })).output).toMatchObject({ ok: true, before: { cuisine: null } });
+
+    const model = scripted([{ tool: "getSettings", input: {} }, { tool: "listTeam", input: {} }], { text: "ok" });
+    setAssistantModel(model);
+    const turn = await chat(owner, venueId, [userMessage("what are the settings?")]);
+    const [settings, team] = toolParts(turn.assistant);
+    expect(settings?.output).toMatchObject({
+      bookingRules: { leadTimeMinutes: 30, maxAdvanceDays: 90 }, onlineBooking: { maxPartySize: 6 }, publicProfile: { cuisine: "Galician" },
+    });
+    expect(team?.output).toMatchObject({ ok: true, members: [{ name: "Staff", role: "admin" }] });
+    expect(sentToModel(model)).not.toMatch(/@example\.com|bookingKey|resend|noticeAddress/);
+  });
+
+  it("changes a role and removes a member, and keeps the last admin", async () => {
+    const waiter = await signUp();
+    await addMembership(db, waiter.id, venueId, "write");
+    expect((await run("changeMemberRole", { userId: waiter.id, role: "read" })).output).toMatchObject({ ok: true, before: { name: "Staff", role: "write" }, now: { role: "read" } });
+    expect((await run("removeMember", { userId: waiter.id })).output).toEqual({ ok: true, before: { userId: waiter.id, name: "Staff", role: "read" } });
+    expect((await run("changeMemberRole", { userId: owner.id, role: "read" })).output).toMatchObject({ ok: false, code: "last_admin" });
+  });
+
+  it("is told to the model with the limits of the conversation", () => {
+    const told = (admin: boolean) => assistantInstructions({ venueName: "Casa Ana", timezone: "Europe/Madrid", admin, locale: "en", timeFormat: "24h" });
+    expect(told(true)).toContain("This person is an admin");
+    expect(told(false)).toContain("an admin has to make it");
+    for (const text of [told(true), told(false)]) expect(text).toContain("Your subject is this restaurant and this app, and nothing else");
   });
 });

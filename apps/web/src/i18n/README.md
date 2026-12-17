@@ -69,6 +69,23 @@ shown on its own (a test, a story) then follows the language too.
 - A text that should stay the same in every language (the product name `OpenCovers`, a technical term such as `Webhook`,
   an email example) stays in the component, and the line ends with `// i18n-ok`.
 
+## English style
+
+Read this before writing a text, and look at how a screen of the same kind says it: the same situation gets the same words.
+
+- **Say it as the staff of a restaurant would.** Nothing about how the software works: no server, request, sync, draft,
+  cache or provider names. When the app cannot be reached, it is OpenCovers that "isn't responding" or that the person
+  "can't connect to".
+- **Saving is called saving.** Work that is not kept yet is "{count} changes not saved". The button is "Save changes"
+  (or "Save" and the thing), the screen says "Nothing is saved until you tap Save changes", and the way back is
+  "Discard changes". "Apply" belongs only to the cards of the assistant.
+- **A button says what happens**, in a verb and its object. The button that saves stays in sight; when it cannot be used
+  yet, the screen says what is missing.
+- **A failure says what happened and what to do next**: "Couldn't save the floor plan. Try again in a moment." Say
+  whether anything was saved. Never blame the person.
+- **Short.** Sentence case, contractions, one idea in a sentence, and no text that repeats what is beside it.
+- **One word per thing**, the one in the table below.
+
 ## Spanish style
 
 Natural, plain Spanish that reads well in Spain and Latin America, addressing the person as **tú** (as the booking widget does). Sentence case, like the
@@ -95,6 +112,11 @@ English. Short. Do not translate word for word. Use these terms everywhere:
 | API key | clave de API |
 | online booking | reserva en línea |
 | booking page, widget | página de reservas, widget |
+| visit (how long a party has its table; never "stay") | visita |
+| overbooking | sobreventa |
+| no table (never "unassigned") | sin mesa |
+| problem (never "conflict") | problema |
+| seating plan | plan de mesas |
 | no-show | no se presentó |
 | sign in / sign up / sign out | iniciar sesión / registrarse / cerrar sesión |
 | email, contact (email or phone) | email, contacto |

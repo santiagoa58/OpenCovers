@@ -1,3 +1,5 @@
+import type { FileUIPart } from "ai";
+import type { GuestList } from "@/lib/guest-list";
 import type { OnlineBooking, OnlineBookingSaved, OnlineBookingUpdate } from "@/lib/online-booking";
 import type { PublicProfile } from "@/lib/public-profile";
 import type { ReservationTraceDto } from "@/lib/reservation-trace";
@@ -84,6 +86,8 @@ export interface Service {
   openEnd: string;
   /** ISO weekdays the service opens on, 1 Monday to 7 Sunday. */
   days: number[];
+  minPartySize?: number | null;
+  maxPartySize?: number | null;
 }
 
 export interface VenueConfig {
@@ -221,11 +225,87 @@ export interface Reservation {
   tables?: string[];
 }
 
-export interface SeatingPlanChange {
-  id: string;
-  expectedVersion: number;
-  partySize: number;
-  tables: string[];
+/** Who gets a table when not everyone fits. */
+export type SeatFirst = "biggest_groups" | "most_guests" | "most_parties";
+
+/** A party of a seating plan: a reservation, or one the plan adds under an id of its own. */
+export type PlanPartyRef = { id: string } | { clientId: string };
+
+interface PlanFields {
+  tables?: string[];
+  partySize?: number;
+  time?: string;
+  durationMinutes?: number;
+}
+
+/** A question to the engine about a plan (C83). It changes nothing. */
+export interface PlanCheck {
+  date: string;
+  mode: "check" | "suggest";
+  seatFirst: SeatFirst;
+  parties: (({ id: string; expectedVersion: number } | { clientId: string; time: string; partySize: number }) &
+    PlanFields & { pinned?: boolean })[];
+}
+
+export interface PlanFix {
+  kind: "table" | "join" | "move" | "stay" | "time";
+  edits: (PlanPartyRef & Omit<PlanFields, "partySize">)[];
+}
+
+export type PlanProblem = { parties: PlanPartyRef[]; fixes: PlanFix[] } & (
+  | { kind: "no_table" | "reservation_changed" }
+  | { kind: "not_enough_seats"; time: string; guests: number; seats: number }
+  | {
+      kind: "table_clash" | "table_held";
+      tables: string[];
+      from: string;
+      to: string;
+    }
+  | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
+  | { kind: "table_removed"; tables: string[] }
+  | { kind: "not_bookable"; reason: ExplainReason }
+);
+
+export interface PlanAnswer {
+  parties: (PlanPartyRef & {
+    time: string;
+    partySize: number;
+    durationMinutes: number;
+    tables: string[];
+    moved: boolean;
+    /** It has no table, and that is within the guests the venue takes without one. */
+    overbooking: { guests: number; ceiling: number } | null;
+  })[];
+  problems: PlanProblem[];
+  summary: {
+    parties: number;
+    guests: number;
+    busiest: { time: string; guests: number; seats: number } | null;
+  };
+  suggestion: { complete: boolean } | null;
+}
+
+/** A whole plan to make real, or none of it (C84). */
+export interface PlanApply {
+  date: string;
+  changes: ({ id: string; expectedVersion: number } & PlanFields)[];
+  create: {
+    clientId: string;
+    time: string;
+    partySize: number;
+    durationMinutes?: number;
+    tables: string[];
+    guest?: { name?: string; contact?: string };
+    commentary?: string;
+  }[];
+  cancel: { id: string; expectedVersion: number }[];
+}
+
+export interface PlanApplied {
+  applied: true;
+  changed: { id: string; version: number }[];
+  created: { id: string; clientId: string; version: number }[];
+  cancelled: { id: string; version: number }[];
 }
 
 export interface AvailabilitySlot {
@@ -382,7 +462,7 @@ export const api = {
 
   upsertService: (
     venueId: string,
-    body: { name: string; openStart: string; openEnd: string; days?: number[] },
+    body: { name: string; openStart: string; openEnd: string; days?: number[]; minPartySize?: number | null; maxPartySize?: number | null },
   ) =>
     request<{ services: Service[] }>(`/v1/venues/${venueId}/services`, {
       method: "POST",
@@ -467,10 +547,10 @@ export const api = {
   listMembers: (venueId: string) =>
     request<{ members: Member[] }>(`/v1/venues/${venueId}/members`),
 
-  removeMember: (venueId: string, userId: string) =>
+  removeMember: (venueId: string, userId: string, opts: { keepalive?: boolean } = {}) =>
     request<RemovedMember>(
       `/v1/venues/${venueId}/members/${encodeURIComponent(userId)}`,
-      { method: "DELETE" },
+      { method: "DELETE", keepalive: opts.keepalive },
     ),
 
   changeMemberRole: (venueId: string, userId: string, role: Role) =>
@@ -556,11 +636,26 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  applySeatingPlan: (venueId: string, changes: SeatingPlanChange[], key: string) =>
-    request<{ applied: true }>(`/v1/venues/${venueId}/seating-plan`, {
+  checkSeatingPlan: (venueId: string, body: PlanCheck, signal?: AbortSignal) =>
+    request<PlanAnswer>(`/v1/venues/${venueId}/seating-plan/check`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  applySeatingPlan: (venueId: string, body: PlanApply, key: string) =>
+    request<PlanApplied>(`/v1/venues/${venueId}/seating-plan`, {
       method: "POST",
       headers: { "Idempotency-Key": key },
-      body: JSON.stringify({ changes }),
+      body: JSON.stringify(body),
+    }),
+
+  /** What the assistant's model reads in a photo, a file or a text. It writes nothing. */
+  readGuestList: (venueId: string, body: { model?: string; files: FileUIPart[] }, signal?: AbortSignal) =>
+    request<GuestList>(`/v1/venues/${venueId}/assistant/guest-list`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal,
     }),
 
   modifyReservation: (
@@ -612,8 +707,8 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  listWaitlist: (venueId: string) =>
-    request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist`),
+  listWaitlist: (venueId: string, date?: string) =>
+    request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist${date ? `?date=${encodeURIComponent(date)}` : ""}`),
 
   addWaitlist: (
     venueId: string,

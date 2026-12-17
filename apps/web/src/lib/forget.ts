@@ -6,15 +6,16 @@ import { errorMessage } from "@/lib/error-message";
 import { t } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { useAssistantStore } from "@/stores/assistant-store";
+import { useSeatingStore } from "@/stores/seating-store";
 import { useUiStore } from "@/stores/ui-store";
 
 /**
  * Forget what this browser holds about the restaurants of the person who was signed in. A phone at the door is
  * shared: whoever signs in next must not see, even for a moment, the lists the person before them had open.
  *
- * What goes: everything the screens have read, the notices (they name guests), a floor plan being arranged, changes
- * still waiting for Undo and the restaurant that was open. What stays is the device's own: language, time format,
- * colors and the folded sidebar.
+ * What goes: everything the screens have read, the notices (they name guests), a floor plan being arranged, the
+ * unfinished seating plans, changes still waiting for Undo and the restaurant that was open. What stays is the
+ * device's own: language, time format, colors and the folded sidebar.
  */
 export function forgetPerson(queryClient: QueryClient): void {
   // A change that waits for Undo can no longer be sent in that person's name, so it is not sent and they are told.
@@ -26,6 +27,7 @@ export function forgetPerson(queryClient: QueryClient): void {
   queryClient.removeQueries({ type: "inactive" });
   queryClient.getMutationCache().clear();
   useFloorDraftStore.getState().forget();
+  useSeatingStore.getState().forget();
   useAssistantStore.getState().setOpen(false);
   useUiStore.getState().forgetVenue();
 }

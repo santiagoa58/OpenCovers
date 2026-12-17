@@ -1,10 +1,12 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { addDays } from "../time";
-import { list, nameMatches, reservationView, tableView, waitlistView, type TableView } from "./views";
+import { APP_TOOLS, openScreen, planTools } from "./plan-tools";
+import { setupTools } from "./setup-tools";
+import { list, nameMatches, record, reservationView, tableView, waitlistView, type ReservationView, type TableView } from "./views";
 
 /** One answer of the venue's own HTTP API: its JSON body, or the error code it refused with. */
-export type VenueAnswer = { ok: true; data: unknown } | { ok: false; code: string };
+export type VenueAnswer = { ok: true; data: unknown } | { ok: false; code: string; details?: unknown };
 
 /**
  * The venue's HTTP API as the signed-in caller sees it. Every path is relative to `/v1/venues/{venueId}`, and the
@@ -14,6 +16,9 @@ export interface VenueApi {
   get(path: string, query?: Record<string, string | number | undefined>): Promise<VenueAnswer>;
   /** A write. `toolCallId` becomes the `Idempotency-Key`, so approving the same call twice applies it once. */
   post(path: string, toolCallId: string, body?: unknown): Promise<VenueAnswer>;
+  put(path: string, toolCallId: string, body: unknown): Promise<VenueAnswer>;
+  patch(path: string, toolCallId: string, body: unknown): Promise<VenueAnswer>;
+  delete(path: string, toolCallId: string): Promise<VenueAnswer>;
 }
 
 export interface ToolsContext {
@@ -22,7 +27,8 @@ export interface ToolsContext {
   today: string;
 }
 
-const MAX_ROWS = 120;
+/** The most reservations one answer lists, and so the most one call can change: the model names them by id. */
+const MAX_ROWS = 200;
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Calendar date, YYYY-MM-DD, in the venue's time zone");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe("Time of day, 24-hour HH:MM");
@@ -37,6 +43,8 @@ const tables = z
 const guestName = z.string().trim().min(1).max(200).describe("Guest name");
 const note = z.string().trim().max(500).describe("Note for the staff (allergies, occasion, seating wishes)");
 const STATUSES = ["booked", "seated", "attended", "no_show", "cancelled"] as const;
+/** A search with no last day ends here: after every date a reservation can have. */
+const NO_LAST_DAY = "9999-12-30";
 
 const fail = (code: string) => ({ ok: false as const, code });
 const segment = (value: string) => encodeURIComponent(value);
@@ -67,57 +75,83 @@ export function assistantTools({ api, today }: ToolsContext) {
     return { ok: true as const, reservation: reservationView(answer.data, await tableCatalog()) };
   }
 
-  async function reservationsAnswer(answer: VenueAnswer, keep: (row: ReturnType<typeof reservationView>) => boolean) {
-    if (!answer.ok) return fail(answer.code);
-    const known = await tableCatalog();
-    const rows = list(record(answer.data).reservations)
-      .map((row) => reservationView(row, known))
-      .filter(keep);
-    return { ok: true as const, count: rows.length, truncated: rows.length > MAX_ROWS, reservations: rows.slice(0, MAX_ROWS) };
+  /** The names of the opening hours the restaurant has now. A reservation keeps the name of hours that were removed. */
+  async function hoursNow(): Promise<Set<string> | { code: string }> {
+    const answer = await api.get("/services");
+    return answer.ok
+      ? new Set(list(record(answer.data).services).map((service) => String(record(service).name ?? "")))
+      : { code: answer.code };
   }
 
   return {
-    listReservations: tool({
-      description:
-        "List the reservations of one date (default today), earliest first. Use it for questions about the day, upcoming arrivals, or to find a booking by its time or table. Cancelled ones are left out unless asked for.",
-      inputSchema: z.object({
-        date: date.optional(),
-        fromTime: time.optional().describe("Only reservations at or after this time"),
-        toTime: time.optional().describe("Only reservations at or before this time"),
-        statuses: z.array(z.enum(STATUSES)).optional().describe("Only these statuses. Default: every status except cancelled"),
-      }),
-      execute: async (input) => {
-        const day = input.date ?? today;
-        const answer = await api.get("/agenda", { date: day });
-        const wanted: readonly string[] = input.statuses ?? STATUSES.filter((status) => status !== "cancelled");
-        const result = await reservationsAnswer(
-          answer,
-          (row) =>
-            wanted.includes(row.status) &&
-            (input.fromTime === undefined || row.time >= input.fromTime) &&
-            (input.toTime === undefined || row.time <= input.toTime),
-        );
-        return result.ok ? { ...result, date: day } : result;
-      },
-    }),
-
+    ...planTools,
+    openScreen,
     findReservations: tool({
       description:
-        "Find reservations by guest name, tolerant of typos and partial names, over a range of dates (default: yesterday to tomorrow). Returns every match with its date, time, party size, status and tables.",
+        "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on. Says how many match and for how many guests, in all and per day, and lists them earliest first. Each one names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
       inputSchema: z.object({
-        name: z.string().trim().min(1).max(200).describe("Guest name or part of it"),
-        dateFrom: date.optional().describe("First date of the range. Default: yesterday"),
-        dateTo: date.optional().describe("Last date of the range, inclusive. Default: tomorrow"),
+        dateFrom: date.optional().describe("First day. Default: today, or yesterday when looking for a name"),
+        dateTo: date.optional().describe("Last day, inclusive. Default: no last day"),
+        name: z.string().trim().min(1).max(200).optional().describe("Guest name or part of it. Typos are tolerated"),
+        hours: z.string().trim().min(1).max(200).optional().describe("Name of the opening hours, or part of it, also of hours that were removed"),
+        onlyRemovedHours: z.boolean().optional().describe("Only reservations whose opening hours no longer exist"),
+        statuses: z.array(z.enum(STATUSES)).min(1).optional().describe("Default: every status except cancelled"),
+        fromTime: time.optional().describe("Only reservations at or after this time of day"),
+        toTime: time.optional().describe("Only reservations at or before this time of day"),
+        minPartySize: partySize.optional(),
+        maxPartySize: partySize.optional(),
+        tables: tables.optional().describe("Only reservations at any of these tables, by id or name"),
+        withoutTable: z.boolean().optional().describe("Only reservations that have no table"),
       }),
       execute: async (input) => {
-        const from = input.dateFrom ?? addDays(today, -1);
+        const from = input.dateFrom ?? (input.name ? addDays(today, -1) : today);
         // ISO dates compare as text. A range given backwards is read as its first day.
-        let to = input.dateTo ?? addDays(today, 1);
-        if (to < from) to = from;
+        const to = input.dateTo === undefined ? undefined : input.dateTo < from ? from : input.dateTo;
         // The search route takes an exclusive end date.
-        const answer = await api.get("/reservations/search", { dateStart: from, dateEnd: addDays(to, 1) });
-        const result = await reservationsAnswer(answer, (row) => nameMatches(input.name, row.guestName));
-        return result.ok ? { ...result, dateFrom: from, dateTo: to } : result;
+        const [answer, known, hours, at] = await Promise.all([
+          api.get("/reservations/search", { dateStart: from, dateEnd: addDays(to ?? NO_LAST_DAY, 1) }),
+          tableCatalog(),
+          hoursNow(),
+          tableIds(input.tables),
+        ]);
+        if (!answer.ok) return fail(answer.code);
+        // Without them nothing could be marked, and "none were left behind" would be a guess.
+        if ("code" in hours) return fail(hours.code);
+        const statuses: readonly string[] = input.statuses ?? STATUSES.filter((status) => status !== "cancelled");
+        const rows = list(record(answer.data).reservations)
+          .map((raw) => {
+            const row = reservationView(raw, known);
+            return row.service && !hours.has(row.service) ? { ...row, hoursRemoved: true } : row;
+          })
+          .filter(
+            (row) =>
+              statuses.includes(row.status) &&
+              (!input.name || nameMatches(input.name, row.guestName)) &&
+              (!input.hours || nameMatches(input.hours, row.service)) &&
+              (!input.onlyRemovedHours || "hoursRemoved" in row) &&
+              (!input.fromTime || row.time >= input.fromTime) &&
+              (!input.toTime || row.time <= input.toTime) &&
+              (!input.minPartySize || row.partySize >= input.minPartySize) &&
+              (!input.maxPartySize || row.partySize <= input.maxPartySize) &&
+              (!at || row.tables.some((table) => at.includes(table.id))) &&
+              (!input.withoutTable || row.tables.length === 0),
+          );
+        // Every day's totals, so nobody has to add them up, and a list that was cut still says what it leaves out.
+        const perDay: Record<string, { count: number; guests: number }> = {};
+        for (const row of rows) {
+          const { count, guests } = perDay[row.date] ?? { count: 0, guests: 0 };
+          perDay[row.date] = { count: count + 1, guests: guests + row.partySize };
+        }
+        return {
+          ok: true as const,
+          dateFrom: from,
+          dateTo: to,
+          count: rows.length,
+          guests: rows.reduce((sum, row) => sum + row.partySize, 0),
+          perDay,
+          reservations: rows.slice(0, MAX_ROWS),
+          ...(rows.length > MAX_ROWS ? { truncated: true } : {}),
+        };
       },
     }),
 
@@ -186,6 +220,17 @@ export function assistantTools({ api, today }: ToolsContext) {
             .map((slot) => String(slot.time)),
         }));
         return { ok: true as const, date: input.date, partySize: input.partySize, services };
+      },
+    }),
+
+    explainTime: tool({
+      description: "Why a party can or cannot be booked at a date and time: every reason that rules it out, and the nearest times that work.",
+      inputSchema: z.object({ date, time, partySize }),
+      execute: async (input) => {
+        const answer = await api.get("/availability/explain", input);
+        if (!answer.ok) return fail(answer.code);
+        const { available, reasons, nearest } = record(answer.data);
+        return { ok: true as const, available: available === true, reasons: list(reasons), nearestTimes: list(nearest) };
       },
     }),
 
@@ -299,6 +344,40 @@ export function assistantTools({ api, today }: ToolsContext) {
         reservationAnswer(await api.post(`/reservations/${segment(input.reservationId)}/cancel`, toolCallId)),
     }),
 
+    changeManyReservations: tool({
+      description:
+        "Do the same thing to several reservations at once, as one change the person approves once: cancel them all, or give them all a status. Use it whenever a request covers more than one reservation. The app lists every one of them on the card. Answers with the ones that changed and the ones that could not.",
+      inputSchema: z.object({
+        action: z.enum(["cancel", "booked", "seated", "attended", "no_show"]).describe("`cancel`, or the status to give them, with the meaning of setReservationStatus"),
+        reservationIds: z.array(reservationId).min(1).max(MAX_ROWS),
+      }),
+      execute: async ({ action, reservationIds }, { toolCallId }) => {
+        const known = await tableCatalog();
+        const changed: (ReservationView & { previousStatus?: string })[] = [];
+        const refused: { reservationId: string; guestName?: string; date?: string; time?: string; code: string }[] = [];
+        // One after the other: each takes the locks of its own tables and guest.
+        for (const id of new Set(reservationIds)) {
+          const path = `/reservations/${segment(id)}`;
+          const before = await api.get(path);
+          if (!before.ok) {
+            refused.push({ reservationId: id, code: before.code });
+            continue;
+          }
+          const was = reservationView(before.data, known);
+          const key = `${toolCallId}/${id}`;
+          const answer = action === "cancel" ? await api.post(`${path}/cancel`, key) : await api.post(`${path}/status`, key, { status: action });
+          if (answer.ok) {
+            const now = reservationView(answer.data, known);
+            // An approval sent again finds the new status already there. What it was before is then not known.
+            changed.push({ ...now, previousStatus: was.status === now.status ? undefined : was.status });
+          }
+          else refused.push({ reservationId: id, guestName: was.guestName, date: was.date, time: was.time, code: answer.code });
+        }
+        const [first] = refused;
+        return changed.length === 0 && first ? { ...fail(first.code), refused } : { ok: true as const, changed, refused };
+      },
+    }),
+
     addWalkIn: tool({
       description:
         "Seat a party that arrived without a booking, now. Without `tables` the engine picks tables that fit. The person approves it in the app before it is applied.",
@@ -346,6 +425,22 @@ export function assistantTools({ api, today }: ToolsContext) {
       execute: async (input, { toolCallId }) =>
         reservationAnswer(await api.post(`/waitlist/${segment(input.entryId)}/seat`, toolCallId)),
     }),
+
+    removeFromWaitlist: tool({
+      description: "Take a waiting party off the waitlist. The person approves it in the app before it is applied.",
+      inputSchema: z.object({
+        entryId: id.describe("Waitlist entry id, taken from listWaitlist"),
+        date: date.optional().describe("The day whose waitlist the party is on. Default: today"),
+      }),
+      execute: async (input, { toolCallId }) => {
+        const waiting = await api.get("/waitlist", { date: input.date });
+        const entry = waiting.ok ? list(record(waiting.data).entries).find((row) => record(row).id === input.entryId) : undefined;
+        const answer = await api.post(`/waitlist/${segment(input.entryId)}/cancel`, toolCallId);
+        return answer.ok ? { ok: true as const, entry: entry && waitlistView(entry) } : fail(answer.code);
+      },
+    }),
+
+    ...setupTools({ api, today }),
   };
 }
 
@@ -353,15 +448,17 @@ export type AssistantTools = ReturnType<typeof assistantTools>;
 
 /** The tools that only read. Each runs as soon as the model calls it. */
 export const READ_TOOLS = [
-  "listReservations",
   "findReservations",
   "getReservation",
   "getFloorStatus",
   "findFreeTables",
   "getAvailableTimes",
+  "explainTime",
   "listTables",
   "listServices",
   "listWaitlist",
+  "getSettings",
+  "listTeam",
 ] as const satisfies readonly (keyof AssistantTools)[];
 
 /** The tools that change something. Each of their calls waits for the person's approval, whatever its input. */
@@ -373,16 +470,45 @@ export const WRITE_TOOLS = [
   "addWalkIn",
   "addToWaitlist",
   "seatFromWaitlist",
+  "removeFromWaitlist",
+  "changeManyReservations",
+  "saveOpeningHours",
+  "removeOpeningHours",
+  "saveTable",
+  "removeTable",
+  "updateBookingRules",
+  "updateOnlineBooking",
+  "updatePublicProfile",
+  "changeMemberRole",
+  "removeMember",
 ] as const satisfies readonly (keyof AssistantTools)[];
 
 /**
- * The approval policy of every chat: a call runs without the person only when its tool is a known read. A tool
- * added later and left out of both lists therefore waits for approval, which is the safe way to be forgotten.
+ * The tools only an admin is offered, because their routes take nobody else. The route still decides: this keeps the
+ * assistant from proposing to the rest of the team what would be refused.
  */
-export function assistantToolApproval({ toolCall }: { toolCall: { toolName: string } }): "not-applicable" | "user-approval" {
-  return (READ_TOOLS as readonly string[]).includes(toolCall.toolName) ? "not-applicable" : "user-approval";
+export const ADMIN_TOOLS = [
+  "listTeam",
+  "saveOpeningHours",
+  "removeOpeningHours",
+  "saveTable",
+  "removeTable",
+  "updateBookingRules",
+  "updateOnlineBooking",
+  "updatePublicProfile",
+  "changeMemberRole",
+  "removeMember",
+] as const satisfies readonly (keyof AssistantTools)[];
+
+export function offeredTools(tools: AssistantTools, role: string): (keyof AssistantTools)[] {
+  const names = Object.keys(tools) as (keyof AssistantTools)[];
+  return role === "admin" ? names : names.filter((name) => !(ADMIN_TOOLS as readonly string[]).includes(name));
 }
 
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+/**
+ * The approval policy of every chat: a call runs without the person only when its tool is a known read, or one the app
+ * runs itself: the seating plan, which is a draft that only the person can save, and opening a screen. A tool added later and left out of these lists therefore waits for approval, which is the safe way to be forgotten.
+ */
+export function assistantToolApproval({ toolCall }: { toolCall: { toolName: string } }): "not-applicable" | "user-approval" {
+  return ([...READ_TOOLS, ...APP_TOOLS] as string[]).includes(toolCall.toolName) ? "not-applicable" : "user-approval";
 }

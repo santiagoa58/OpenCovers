@@ -11,23 +11,27 @@ import {
 import { cn } from "cn";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
+import { viewLabel } from "@/components/layout/sidebar";
 import { useT, type MessageKey } from "@/i18n";
-import { ATTACHMENT_REFUSED, chatErrorCode } from "@/lib/assistant-api";
+import { ATTACHMENT_REFUSED, chatErrorCode, FILE_KEPT } from "@/lib/assistant-api";
 import { apiErrorText } from "@/lib/error-message";
+import { readUrlParam } from "@/lib/url-state";
+import { useAssistantStore } from "@/stores/assistant-store";
 import { ChangeCard } from "./change-card";
 import { changePhase, changesOf, isWrite, shortDate, text, toToolCall, type ToolCall } from "./changes";
+import { SCREENS } from "./app-tools";
+import { isPlanTool } from "./plan-tools";
 import { useAssistantSession } from "./session";
+import { useBeside } from "./assistant-panel";
 import { AssistantComposer } from "./assistant-composer";
 import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
 
-const SUGGESTIONS: MessageKey[] = [
-  "assistant.suggestion.arrivals",
-  "assistant.suggestion.move",
-  "assistant.suggestion.book",
-  "assistant.suggestion.seat",
-];
+const SUGGESTIONS: MessageKey[] = ["assistant.suggestion.arrivals", "assistant.suggestion.week", "assistant.suggestion.book"];
 
 const ACTIVITY: Record<string, MessageKey> = {
+  explainTime: "assistant.activity.explainTime",
+  getSettings: "assistant.activity.getSettings",
+  listTeam: "assistant.activity.listTeam",
   getReservation: "assistant.activity.getReservation",
   getFloorStatus: "assistant.activity.getFloorStatus",
   findFreeTables: "assistant.activity.findFreeTables",
@@ -35,6 +39,11 @@ const ACTIVITY: Record<string, MessageKey> = {
   listTables: "assistant.activity.listTables",
   listServices: "assistant.activity.listServices",
   listWaitlist: "assistant.activity.listWaitlist",
+  openSeatingPlan: "assistant.activity.openSeatingPlan",
+  readSeatingPlan: "assistant.activity.readSeatingPlan",
+  editSeatingPlan: "assistant.activity.editSeatingPlan",
+  suggestSeatingPlan: "assistant.activity.suggestSeatingPlan",
+  reportGuestList: "assistant.activity.reportGuestList",
 };
 
 /** The conversation: what was said, what the assistant looked up, the changes it proposes, and the box to write in. */
@@ -68,7 +77,7 @@ export function AssistantThread({
   onRetry: () => void;
 }) {
   const t = useT();
-  const { decide, working, undecided, held } = useAssistantSession();
+  const { decide, working, undecided, held, sentHere, ready } = useAssistantSession();
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // Follow the conversation only while the person is at its end: scrolling up to read stops the following.
@@ -115,7 +124,7 @@ export function AssistantThread({
   };
 
   const changes = changesOf(messages);
-  const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id));
+  const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id) && !sentHere.includes(call.id));
   const queued = changes.some((call) => changePhase(call) === "queued");
   const last = messages.at(-1);
   const tail = last?.role === "assistant" ? last.parts.at(-1) : undefined;
@@ -149,6 +158,8 @@ export function AssistantThread({
               <InlineAlert>
                 {chatErrorCode(error) === ATTACHMENT_REFUSED
                   ? t("assistant.error.attachment")
+                  : chatErrorCode(error) === FILE_KEPT
+                    ? chatErrorText(error, t("assistant.error.generic"))
                   : unreadFiles.length === 1 && unreadFiles[0]
                     ? t("assistant.error.fileUnreadable", { name: unreadFiles[0] })
                     : t("assistant.error.filesUnreadable")}
@@ -202,7 +213,8 @@ export function AssistantThread({
             {t("assistant.review")}
           </Button>
           {waiting.length > 1 && (
-            <Button size="sm" disabled={working} onClick={() => decide(waiting, true)}>
+            // Only once every card has shown what it would do: nothing is applied that the person could not see.
+            <Button size="sm" disabled={working || !waiting.every((call) => ready[call.id])} onClick={() => decide(waiting, true)}>
               {t("assistant.applyAll", { count: waiting.length })}
             </Button>
           )}
@@ -216,6 +228,9 @@ export function AssistantThread({
 
 function Welcome({ onPick, disabled }: { onPick: (text: string) => void; disabled: boolean }) {
   const t = useT();
+  const { role } = useAssistantSession();
+  // The last one shows what this person may ask for beyond looking things up.
+  const suggestions: MessageKey[] = [...SUGGESTIONS, role === "admin" ? "assistant.suggestion.close" : "assistant.suggestion.move"];
   return (
     <div className="flex flex-1 flex-col justify-center gap-5 py-6">
       <div className="space-y-2 text-center">
@@ -226,7 +241,7 @@ function Welcome({ onPick, disabled }: { onPick: (text: string) => void; disable
         <p className="mx-auto max-w-[19rem] text-sm text-muted-foreground">{t("assistant.empty.description")}</p>
       </div>
       <ul className="space-y-2">
-        {SUGGESTIONS.map((key) => (
+        {suggestions.map((key) => (
           <li key={key}>
             <button
               type="button"
@@ -272,11 +287,15 @@ function Said({ text: value, files = [], waiting = false }: { text: string; file
 }
 
 function Message({ message, live }: { message: UIMessage; live: boolean }) {
+  const t = useT();
+  const beside = useBeside();
+  const setOpen = useAssistantStore((state) => state.setOpen);
   if (message.role === "user") return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} />;
   if (message.role !== "assistant") return null;
 
   // Lookups that follow each other read as one short list, not as separate blocks.
   const blocks: ReactNode[] = [];
+  const planned = message.parts.map(toToolCall).some((call) => call !== null && isPlanTool(call.name) && call.output?.ok === true);
   let lookups: ToolCall[] = [];
   const flush = (key: string) => {
     if (lookups.length === 0) return;
@@ -302,6 +321,14 @@ function Message({ message, live }: { message: UIMessage; live: boolean }) {
     else if (part.type === "text" && part.text.trim()) blocks.push(<Prose key={key} text={part.text} />);
   });
   flush(`${message.id}-lookups`);
+  // The worksheet is behind the panel on a phone or a tablet, so the answer about it carries the way there.
+  if (planned && !live && !beside && readUrlParam("plan")) {
+    blocks.push(
+      <Button key="plan" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setOpen(false)}>
+        {t("assistant.showPlan")}
+      </Button>,
+    );
+  }
 
   return blocks.length > 0 ? <div className="space-y-2.5">{blocks}</div> : null;
 }
@@ -334,14 +361,20 @@ function Lookup({ call, live }: { call: ToolCall; live: boolean }) {
   if (running && !live) return null;
 
   const label = (): string => {
-    if (failed) return t("assistant.activity.failed");
-    if (call.name === "listReservations") {
-      const date = text(call.input.date);
-      return !date || date === today ? t("assistant.activity.listReservationsToday") : t("assistant.activity.listReservations", { date: shortDate(date) });
-    }
+    if (failed) return t(isPlanTool(call.name) ? "assistant.activity.planFailed" : call.name === "openScreen" ? "assistant.activity.screenFailed" : "assistant.activity.failed");
     if (call.name === "findReservations") {
       const name = text(call.input.name);
-      return name ? t("assistant.activity.findReservations", { name }) : t("assistant.activity.other");
+      if (name) return t("assistant.activity.findReservations", { name });
+      // The server says which days it looked at when the call left them open.
+      const from = text(call.output?.dateFrom) ?? text(call.input.dateFrom) ?? today;
+      const to = text(call.output?.dateTo) ?? text(call.input.dateTo);
+      if (from === to) return from === today ? t("assistant.activity.reservationsToday") : t("assistant.activity.reservationsOn", { date: shortDate(from) });
+      if (to) return t("assistant.activity.reservationsBetween", { from: shortDate(from), to: shortDate(to) });
+      return from === today ? t("assistant.activity.reservationsUpcoming") : t("assistant.activity.reservationsFrom", { date: shortDate(from) });
+    }
+    if (call.name === "openScreen") {
+      const view = SCREENS[String(call.input.screen)]?.view;
+      return view ? t("assistant.activity.openScreen", { screen: viewLabel(view) }) : t("assistant.activity.other");
     }
     return t(ACTIVITY[call.name] ?? "assistant.activity.other");
   };

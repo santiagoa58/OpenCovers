@@ -39,7 +39,22 @@ export async function getAssistantCatalog(venueId: string): Promise<AssistantCat
 }
 
 /** What a change made through the assistant can alter on the other screens. */
-const VENUE_DATA = ["agenda", "floor", "availability", "preshift", "waitlist", "reservation", "table-availability", "pacing"];
+const VENUE_DATA = [
+  "agenda",
+  "floor",
+  "availability",
+  "preshift",
+  "waitlist",
+  "reservation",
+  "table-availability",
+  "pacing",
+  "tables",
+  "services",
+  "config",
+  "online-booking",
+  "public-profile",
+  "members",
+];
 
 /** Reload every screen's view of the venue after a change was applied or undone. */
 export function refreshVenueData(queryClient: QueryClient, venueId: string): Promise<unknown> {
@@ -49,6 +64,8 @@ export function refreshVenueData(queryClient: QueryClient, venueId: string): Pro
 /** The chat's two ways of saying a file is the problem: the server would not take it, or the model could not read it. */
 export const ATTACHMENT_REFUSED = "assistant_attachment_invalid";
 export const FILE_UNREADABLE = "assistant_file_refused";
+/** No model provider would take the file without keeping it. */
+export const FILE_KEPT = "assistant_retention_unavailable";
 
 /**
  * The code a failed chat carries, or null when it carries none. A request the server refuses answers with an API

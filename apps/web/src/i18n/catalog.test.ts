@@ -44,6 +44,18 @@ describe("the catalog", () => {
     }
   });
 
+  it("uses the words of the guide, and none about how the software works (see README.md)", () => {
+    const texts = (m: Message) => (typeof m === "string" ? [m] : [m.one, m.other]);
+    const english = /\b(servers?|requests? failed|venues?|stay \{|conflicts?|unassigned|drafts?)\b/i;
+    const spanish = /\b(servidor(es)?|estancias?|sobrerreservas?|conflictos?|borrador(es)?)\b/i;
+    for (const key of Object.keys(CATALOG.en) as MessageKey[]) {
+      // The words a search in Settings understands are the person's own, so any of them may be there.
+      if (key.includes(".kw.")) continue;
+      for (const text of texts(CATALOG.en[key])) expect(text, key).not.toMatch(english);
+      for (const text of texts(CATALOG.es[key])) expect(text, key).not.toMatch(spanish);
+    }
+  });
+
   it("gives each language its own examples: no Spanish street or name in English, no English one in Spanish", () => {
     const texts = (m: Message) => (typeof m === "string" ? [m] : [m.one, m.other]);
     const spanish = /Calle|Madrid|\+34|García|tu-restaurante|\/reservas|mi-agente|\btu@/;

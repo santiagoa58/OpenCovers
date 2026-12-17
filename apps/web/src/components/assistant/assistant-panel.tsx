@@ -14,7 +14,7 @@ export const ASSISTANT_TOGGLE_ID = "assistant-toggle";
  */
 const BESIDE = "(min-width: 1280px)";
 
-function useBeside(): boolean {
+export function useBeside(): boolean {
   return useSyncExternalStore(
     (notify) => {
       const media = window.matchMedia?.(BESIDE);

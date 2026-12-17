@@ -21,7 +21,9 @@ import {
 } from "./lib/membership-audit";
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { getReservationTrace } from "./lib/reservation-trace";
+import { checkSeatingPlan, seatingCheckSchema } from "./lib/seating-check";
 import { applySeatingPlan, seatingPlanSchema } from "./lib/seating-plan";
+import { sendError } from "./http/send-error";
 import { registerAssistantRoutes } from "./http/assistant-routes";
 import { registerRoomRoutes } from "./http/room-routes";
 import { staffReservationSchema, staffWalkInSchema, staffWaitlistSchema, staffModifySchema, staffStatusSchema } from "./http/staff-reservation-schemas";
@@ -137,7 +139,7 @@ import {
   type GuestWrite,
 } from "./lib/guests";
 import { notifyReservation } from "./lib/notifications";
-import { ERRORS, errorBody, type ErrorCode } from "./lib/errors";
+import { errorBody, type ErrorCode } from "./lib/errors";
 import { addDays, isCalendarDate, isValidTimeZone, localDateTime } from "./lib/time";
 import {
   addWaitlist,
@@ -163,8 +165,8 @@ app.use("*", createRateLimiter(rateLimitConfigFromEnv()).middleware);
 const bodyTooLarge = (c: Context<AppEnv>) => error(c, "invalid_request");
 app.use("/v1/public/*", bodyLimit({ maxSize: 16 * 1024, onError: bodyTooLarge }));
 const generalBodyLimit = bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge });
-// Only the authenticated assistant chat route accepts a larger body for inline attachments.
-app.use("*", (c, next) => c.req.method === "POST" && /^\/v1\/venues\/[^/]+\/assistant\/chat$/.test(c.req.path) ? next() : generalBodyLimit(c, next));
+// The two assistant routes that take files have a larger limit of their own, set below their authentication.
+app.use("*", (c, next) => c.req.method === "POST" && /^\/v1\/venues\/[^/]+\/assistant\/(chat|guest-list)$/.test(c.req.path) ? next() : generalBodyLimit(c, next));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
@@ -974,12 +976,34 @@ app.post("/v1/venues/:venueId/seating-plan", async (c) => {
   const key = c.req.header("Idempotency-Key");
   const parsed = seatingPlanSchema.safeParse(await c.req.json().catch(() => null));
   if (!key || !parsed.success) return error(c, "invalid_request");
-  const result = await applySeatingPlan(db, venueId, parsed.data.changes, key, c.get("origin"));
-  if (!result.ok) return error(c, result.code);
+  const result = await applySeatingPlan(db, venueId, parsed.data, key, {
+    principal: c.get("principal") as string,
+    origin: c.get("origin"),
+  });
+  // Guest data stays out of it: the caller knows its parties by these ids.
+  if (!result.ok) return error(c, result.code, result.party && { details: { party: result.party } });
   for (const change of result.changed) {
-    void notifyReservation(db, venueId, change.id, change.version, "confirmation");
+    if (change.guestDetailsChanged) void notifyReservation(db, venueId, change.id, change.version, "confirmation");
   }
-  return c.json({ applied: true });
+  for (const party of result.created) {
+    void notifyReservation(db, venueId, party.id, party.version, "confirmation");
+    void notifyReservation(db, venueId, party.id, party.version, "notice");
+  }
+  for (const party of result.cancelled) void notifyReservation(db, venueId, party.id, party.version, "cancellation");
+  return c.json({
+    applied: true,
+    changed: result.changed.map(({ id, version }) => ({ id, version })),
+    created: result.created,
+    cancelled: result.cancelled,
+  });
+});
+
+// Reads only, although it is a POST: the plan is too long for a query string (C83).
+app.post("/v1/venues/:venueId/seating-plan/check", async (c) => {
+  const parsed = seatingCheckSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return error(c, "invalid_request");
+  const result = await checkSeatingPlan(db, c.req.param("venueId"), parsed.data);
+  return result.ok ? c.json(result.answer) : error(c, result.code);
 });
 
 app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
@@ -1000,7 +1024,8 @@ app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
     { date: body.date, time: body.time, guestName: body.guest?.name, partySize: body.partySize, tableIds: body.tables, consent: body.guest?.consent, rating: body.rating, commentary: body.commentary, reconfirmation: body.reconfirmation, origin: c.get("origin") },
     key,
   );
-  if (result.ok && (body.date !== undefined || body.time !== undefined || body.partySize !== undefined || body.tables !== undefined)) {
+  // A guest is told when the date, time or party size changed. Another table is the restaurant's own matter (C85).
+  if (result.ok && result.guestDetailsChanged) {
     void notifyReservation(db, venueId, result.id, result.version, "confirmation");
   }
   return writeResponse(c, result, venueId);
@@ -1293,8 +1318,8 @@ function toApi(reservation: Reservation, venueId: string) {
   };
 }
 
-function error(c: Context<AppEnv>, code: ErrorCode) {
-  return c.json(errorBody(code), ERRORS[code].status);
+function error(c: Context<AppEnv>, code: ErrorCode, extra?: Parameters<typeof sendError>[2]) {
+  return sendError(c, code, extra);
 }
 
 registerVenueSettingsRoutes(app, adminOnly, creatorId);
