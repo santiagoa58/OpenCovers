@@ -1,4 +1,5 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
+import { appRequests } from "./app-change-rows";
 import { api, ApiError, type PlanApply, type Reservation, type Role, type Service, type Table, type VenueConfig } from "@/lib/api";
 import { todayIso } from "@/lib/date";
 import type { OnlineBookingUpdate } from "@/lib/online-booking";
@@ -272,7 +273,7 @@ export function changeKind(call: ToolCall): ChangeKind {
     case "takeBackLayout":
       return TAKE_BACK[String(call.input.what)] ?? "unknown";
     case "changeApp":
-      return call.input.method === "DELETE" ? "appRemove" : "appChange";
+      return appRequests(call.input).every((request) => request.method === "DELETE") ? "appRemove" : "appChange";
     default:
       return SETUP[call.name] ?? "unknown";
   }

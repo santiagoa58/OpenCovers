@@ -35,8 +35,8 @@ async function readsWith(who: { cookie: string }, venueId: string, tool: string,
 }
 
 /** The model proposes one changeApp call; answers the card and the conversation, for deciding it. */
-async function proposes(who: { cookie: string }, venueId: string, input: Record<string, unknown>) {
-  setAssistantModel(scripted([{ tool: "changeApp", input: { summary: "Do it.", ...input }, id: `call-${crypto.randomUUID()}` }], { text: "Done." }));
+async function proposes(who: { cookie: string }, venueId: string, ...requests: Record<string, unknown>[]) {
+  setAssistantModel(scripted([{ tool: "changeApp", input: { summary: "Do it.", requests }, id: `call-${crypto.randomUUID()}` }], { text: "Done." }));
   const asked = await chat(who, venueId, [userMessage("do it")]);
   return { card: toolParts(asked.assistant)[0], messages: asked.messages };
 }
@@ -125,6 +125,25 @@ describe("the general tools", () => {
     const dismissed = await decided(ana, v.id, other.messages, false);
     expect(dismissed?.state).toBe("output-denied");
     expect(await queue()).toHaveLength(1);
+  });
+
+  it("change: many requests are one card and one approval, sent in order, and one refused does not stop the rest", async () => {
+    const v = await layoutVenue();
+    const ana = await v.staff("write", "Ana");
+    const queue = () => db.select().from(waitlist).where(eq(waitlist.venueId, v.id));
+    const add = (name: string, partySize: number) => ({ method: "POST", path: "/waitlist", body: { partySize, guest: { name } } });
+    const { card, messages } = await proposes(ana, v.id, add("Leo", 2), add("Nobody", 0), add("Mia", 3));
+    expect(card?.state).toBe("approval-requested");
+    expect(await queue()).toHaveLength(0);
+
+    const part = await decided(ana, v.id, messages, true);
+    expect(part?.output).toMatchObject({ ok: true, done: 2, refused: 1, data: [{ ok: true }, { ok: false }, { ok: true }] });
+    await decided(ana, v.id, messages, true);
+    expect(await queue()).toHaveLength(2);
+
+    const mixed = await proposes(ana, v.id, add("Zoe", 2), { method: "POST", path: "/keys", body: { name: "x" } });
+    expect(mixed.card?.output).toMatchObject({ ok: false, code: "only_on_screen" });
+    expect(await queue()).toHaveLength(2);
   });
 
   it("change: answers with the values it replaced, so reversing it has something exact to put back", async () => {

@@ -33,6 +33,21 @@ export function sentRows(body: unknown, t: Translate, prefix = ""): SentRow[] {
   });
 }
 
+/** One request of a change made through the app's general tool. */
+export interface AppRequest {
+  /** Where it comes in the change: the first, the second. */
+  place: number;
+  method: string;
+  path: string;
+  body?: unknown;
+}
+
+/** The requests of a change, as the assistant sent them. A conversation kept from before holds one, written without a list. */
+export function appRequests(input: Record<string, unknown>): AppRequest[] {
+  const list = Array.isArray(input.requests) ? input.requests : [input];
+  return list.filter(isPlainObject).map((one, index) => ({ place: index + 1, method: String(one.method ?? ""), path: String(one.path ?? ""), body: one.body }));
+}
+
 /** A name as the app's reference writes it (`maxPartySize`, `online-booking`), as words a person reads. */
 export function nameWords(name: string): string {
   const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").toLowerCase();

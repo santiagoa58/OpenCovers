@@ -4,6 +4,7 @@ import { appPath } from "./app-paths";
 import { operationsAt, resolved, venueOperations, type Operation } from "./contract";
 import { fitted } from "./fit";
 import { redact } from "./redact";
+import { MAX_ROWS } from "./tool-inputs";
 import { fail } from "./tool-support";
 import type { VenueAnswer, VenueApi } from "./venue-api";
 
@@ -51,11 +52,17 @@ export function readAppTool(api: VenueApi) {
   });
 }
 
+/** The requests of a `changeApp` call, as it was sent. */
+const requestsOf = (input: unknown): unknown[] => {
+  const requests = (input as { requests?: unknown } | null)?.requests;
+  return Array.isArray(requests) ? requests : [];
+};
+
 /** Whether a call of `changeApp` names a path it may not send: it then runs at once, only to say why, and writes nothing. */
 export function refusedAppChange({ toolName, input }: { toolName: string; input: unknown }): boolean {
   if (toolName !== "changeApp") return false;
-  const at = (input as { path?: unknown } | null)?.path;
-  return typeof at !== "string" || !appPath(at).ok;
+  const requests = requestsOf(input);
+  return requests.length === 0 || requests.some((request) => typeof (request as { path?: unknown } | null)?.path !== "string" || !appPath((request as { path: string }).path).ok);
 }
 
 /** The values a change is about to replace, read first, so that reversing it later has something exact to put back. */
@@ -69,22 +76,49 @@ async function replaced(api: VenueApi, at: string, body: Record<string, unknown>
 
 const WRITES = { POST: "post", PUT: "put", PATCH: "patch", DELETE: "delete" } as const;
 
+const request = z.object({
+  method: z.enum(["POST", "PUT", "PATCH", "DELETE"]),
+  path,
+  body: z.record(z.string(), z.unknown()).optional().describe("The request body, as describeApp gives its schema"),
+});
+type AppRequest = z.infer<typeof request>;
+
+/** One request of a change: what the route answered, and the values it replaced. */
+async function sendOne(api: VenueApi, { method, path: at, body }: AppRequest, key: string) {
+  const target = appPath(at);
+  if (!target.ok) return refused(target.code);
+  const before = method === "POST" || !body ? undefined : await replaced(api, target.path, body);
+  const answer = shown(await api[WRITES[method]](target.path, key, body));
+  return answer.ok && before ? { ...answer, before } : answer;
+}
+
+/** One request of many in the answer: whether it was made, why not, and what it replaced. What the route answered is left out. */
+function brief(one: AppRequest, answer: Awaited<ReturnType<typeof sendOne>>) {
+  const at = { method: one.method, path: one.path };
+  if (!answer.ok) return { ...at, ok: false as const, code: answer.code };
+  return { ...at, ok: true as const, ...("before" in answer ? { before: answer.before } : {}) };
+}
+
 export function changeAppTool(api: VenueApi) {
   return tool({
     description:
-      "Make any change the app can make that no other tool makes: a POST, PUT, PATCH or DELETE route of describeApp, with the body it describes. The person sees the request on a card and applies it. Its Undo is the person asking you to reverse it: `before` in the answer holds the values it replaced. Answers the route's JSON, or the code it refused with.",
+      "Make any change the app can make that no other tool makes: one or many POST, PUT, PATCH or DELETE routes of describeApp, each with the body it describes. Send every request of one wish together, however many: the person sees them all on one card and applies them once. They are sent in order, and one that is refused does not stop the rest. Its Undo is the person asking you to reverse it: `before` holds the values a request replaced. Answers each route's JSON, or the code it refused with.",
     inputSchema: z.object({
-      method: z.enum(["POST", "PUT", "PATCH", "DELETE"]),
-      path,
-      body: z.record(z.string(), z.unknown()).optional().describe("The request body, as describeApp gives its schema"),
-      summary: z.string().trim().min(1).max(300).describe("What the change does, in one plain sentence for the person, in their language"),
+      requests: z.array(request).min(1).max(MAX_ROWS),
+      summary: z.string().trim().min(1).max(300).describe("What the change does as a whole, in one plain sentence for the person, in their language"),
     }),
-    execute: async (input, { toolCallId }) => {
-      const target = appPath(input.path);
-      if (!target.ok) return refused(target.code);
-      const before = input.method === "POST" || !input.body ? undefined : await replaced(api, target.path, input.body);
-      const answer = shown(await api[WRITES[input.method]](target.path, toolCallId, input.body));
-      return answer.ok && before ? { ...answer, before } : answer;
+    execute: async ({ requests }, { toolCallId }) => {
+      // A path that may not be sent refuses the whole change before anything is written: such a call was never shown to the person.
+      const barred = requests.map((one) => appPath(one.path)).find((target) => !target.ok);
+      if (barred && !barred.ok) return refused(barred.code);
+      const [only] = requests;
+      if (requests.length === 1 && only) return sendOne(api, only, toolCallId);
+      const results = [];
+      // One after the other: each takes its own locks, and a later one may build on an earlier one.
+      for (const [index, one] of requests.entries()) results.push(brief(one, await sendOne(api, one, `${toolCallId}/${index}`)));
+      const done = results.filter((result) => result.ok).length;
+      const [first] = results;
+      return done === 0 && first && !first.ok ? { ...fail(first.code), refused: results.length } : { ok: true as const, done, refused: results.length - done, ...fitted(results) };
     },
   });
 }
