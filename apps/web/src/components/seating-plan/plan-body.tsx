@@ -81,7 +81,7 @@ export function PlanBody({ screen }: { screen: PlanScreen }) {
               />
             </div>
             <div className={cn("min-w-0", oneAtATime(view.pane, "room"))}>
-              <PlanRoom venueId={venueId} moment={moment} tables={state.dayTables} words={words} marks={state.marks} disabled={locked} onMove={move} />
+              <PlanRoom venueId={venueId} moment={moment} words={words} marks={state.marks} disabled={locked} onMove={move} />
             </div>
           </div>
         </div>

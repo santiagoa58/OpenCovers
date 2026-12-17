@@ -60,10 +60,16 @@ export function roomTables(present: PlanRow[], tables: Table[]): Table[] {
     .sort((a, b) => a.zone.localeCompare(b.zone) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
-/** One line per table, free ones included, and the line for parties without one on top. */
-export function timelineLines(present: PlanRow[], tables: Table[], noTable: string): TimelineLineData[] {
-  const known = new Set(tables.map((table) => table.id));
-  const without = present.filter((row) => !row.tables.some((id) => known.has(id)));
+/** Whether a table is in the room when the party arrives. */
+const inRoomAt = (row: PlanRow, id: string, roomAt: (minute: number) => Table[]) => roomAt(minutesOf(row.time)).some((table) => table.id === id);
+
+/**
+ * One line per table that is in the room at some time of the day, free ones included, and the line for parties
+ * without one on top. A party is on the line of each of its tables that is in the room when it arrives; with none
+ * there, it is on the line of those without a table.
+ */
+export function timelineLines(present: PlanRow[], tables: Table[], roomAt: (minute: number) => Table[], noTable: string): TimelineLineData[] {
+  const without = present.filter((row) => !row.tables.some((id) => inRoomAt(row, id, roomAt)));
   return [
     // Always there: a line that came and went with a drag would move the tables under the pointer.
     { id: "", name: noTable, seats: null, rows: without },
@@ -71,7 +77,7 @@ export function timelineLines(present: PlanRow[], tables: Table[], noTable: stri
         id: table.id,
         name: table.name,
         seats: table.seats,
-        rows: present.filter((row) => row.tables.includes(table.id)),
+        rows: present.filter((row) => row.tables.includes(table.id) && inRoomAt(row, table.id, roomAt)),
       })),
   ];
 }
