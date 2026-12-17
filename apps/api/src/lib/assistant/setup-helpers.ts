@@ -47,6 +47,14 @@ export function freePlace(taken: Taken[]): Place {
   }
 }
 
+/** The place `origin`, or the first one to its right that no table of `standing` is on: tables put at one place stand side by side. */
+export function placeBeside(origin: Place, standing: Taken[]): Place {
+  for (let step = 0; ; step++) {
+    const at = { x: origin.x + step * PITCH, y: origin.y };
+    if (isFree(standing, at)) return at;
+  }
+}
+
 /** `count` tables as one block of rows, with the columns as even as they can be, on the first free rows from `from` down. */
 function freeBlock(taken: Taken[], from: number, count: number) {
   const rows = Math.ceil(count / PER_ROW);

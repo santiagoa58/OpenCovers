@@ -1,6 +1,7 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
+import { tables } from "../src/db/schema";
 import { migrateDb } from "../src/db/migrate";
 import { setAssistantModel } from "../src/lib/assistant/model";
 import { layoutProposals } from "../src/lib/assistant/layout-proposals";
@@ -256,6 +257,40 @@ describe("what a proposal would do", () => {
     const opened = await preview(v, "saveLayout", { layout: "Rain", open: ["P1"], join: [{ tables: ["P1", "T1"] }] });
     expect(opened.view.layouts[0].changes).toMatchObject({ closed: ["p2"], joins: [{ tables: ["p1", "t1"], seats: 6 }] });
     expect((await preview(v, "saveLayout", { layout: "groups", separate: ["T1"] })).view.layouts[1].changes.joins).toEqual([]);
+  });
+
+  it("puts added tables where they are asked to stand, side by side, and never on another table", async () => {
+    const v = await layoutVenue();
+    const at = (id: string, posX: number, posY: number) => db.update(tables).set({ posX, posY }).where(eq(tables.id, id));
+    await Promise.all([at("t1", 60, 60), at("t2", 180, 60), at("p1", 300, 60), at("p2", 420, 60)]);
+    const split = await preview(v, "switchLayout", {
+      close: ["P1"],
+      add: [
+        { name: "P1.1", seats: 2, at: "P1" },
+        { name: "P1.2", seats: 2, at: "P1" },
+        { name: "P1.3", seats: 2, at: "P1" },
+      ],
+    });
+    // The closed table's own place first, then to the right, past the table that stands there.
+    expect(split.view.extraTables.map(({ name, posX, posY }) => [name, posX, posY])).toEqual([
+      ["P1.1", 300, 60],
+      ["P1.2", 540, 60],
+      ["P1.3", 660, 60],
+    ]);
+    // Given no place, a table goes to a free one, not on a closed table either.
+    const free = await preview(v, "switchLayout", { close: ["P1"], add: [{ name: "Bar", seats: 2 }] });
+    expect(free.view.extraTables).toMatchObject([{ name: "Bar", posX: 540, posY: 60 }]);
+    expect((await preview(v, "switchLayout", { add: [{ name: "Bar", seats: 2, at: "Nowhere" }] })).code).toBe("table_not_found");
+  });
+
+  it("moves an extra table itself, not as a move of the layout", async () => {
+    const v = await layoutVenue();
+    const made = await preview(v, "switchLayout", { add: [{ name: "Banquet", seats: 8, x: 60, y: 60 }] });
+    const [extra] = made.view.extraTables;
+    await v.save({ layouts: [{ id: "rain", name: "Rain", changes: changes({ extra: [extra.id] }) }], extraTables: [extra] });
+    const moved = await preview(v, "saveLayout", { layout: "Rain", move: [{ table: "Banquet", x: 300, y: 200 }] });
+    expect(moved.view.layouts[0].changes.moved).toEqual([]);
+    expect(moved.view.extraTables).toMatchObject([{ id: extra.id, posX: 300, posY: 200 }]);
   });
 
   it("says what is wrong with a reference or a combination", async () => {

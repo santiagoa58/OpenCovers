@@ -2,20 +2,55 @@ import { NO_CHANGES, tidyChanges, type LayoutChanges } from "../layout-room";
 import { find, inOrder, quoted, without } from "./layout-changes";
 import type { TableChanges } from "./layout-inputs";
 import { refuse, type ExtraTable, type Refusal, type TableRow } from "./layout-types";
-import { freePlace, tableCode } from "./setup-helpers";
+import { freePlace, placeBeside, tableCode } from "./setup-helpers";
 
 type Added = NonNullable<TableChanges["add"]>[number];
 export type WithTables = { ok: true; changes: LayoutChanges; extraTables: ExtraTable[] } | Refusal;
 
+/** Where the tables of the room stand once the change is made, which of them are in use, and where a named one stands. */
+interface Standing {
+  /** Every table there is, closed ones too: a table that is given no place is put where none of them is. */
+  all: Place[];
+  /** The tables a party could sit at, extra ones that are added in this change included. */
+  inUse: Place[];
+  at: (ref: string, added: ExtraTable[]) => { x: number; y: number } | undefined;
+}
+type Place = { posX: number; posY: number };
+
+function standingOf(base: LayoutChanges, asked: TableChanges, tables: TableRow[]): Standing {
+  const moved = new Map(base.moved.map((place) => [place.id, place]));
+  for (const move of asked.move ?? []) {
+    const table = find(tables, move.table);
+    if (table && !table.layoutOnly) moved.set(table.id, { id: table.id, x: move.x, y: move.y, rotation: 0 });
+  }
+  const where = (table: TableRow): Place => ({ posX: moved.get(table.id)?.x ?? table.posX, posY: moved.get(table.id)?.y ?? table.posY });
+  const opened = idsOf(tables, [], asked.open);
+  const shut = [...base.closed, ...idsOf(tables, [], asked.close)].filter((id) => !opened.includes(id));
+  const put = (table: TableRow) => !shut.includes(table.id) && (!table.layoutOnly || base.extra.includes(table.id) || opened.includes(table.id));
+  return {
+    all: tables.map(where),
+    inUse: tables.filter(put).map(where),
+    at: (ref, added) => {
+      const table = find(tables, ref);
+      const found = table ? where(table) : find(added, ref);
+      return found && { x: found.posX, y: found.posY };
+    },
+  };
+}
+
 /** The extra table that `wanted` asks for, which takes the place and the look of a table of the layouts when it has the name of one. */
-function extraTableFor({ name, seats, zone, shape, x, y }: Added, tables: TableRow[], added: ExtraTable[]): ExtraTable | Refusal {
+function extraTableFor({ name, seats, zone, shape, x, y, at }: Added, tables: TableRow[], added: ExtraTable[], standing: Standing): ExtraTable | Refusal {
   if (find(added, name)) return refuse("table_name_taken", `Two extra tables are named ${quoted([name])}. Give each its own name.`);
   const twin = find(tables, name);
   if (twin && !twin.layoutOnly) return refuse("table_name_taken", `The normal floor plan already has a table named ${quoted([name])}. Give the extra table another name.`);
-  const all = [...tables, ...added];
-  const free = freePlace(all);
+  let free = freePlace([...standing.all, ...added]);
+  if (at !== undefined) {
+    const origin = standing.at(at, added);
+    if (!origin) return refuse("table_not_found", `No such table: ${quoted([at])}. Take the tables from listTables, and the extra ones from getLayouts.`);
+    free = placeBeside(origin, [...standing.inUse, ...added]);
+  }
   return {
-    id: twin?.id ?? tableCode(name, all.map((table) => table.id)),
+    id: twin?.id ?? tableCode(name, [...tables, ...added].map((table) => table.id)),
     name: twin?.name ?? name,
     seats,
     zone: zone ?? twin?.zone ?? "",
@@ -26,10 +61,11 @@ function extraTableFor({ name, seats, zone, shape, x, y }: Added, tables: TableR
   };
 }
 
-function newTables(asked: TableChanges, tables: TableRow[]): { ok: true; added: ExtraTable[] } | Refusal {
+function newTables(base: LayoutChanges, asked: TableChanges, tables: TableRow[]): { ok: true; added: ExtraTable[] } | Refusal {
   const added: ExtraTable[] = [];
+  const standing = standingOf(base, asked, tables);
   for (const wanted of asked.add ?? []) {
-    const table = extraTableFor(wanted, tables, added);
+    const table = extraTableFor(wanted, tables, added, standing);
     if ("ok" in table) return table;
     added.push(table);
   }
@@ -101,18 +137,36 @@ function joinsOf({ base, named, rows }: Room, usable: TableRow[]) {
   ];
 }
 
-function movedOf({ base, named, rows }: Room, extra: string[]) {
+/** An extra table stands where it is put: the place is its own, so it is not a move of the layout. */
+const isExtraTable = ({ rows }: Room, id: string) => rows.get(id)?.layoutOnly === true;
+
+function movedOf(room: Room, extra: string[]) {
+  const { base, named, rows } = room;
   const moved = new Map(base.moved.map((place) => [place.id, place]));
-  for (const { id, x, y, rotation } of named.moves) moved.set(id, { id, x, y, rotation: rotation ?? moved.get(id)?.rotation ?? rows.get(id)?.rotation ?? 0 });
+  for (const { id, x, y, rotation } of named.moves.filter((move) => !isExtraTable(room, move.id))) moved.set(id, { id, x, y, rotation: rotation ?? moved.get(id)?.rotation ?? rows.get(id)?.rotation ?? 0 });
   return [...moved.values()].filter((place) => {
     const table = rows.get(place.id);
     return table && (!table.layoutOnly || extra.includes(table.id)) && (place.x !== table.posX || place.y !== table.posY || place.rotation !== table.rotation);
   });
 }
 
+/** The extra tables that are new, and those that the room has out that are now put somewhere else or turned. */
+function extraTablesOf(room: Room, extra: string[], tables: TableRow[]): ExtraTable[] {
+  const { added, named, rows } = room;
+  const own = ({ layoutOnly: _extra, ...table }: TableRow): ExtraTable => table;
+  const placed = named.moves.flatMap(({ id, x, y, rotation }) => {
+    const row = rows.get(id);
+    if (!row?.layoutOnly || !extra.includes(id)) return [];
+    const now = { ...own(row), posX: x, posY: y, rotation: rotation ?? row.rotation };
+    const before = tables.find((table) => table.id === id);
+    return before && before.posX === now.posX && before.posY === now.posY && before.rotation === now.rotation && !added.some((table) => table.id === id) ? [] : [now];
+  });
+  return [...added.filter((table) => !placed.some((other) => other.id === table.id)), ...placed];
+}
+
 /** `base` with what the person asked to change, and the extra tables that are new or different with it. */
 export function withTables(base: LayoutChanges, asked: TableChanges, tables: TableRow[]): WithTables {
-  const created = newTables(asked, tables);
+  const created = newTables(base, asked, tables);
   if (!created.ok) return created;
   const { added } = created;
   const all: TableRow[] = [...tables.filter((table) => !added.some((row) => row.id === table.id)), ...added.map((table) => ({ ...table, layoutOnly: true }))];
@@ -130,5 +184,5 @@ export function withTables(base: LayoutChanges, asked: TableChanges, tables: Tab
   if (shut.length) {
     return refuse("invalid_request", `Closed, so not to be joined: ${quoted(shut.map((id) => rows.get(id)?.name ?? id))}. Open them in the same change, or join other tables.`);
   }
-  return { ok: true, extraTables: added, changes: inOrder({ closed, extra, joins: joinsOf(room, usable), moved: movedOf(room, extra) }) };
+  return { ok: true, extraTables: extraTablesOf(room, extra, tables), changes: inOrder({ closed, extra, joins: joinsOf(room, usable), moved: movedOf(room, extra) }) };
 }
