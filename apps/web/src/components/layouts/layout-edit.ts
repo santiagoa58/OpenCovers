@@ -1,13 +1,16 @@
 import type { Translate } from "@/i18n";
-import type { FloorLayout, LayoutChanges, Layouts } from "@/lib/api";
+import type { FloorLayout, LayoutChanges, LayoutChoice, Layouts } from "@/lib/api";
 import { shortDate } from "@/lib/layout-words";
 import { NO_CHANGES } from "@/lib/layouts";
 import type { LayoutDraft } from "./layout-draft";
 
-/** What is edited: a layout (`null` for a new one, which can start `from` changes), or changes just for a time. */
+/**
+ * What is edited: a layout (`null` for a new one, which can start `from` changes), or changes just for a time. `choice`
+ * is the one those changes are on with already, when they are edited again.
+ */
 export type LayoutEdit =
   | { kind: "layout"; layout: FloorLayout | null; from?: LayoutChanges }
-  | { kind: "time"; layoutId: string | null; changes: LayoutChanges; date: string | null };
+  | { kind: "time"; layoutId: string | null; changes: LayoutChanges; date: string | null; choice?: LayoutChoice };
 
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

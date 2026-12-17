@@ -11,8 +11,23 @@ import { layoutName, plannedText } from "@/lib/layout-words";
 import { newlyWithoutTable } from "@/lib/layouts";
 import { NeedTableList } from "./need-table";
 
-/** Who a change would leave without a table, asked before it is made. `body` is the change, and `ask` sends it as a trial. */
-export function LayoutPreview({ venueId, view, body, ask }: { venueId: string; view: Layouts; body: unknown; ask: () => Promise<Layouts> }) {
+/**
+ * Who a change would leave without a table, asked before it is made. `body` is the change, and `ask` sends it as a
+ * trial. `edited` is the choice the change is an edit of: it is not said to take its own place.
+ */
+export function LayoutPreview({
+  venueId,
+  view,
+  body,
+  ask,
+  edited,
+}: {
+  venueId: string;
+  view: Layouts;
+  body: unknown;
+  ask: () => Promise<Layouts>;
+  edited?: string;
+}) {
   const t = useT();
   // Asked once for each change: the key keeps it out of what is refreshed when the layouts change, which they do when
   // this one is made.
@@ -42,7 +57,7 @@ export function LayoutPreview({ venueId, view, body, ask }: { venueId: string; v
   const { choices } = preview.data;
   const days = newlyWithoutTable(view, preview.data);
   const replaced = view.choices
-    .filter((choice) => Date.parse(choice.startsAt) > Date.now() && !choices.some((other) => other.id === choice.id))
+    .filter((choice) => choice.id !== edited && Date.parse(choice.startsAt) > Date.now() && !choices.some((other) => other.id === choice.id))
     .map((choice) => t("layouts.schedule.entry", { name: layoutName(view, choice.layoutId, Boolean(choice.changes)), when: plannedText(choice) }));
   return (
     <>

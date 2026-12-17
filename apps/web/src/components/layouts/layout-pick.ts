@@ -1,6 +1,6 @@
-import type { LayoutChanges, Layouts, LayoutWhen, Table } from "@/lib/api";
+import type { LayoutChanges, LayoutChoice, Layouts, LayoutWhen, Table } from "@/lib/api";
 import type { Translate } from "@/i18n";
-import { todayIso } from "@/lib/date";
+import { todayIso, venueMoment } from "@/lib/date";
 import { layoutName, onNowText, plannedText, shortDate } from "@/lib/layout-words";
 
 /** What to put on: a layout, the normal plan (null), or changes made just for that time. */
@@ -11,6 +11,22 @@ export interface LayoutPick {
 }
 
 export type Length = "today" | "until" | "open" | "allDay" | "hours";
+
+/**
+ * For how long a pick is on to begin with: the whole day that is planned, or the rest of today. Changes that are on
+ * already and are edited again keep the time they have: the hours of their day, or until the time they end.
+ */
+export function startLength(date: string | null, edited: LayoutChoice | null): { length: Length; hours?: { start: string; end: string }; until?: string } {
+  if (date) {
+    if (!edited?.endsAt || edited.allDay) return { length: "allDay" };
+    return { length: "hours", hours: { start: venueMoment(edited.startsAt).time, end: venueMoment(edited.endsAt).time } };
+  }
+  if (!edited) return { length: "today" };
+  if (!edited.endsAt) return { length: "open" };
+  const until = venueMoment(edited.endsAt).time;
+  // Midnight is where "Rest of today" ends.
+  return until === "00:00" ? { length: "today" } : { length: "until", until };
+}
 
 /** What a change of the layout in use says once it is done: what is on now, or what is planned, and what comes after it. */
 export function saidAfter(view: Layouts, date: string | null, pick: LayoutPick, t: Translate): string {
