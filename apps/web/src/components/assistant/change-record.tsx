@@ -23,6 +23,7 @@ export function ChangeRecord({
   title,
   who,
   note,
+  more,
   action,
   alert = false,
   struck = false,
@@ -37,6 +38,8 @@ export function ChangeRecord({
   title: string;
   who?: string;
   note?: string;
+  /** A way on from the change (to the screen that shows it), under what it says. */
+  more?: ReactNode;
   action?: ReactNode;
   alert?: boolean;
   struck?: boolean;
@@ -68,6 +71,7 @@ export function ChangeRecord({
             {note}
           </p>
         )}
+        {more}
       </div>
       {action && <div className="shrink-0">{action}</div>}
       {children}

@@ -8,9 +8,9 @@ import { ChangeRecord } from "./change-record";
 import { afterwardsOf, refusalOf, summaryOf, whoOf } from "./change-words";
 import { canUndo, changePhase, changeTitle, isLayout, text, type ToolCall } from "./changes";
 import { layoutOutcome, type LayoutOutcome } from "./layout-changes";
-import { ShowFloor } from "./show-floor";
 import { FindTables } from "./layout-details";
 import { useAssistantSession } from "./session";
+import { ShowFloor } from "./show-floor";
 import { useSetupChange } from "./use-setup-change";
 import { useUndo } from "./use-undo";
 
@@ -127,12 +127,8 @@ function Applied({ call, who, undone }: { call: ToolCall; who: string | undefine
         who={who}
         note={undoError ?? afterwardsOf(call, t)}
         alert={Boolean(undoError)}
-        action={
-          <div className="flex flex-col items-stretch gap-1">
-            {wayBack(call, Boolean(undoable), undoing, () => void undo())}
-            {layout && <ShowFloor outcome={layout} />}
-          </div>
-        }
+        more={layout && <ShowFloor outcome={layout} />}
+        action={wayBack(call, Boolean(undoable), undoing, () => void undo())}
       />
       {latest.needTable.length > 0 && <FindTables days={latest.needTable} />}
     </div>

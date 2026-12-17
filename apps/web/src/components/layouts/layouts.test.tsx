@@ -267,11 +267,12 @@ describe("the layouts in Settings", () => {
     const planned = { id: "c1", layoutId: null, changes: { ...NO_CHANGES, closed: ["t1"] }, startsAt: "2030-06-01T08:00:00.000Z", endsAt: null, by: "Ana", date: "2030-06-01", allDay: true };
     const withPlan = { ...VIEW, choices: [planned] };
 
-    it("lists it, with its name and day, and takes it back", async () => {
+    it("lists it, with its name, its day and what it changes, and takes it back", async () => {
       const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, { view: withPlan, routes: { "DELETE /v1/venues/v1/layouts/choices/c1": { body: VIEW } } });
       expect(await screen.findByText("Coming up")).toBeInTheDocument();
       expect(screen.getByText("Normal with table changes")).toBeInTheDocument();
       expect(screen.getByText("Sat, Jun 1, 2030")).toBeInTheDocument();
+      expect(screen.getByText("1 table closed")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Remove Normal with table changes, Sat, Jun 1, 2030" }));
       await waitFor(() => expect(real(api)[0].body).toEqual({ expectedVersion: 3 }));
       expect(await screen.findByText("Normal with table changes won't be used on Sat, Jun 1, 2030.")).toBeInTheDocument();

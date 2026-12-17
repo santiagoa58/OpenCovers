@@ -14,9 +14,9 @@ import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import type { FloorLayout, Layouts, LayoutSchedule, Table } from "@/lib/api";
 import { changesText, layoutName, scheduleText } from "@/lib/layout-words";
+import { plannedChoices } from "@/lib/layouts";
 import { LayoutEditor } from "./layout-editor";
 import { NeedTableNotice } from "./need-table";
-import { plannedChoices } from "@/lib/layouts";
 import { PlannedLayouts } from "./planned-layouts";
 import { ScheduleForm } from "./schedule-form";
 import { comesOn, useLayoutList, type LayoutListState } from "./use-layout-list";
@@ -126,7 +126,7 @@ function LayoutListBody({ venueId, view, readOnly, list }: { venueId: string; vi
       )}
       {plannedChoices(view).length > 0 && (
         <Group title={t("layouts.sheet.planned")}>
-          <PlannedLayouts view={view} readOnly={readOnly} pending={list.pending} onDrop={(choice) => void list.drop(view, choice)} />
+          <PlannedLayouts view={view} tables={named} readOnly={readOnly} pending={list.pending} onDrop={(choice) => void list.drop(view, choice)} />
         </Group>
       )}
       {list.edit && <LayoutEditor venueId={venueId} view={view} edit={list.edit} onClose={() => list.setEdit(null)} />}

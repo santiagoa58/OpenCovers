@@ -191,7 +191,6 @@ export function layoutRefusal({ code, details }: { code?: unknown; details?: unk
   return t(applied ? "assistant.card.failed" : "assistant.layout.notPossible");
 }
 
-
 /**
  * Where on the floor screen a change can be seen: the day, and the time when it covers only part of that day. Both null
  * is the floor now. Null when the change leaves nothing on the floor to look at (a layout saved, a plan taken back).

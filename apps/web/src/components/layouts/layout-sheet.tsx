@@ -9,9 +9,9 @@ import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import type { Layouts } from "@/lib/api";
 import { changesText, shortDate } from "@/lib/layout-words";
+import { plannedChoices } from "@/lib/layouts";
 import { LayoutEditor } from "./layout-editor";
 import type { LayoutPick } from "./layout-pick";
-import { plannedChoices } from "@/lib/layouts";
 import { PlannedLayouts } from "./planned-layouts";
 import { UseLayout } from "./use-layout";
 import { useLayoutSheet, type LayoutSheetState } from "./use-layout-sheet";
@@ -96,13 +96,14 @@ function LayoutMakers({ view, date, sheet, onClose }: Omit<SheetProps, "venueId"
 }
 
 /** The layouts that are planned for later, each with a way to take it back. */
-function PlannedSection({ view, sheet }: Pick<SheetProps, "view" | "sheet">) {
+function PlannedSection({ venueId, view, sheet }: Pick<SheetProps, "venueId" | "view" | "sheet">) {
   const t = useT();
+  const tables = useTables(venueId).data?.tables ?? [];
   if (plannedChoices(view).length === 0) return null;
   return (
-    <section className="border-t pt-4">
+    <section className="space-y-2 border-t pt-4">
       <h3 className="text-sm font-semibold">{t("layouts.sheet.planned")}</h3>
-      <PlannedLayouts view={view} readOnly={false} pending={sheet.pending} onDrop={(choice) => void sheet.drop(choice)} />
+      <PlannedLayouts view={view} tables={[...tables, ...view.extraTables]} readOnly={false} pending={sheet.pending} onDrop={(choice) => void sheet.drop(choice)} />
     </section>
   );
 }
@@ -119,7 +120,7 @@ function ChooseLayout({ venueId, view, date, sheet, onClose }: SheetProps & { on
       {sheet.failure && <InlineAlert reveal={sheet.failure}>{sheet.failure}</InlineAlert>}
       <LayoutChoices venueId={venueId} view={view} date={date} sheet={sheet} />
       <LayoutMakers view={view} date={date} sheet={sheet} onClose={onClose} />
-      <PlannedSection view={view} sheet={sheet} />
+      <PlannedSection venueId={venueId} view={view} sheet={sheet} />
     </>
   );
 }
