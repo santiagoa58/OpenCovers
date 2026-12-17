@@ -1,16 +1,30 @@
-import { useId } from "react";
+import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useT, type MessageKey } from "@/i18n";
 import type { AssistantCatalogModel } from "@/lib/assistant-api";
 
-// A word on what each offered model is for, beside its name in the list. A model the app has no line for is shown by its name alone.
+// One line on what each offered model is for, under its name in the list. A model the app has no line for is shown by its name alone.
 const HINTS: Record<string, MessageKey> = {
   "openai/gpt-6.1-terra": "assistant.model.hint.balanced",
   "openai/gpt-6-luna": "assistant.model.hint.quick",
   "openai/gpt-6.2-sol": "assistant.model.hint.thorough",
 };
+
+/** A model of the list: its name, and under it what it is for. */
+function ModelItem({ entry, disabled }: { entry: AssistantCatalogModel; disabled: boolean }) {
+  const t = useT();
+  const hint = HINTS[entry.id];
+  return (
+    <DropdownMenuRadioItem value={entry.id} disabled={disabled} className="items-start py-2">
+      <span className="min-w-0">
+        <span className="block font-medium">{entry.name}</span>
+        {hint && <span className="block text-xs text-muted-foreground">{t(hint)}</span>}
+      </span>
+    </DropdownMenuRadioItem>
+  );
+}
 
 export function AssistantModelPicker({ models, model, disabled, failed, needsDocuments, onChange, onRetry, className }: {
   models: AssistantCatalogModel[];
@@ -24,25 +38,29 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsDoc
   className?: string;
 }) {
   const t = useT();
-  const id = useId();
   if (failed) return (
     <div role="status" className={cn("flex min-w-0 items-center gap-1 text-xs text-muted-foreground", className)}>
       <span className="min-w-0 truncate">{t("assistant.model.failed")}</span>
       <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={onRetry}>{t("common.tryAgain")}</Button>
     </div>
   );
-  // In the message box, where a chat keeps it: a quiet pill that names the model, and the system's own list on a tap.
+  const shown = model?.name ?? t(models.length ? "assistant.model.documentNeeded" : "assistant.model.none");
+  // In the message box, where a chat keeps it: a quiet button that names the model, and a menu that says what each is for.
   return (
-    <div className={cn("flex h-9 max-w-full min-w-0 items-center rounded-full text-muted-foreground transition-colors hover:bg-accent has-[select:focus-visible]:ring-[3px] has-[select:focus-visible]:ring-ring/50 has-[select:disabled]:opacity-50", className)}>
-      <label htmlFor={id} className="sr-only">{t("assistant.model.label")}</label>
-      <NativeSelect id={id} size="sm" variant="bare" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
-        {!model && <option value="">{t(models.length ? "assistant.model.documentNeeded" : "assistant.model.none")}</option>}
-        {models.map((entry) => {
-          // The one in use shows by its name alone, so the pill stays short; the word helps when choosing another.
-          const hint = entry.id === model?.id ? undefined : HINTS[entry.id];
-          return <option key={entry.id} value={entry.id} disabled={needsDocuments && !entry.documents}>{hint ? `${entry.name} · ${t(hint)}` : entry.name}</option>;
-        })}
-      </NativeSelect>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" disabled={disabled || models.length === 0}
+          className={cn("h-9 max-w-full min-w-0 gap-1 rounded-full px-3 font-normal text-muted-foreground", className)}>
+          <span className="sr-only">{t("assistant.model.label")}: </span>
+          <span className="min-w-0 truncate">{shown}</span>
+          <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="w-64">
+        <DropdownMenuRadioGroup value={model?.id ?? ""} onValueChange={onChange}>
+          {models.map((entry) => <ModelItem key={entry.id} entry={entry} disabled={needsDocuments && !entry.documents} />)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
