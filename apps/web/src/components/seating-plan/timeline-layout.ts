@@ -2,6 +2,7 @@ import type { Table } from "@/lib/api";
 import { minutesOf, type PlanRow } from "@/lib/seating-draft";
 import type { PlanMark } from "./plan-problems";
 
+/** The narrowest a minute is drawn: a shorter party would no longer show its name. A wider screen spreads the day out. */
 export const PX_PER_MINUTE = 1.5;
 export const LANE = 44;
 
@@ -43,21 +44,30 @@ export function timelineRange(present: PlanRow[]) {
   const first = present.length ? Math.floor(Math.min(...present.map((row) => minutesOf(row.time))) / 60) * 60 : 0;
   const last = Math.max(first + 240, Math.ceil(Math.max(...present.map((row) => minutesOf(row.time) + row.stay)) / 60) * 60);
   const hours = Array.from({ length: (last - first) / 60 }, (_, i) => first + i * 60);
-  return { first, hours, width: (last - first) * PX_PER_MINUTE };
+  return { first, last, hours, width: (last - first) * PX_PER_MINUTE };
 }
 
-/** One line per table, and the line for parties without one on top. */
+/** Where a minute is along the line, as a share of it from 0 to 1. */
+export const shareOf = (minute: number, first: number, last: number) => (minute - first) / (last - first);
+
+/**
+ * The tables of the room, in the order the plan lists them: by area, then by name. An extra table is in the room
+ * only with some floor layouts, so it is listed while a party is at it.
+ */
+export function roomTables(present: PlanRow[], tables: Table[]): Table[] {
+  return tables
+    .filter((table) => !table.layoutOnly || present.some((row) => row.tables.includes(table.id)))
+    .sort((a, b) => a.zone.localeCompare(b.zone) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** One line per table, free ones included, and the line for parties without one on top. */
 export function timelineLines(present: PlanRow[], tables: Table[], noTable: string): TimelineLineData[] {
   const known = new Set(tables.map((table) => table.id));
   const without = present.filter((row) => !row.tables.some((id) => known.has(id)));
   return [
     // Always there: a line that came and went with a drag would move the tables under the pointer.
     { id: "", name: noTable, seats: null, rows: without },
-    // An extra table is in the room only with some floor layouts, so its line is here while a party is at it.
-    ...tables
-      .filter((table) => !table.layoutOnly || present.some((row) => row.tables.includes(table.id)))
-      .sort((a, b) => a.zone.localeCompare(b.zone) || a.name.localeCompare(b.name, undefined, { numeric: true }))
-      .map((table) => ({
+    ...roomTables(present, tables).map((table) => ({
         id: table.id,
         name: table.name,
         seats: table.seats,

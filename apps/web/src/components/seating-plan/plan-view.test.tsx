@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanCheck, PlanProblem } from "@/lib/api";
@@ -348,7 +348,7 @@ describe("SeatingPlanView", () => {
     await user.selectOptions(form.getByLabelText("Arrival time"), "19:00");
     await user.click(form.getByRole("button", { name: "Add to plan" }));
     expect(status()).toHaveTextContent("1 change");
-    expect(screen.getByText("Sato", { selector: "li *" })).toBeInTheDocument();
+    expect(screen.getByText("Sato", { selector: "[id^=plan-party-] *" })).toBeInTheDocument();
     expect(api.writes().every((call) => call.path.endsWith("/check"))).toBe(true);
   });
 
@@ -473,6 +473,63 @@ describe("SeatingPlanView", () => {
       expect(status()).toHaveTextContent("1 party needs a new table");
       act(() => move("lee", ["T1", "T2"]));
       await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled());
+    });
+  });
+
+  describe("Schedule and room", () => {
+    const slider = () => screen.getByRole("slider", { name: "Time" });
+    const tableNode = (id: string) => document.querySelector(`[data-node="table:${id}"]`) as HTMLElement;
+    const block = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
+    const scheduleLine = (id: string) => document.querySelector(`[data-plan-table="${id}"]`) as HTMLElement;
+
+    it("opens at the busiest time, and the room follows the time", async () => {
+      setup();
+      await screen.findByTestId("plan-status");
+      // Lee is at T1 from 19:00 to 21:00 and Ruiz at T2 from 19:30 to 21:30: both are there at 19:30.
+      expect(slider()).toHaveValue(String(19 * 60 + 30));
+      expect(screen.getByRole("button", { name: /^T1: Lee, 4 guests/ })).toBeInTheDocument();
+      fireEvent.change(slider(), { target: { value: String(21 * 60) } });
+      expect(screen.queryByRole("button", { name: /^T1: Lee/ })).not.toBeInTheDocument();
+      expect(tableNode("T1")).toHaveTextContent("T1");
+      expect(screen.getByRole("button", { name: /^T2: Ruiz, 2 guests/ })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Guests over the day" })).toHaveTextContent("2 guests at tables · 2 of 3 tables free");
+    });
+
+    it("picks a party out in both views, brings the time to its arrival, and opens it on a second tap", async () => {
+      const { user } = setup();
+      await screen.findByTestId("plan-status");
+      fireEvent.change(slider(), { target: { value: String(21 * 60 + 15) } });
+      await user.click(block("Lee"));
+      expect(block("Lee")).toHaveAttribute("aria-pressed", "true");
+      expect(slider()).toHaveValue(String(19 * 60));
+      expect(tableNode("T1")).toHaveAttribute("data-highlighted");
+      expect(tableNode("T2")).not.toHaveAttribute("data-highlighted");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await user.click(block("Lee"));
+      expect(within(await screen.findByRole("dialog")).getByRole("heading", { name: "Lee" })).toBeInTheDocument();
+    });
+
+    it("points a tapped table out in the schedule and picks out its party, which a second tap opens", async () => {
+      const { user } = setup();
+      await screen.findByTestId("plan-status");
+      await user.click(screen.getByRole("button", { name: /^T2: Ruiz/ }));
+      expect(scheduleLine("T2")).toHaveAttribute("data-pointed");
+      expect(block("Ruiz")).toHaveAttribute("aria-pressed", "true");
+      await user.click(tableNode("T3"));
+      expect(scheduleLine("T3")).toHaveAttribute("data-pointed");
+      expect(scheduleLine("T2")).not.toHaveAttribute("data-pointed");
+      expect(block("Ruiz")).toHaveAttribute("aria-pressed", "false");
+      await user.click(screen.getByRole("button", { name: /^T2: Ruiz/ }));
+      tableNode("T2").focus();
+      await user.keyboard("{Enter}");
+      expect(within(await screen.findByRole("dialog")).getByRole("heading", { name: "Ruiz" })).toBeInTheDocument();
+    });
+
+    it("lists a party without a table beside the room", async () => {
+      setup({ day: () => [party("lee", "Lee", "19:00", 4, ["T1"]), party("ruiz", "Ruiz", "19:30", 2, [])] });
+      await screen.findByTestId("plan-status");
+      const waiting = screen.getByRole("heading", { name: "Waiting for a table" }).closest("section") as HTMLElement;
+      expect(within(waiting).getByRole("button", { name: /Ruiz/ })).toBeInTheDocument();
     });
   });
 });

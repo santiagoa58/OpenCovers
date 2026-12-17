@@ -106,10 +106,10 @@ function ServiceFilter({ screen }: { screen: PlanScreen }) {
 }
 
 /** The parties of the day under their service. */
-export function PartyGroups({ screen }: { screen: PlanScreen }) {
-  const { groups, shown, view } = screen;
+export function PartyGroups({ screen, className }: { screen: PlanScreen; className?: string }) {
+  const { groups, shown } = screen;
   return (
-    <div className={cn("min-w-0 space-y-3", view.pane !== "parties" && "@max-5xl:hidden")}>
+    <div className={cn("min-w-0 space-y-3", className)}>
       {groups.length > 1 && <ServiceFilter screen={screen} />}
       {shown.map((group) => (
         <ServiceSection key={group.name || "other"} screen={screen} group={group} />

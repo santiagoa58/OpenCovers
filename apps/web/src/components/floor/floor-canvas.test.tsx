@@ -336,3 +336,21 @@ describe("the plan of the editor", () => {
     expect(onTableUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe("onTap", () => {
+  it("takes a tap or Enter on a free or a taken table in place of seating", async () => {
+    const user = userEvent.setup();
+    const onTap = vi.fn();
+    const onSeat = vi.fn();
+    const tables = [
+      { id: "free", name: "F1", seats: 2, posX: 0, posY: 0, occupied: false },
+      { id: "taken", name: "T2", seats: 4, posX: 120, posY: 0, occupied: true, state: "seated" as const, guestName: "Lee", partySize: 3, until: "21:00" },
+    ];
+    renderWithApp(<FloorCanvas tables={tables} mode="view" onTap={onTap} onSeat={onSeat} />);
+    await user.click(screen.getByRole("button", { name: /F1/ }));
+    screen.getByRole("button", { name: /^T2: Lee/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(onTap.mock.calls).toEqual([["free"], ["taken"]]);
+    expect(onSeat).not.toHaveBeenCalled();
+  });
+});
