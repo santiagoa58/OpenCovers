@@ -14,13 +14,20 @@ export function PlanningConflictsBanner({ venueId, date }: { venueId: string; da
   const { conflicts, turnovers, exceptions, capacityConflict } = analysis;
   if (!conflicts.length && !turnovers.length && !exceptions.length && !capacityConflict) return null;
   const actualConflicts = conflicts.length > 0 || capacityConflict;
+  // Two parties at one table cannot be. More parties than tables means some wait for a table: work to do, in amber.
+  let tone: "error" | "warning" | "info" = "info";
   let summary = t("floor.planning.savedIssues");
-  if (conflicts.length > 0) summary = t("floor.planning.conflicts", { count: conflicts.length });
-  else if (capacityConflict) summary = t("floor.planning.capacityHeading");
+  if (conflicts.length > 0) {
+    tone = "error";
+    summary = t("floor.planning.conflicts", { count: conflicts.length });
+  } else if (capacityConflict) {
+    tone = "warning";
+    summary = t("floor.planning.capacityHeading");
+  }
 
   return (
     // It is on the page from the start and answers nothing the host just did, so it is not read out over them.
-    <InlineAlert quiet tone={actualConflicts ? "error" : "info"} data-testid="floor-planning-conflicts">
+    <InlineAlert quiet tone={tone} data-testid="floor-planning-conflicts">
       <details className="font-normal">
         <summary className="cursor-pointer list-none font-medium [&::-webkit-details-marker]:hidden">{summary}</summary>
         {actualConflicts && <ActualConflicts analysis={analysis} />}
@@ -39,7 +46,7 @@ function ActualConflicts({ analysis }: { analysis: PlanningAnalysis }) {
     <>
       {conflicts.length > 0 && <p className="mt-2 text-sm text-muted-foreground">{t("floor.planning.details")}</p>}
       {capacityConflict && (
-        <p className="mt-2 text-sm font-medium text-destructive" data-testid="floor-peak-parties-warning">
+        <p className="mt-2 text-sm font-medium text-warning" data-testid="floor-peak-parties-warning">
           {t("floor.planning.insufficientTables", { parties: peakParties, tables: tableCount })}
         </p>
       )}

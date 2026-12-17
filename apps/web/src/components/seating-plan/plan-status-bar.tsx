@@ -15,7 +15,10 @@ function StatusDetail({ screen }: { screen: PlanScreen }) {
   if (toSettle) return <span className="block text-destructive">{t("seating.toSettle", { count: left })}</span>;
   // Saved all the same: they keep their reservation and wait for a table, in the agenda and on the floor too.
   const without = withoutTable > 0;
-  if (without) return <span className="block text-warning">{t("seating.savedWithout", { count: withoutTable })}</span>;
+  if (without) {
+    const text = state.changed.length ? t("seating.savedWithout", { count: withoutTable }) : t("seating.stillWithout", { count: withoutTable });
+    return <span className="block text-warning">{text}</span>;
+  }
   const needsTable = state.needTable > 0;
   if (needsTable) return <span className="block text-warning">{t("layouts.need", { count: state.needTable })}</span>;
   return state.changed.length > 0 ? <span className="block text-success">{t("seating.fits")}</span> : null;
@@ -40,12 +43,17 @@ function History({ screen }: { screen: PlanScreen }) {
   const t = useT();
   const { key, entry } = screen.state;
   const { undo, redo } = useSeatingStore.getState();
+  // What was said about the plan was about the plan before the step: it goes with it.
+  const step = (go: (key: string) => void) => () => {
+    go(key);
+    screen.suggesting.clear();
+  };
   return (
     <div className="ml-auto flex items-center gap-1">
-      <Button variant="ghost" size="icon" aria-label={t("seating.undo")} disabled={screen.locked || entry.past.length === 0} onClick={() => undo(key)}>
+      <Button variant="ghost" size="icon" aria-label={t("seating.undo")} disabled={screen.locked || entry.past.length === 0} onClick={step(undo)}>
         <Undo2Icon />
       </Button>
-      <Button variant="ghost" size="icon" aria-label={t("seating.redo")} disabled={screen.locked || entry.future.length === 0} onClick={() => redo(key)}>
+      <Button variant="ghost" size="icon" aria-label={t("seating.redo")} disabled={screen.locked || entry.future.length === 0} onClick={step(redo)}>
         <Redo2Icon />
       </Button>
     </div>

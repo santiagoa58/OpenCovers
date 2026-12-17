@@ -16,6 +16,7 @@ import { ReviewDialog } from "./review-dialog";
 import { applySuggestion } from "./read-suggestion";
 import { SuggestionDialog } from "./suggestion-dialog";
 import type { PlanScreen } from "./use-plan-screen";
+import type { Suggesting } from "./use-suggesting";
 
 /** Everything the plan can change about the party that was opened. */
 function PartySheetOf({ screen }: { screen: PlanScreen }) {
@@ -41,8 +42,8 @@ function PartySheetOf({ screen }: { screen: PlanScreen }) {
         edits.change((plan) => separateParty(plan, openRow.ref));
         view.setOpenRef(null);
       }}
-      onPair={(other, kind) => openRow && edits.rules((plan) => pairParties(plan, openRow.ref, other, kind))}
-      onUnpair={(other) => openRow && edits.rules((plan) => unpairParties(plan, openRow.ref, other))}
+      onPair={(other, kind) => openRow && edits.changeAndSeat((plan) => pairParties(plan, openRow.ref, other, kind))}
+      onUnpair={(other) => openRow && edits.changeAndSeat((plan) => unpairParties(plan, openRow.ref, other))}
       onReset={() => openRow && edits.change((plan) => resetParty(plan, openRow.ref))}
       onClose={() => view.setOpenRef(null)}
     />
@@ -63,8 +64,7 @@ function useLists(screen: PlanScreen) {
   };
   // A host gives each party a table of its own: that much is done at once, and said in one line.
   const addList = (parties: NewParty[]) => {
-    screen.edits.change((plan) => addParties(plan, parties));
-    screen.suggesting.suggestNext();
+    screen.edits.changeAndSeat((plan) => addParties(plan, parties));
     closeList();
   };
   return { setNextList, listsChecked, closeList, addList };
@@ -124,16 +124,22 @@ function AddDialogs({ screen }: { screen: PlanScreen }) {
   );
 }
 
-/** A suggestion the app asked for by itself goes in the plan at once, as one step Undo takes back. */
+/**
+ * Told in the plan, not in a dialog: a suggestion the app asked for by itself, and one that moves nobody while parties
+ * are still without a table, whose next step is one of the ways out the plan offers beside it.
+ */
+const toldInPlan = ({ auto, read }: NonNullable<Suggesting["suggestion"]>) => auto || (read.moves.length === 0 && read.without.length > 0);
+
+/** A suggestion told in the plan goes in it at once, as one step Undo takes back. */
 function useAutoSuggestion(screen: PlanScreen) {
   const { state, edits, suggesting } = screen;
   const { suggestion } = suggesting;
   useEffect(() => {
-    if (!suggestion?.auto) return;
+    if (!suggestion || !toldInPlan(suggestion)) return;
     suggesting.dismiss();
     if (suggestion.plan !== state.entry.plan) return suggesting.markOutdated();
-    if (suggestion.read.edits.length || suggestion.read.joins.length) edits.change((plan) => applySuggestion(plan, state.rows, suggestion.read));
-    suggesting.setDone(suggestion.read);
+    if (suggestion.read.edits.length || suggestion.read.joins.length) edits.change((plan) => applySuggestion(plan, state.rows, suggestion.read), suggestion.step);
+    suggesting.setDone({ ...suggestion.read, visits: suggestion.visits });
   });
 }
 
@@ -146,7 +152,7 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
   useAutoSuggestion(screen);
   return (
     <>
-      {suggestion && !suggestion.auto && (
+      {suggestion && !toldInPlan(suggestion) && (
         <SuggestionDialog
           suggestion={suggestion.read}
           words={words}

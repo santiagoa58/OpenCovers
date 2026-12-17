@@ -391,6 +391,8 @@ describe("AgendaView overview", () => {
     expect(count("All")).toHaveTextContent("2");
     expect(count("Arriving")).toHaveTextContent("2");
     expect(count("Needs table")).toHaveTextContent("1");
+    // A party without a table is work to do, told in amber like its row; red is kept for clashes.
+    expect(screen.getByRole("button", { name: /^Needs table/ })).toHaveAttribute("data-tone", "warning");
     expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 reservations · 6 guests");
   });
 

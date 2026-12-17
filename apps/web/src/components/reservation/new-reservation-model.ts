@@ -97,7 +97,7 @@ export function missingRefusal(check: BookingCheck): Refusal | null {
 /** A booking the engine turned down: the refusal to show, and whether the tables should be asked about again. */
 export function submitFailure(
   err: unknown,
-  context: { choosing: boolean; duration: number; time: string; partySize: number; tables: Table[] },
+  context: { choosing: boolean; duration: number; time: string; partySize: number; tables: Table[]; noTableFits: boolean },
 ): { refusal: Refusal; refetch: boolean } {
   const isConflict = isApiError(err, "slot_taken") || isApiError(err, "no_suitable_table");
   if (!isConflict) {
@@ -121,7 +121,8 @@ export function submitFailure(
   return {
     refusal: {
       title: t("reservation.refused.noneFree", { time: context.time }),
-      reason: t("reservation.auto.noneLeft", { guests, time: context.time }),
+      // When the form said so before booking, the title and the ways out are enough.
+      reason: context.noTableFits ? "" : t("reservation.auto.noneLeft", { guests, time: context.time }),
       fixes: ["time", "pickTables"],
     },
     refetch: true,

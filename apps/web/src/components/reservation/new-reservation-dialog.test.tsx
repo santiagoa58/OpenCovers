@@ -415,6 +415,25 @@ describe("NewReservationDialog", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
+  it("does not promise a table when only joined tables would seat the party: a booking gets one table", async () => {
+    setup({}, TABLES, 6);
+    expect(await screen.findByTestId("reservation-auto-table")).toHaveTextContent("No free table seats 6 guests at 20:30.");
+  });
+
+  it("does not say again what the form already said when no table was free before booking", async () => {
+    const { user } = setup({
+      "GET /v1/venues/v1/tables/availability": { body: { tables: TABLES.map((t) => ({ id: t.id, available: false })) } },
+      [CREATE]: { status: 409, body: { code: "no_suitable_table" } },
+    });
+    expect(await screen.findByTestId("reservation-auto-table")).toHaveTextContent("No free table seats 2 guests at 20:30.");
+    await submit(user);
+    const alert = await refused();
+    expect(alert).toHaveTextContent("No free table at 20:30");
+    expect(within(alert).getByRole("button", { name: "Pick another time" })).toBeInTheDocument();
+    // Once is enough: the box above the guest already says no table seats them.
+    expect(screen.getAllByText(/No free table seats 2 guests at 20:30/)).toHaveLength(1);
+  });
+
   it("says that no table is left when the engine finds none for a booking it was to choose", async () => {
     const { onOpenChange, user } = setup({ [CREATE]: { status: 409, body: { code: "no_suitable_table" } } });
     await screen.findByRole("radio", { name: "Choose for me" });

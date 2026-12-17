@@ -26,14 +26,13 @@ export function SuggestionDialog({
     seated > 0 && t("seating.suggestion.seat", { count: seated }),
     without.length > 0 && t("seating.suggestion.without", { count: without.length }),
   ].filter(Boolean);
-  const nothingToMove = without.length ? t("seating.suggestion.noneLeft") : t("seating.suggestion.none");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("seating.suggestion.title")}</DialogTitle>
           <DialogDescription>
-            {moves.length ? counts.join(" · ") : nothingToMove}
+            {moves.length ? counts.join(" · ") : t("seating.suggestion.none")}
           </DialogDescription>
         </DialogHeader>
         {moves.length > 0 && (

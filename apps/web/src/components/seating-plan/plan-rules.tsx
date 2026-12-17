@@ -68,7 +68,7 @@ function PairList({ screen }: { screen: PlanScreen }) {
           key={`share:${set.join()}`}
           text={t("seating.rules.shared", { names: names(set) })}
           disabled={locked}
-          onRemove={() => edits.rules((plan) => setRules(plan, (now) => ({ ...now, shareSets: (now.shareSets ?? []).filter((_, i) => i !== index) })))}
+          onRemove={() => edits.changeAndSeat((plan) => setRules(plan, (now) => ({ ...now, shareSets: (now.shareSets ?? []).filter((_, i) => i !== index) })))}
         />
       ))}
       {apart.map(([a, b]) => (
@@ -76,7 +76,7 @@ function PairList({ screen }: { screen: PlanScreen }) {
           key={`apart:${a},${b}`}
           text={t("seating.rules.apart", { names: names([a, b]) })}
           disabled={locked}
-          onRemove={() => edits.rules((plan) => unpairParties(plan, a, b))}
+          onRemove={() => edits.changeAndSeat((plan) => unpairParties(plan, a, b))}
         />
       ))}
     </ul>
@@ -94,11 +94,11 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
   const first = rules?.firstFrom ?? FIRST_FROM;
   const firsts = FIRST_CHOICES.includes(first) ? FIRST_CHOICES : [...FIRST_CHOICES, first].sort((a, b) => a - b);
   const setShare = (value: string) =>
-    edits.rules((plan) =>
+    edits.changeAndSeat((plan) =>
       setRules(plan, ({ shareUpTo: _old, ...others }) => (value === "" ? others : { ...others, shareUpTo: value === "any" ? "any" : Number(value) })),
     );
   const setFirst = (value: number) =>
-    edits.rules((plan) => setRules(plan, ({ firstFrom: _old, ...others }) => (value === FIRST_FROM ? others : { ...others, firstFrom: value })));
+    edits.changeAndSeat((plan) => setRules(plan, ({ firstFrom: _old, ...others }) => (value === FIRST_FROM ? others : { ...others, firstFrom: value })));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">

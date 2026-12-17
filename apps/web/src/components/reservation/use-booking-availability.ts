@@ -5,7 +5,7 @@ import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { api, type Table, type TableAvailability } from "@/lib/api";
 import { bookingMinutes } from "@/lib/planning-conflicts";
-import { bestFit, seatsOf, tableChoices, unavailableChosen } from "@/lib/table-choices";
+import { idsOf, seatsOf, type TableChoice, tableChoices, unavailableChosen } from "@/lib/table-choices";
 
 type BookingAsk = {
   venueId: string;
@@ -39,9 +39,14 @@ function tableFacts(
     blocked,
     takenSelected: choosing && Boolean(held) && selected.some(isTaken),
     tooSmall: choosing && selected.length > 0 && validParty && partySize > seatsOf(choices, selected),
-    noTableFits: validParty && Boolean(held) && tables.length > 0 && bestFit(choices, partySize, takenIds).length === 0,
+    // A booking left to the engine gets one table or none (ADR-0035): tables it would have to join do not count.
+    noTableFits: validParty && Boolean(held) && tables.length > 0 && !oneFits(choices, partySize, takenIds),
   };
 }
+
+/** Whether one free table, or one join the floor layout declares, seats the party. */
+const oneFits = (choices: TableChoice[], partySize: number, taken: ReadonlySet<string>) =>
+  choices.some((choice) => !choice.unavailable && choice.seats >= partySize && !idsOf(choice).some((id) => taken.has(id)));
 
 /** What the day and the tables say about the booking being taken: free times, held tables, what fits. */
 export function useBookingAvailability({ venueId, open, date, time, partySize, selected, choosing }: BookingAsk) {

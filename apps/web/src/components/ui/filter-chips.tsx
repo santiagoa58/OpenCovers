@@ -75,6 +75,7 @@ function Chip<T extends string>({ option, on, group, onChange }: { option: Filte
   return (
     <Toggle.Root
       pressed={on}
+      data-tone={tone}
       onPressedChange={() => onChange(option.value)}
       className={cn(
         "pill-item inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap outline-none pill-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9",

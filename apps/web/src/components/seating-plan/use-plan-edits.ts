@@ -50,13 +50,14 @@ export function usePlanEdits(venueId: string, date: string, state: PlanState, ap
     patch(party, { tables, pinned: tables.length > 0 });
   }
 
-  /** Change the instructions for the day: the plan looks for tables again with them, the way it does after a list. */
-  const rules = (make: (plan: Plan) => Plan) => {
-    change(make);
-    suggesting.suggestNext();
+  /** A change after which the plan looks for tables again: the change and the tables it brings are one step to undo. */
+  const changeAndSeat = (make: (plan: Plan) => Plan, visits?: number) => {
+    const step = `seat:${crypto.randomUUID()}`;
+    change(make, step);
+    suggesting.suggestNext({ step, visits });
   };
 
-  return { change, patch, settle, move, rules, statusRef };
+  return { change, changeAndSeat, patch, settle, move, statusRef };
 }
 
 export type PlanEdits = ReturnType<typeof usePlanEdits>;

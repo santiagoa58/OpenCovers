@@ -7,6 +7,7 @@ import { AddTablesButton } from "./add-tables-button";
 import type { Suggestion } from "./read-suggestion";
 import { stayText } from "./stay-text";
 import type { PlanScreen } from "./use-plan-screen";
+import type { Done } from "./use-suggesting";
 
 const WAY = "mt-2 h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8";
 
@@ -31,7 +32,7 @@ function ShareOffer({ screen, offer }: { screen: PlanScreen; offer: NonNullable<
     offer.unseated === 0
       ? t("seating.share.effectAll", { count: offer.tables, instead: offer.parties })
       : t("seating.share.effectSome", { count: offer.unseated });
-  const use = () => screen.edits.rules((plan) => setRules(plan, (rules) => ({ ...rules, shareUpTo: offer.upTo })));
+  const use = () => screen.edits.changeAndSeat((plan) => setRules(plan, (rules) => ({ ...rules, shareUpTo: offer.upTo })));
   return (
     <div className="mt-2">
       <p>{effect}</p>
@@ -48,10 +49,10 @@ function ShorterVisits({ screen, offer }: { screen: PlanScreen; offer: NonNullab
   const time = stayText(offer.minutes, t);
   const use = () => {
     const { rows } = screen.state;
-    screen.edits.change((plan) =>
-      rows.reduce((next, row) => (!row.stored && row.stay > offer.minutes ? patchParty(next, row, { stay: offer.minutes }) : next), plan),
+    screen.edits.changeAndSeat(
+      (plan) => rows.reduce((next, row) => (!row.stored && row.stay > offer.minutes ? patchParty(next, row, { stay: offer.minutes }) : next), plan),
+      offer.minutes,
     );
-    screen.suggesting.suggestNext();
   };
   return (
     <div className="mt-2">
@@ -79,14 +80,16 @@ function KeptApart({ screen, done }: { screen: PlanScreen; done: Suggestion }) {
  * What the app did by itself after a list was added or an instruction changed, in one line, and the choices that seat
  * the rest when someone is left: first those that change nobody's time, then shorter visits.
  */
-export function DoneLine({ screen, done }: { screen: PlanScreen; done: Suggestion }) {
+export function DoneLine({ screen, done }: { screen: PlanScreen; done: Done }) {
   const t = useT();
   const given = done.seated + done.moved;
+  const givenText =
+    done.visits === undefined ? t("seating.suggestion.doneGiven", { count: given }) : t("seating.suggestion.doneGivenVisits", { count: given, time: stayText(done.visits, t) });
   const left = done.without.length;
   const title = left === 0 ? t("seating.suggestion.doneAll") : t("seating.suggestion.doneLeft", { count: left });
   return (
     <InlineAlert tone="info" title={title} reveal={done}>
-      {given !== 0 && <p>{t("seating.suggestion.doneGiven", { count: given })}</p>}
+      {given !== 0 && <p>{givenText}</p>}
       {done.sharing && <SharingLine screen={screen} sharing={done.sharing} />}
       {left !== 0 && <KeptApart screen={screen} done={done} />}
       {left !== 0 && done.shareOption && <ShareOffer screen={screen} offer={done.shareOption} />}

@@ -118,8 +118,8 @@ describe("SeatingPlanView", () => {
     await user.click(lee.getByRole("button", { name: "2 other options" }));
     expect(lee.getByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeInTheDocument();
     expect(lee.getByRole("button", { name: "Change the time to 20:00, at T1" })).toBeInTheDocument();
-    // A party that only needs a table does not hold the plan back: it is saved without one, to be seated later.
-    expect(status()).toHaveTextContent("1 party will be saved without a table");
+    // A party that only needs a table does not hold the plan back: with nothing changed yet, the plan says it needs one.
+    expect(status()).toHaveTextContent("1 party needs a table");
 
     await user.click(lee.getByRole("button", { name: "Seat at T3" }));
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
@@ -174,6 +174,23 @@ describe("SeatingPlanView", () => {
     expect(status()).toHaveTextContent("2 changes");
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(status()).toHaveTextContent("No changes");
+  });
+
+  it("says which booked parties still need a table when the plan is opened for them, and seats them from Suggest tables", async () => {
+    const { user } = setup({
+      day: () => [party("lee", "Lee", "19:00", 4, ["T1"]), party("ruiz", "Ruiz", "19:30", 2, [])],
+      suggest: [{ id: "ruiz", tables: ["T2"] }],
+    });
+    const ruiz = await row("ruiz");
+    // The same words as in the agenda and on the floor, as work to do: the plan has not touched it.
+    expect(await ruiz.findByText("Needs a table")).toBeInTheDocument();
+    await waitFor(() => expect(status()).toHaveTextContent("1 party needs a table"));
+
+    await user.click(screen.getByRole("button", { name: "Suggest tables" }));
+    await user.click(await screen.findByRole("button", { name: "Use these tables" }));
+    expect(await ruiz.findByText("T2")).toBeInTheDocument();
+    await waitFor(() => expect(status()).toHaveTextContent("1 change not saved"));
+    expect(status()).not.toHaveTextContent("needs a table");
   });
 
   it("applies the plan and forgets the draft", async () => {

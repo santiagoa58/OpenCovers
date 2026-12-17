@@ -49,7 +49,14 @@ export function useSendBooking({
       announceCreated(created, at ? t("reservation.new.doneAt", { tables: at }) : t("reservation.new.done"));
       onOpenChange(false);
     } catch (err) {
-      const context = { choosing: tables !== undefined, duration: facts.duration, time: displayTime(draft.time), partySize: draft.partySize, tables: facts.tables };
+      const context = {
+        choosing: tables !== undefined,
+        duration: facts.duration,
+        time: displayTime(draft.time),
+        partySize: draft.partySize,
+        tables: facts.tables,
+        noTableFits: facts.noTableFits,
+      };
       const failure = submitFailure(err, context);
       draft.setRefusal(failure.refusal);
       if (failure.refetch) void facts.tableAvailability.refetch();

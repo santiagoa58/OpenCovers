@@ -75,7 +75,6 @@ export function AgendaDay({
           onFilterChange={setFilter}
           counts={day.counts}
           showNeedsTable={day.needTable > 0}
-          anyWithoutTable={day.anyWithoutTable}
           query={query}
           onQueryChange={setQuery}
         />

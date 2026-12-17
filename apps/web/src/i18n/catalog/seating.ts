@@ -96,6 +96,10 @@ export default defineMessages({
       one: "{count} party got a table of its own. Nobody's time or visit changed.",
       other: "{count} parties got a table of their own. Nobody's time or visit changed.",
     },
+    "seating.suggestion.doneGivenVisits": {
+      one: "{count} party got a table with {time} visits.",
+      other: "{count} parties got a table with {time} visits.",
+    },
     "seating.suggestion.shorterAll": {
       one: "With {time} visits for the new parties, everyone gets a table. {count} visit gets shorter.",
       other: "With {time} visits for the new parties, everyone gets a table. {count} visits get shorter.",
@@ -107,7 +111,6 @@ export default defineMessages({
     "seating.suggestion.useShorter": "Use {time} visits",
     "seating.suggestion.addTables": "Add tables",
     "seating.suggestion.none": "Nothing to move. Your plan already has the best tables.",
-    "seating.suggestion.noneLeft": "No party can get a table unless you change a time or shorten a visit.",
     "seating.suggestion.use": "Use these tables",
     "seating.suggestion.notNow": "Not now",
     "seating.party.table": "Table",
@@ -228,6 +231,7 @@ export default defineMessages({
     "seating.tables.seatsHint": "This changes the table in your normal room, on every day.",
     "seating.tables.saveSeats": "Save seats",
     "seating.needsTableNamed": "{name} needs a table. Open the seating plan",
+    "seating.stillWithout": { one: "{count} party needs a table", other: "{count} parties need a table" },
     "seating.savedWithout": {
       one: "{count} party will be saved without a table",
       other: "{count} parties will be saved without a table",
@@ -365,6 +369,10 @@ export default defineMessages({
       one: "{count} grupo tiene ya su propia mesa. No ha cambiado la hora ni la visita de nadie.",
       other: "{count} grupos tienen ya su propia mesa. No ha cambiado la hora ni la visita de nadie.",
     },
+    "seating.suggestion.doneGivenVisits": {
+      one: "{count} grupo tiene ya mesa con visitas de {time}.",
+      other: "{count} grupos tienen ya mesa con visitas de {time}.",
+    },
     "seating.suggestion.shorterAll": {
       one: "Con visitas de {time} para los grupos nuevos, todos tienen mesa. Se acorta {count} visita.",
       other: "Con visitas de {time} para los grupos nuevos, todos tienen mesa. Se acortan {count} visitas.",
@@ -376,7 +384,6 @@ export default defineMessages({
     "seating.suggestion.useShorter": "Usar visitas de {time}",
     "seating.suggestion.addTables": "Añadir mesas",
     "seating.suggestion.none": "No hay nada que mover. Tu plan ya tiene las mejores mesas.",
-    "seating.suggestion.noneLeft": "Ningún grupo puede conseguir mesa si no cambias una hora o acortas una visita.",
     "seating.suggestion.use": "Usar estas mesas",
     "seating.suggestion.notNow": "Ahora no",
     "seating.party.table": "Mesa",
@@ -497,6 +504,7 @@ export default defineMessages({
     "seating.tables.seatsHint": "Cambia la mesa en tu sala normal, todos los días.",
     "seating.tables.saveSeats": "Guardar asientos",
     "seating.needsTableNamed": "{name} necesita mesa. Abrir el plan de mesas",
+    "seating.stillWithout": { one: "{count} grupo necesita mesa", other: "{count} grupos necesitan mesa" },
     "seating.savedWithout": {
       one: "{count} grupo se guardará sin mesa",
       other: "{count} grupos se guardarán sin mesa",

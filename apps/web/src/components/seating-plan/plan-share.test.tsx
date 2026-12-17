@@ -113,9 +113,11 @@ describe("seating rules in the plan", () => {
     // The engine checks it as one party of three.
     await waitFor(() => expect(asked.at(-1)?.parties).toEqual([expect.objectContaining({ clientId: "joined-al", partySize: 3, tables: ["T2"] })]));
 
-    // Undo gives each one back as it was added.
+    // One Undo takes back the instruction and what it did: each one is back as it was added, and nothing is said of it.
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(plan()?.added).toEqual(ADDED);
+    expect(plan()?.rules).toEqual({ firstFrom: 2 });
+    expect(screen.queryByText("3 people coming alone sit together at T2")).not.toBeInTheDocument();
   });
 
   it("seats a party with another by hand, never with one kept apart, and separates them again", async () => {

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { NavigationProvider } from "@/components/layout/navigation";
@@ -56,22 +56,20 @@ function setup(closedT2 = false) {
       const asked = req.body as PlanCheck;
       const free = tables.filter((one) => !(closedT2 && one.id === "T2" && !reopened)).map((one) => one.id);
       const added = asked.parties.flatMap((party) => ("clientId" in party ? [party] : []));
-      const parties = added.map((party, index) => ({
-        clientId: party.clientId,
-        time: party.time,
-        partySize: party.partySize,
-        durationMinutes: 120,
-        tables: asked.mode === "suggest" && free[index] ? [free[index]] : (party.tables ?? []),
-        moved: asked.mode === "suggest" && Boolean(free[index]),
-        overbooking: null,
-      }));
+      // With visits of an hour, both fit at T1, one after the other.
+      const short = added.every((party) => (party.durationMinutes ?? 120) <= 60);
+      const parties = added.map((party, index) => {
+        const given = asked.mode === "suggest" && (short || free[index]) ? [free[index] ?? "T1"] : (party.tables ?? []);
+        const moved = given.join() !== (party.tables ?? []).join();
+        return { clientId: party.clientId, time: party.time, partySize: party.partySize, durationMinutes: 120, tables: given, moved, overbooking: null };
+      });
       const waiting = parties.filter((party) => party.tables.length === 0);
       return {
         body: {
           parties: asked.mode === "suggest" ? parties : [],
           problems: waiting.map((party) => ({ kind: "no_table", parties: [{ clientId: party.clientId }], fixes: [] })),
           summary: { parties: parties.length, guests: 6, busiest: null },
-          suggestion: asked.mode === "suggest" ? { shorterVisits: null } : null,
+          suggestion: asked.mode === "suggest" ? { shorterVisits: waiting.length ? { minutes: 60, shortened: 2, unseated: 0 } : null } : null,
         },
       };
     },
@@ -114,6 +112,55 @@ it("seats the list at once, and keeps a table in the room from the plan without 
   expect(api.calls("POST", "/v1/venues/v1/seating-plan")).toHaveLength(0);
   await waitFor(() => expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved"));
   expect(screen.getByTestId("plan-status")).not.toHaveTextContent("to sort out");
+});
+
+it("offers the ways out again when tables are asked for later and nobody more can be seated", async () => {
+  const first = setup();
+  await first.user.click(await screen.findByRole("button", { name: "Add a list" }));
+  await first.user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
+  await first.user.click(screen.getByRole("button", { name: "Read the list" }));
+  await first.user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await screen.findByText("1 party has no table yet");
+  // The plan is opened again later: the line about the list is gone, the unsaved work is not.
+  cleanup();
+  const { user } = setup();
+  await user.click(await screen.findByRole("button", { name: "Suggest tables" }));
+
+  // Nothing to move: no dialog that only closes, but who is left and the ways out, in the plan.
+  const done = await screen.findByText("1 party has no table yet");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  const line = within(done.closest("[role=status], [role=alert], div") as HTMLElement);
+  expect(line.getByRole("button", { name: "Add tables" })).toBeInTheDocument();
+  expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved");
+});
+
+it("takes back a list and the tables it was given in one Undo", async () => {
+  const { user } = setup();
+  await user.click(await screen.findByRole("button", { name: "Add a list" }));
+  await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
+  await user.click(screen.getByRole("button", { name: "Read the list" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await screen.findByText("1 party has no table yet");
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  expect(screen.getByTestId("plan-status")).toHaveTextContent("No changes");
+  expect(screen.queryByText("1 party has no table yet")).not.toBeInTheDocument();
+});
+
+it("says the parties got their tables with the shorter visits, not that no visit changed", async () => {
+  const { user } = setup();
+  await user.click(await screen.findByRole("button", { name: "Add a list" }));
+  await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
+  await user.click(screen.getByRole("button", { name: "Read the list" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(await screen.findByRole("button", { name: "Use 1 h visits" }));
+
+  expect(await screen.findByText("Every party has a table")).toBeInTheDocument();
+  expect(screen.getByText("1 party got a table with 1 h visits.")).toBeInTheDocument();
+  expect(screen.queryByText(/Nobody's time or visit changed/)).not.toBeInTheDocument();
+  // One Undo takes back the visits and the table they made room for.
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  expect(await screen.findAllByText("Visit 2 h")).toHaveLength(2);
+  expect(screen.queryByText("Visit 1 h")).not.toBeInTheDocument();
 });
 
 /** The plan of one day with a table that does not fit: what the form of "Add tables" sends, and where. */

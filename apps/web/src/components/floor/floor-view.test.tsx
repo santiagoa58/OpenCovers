@@ -687,6 +687,25 @@ describe("FloorView", () => {
     expect(warning).toHaveTextContent("30 min overlap");
   });
 
+  it("tells a party saved without a table as work to do, in amber, not as a clash", async () => {
+    mockApi({
+      [FLOOR]: { body: { tables: [table()] } },
+      [ITEMS]: { body: { items: [] } },
+      "GET /v1/venues/v1/tables": { body: { tables: [
+        { id: "t1", name: "Table 1", seats: 2, zone: "", shape: "round" },
+      ] } },
+      "GET /v1/venues/v1/config": { body: { turnTimes: [{ upTo: 1000, minutes: 90 }] } },
+      "GET /v1/venues/v1/agenda": { body: { reservations: [
+        { id: "a", date: "2026-11-21", time: "17:00", durationMinutes: 90, status: "booked", partySize: 2, tables: ["t1"], guest: { name: "First Guest" } },
+        { id: "b", date: "2026-11-21", time: "17:00", durationMinutes: 90, status: "booked", partySize: 2, tables: [], guest: { name: "Waiting Guest" } },
+      ] } },
+    });
+    renderWithApp(<FloorView venueId="v1" />);
+    const warning = await screen.findByTestId("floor-planning-conflicts");
+    expect(warning).toHaveTextContent("More parties than tables at the busiest time");
+    expect(warning).toHaveAttribute("data-tone", "warning");
+  });
+
   it("distinguishes saved short allocations and immediate turns from real table conflicts", async () => {
     mockApi({
       [FLOOR]: { body: { tables: [table()] } },
