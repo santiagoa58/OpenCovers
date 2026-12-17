@@ -181,8 +181,7 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
             }
           : undefined,
       );
-      // The person may have opened another day while this one was being saved.
-      // The screen behind shows the day that was saved, so the reservations are there to see.
+      // Unless another day was opened meanwhile, the screen behind shows the day that was saved.
       if (readUrlParam("plan") === date) setUrlParams({ plan: null, date });
     } catch (error) {
       if (refused(error)) {
