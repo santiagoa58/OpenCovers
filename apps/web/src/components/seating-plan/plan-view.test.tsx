@@ -269,6 +269,9 @@ describe("SeatingPlanView", () => {
       rules: { keepApart: [["lee", "ruiz"]], otherTimes: "later" },
     });
     expect(useSeatingStore.getState().entries[KEY]?.past).toEqual([]);
+    // Nothing is left to save, so what can be taken back is named for what it is.
+    expect(screen.getByRole("button", { name: "Clear seating rules", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discard changes", hidden: true })).not.toBeInTheDocument();
   });
 
   it("names the guests who get an email when their time changes", async () => {
