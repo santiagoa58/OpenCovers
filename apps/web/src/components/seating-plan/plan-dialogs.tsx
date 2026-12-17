@@ -64,7 +64,15 @@ function useLists(screen: PlanScreen) {
   };
   // A host gives each party a table of its own: that much is done at once, and said in one line.
   const addList = (parties: NewParty[]) => {
-    screen.edits.changeAndSeat((plan) => addParties(plan, parties));
+    const { answer } = useSeatingStore.getState().list ?? {};
+    if (answer) {
+      // The assistant read this list: it finds the tables, as part of the same step, and says in the chat how it went.
+      const step = `seat:${crypto.randomUUID()}`;
+      screen.edits.change((plan) => addParties(plan, parties), step);
+      answer({ count: parties.length, step });
+    } else {
+      screen.edits.changeAndSeat((plan) => addParties(plan, parties));
+    }
     closeList();
   };
   return { setNextList, listsChecked, closeList, addList };
@@ -115,7 +123,7 @@ function AddDialogs({ screen }: { screen: PlanScreen }) {
           onClose={closeList}
           onAdd={addList}
           onChangeDay={(day) => {
-            showList({ key: planKey(venueId, day), list: read.list });
+            showList({ ...read, key: planKey(venueId, day) });
             setUrlParams({ plan: day });
           }}
         />

@@ -39,7 +39,7 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
   const venueId = venue.id;
   const draft = useAssistantDraft();
   const refs = useChatRefs();
-  const chat = useAssistantChat(venueId, refs, () => setOpen(false));
+  const chat = useAssistantChat(venueId, refs, setOpen);
   const { messages, status, error, setMessages } = chat;
   const { assistantStatus, catalog, maxAttachmentBytes } = useAssistantCatalog(venueId, open);
   const { models, model, needsDocuments, setSelectedModel } = useModelChoice(catalog, messages, draft.attachments);

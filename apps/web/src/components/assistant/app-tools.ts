@@ -44,5 +44,4 @@ export async function runAppTool(name: AppTool, input: unknown, context: PlanCon
 }
 
 /** Whether the answer is behind the panel where it covers the screen. */
-export const showsScreen = (name: AppTool, output: object): boolean =>
-  (name === "reportGuestList" || name === "openScreen") && "ok" in output && output.ok === true;
+export const showsScreen = (name: AppTool, output: object): boolean => name === "openScreen" && "ok" in output && output.ok === true;

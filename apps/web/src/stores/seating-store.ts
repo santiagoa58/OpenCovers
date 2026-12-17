@@ -65,6 +65,17 @@ export interface ReadList {
   /** The plan it is for (`planKey`). */
   key: string;
   list: GuestList;
+  /**
+   * The assistant that read it is waiting to hear what the person did with it: the parties added and the step they
+   * were added in, or null when the list was closed with none.
+   */
+  answer?: (added: AddedList | null) => void;
+}
+
+export interface AddedList {
+  count: number;
+  /** The undoable step the parties went in, so the tables found for them are part of it. */
+  step: string;
 }
 
 interface SeatingState {
@@ -200,7 +211,12 @@ export const useSeatingStore = create<SeatingState>()((set, get) => {
     undoing: null,
     askUndo: (undoing) => set({ undoing }),
     list: null,
-    showList: (list) => set({ list }),
+    showList: (list) => {
+      // A list that leaves the screen without being added is one the person closed.
+      const shown = get().list;
+      if (shown?.answer && shown.answer !== list?.answer) shown.answer(null);
+      set({ list });
+    },
     edit: (key, change, step) => put(key, (entry) => editEntry(entry, change, step)),
     undo: (key) => put(key, undoEntry),
     redo: (key) => put(key, redoEntry),

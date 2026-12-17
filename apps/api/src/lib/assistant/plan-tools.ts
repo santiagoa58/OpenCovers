@@ -112,7 +112,7 @@ export const planTools = {
   }),
   reportGuestList: tool({
     description:
-      "Hand over a list of parties to add, from an attached file or typed in any form. The app shows them to the person to check and correct, and only then adds them to the seating plan. For the parties of the files the person attached, set fromAttachments and send no rows: the app takes them as they were read. For a typed list, send every party in rows, as the list says it: never fill in, guess or add a party.",
+      "Hand over a list of parties to add, from an attached file or typed in any form. The app shows them to the person to check and correct, and only then adds them to the seating plan and looks for their tables. The answer comes once the person is done: how many were added and where the plan stands. For the parties of the files the person attached, set fromAttachments and send no rows: the app takes them as they were read. For a typed list, send every party in rows, as the list says it: never fill in, guess or add a party.",
     inputSchema: guestListSchema.extend({
       rows: guestListSchema.shape.rows.optional(),
       fromAttachments: z.boolean().optional().describe("True: the parties are those read from the files of the person's latest message with files"),

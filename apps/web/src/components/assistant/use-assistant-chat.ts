@@ -67,7 +67,7 @@ function latestFiles(messages: AssistantChat["messages"]): FileUIPart[] {
 }
 
 /** The conversation with the assistant, and the tools of it that run on this device. */
-export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: () => void): AssistantChat {
+export function useAssistantChat(venueId: string, refs: ChatRefs, showPanel: (open: boolean) => void): AssistantChat {
   const queryClient = useQueryClient();
   const beside = useBeside();
   const besideRef = useRef(beside);
@@ -106,10 +106,13 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
       if (!isAppTool(name)) return;
       const closed = () => gone.current || stopped.current.has(toolCallId);
       // Not waited for: the answer may be given only after the stream that asked has gone on.
-      void runAppTool(name, input, { venueId, queryClient, closed, attachments }, navigation.current).then((output) => {
+      // The panel covers the screen where it is not beside it: it steps aside while the person has something to do
+      // there, and comes back with the answer.
+      const leaveChat = () => !besideRef.current && showPanel(false);
+      const returnToChat = () => !besideRef.current && showPanel(true);
+      void runAppTool(name, input, { venueId, queryClient, closed, attachments, leaveChat, returnToChat }, navigation.current).then((output) => {
         if (closed()) return;
-        // The panel covers the screen where it is not beside it.
-        if (showsScreen(name, output) && !besideRef.current) closePanel();
+        if (showsScreen(name, output)) leaveChat();
         return answer.current?.({ tool: name, toolCallId, output });
       });
     },
