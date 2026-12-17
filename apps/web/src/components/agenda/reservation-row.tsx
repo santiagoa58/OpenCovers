@@ -13,6 +13,7 @@ export function ReservationRow({
   onStatus,
   onEdit,
   onTrace,
+  onDelete,
   onOpen,
   needsNewTable = false,
   readOnly = false,
@@ -47,7 +48,7 @@ export function ReservationRow({
         reservation={reservation}
         guestLabel={guestLabel}
         readOnly={readOnly}
-        handlers={{ onAssign, onCancel, onStatus, onEdit, onTrace }}
+        handlers={{ onAssign, onCancel, onStatus, onEdit, onTrace, onDelete }}
       />
       <RowDetails
         reservation={reservation}

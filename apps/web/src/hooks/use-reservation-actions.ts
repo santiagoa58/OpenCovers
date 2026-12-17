@@ -1,5 +1,6 @@
 import { useAnnounceChanges } from "./use-announce-changes";
 import { useCancelReservation } from "./use-cancel-reservation";
+import { useDeleteReservations } from "./use-delete-reservations";
 import { usePaintReservation } from "./use-paint-reservation";
 import { useRunAction } from "./use-run-action";
 import { useSetStatus } from "./use-set-status";
@@ -16,6 +17,7 @@ export function useReservationActions(venueId: string) {
   const setTables = useSetTables(venueId, run);
   const cancel = useCancelReservation(venueId, paint, invalidate);
   const { announceCreated, announceEdited } = useAnnounceChanges(venueId, run);
+  const { remove, deleting } = useDeleteReservations(venueId, invalidate);
 
-  return { setStatus, setTables, cancel, announceCreated, announceEdited, invalidate, pending };
+  return { setStatus, setTables, cancel, remove, deleting, announceCreated, announceEdited, invalidate, pending };
 }

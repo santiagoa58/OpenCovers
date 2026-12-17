@@ -46,6 +46,7 @@ export const KIND_ICON: Record<ChangeKind, ComponentType<{ className?: string }>
   noShowMany: UserXIcon,
   rebookMany: RotateCcwIcon,
   moveMany: CalendarClockIcon,
+  deleteMany: Trash2Icon,
   replace: ArrowRightLeftIcon,
   hoursSave: ClockIcon,
   hoursRemove: Trash2Icon,
@@ -84,6 +85,7 @@ export const DONE: Partial<Record<ChangeKind, MessageKey>> = {
   noShowMany: "assistant.done.noShowMany",
   rebookMany: "assistant.done.rebookedMany",
   moveMany: "assistant.done.movedMany",
+  deleteMany: "assistant.done.deletedMany",
   replace: "assistant.done.replaced",
   hoursRemove: "assistant.done.hoursRemoved",
   tableRemove: "assistant.done.tableRemoved",
@@ -98,6 +100,7 @@ export const DONE: Partial<Record<ChangeKind, MessageKey>> = {
 export const FINAL_NOTE: Partial<Record<ChangeKind, MessageKey>> = {
   cancel: "assistant.card.cancelFinal",
   cancelMany: "assistant.card.cancelManyFinal",
+  deleteMany: "assistant.card.deleteManyFinal",
   waitlistRemove: "assistant.card.waitlistRemoveFinal",
   memberRemove: "assistant.card.memberRemoveFinal",
 };

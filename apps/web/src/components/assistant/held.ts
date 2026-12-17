@@ -11,6 +11,9 @@ export function heldWords(call: ToolCall): { status: string; note: string; kept:
   if (kind === "cancelMany") {
     return { status: t("assistant.status.holding"), note: t("assistant.card.holdNoteMany"), kept: t("assistant.hold.keptMany") };
   }
+  if (kind === "deleteMany") {
+    return { status: t("assistant.status.holdingDelete"), note: t("assistant.card.holdNoteDeleteMany"), kept: t("assistant.hold.keptMany") };
+  }
   return { status: t("assistant.status.holdingOther"), note: t("assistant.card.holdNoteOther"), kept: t("assistant.hold.keptOther") };
 }
 
@@ -21,6 +24,11 @@ export function sentWords(call: ToolCall): { ok: boolean; words: string } {
     const left = refusedOnes(call).length;
     if (left > 0) return { ok: false, words: t("assistant.card.cancelManyFailed", { count: left, total: reservationIdsOf(call).length }) };
     return { ok: true, words: t("assistant.done.cancelledMany", { count: changedCount(call) }) };
+  }
+  if (kind === "deleteMany") {
+    const left = refusedOnes(call).length;
+    if (left > 0) return { ok: false, words: t("assistant.card.deleteManyFailed", { count: left, total: reservationIdsOf(call).length }) };
+    return { ok: true, words: t("assistant.done.deletedMany", { count: changedCount(call) }) };
   }
   if (call.output?.ok !== true) {
     const failed = t(kind === "cancel" ? "agenda.cancelFailed" : "assistant.card.failed");

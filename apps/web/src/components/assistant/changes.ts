@@ -158,6 +158,7 @@ export type ChangeKind =
   | "noShowMany"
   | "rebookMany"
   | "moveMany"
+  | "deleteMany"
   | "replace"
   | "hoursSave"
   | "hoursRemove"
@@ -187,6 +188,7 @@ const MANY: Record<string, ChangeKind> = {
   no_show: "noShowMany",
   booked: "rebookMany",
   move: "moveMany",
+  delete: "deleteMany",
 };
 
 /** The changes to the restaurant itself, shown against what is set now. */
@@ -221,7 +223,7 @@ const TAKE_BACK: Record<string, ChangeKind> = {
 export const isSetup = (call: ToolCall): boolean => SETUP[call.name] !== undefined;
 
 /** The changes with no way back once the server has them. Their approval is held for a few seconds first. */
-const FINAL: ChangeKind[] = ["cancel", "cancelMany", "waitlistRemove", "memberRemove"];
+const FINAL: ChangeKind[] = ["cancel", "cancelMany", "deleteMany", "waitlistRemove", "memberRemove"];
 export const isFinal = (kind: ChangeKind): boolean => FINAL.includes(kind);
 
 /** The changes that take something away, shown in red. */
@@ -298,6 +300,7 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   noShowMany: "assistant.change.noShowMany",
   rebookMany: "assistant.change.rebookMany",
   moveMany: "assistant.change.moveMany",
+  deleteMany: "assistant.change.deleteMany",
   replace: "assistant.change.replace",
   hoursSave: "assistant.change.hoursSave",
   hoursRemove: "assistant.change.hoursRemove",
@@ -352,7 +355,7 @@ function changedOnes(call: ToolCall): { id: string; previousStatus: string; prev
 /** Whether every reservation of a bulk change can go back to what it was. */
 function manyReverts(call: ToolCall): boolean {
   const action = text(call.input.action) ?? "";
-  if (action === "cancel" || changedCount(call) === 0) return false;
+  if (action === "cancel" || action === "delete" || changedCount(call) === 0) return false;
   if (action === "move") return changedOnes(call).every((row) => row.previousDate !== "");
   return changedOnes(call).every((row) => statusReverts(row.previousStatus, action));
 }
@@ -636,6 +639,16 @@ export async function sendFinalChange(venueId: string, call: ToolCall, known: Kn
         // All at once: a page that is closing has no time to send one after the other.
         const ids = reservationIdsOf(call);
         const results = await Promise.allSettled(ids.map((id) => api.cancelReservation(venueId, id, keepalive)));
+        const refused = results.flatMap((result, index) => {
+          const id = ids[index] as string;
+          return result.status === "rejected" ? [{ reservationId: id, guestName: known(id)?.guest.name, code: codeOf(result.reason) }] : [];
+        });
+        const changed = ids.filter((id) => !refused.some((row) => row.reservationId === id)).map((id) => ({ id }));
+        return changed.length > 0 ? { ok: true, changed, refused } : { ok: false, code: refused[0]?.code, refused };
+      }
+      case "deleteMany": {
+        const ids = reservationIdsOf(call);
+        const results = await Promise.allSettled(ids.map((id) => api.deleteReservation(venueId, id, keepalive)));
         const refused = results.flatMap((result, index) => {
           const id = ids[index] as string;
           return result.status === "rejected" ? [{ reservationId: id, guestName: known(id)?.guest.name, code: codeOf(result.reason) }] : [];

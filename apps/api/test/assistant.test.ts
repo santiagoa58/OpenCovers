@@ -1081,6 +1081,51 @@ describe("one change to many reservations", () => {
     expect(toolParts((await chat(owner, venueId, decide(full.messages, true))).assistant)[0]?.output).toMatchObject({ ok: false, code: "slot_taken" });
   });
 
+  it("deletes cancelled ones for an admin with one approval, refuses one still booked, and never sends the contact", async () => {
+    const CONTACT = "+34600111222";
+    const gone = await book(owner, venueId, { name: "Mistaken one", contact: CONTACT });
+    const alsoGone = await book(owner, venueId, { name: "Mistaken two" }, "t5");
+    for (const id of [gone, alsoGone]) {
+      expect((await send(owner, "POST", `/v1/venues/${venueId}/reservations/${id}/cancel`, undefined, { "Idempotency-Key": `cancel-${id}` })).status).toBe(200);
+    }
+    const kept = await book(owner, venueId, { name: "Still coming" }, "t1", addDays(DATE, 1));
+    const model = scripted([{ tool: "changeManyReservations", input: { action: "delete", reservationIds: [gone, alsoGone, kept] }, id: "delete" }], { text: "Done." });
+    setAssistantModel(model);
+    const asked = await chat(owner, venueId, [userMessage("delete the cancelled ones")]);
+    expect(toolParts(asked.assistant)[0]?.state).toBe("approval-requested");
+    expect(await reservationsOf(venueId)).toHaveLength(3);
+
+    const approved = decide(asked.messages, true);
+    const done = await chat(owner, venueId, approved);
+    expect(toolParts(done.assistant)[0]?.output).toMatchObject({
+      ok: true,
+      changed: [{ id: gone, status: "deleted", guestName: "Mistaken one", previousStatus: "cancelled" }, { id: alsoGone, status: "deleted" }],
+      refused: [{ reservationId: kept, guestName: "Still coming", code: "invalid_transition" }],
+    });
+    expect((await reservationsOf(venueId)).map((row) => row.id)).toEqual([kept]);
+    // The approval sent again finds them deleted by this change, and deletes nothing more.
+    const again = await chat(owner, venueId, approved);
+    expect(toolParts(again.assistant)[0]?.output).toMatchObject({ ok: true, changed: [{ id: gone, status: "deleted" }, { id: alsoGone, status: "deleted" }] });
+    expect(sentToModel(model)).not.toContain(CONTACT);
+    expect(done.raw).not.toContain(CONTACT);
+  });
+
+  it("offers delete to an admin only", async () => {
+    const waiter = await signUp();
+    await addMembership(db, waiter.id, venueId, "write");
+    const actionsOffered = async (who: Account) => {
+      const model = scripted({ text: "hi" });
+      setAssistantModel(model);
+      await chat(who, venueId, [userMessage("hello")]);
+      const many = (model.doStreamCalls[0]?.tools ?? []).find((tool) => tool.name === "changeManyReservations");
+      return JSON.stringify(many);
+    };
+    expect(await actionsOffered(owner)).toContain('"delete"');
+    const forWaiter = await actionsOffered(waiter);
+    expect(forWaiter).toContain('"cancel"');
+    expect(forWaiter).not.toContain('"delete"');
+  });
+
   it("is a failure when none could change", async () => {
     const id = await book(owner, venueId, { name: "Ana" });
     setAssistantModel(scripted([{ tool: "changeManyReservations", input: { action: "attended", reservationIds: [id] } }], { text: "No." }));

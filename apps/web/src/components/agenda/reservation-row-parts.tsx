@@ -26,6 +26,8 @@ export type RowHandlers = {
   onStatus: (status: string) => void;
   onEdit: () => void;
   onTrace: () => void;
+  /** Offered only where the reservation can be deleted and the person may delete it. */
+  onDelete?: () => void;
 };
 
 export function RowGuest({ reservation, guestLabel, onOpen }: { reservation: Reservation; guestLabel: string; onOpen: () => void }) {
@@ -124,6 +126,9 @@ function RowMenu({ reservation, guestLabel, handlers }: { reservation: Reservati
           <DropdownMenuItem onSelect={handlers.onEdit}>{t("agenda.editDetails")}</DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={handlers.onTrace}>{t("agenda.viewTrace")}</DropdownMenuItem>
+        {handlers.onDelete && (
+          <DropdownMenuItem onSelect={handlers.onDelete}>{t("agenda.action.delete")}</DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

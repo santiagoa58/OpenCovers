@@ -842,6 +842,14 @@ export const api = {
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
 
+  /** Deletes a cancelled or no-show reservation for good. Admin only (ADR-0037). */
+  deleteReservation: (venueId: string, id: string, opts: { keepalive?: boolean } = {}) =>
+    request<{ id: string; version: number }>(`/v1/venues/${venueId}/reservations/${id}`, {
+      method: "DELETE",
+      keepalive: opts.keepalive,
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }),
+
   setStatus: (venueId: string, id: string, status: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/status`, {
       method: "POST",

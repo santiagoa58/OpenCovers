@@ -71,7 +71,7 @@ export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venue
   const layouts = layoutProposals({ api, timezone: venue.timezone });
   const today = localDateTime(new Date(), venue.timezone).date;
   const changes = reservationChanges({ api, today, approved: approvedCalls(parsed.data.messages) });
-  const tools = assistantTools({ api, today, timezone: venue.timezone, layouts, changes });
+  const tools = assistantTools({ api, today, timezone: venue.timezone, layouts, changes, admin: venue.role === "admin" });
   const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
   if (!validated.success) return sendError(c, "invalid_request");
   const choice = chosenModel(parsed.data.model);
