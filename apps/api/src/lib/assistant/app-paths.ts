@@ -13,6 +13,8 @@ const SCREEN_ONLY: readonly string[][] = [
   ["reservations", "*", "self-service-link"],
   // Erasure removes a guest's data for good and works on their contact or guest id.
   ["erasure"],
+  // The blocklist is kept by contact or guest id, which the model never holds (ADR-0027, out of scope from the start).
+  ["blocklist"],
   // The assistant itself: a chat must not start chats or answer its own approvals.
   ["assistant"],
 ];

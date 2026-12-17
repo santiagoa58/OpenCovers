@@ -97,13 +97,14 @@ describe("the general tools", () => {
     expect(denied.output).toMatchObject({ ok: false, code: "only_on_screen" });
   });
 
-  it("refuse a screen-only change even after the person approved it, and make nothing", async () => {
+  it("refuse a screen-only change at once, with no card to approve, and make nothing", async () => {
     const v = await layoutVenue();
     const admin = await v.staff("admin", "Owner");
     const before = (await db.select().from(apiKeys)).length;
-    const { messages } = await proposes(admin, v.id, { method: "POST", path: "/keys", body: { name: "x" } });
-    const part = await decided(admin, v.id, messages, true);
-    expect(part?.output).toMatchObject({ ok: false, code: "only_on_screen" });
+    const { card } = await proposes(admin, v.id, { method: "POST", path: "/keys", body: { name: "x" } });
+    expect(card?.state).toBe("output-available");
+    expect(card?.output).toMatchObject({ ok: false, code: "only_on_screen" });
+    expect(appPath("/blocklist")).toMatchObject({ ok: false, code: "only_on_screen" });
     expect((await db.select().from(apiKeys)).length).toBe(before);
   });
 

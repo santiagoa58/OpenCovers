@@ -51,6 +51,13 @@ export function readAppTool(api: VenueApi) {
   });
 }
 
+/** Whether a call of `changeApp` names a path it may not send: it then runs at once, only to say why, and writes nothing. */
+export function refusedAppChange({ toolName, input }: { toolName: string; input: unknown }): boolean {
+  if (toolName !== "changeApp") return false;
+  const at = (input as { path?: unknown } | null)?.path;
+  return typeof at !== "string" || !appPath(at).ok;
+}
+
 const WRITES = { POST: "post", PUT: "put", PATCH: "patch", DELETE: "delete" } as const;
 
 export function changeAppTool(api: VenueApi) {
