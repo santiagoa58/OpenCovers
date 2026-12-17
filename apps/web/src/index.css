@@ -280,6 +280,12 @@
        top of that was a second, square answer. */
     -webkit-tap-highlight-color: transparent;
   }
+  /* A heading that wraps breaks into lines of a like length, not a long one and a single word. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
   /* A fieldset is as wide as its longest word by default, which pushes a narrow page sideways at a large text size. */
   fieldset {
     min-width: 0;
