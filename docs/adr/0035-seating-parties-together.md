@@ -33,10 +33,14 @@ a change of reservations, not of the no-overlap rule.
    new parties until they are saved. A members column would store more guest data for a step the owner does not want
    (taking one person out of a saved party), and a joined reservation of guests would need erasure and retention rules
    of its own. Joining saved reservations (cancel some, grow one) is not offered.
-3. **Only parties the plan adds, arriving at the same time, nobody written to.** A joined party has one time, so only
+3. **Parties arriving at the same time, nobody written to, saved or not.** A joined party has one time, so only
    parties of one arrival time are joined, by the suggestion or by hand ("Seat with" in the sheet lists only those). A
-   booked reservation is never joined: it is somebody's own booking. A new party with a contact is never joined either
-   (`ownTable` in the check), since a joined party has no one address to write to. Two parties kept apart are never
+   party with a contact is never joined (`ownTable` in the check for one the plan adds), since a joined party has no one
+   address to write to, and neither is a party already seated. A saved reservation is joined like a party the plan
+   adds (changed December 2026: saving a plan keeps the work, it does not settle the seating, so a later change of the
+   instructions seats saved parties together too). The plan then replaces it: the check and the save take the saved
+   reservations to replace in `cancel`, the joined party is created, and Undo after the save cancels the joined party
+   and books each replaced one again, as a new reservation. Two parties kept apart are never
    joined, and preferably not seated at neighbouring tables.
 4. **Seating instructions live in the plan on the device and come with each check** (as ADR-0031 keeps plans there):
    `shareUpTo` (1 = people coming alone, `any`), named `shareSets`, `keepApart` pairs and `firstFrom` (default 3).

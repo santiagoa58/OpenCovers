@@ -46,9 +46,11 @@ export const seatingCheckSchema = z
     seatFirst: z.enum(SEAT_FIRST).default("biggest_groups"),
     rules: seatingRulesSchema.default({ firstFrom: 3 }),
     parties: z.array(z.union([known, added])).max(PLAN_PARTIES),
+    /** Reservations of the day the plan replaces: each is one of the parties a party the plan adds was joined from (ADR-0035). */
+    cancel: z.array(z.strictObject({ id: z.string().min(1), expectedVersion: z.number().int().positive() })).max(PLAN_PARTIES).default([]),
   })
-  .refine(({ parties }) => {
-    const refs = parties.map((party) => ("id" in party ? party.id : party.clientId));
+  .refine(({ parties, cancel }) => {
+    const refs = [...parties.map((party) => ("id" in party ? party.id : party.clientId)), ...cancel.map((party) => party.id)];
     return new Set(refs).size === refs.length;
   });
 export type SeatingCheck = z.infer<typeof seatingCheckSchema>;
@@ -81,8 +83,8 @@ function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: s
     touched:
       timeChanged || moved || zone !== row.zone || partySize !== row.partySize || end - start !== row.endsAt.getTime() - row.startsAt.getTime(),
     stale: sent !== undefined && sent.expectedVersion !== row.version,
-    // A booked party keeps its own reservation: only parties the plan adds are joined (ADR-0035).
-    joinable: false,
+    // Somebody who is written to keeps a reservation of their own, and so does a party already at its table (ADR-0035).
+    joinable: row.status === "booked" && row.guestContact === "",
   };
 }
 
@@ -112,10 +114,12 @@ function addedEntry(party: AddedParty, date: string, venue: VenueRow): Entry {
 /** Every party of the plan in arrival order, and the ids it sends that are no longer on the day. */
 function planEntries(plan: SeatingCheck, day: ReservationRow[], held: Map<string, string[]>, venue: VenueRow) {
   const sentById = new Map(plan.parties.flatMap((party) => ("id" in party ? [[party.id, party] as const] : [])));
-  const entries = day.map((row) => storedEntry(row, sentById.get(row.id), held.get(row.id) ?? [], plan.date, venue));
-  // Cancelled, finished or moved to another day by someone else since the plan read it.
-  const present = new Set(day.map((row) => row.id));
-  const missing = [...sentById.keys()].filter((id) => !present.has(id));
+  // A reservation the plan replaces is off the day, as the plan leaves it.
+  const replaced = new Map(plan.cancel.map((party) => [party.id, party.expectedVersion]));
+  const entries = day.filter((row) => !replaced.has(row.id)).map((row) => storedEntry(row, sentById.get(row.id), held.get(row.id) ?? [], plan.date, venue));
+  // Cancelled, finished, moved to another day or changed by someone else since the plan read it.
+  const versions = new Map(day.map((row) => [row.id, row.version]));
+  const missing = [...[...sentById.keys()].filter((id) => !versions.has(id)), ...[...replaced].filter(([id, version]) => versions.get(id) !== version).map(([id]) => id)];
   for (const party of plan.parties) {
     if (!("id" in party)) entries.push(addedEntry(party, plan.date, venue));
   }

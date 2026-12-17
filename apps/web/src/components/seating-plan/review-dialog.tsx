@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
-import { mailedRows } from "@/lib/seating-draft";
+import { mailedRows, replacedBy } from "@/lib/seating-draft";
 import type { PlanState } from "./use-plan";
 import type { PlanWords } from "./words";
 
@@ -31,17 +31,17 @@ export function ReviewDialog({
   const problemCount = left;
   const without = state.rows.filter((row) => state.marks.get(row.ref) === "waiting" && row.tables.length === 0);
   const emails = mailedRows(changed, state.sendsEmail);
+  // Saved reservations a joined party takes the place of: said, since saving cancels them.
+  const replaced = replacedBy(state.entry.plan).length;
+  const sized = <Key extends string>(key: Key, rows: typeof changed, count = rows.length) => ({ key, rows, count });
   const groups = [
-    {
-      key: "seating.review.new" as const,
-      rows: changed.filter((row) => !row.stored),
-    },
-    ...(["tables", "stay", "partySize", "time"] as const).map((field) => ({
-      key: `seating.review.${field}` as const,
-      rows: changed.filter((row) => row.stored && row.changed.includes(field)),
-    })),
-    { key: "seating.review.without" as const, rows: without },
-  ].filter((group) => group.rows.length > 0);
+    sized("seating.review.new", changed.filter((row) => !row.stored)),
+    ...(["tables", "stay", "partySize", "time"] as const).map((field) =>
+      sized(`seating.review.${field}`, changed.filter((row) => row.stored && row.changed.includes(field))),
+    ),
+    sized("seating.review.without", without),
+    sized("seating.review.replaced", changed.filter((row) => row.members.some((member) => member.version)), replaced),
+  ].filter((group) => group.count > 0);
   const created = changed.filter((row) => !row.stored).length;
   const namesOf = (rows: typeof changed) => rows.map((row) => words.name(row.ref)).join(", ");
   return (
@@ -55,9 +55,9 @@ export function ReviewDialog({
           </DialogTitle>
         </DialogHeader>
         <dl className="divide-y rounded-xl border text-sm">
-          {groups.map(({ key, rows }) => (
+          {groups.map(({ key, rows, count }) => (
             <div key={key} className="px-3.5 py-2.5">
-              <dt className="font-semibold">{t(key, { count: rows.length })}</dt>
+              <dt className="font-semibold">{t(key, { count })}</dt>
               <dd className="mt-0.5 break-words text-muted-foreground">{namesOf(rows)}</dd>
             </div>
           ))}

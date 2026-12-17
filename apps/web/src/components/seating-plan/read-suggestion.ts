@@ -1,14 +1,13 @@
 import type { PlanAnswer, PlanFix } from "@/lib/api";
 import { applyEdits, type Plan, type PlanRow, refOf } from "@/lib/seating-draft";
-import { joinParties } from "@/lib/seating-join";
+import { joinable, joinParties } from "@/lib/seating-join";
 
 /** The parties the suggestion seats together, by the tables they would share: each group becomes one party. */
 function joinsOf(answer: PlanAnswer, byRef: Map<string, PlanRow>) {
   const groups = new Map<string, { refs: string[]; tables: string[] }>();
   for (const party of answer.parties) {
     const row = byRef.get(refOf(party));
-    // Only parties the plan adds are joined: a booked party keeps its reservation.
-    if (!(row && !row.stored && party.joined && party.tables.length)) continue;
+    if (!(row && joinable(row) && party.joined && party.tables.length)) continue;
     const key = [...party.tables].sort().join("\n");
     const group = groups.get(key) ?? { refs: [], tables: party.tables };
     group.refs.push(row.ref);
@@ -56,4 +55,4 @@ export type Suggestion = ReturnType<typeof readSuggestion>;
 
 /** The suggestion in the plan, as one step: everybody at their tables, and the parties it seats together joined. */
 export const applySuggestion = (plan: Plan, rows: PlanRow[], read: Suggestion): Plan =>
-  read.joins.reduce((next, { refs, tables }) => joinParties(next, refs, tables), applyEdits(plan, rows, read.edits));
+  read.joins.reduce((next, { refs, tables }) => joinParties(next, rows, refs, tables), applyEdits(plan, rows, read.edits));
