@@ -146,10 +146,13 @@ fi
 # IMPORTANT: global flags must precede --container; later flags are
 # container-scoped. Wait for the API startup probe before starting Caddy,
 # avoiding transient /api and /health proxy failures on cold starts.
+# The assistant answers in one streamed request, and reading a full sheet and
+# seating it takes minutes. Cloud Run cuts a request at --timeout, so it is set
+# to the longest Cloud Run allows; a request ends on its own when the answer does.
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT_ID" --region "$REGION" --platform=managed \
   --execution-environment=gen2 --min-instances=0 --max-instances=1 \
-  --cpu-throttling --concurrency=20 --timeout=120 \
+  --cpu-throttling --concurrency=20 --timeout=3600 \
   --service-account="$SA_EMAIL" --allow-unauthenticated --quiet \
   --container=web --image="$WEB_IMAGE" --port=8080 --memory=256Mi \
   --depends-on=api \
