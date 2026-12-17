@@ -1135,6 +1135,73 @@ describe("a change to the restaurant", () => {
   });
 });
 
+const OPEN_ONLINE = {
+  method: "PUT",
+  path: "/online-booking",
+  body: { enabled: true, weekdays: [5, 6], theme: { font: "serif" }, privacyNoticeUrl: null },
+  summary: "Turn online booking on for Fridays and Saturdays.",
+};
+
+describe("a change made through the app's general tool", () => {
+  it("shows the assistant's sentence and exactly what will be saved, and offers no Undo", async () => {
+    const server = mockServer({ role: "admin", answers: [proposal("changeApp", OPEN_ONLINE), applied({ ok: true, data: { enabled: true } })] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("open online booking on weekends");
+
+    const card = await screen.findByRole("region", { name: "Change in the app" });
+    expect(within(card).getByText("Turn online booking on for Fridays and Saturdays.")).toBeInTheDocument();
+    expect(within(card).getByText("Where").parentElement).toHaveTextContent("online-booking");
+    expect(within(card).getByText("enabled").parentElement).toHaveTextContent("Yes");
+    expect(within(card).getByText("weekdays").parentElement).toHaveTextContent("5, 6");
+    expect(within(card).getByText("theme › font").parentElement).toHaveTextContent("serif");
+    expect(within(card).getByText("privacyNoticeUrl").parentElement).toHaveTextContent("None");
+    expect(within(card).getByText("This change can't be undone from here.")).toBeInTheDocument();
+    // Nothing is sent before the person decides.
+    expect(server.sent.filter((request) => request.method === "PUT")).toHaveLength(0);
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(server.chats()).toHaveLength(2));
+    expect(sentCall(server.chats()[1], "c1")).toMatchObject({ type: "tool-changeApp", approval: { approved: true } });
+    expect(await screen.findByText("Applied")).toBeInTheDocument();
+    expect(screen.getByText("Turn online booking on for Fridays and Saturdays.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("is dismissed without anything sent", async () => {
+    const server = mockServer({ role: "admin", answers: [proposal("changeApp", OPEN_ONLINE), DENIED] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("open online booking on weekends");
+    await user.click(within(await screen.findByRole("region", { name: "Change in the app" })).getByRole("button", { name: "Dismiss" }));
+
+    expect(await screen.findByText("Dismissed")).toBeInTheDocument();
+    expect(sentCall(server.chats()[1], "c1")).toMatchObject({ approval: { approved: false } });
+    expect(server.sent.filter((request) => request.method === "PUT")).toHaveLength(0);
+  });
+
+  it("says why it could not be made, and names a removal as one", async () => {
+    const removal = { method: "DELETE", path: "/blocklist/b1", summary: "Unblock the guest." };
+    mockServer({
+      role: "write",
+      answers: [
+        proposal("changeApp", OPEN_ONLINE),
+        applied({ ok: false, code: "only_on_screen" }),
+        renamed(proposal("changeApp", removal), "c2", "m2"),
+        renamed(applied({ ok: false, code: "forbidden" }), "c2", "m2"),
+      ],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("open online booking on weekends");
+    await user.click(within(await screen.findByRole("region", { name: "Change in the app" })).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("This is done on its own screen in the app. Open it there.")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "unblock her{Enter}");
+    const card = await screen.findByRole("region", { name: "Remove something in the app" });
+    expect(within(card).getByText("Where").parentElement).toHaveTextContent("blocklist › b1");
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("You don't have permission to do this. Ask an admin.")).toBeInTheDocument();
+  });
+});
+
 describe("a change of the floor layouts", () => {
   const NONE = { closed: [], extra: [], joins: [], moved: [] };
   const NORMAL = { layoutId: null, changes: NONE, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null, otherwise: null };

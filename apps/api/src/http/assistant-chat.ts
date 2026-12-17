@@ -11,6 +11,7 @@ import {
 import type { Context, Hono } from "hono";
 import { assistantMessageError, lastTurnHasFile, withTextFilesInline } from "../lib/assistant/attachments";
 import { withFilesAsText } from "../lib/assistant/extract-text";
+import { refusedAppChange } from "../lib/assistant/app-tools";
 import { layoutProposals } from "../lib/assistant/layout-proposals";
 import { assistantModel, assistantEnabled } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
@@ -104,8 +105,9 @@ async function streamChat(run: ChatRun) {
     activeTools: offeredTools(tools, venue.role),
     // A change of the layouts that cannot be done runs at once, only to tell the model why: it never writes.
     // So does a change of reservations that cannot be made: the model hears why and the ways out, and nobody is asked.
+    // A general change to a path it may not send is answered at once too: there is nothing to approve.
     toolApproval: async ({ toolCall }) =>
-      (await layouts.refuses(toolCall)) || (await changes.refuses(toolCall)) ? "not-applicable" : assistantToolApproval({ toolCall }),
+      (await layouts.refuses(toolCall)) || (await changes.refuses(toolCall)) || refusedAppChange(toolCall) ? "not-applicable" : assistantToolApproval({ toolCall }),
     prepareStep: ({ stepNumber }) => ({ toolChoice: toolChoiceFor(stepNumber, spent) }),
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_ANSWER_TOKENS,

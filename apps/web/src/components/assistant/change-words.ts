@@ -77,6 +77,10 @@ export function summaryOf(call: ToolCall, cx: WordsContext): string {
       return t("assistant.done.tablesAdded", { count: tablesAsked(call).length });
     case "replace":
       return t("assistant.done.replaced", { count: Array.isArray(call.output?.rows) ? call.output.rows.length : partiesAsked(call).length });
+    // The app's general tool has no words of its own for what it did: the assistant's sentence says it.
+    case "appChange":
+    case "appRemove":
+      return text(call.input.summary) ?? t("assistant.done.applied");
     default:
       return t(DONE[kind] ?? "assistant.done.applied", { count: changedCount(call) });
   }

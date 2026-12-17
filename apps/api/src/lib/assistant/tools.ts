@@ -1,3 +1,4 @@
+import { changeAppTool, describeAppTool, readAppTool } from "./app-tools";
 import { LAYOUT_WRITE_TOOLS } from "./layout-inputs";
 import type { LayoutProposals } from "./layout-proposals";
 import { layoutTools } from "./layout-tools";
@@ -74,6 +75,9 @@ export function assistantTools({ api, today, timezone, layouts, changes = reserv
     removeFromWaitlist: removeFromWaitlistTool(env),
     ...setupTools({ api, today }),
     ...layoutTools(layouts),
+    describeApp: describeAppTool(),
+    readApp: readAppTool(api),
+    changeApp: changeAppTool(api),
   };
 }
 
@@ -94,6 +98,8 @@ export const READ_TOOLS = [
   "getSettings",
   "listTeam",
   "getLayouts",
+  "describeApp",
+  "readApp",
 ] as const satisfies readonly (keyof AssistantTools)[];
 
 /** The tools that change something. Each of their calls waits for the person's approval, whatever its input. */
@@ -118,6 +124,7 @@ export const WRITE_TOOLS = [
   "updatePublicProfile",
   "changeMemberRole",
   "removeMember",
+  "changeApp",
   ...LAYOUT_WRITE_TOOLS,
 ] as const satisfies readonly (keyof AssistantTools)[];
 

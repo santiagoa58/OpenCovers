@@ -62,6 +62,8 @@ export const KIND_ICON: Record<ChangeKind, ComponentType<{ className?: string }>
   layoutEnd: Undo2Icon,
   layoutDrop: Undo2Icon,
   layoutUndo: Undo2Icon,
+  appChange: PencilLineIcon,
+  appRemove: Trash2Icon,
   unknown: PencilLineIcon,
 };
 
@@ -103,4 +105,6 @@ export const REFUSED: Record<string, MessageKey> = {
   table_not_found: "assistant.refused.tableNotFound",
   table_name_taken: "assistant.refused.tableNameTaken",
   extra_table_of_a_layout: "assistant.refused.extraTable",
+  only_on_screen: "assistant.refused.onlyOnScreen",
+  invalid_path: "assistant.refused.invalidPath",
 };

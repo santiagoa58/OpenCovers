@@ -24,6 +24,8 @@ const ACTIVITY: Record<string, MessageKey> = {
   setSeatingRules: "assistant.activity.setSeatingRules",
   reportGuestList: "assistant.activity.reportGuestList",
   discardSeatingPlan: "assistant.activity.discardSeatingPlan",
+  readApp: "assistant.activity.readApp",
+  describeApp: "assistant.activity.describeApp",
 };
 
 /** What a failed lookup says. */
