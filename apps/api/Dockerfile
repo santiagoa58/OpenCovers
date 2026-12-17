@@ -23,6 +23,8 @@ COPY apps/api/package.json apps/api/package.json
 RUN pnpm install --filter @opencovers/api --prod --frozen-lockfile
 
 COPY apps/api apps/api
+# The assistant's describeApp answers from the contract (ADR-0027), read from the same place as in the repository.
+COPY docs/contract/openapi.yaml docs/contract/openapi.yaml
 # The API writes the widget page and serves its assets under /w/ (ADR-0017 section 1).
 COPY --from=widget /app/apps/widget/dist apps/widget/dist
 

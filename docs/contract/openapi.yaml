@@ -4542,9 +4542,6 @@ components:
           description: Set by the engine. `widget` for a booking made through the public channel.
         source:
           type: string
-        createdAt:
-          type: string
-          format: date-time
         updatedAt:
           type: string
           format: date-time
