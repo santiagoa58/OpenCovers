@@ -157,6 +157,7 @@ describe("a seating plan over the stored day", () => {
       mode: "check",
       seatFirst: "most_guests",
       rules: { firstFrom: 3 },
+      cancel: [],
       parties: [
         {
           clientId: "n1",

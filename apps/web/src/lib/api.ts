@@ -365,6 +365,7 @@ export interface PlanCheck {
   rules?: PlanRules;
   parties: (({ id: string; expectedVersion: number } | { clientId: string; time: string; partySize: number }) &
     PlanFields & { pinned?: boolean; ownTable?: boolean })[];
+  cancel?: PlanApply["cancel"];
 }
 
 export interface PlanFix {

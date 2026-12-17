@@ -36,9 +36,15 @@ const memberSchema = z.strictObject({
   partySize,
   /** Left out, the venue's usual stay for the party size. */
   stay: stay.optional(),
+  /**
+   * A reservation that was already saved, by its id as `clientId`, at this version: saving the joined party replaces
+   * it. `tables` is where it sat, so Undo after the save can put it back.
+   */
+  version: z.number().int().positive().optional(),
+  tables: tables.optional(),
 });
 
-const newPartySchema = memberSchema.extend({
+const newPartySchema = memberSchema.omit({ version: true }).extend({
   tables,
   pinned: z.literal(true).optional(),
   /**
@@ -131,6 +137,10 @@ const hasChanges = (edit: PartyEdit) =>
 
 const storedStay = (row: Reservation, turnTimes: TurnTimes) => row.durationMinutes || bookingMinutes(turnTimes, row.partySize);
 
+/** The saved reservations the plan replaces: each is one of the parties a joined party is made of (ADR-0035). */
+export const replacedBy = (plan: Plan): PlanApply["cancel"] =>
+  plan.added.flatMap((party) => (party.members ?? []).flatMap((member) => (member.version ? [{ id: member.clientId, expectedVersion: member.version }] : [])));
+
 /** The parties the plan changes whose reservation is no longer on the day: a colleague moved it to another one. */
 export function leftDay(plan: Plan, day: Reservation[]): string[] {
   const here = new Set(day.map((row) => row.id));
@@ -143,7 +153,10 @@ export function leftDay(plan: Plan, day: Reservation[]): string[] {
  */
 export function planRows(plan: Plan, day: Reservation[], turnTimes: TurnTimes, left: Reservation[] = []): PlanRow[] {
   const rows: PlanRow[] = leftDay(plan, day).map((id) => goneRow(id, plan, turnTimes, left));
+  const replaced = new Set(replacedBy(plan).map((party) => party.id));
   for (const stored of day) {
+    // It is one of the parties a joined party of the plan is made of.
+    if (replaced.has(stored.id)) continue;
     const edit = plan.edits[stored.id];
     // A booking that was cancelled or finished stays in view only while the plan still wants to change it.
     if (!isActive(stored) && !(edit && hasChanges(edit))) continue;
@@ -368,6 +381,7 @@ export function checkRequest(plan: Plan, rows: PlanRow[], date: string, mode: Pl
     mode,
     seatFirst,
     rules: rulesRequest(plan.rules, rows),
+    cancel: replacedBy(plan),
     parties: rows.flatMap((row): PlanCheck["parties"] => {
       // It takes no table of this day any more, and the person is asked to drop it.
       if (row.elsewhere === "gone") return [];
@@ -420,6 +434,19 @@ function createRequest(row: PlanRow): PlanApply["create"][number] {
   };
 }
 
+/** A reservation a joined party replaced, as the engine is asked to book it again. */
+function bookedAgain(member: Member): PlanApply["create"][number] {
+  return {
+    clientId: `again-${member.clientId}`,
+    time: member.time,
+    partySize: member.partySize,
+    ...(member.stay ? { durationMinutes: member.stay } : {}),
+    tables: member.tables ?? [],
+    ...(member.name ? { guest: { name: member.name } } : {}),
+    ...(member.note ? { commentary: member.note } : {}),
+  };
+}
+
 /** The edit of a stored party, as the engine is asked to change it. */
 function changeRequest(row: PlanRow, edit: PartyEdit): PlanApply["changes"][number] {
   const { version, stay: durationMinutes, pinned: _pinned, ...fields } = edit;
@@ -440,7 +467,7 @@ export function applyRequest(plan: Plan, rows: PlanRow[], date: string): PlanApp
     if (!row.stored) create.push(createRequest(row));
     else if (edit) changes.push(changeRequest(row, edit));
   }
-  return { date, changes, create, cancel: [] };
+  return { date, changes, create, cancel: replacedBy(plan) };
 }
 
 /** The stored values of the fields the plan changed about a booked party. */
@@ -471,7 +498,8 @@ export function inverseRequest(
       if (!row.stored || version === undefined) return [];
       return [{ id: row.stored.id, expectedVersion: version, ...storedFields(row, row.stored) }];
     }),
-    create: [],
+    // A saved reservation the plan replaced by a joined party is booked again as it was.
+    create: rows.flatMap((row) => row.members.flatMap((member) => (member.version ? [bookedAgain(member)] : []))),
     cancel: applied.created.map(({ id, version }) => ({
       id,
       expectedVersion: version,

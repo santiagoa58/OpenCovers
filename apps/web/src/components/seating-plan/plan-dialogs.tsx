@@ -34,7 +34,7 @@ function PartySheetOf({ screen }: { screen: PlanScreen }) {
         if (!openRow) return;
         // At the table either of them has: the check says when it is too small for everyone.
         const tables = openRow.tables.length ? openRow.tables : (state.rows.find((row) => row.ref === other)?.tables ?? []);
-        edits.change((plan) => joinParties(plan, [openRow.ref, other], tables, true));
+        edits.change((plan) => joinParties(plan, state.rows, [openRow.ref, other], tables, true));
         view.setOpenRef(joinedRef([openRow.ref, other]));
       }}
       onSeparate={() => {

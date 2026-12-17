@@ -3827,6 +3827,21 @@ components:
           default: biggest_groups
           description: Who gets a table when not everyone fits. Used by `suggest`.
         rules: { $ref: "#/components/schemas/SeatingRules" }
+        cancel:
+          type: array
+          maxItems: 500
+          default: []
+          description: >-
+            Reservations of the day the plan replaces, each one of the parties a party the plan adds was joined from
+            (ADR-0035). The check leaves them out of the day; one that is no longer there at that version answers
+            `reservation_changed`.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, expectedVersion]
+            properties:
+              id: { type: string }
+              expectedVersion: { type: integer, minimum: 1 }
         parties:
           type: array
           maxItems: 500
@@ -3864,9 +3879,10 @@ components:
         The person's seating instructions for the day (ADR-0035). The plan keeps them on the person's device and sends them
         with each check; the engine stores none. Without a may-sit-together instruction every party gets a table of its
         own. `suggest` seats parties together at one table only when giving each its own leaves someone without one, only
-        among parties the plan adds (`clientId`, without `ownTable`) that arrive at the same time and are allowed to sit
-        together, and never two kept apart. It marks them `joined`: the plan then makes them one party, a single
-        reservation with all their guests. Booked parties are never joined. It never joins tables or shortens a visit for that.
+        among parties that arrive at the same time and are allowed to sit together, and never two kept apart: parties the
+        plan adds without `ownTable`, and `booked` reservations with no contact. It marks them `joined`: the plan then
+        makes them one party, a single new reservation with all their guests, and names the reservations it replaces in
+        `cancel`. A seated party and one with a contact are never joined. It never joins tables or shortens a visit for that.
       properties:
         shareUpTo:
           description: Parties of at most this many guests may be seated together; 1 is people coming alone, `any` every party.
