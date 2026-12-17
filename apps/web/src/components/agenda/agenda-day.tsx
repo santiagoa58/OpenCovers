@@ -50,11 +50,12 @@ export function AgendaDay({
   const t = useT();
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
-  const [showGone, setShowGone] = useState(false);
+  const [showGone, setShowGone] = useState<boolean | null>(null);
   const day = useAgendaDay(venueId, date, filter, query);
   const { data, isPending, isError, error, isRefetching, refetch } = day.agenda;
   const { groups, gone } = day;
-  const goneOpen = showGone || day.words !== "" || groups.length === 0;
+  // A search shows what it finds. Otherwise the person's own choice stands; until they make one, the fold is open only when it is all the day has.
+  const goneOpen = day.words !== "" || (showGone ?? groups.length === 0);
   const list = { tableNames: day.tableNames, targets, actions, readOnly, isDisplaced: day.isDisplaced, searching: query !== "" };
 
   return (
