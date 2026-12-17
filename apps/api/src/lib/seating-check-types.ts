@@ -62,6 +62,6 @@ export interface Entry extends DayParty {
   /** Its arrival or its size is the plan's, so the venue's booking rules apply to it. */
   judged: boolean;
   stale: boolean;
-  /** It may be joined with others under the instructions: nobody is written to about it, and it is not at its table yet (ADR-0035). */
+  /** It may be joined with others under the instructions: it is not at its table yet (ADR-0035). */
   joinable: boolean;
 }

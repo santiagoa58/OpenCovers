@@ -135,25 +135,29 @@ describe("what may be joined", () => {
     expect(answer.suggestion?.leftOut).toEqual([{ clientId: "late", reason: "full" }]);
   });
 
-  it("joins a saved party like one the plan adds, and never one somebody is written to or one the plan says is told about", async () => {
-    const v = await venue([{ id: "t1", seats: 2 }, { id: "t2", seats: 2 }]);
-    const create = [{ ...party("saved", 1), tables: ["t1"] }, { ...party("mail", 1), tables: ["t2"], guest: { name: "M", contact: "m@example.com" } }];
-    const booked = await v.apply({ date: DATE, create });
+  it("joins a saved party like one the plan adds, with or without a contact, and never one the plan says is told about", async () => {
+    const v = await venue([{ id: "t1", seats: 2 }]);
+    const booked = await v.apply({ date: DATE, create: [{ ...party("saved", 1), tables: ["t1"], guest: { name: "M", contact: "m@example.com" } }] });
     const idOf = (clientId: string) => must(booked.body.created.find((one) => one.clientId === clientId)).id;
     const parties = [party("a", 1), party("told", 1, "20:00", { ownTable: true })];
     const answer = (await v.check({ date: DATE, mode: "suggest", parties, rules: { shareUpTo: "any" } })).body;
     expect(joined(answer)).toEqual(["a", idOf("saved")].sort());
-    expect(tablesOf(answer)[idOf("mail")]).toEqual(["t2"]);
+    expect(tablesOf(answer).told).toEqual([]);
 
     // The plan as the app then sends it: the saved party is replaced by the joined one, at the table it had.
     const one = { ...party("joined-a", 2), tables: ["t1"] };
     const cancel = [{ id: idOf("saved"), expectedVersion: 1 }];
     const checked = (await v.check({ date: DATE, parties: [one], cancel })).body;
     expect(checked.problems).toEqual([]);
-    expect(checked.summary).toMatchObject({ parties: 2, guests: 3 });
+    expect(checked.summary).toMatchObject({ parties: 1, guests: 2 });
     expect((await v.check({ date: DATE, parties: [one], cancel: [{ id: idOf("saved"), expectedVersion: 7 }] })).body.problems.map((p) => p.kind)).toContain("reservation_changed");
-    const saved = await v.apply({ date: DATE, create: [one], cancel });
+    // The reservation keeps who it is made of, each with the contact they gave, so the plan can take it apart again.
+    const members = { members: [{ name: "Ana", partySize: 1 }, { name: "M", contact: "m@example.com", partySize: 1 }] };
+    const saved = await v.apply({ date: DATE, create: [{ ...one, guest: { name: "Ana · M" }, joined: members }], cancel: cancel.map((each) => ({ ...each, replaced: true })) });
     expect(saved.body).toMatchObject({ applied: true, created: [{ clientId: "joined-a" }], cancelled: [{ id: idOf("saved") }] });
+    const stored = (await v.send<{ joined?: unknown }>(v.staff, `/reservations/${must(saved.body.created[0]).id}`)).body;
+    expect(stored.joined).toEqual(members);
+    expect((await v.apply({ date: DATE, create: [{ ...party("x", 2), tables: [], joined: { members: [{ name: "One", partySize: 2 }] } }] })).status).toBe(400);
   });
 
   it("checks a joined party as one: its guests together need a table that seats them", async () => {

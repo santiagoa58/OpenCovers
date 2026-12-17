@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   guestAudit,
@@ -323,6 +323,8 @@ function ownedBy(guestId: string | undefined, principal: string | undefined, byG
     byGuest.length > 0 ? inArray(reservations.guestId, byGuest.map((g) => g.id)) : undefined,
     moved.length > 0 ? inArray(reservations.id, moved) : undefined,
     contact ? eq(reservations.guestContact, contact) : undefined,
+    // A joined party one of whose members gave this contact (ADR-0035).
+    contact ? sql`${reservations.joined} @> ${JSON.stringify({ members: [{ contact }] })}::jsonb` : undefined,
   );
 }
 
@@ -376,6 +378,7 @@ export async function eraseReservations(
         ...consentColumns("unknown"),
         ...ratingColumns(null),
         commentary: "",
+        joined: null,
         ...reconfirmationColumns("none"),
         erased: true,
       })

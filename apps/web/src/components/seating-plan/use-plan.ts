@@ -5,7 +5,7 @@ import { useVenueConfig } from "@/hooks/use-venue-config";
 import { t } from "@/i18n";
 import { api, ApiError, type PlanApply, type Reservation, type SeatFirst } from "@/lib/api";
 import { shiftIso } from "@/lib/date";
-import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, type Plan, type PlanRow } from "@/lib/seating-draft";
+import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, replacedBy, type Plan, type PlanRow } from "@/lib/seating-draft";
 import { toast } from "@/lib/toast";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { readUrlParam, setUrlParams } from "@/lib/url-state";
@@ -160,7 +160,7 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   // The day as it was when the plan was sent: what Undo goes back to. A plan sent before a reload has none.
-  const before = useRef<PlanRow[] | null>(null);
+  const before = useRef<{ rows: PlanRow[]; replaced: Reservation[] } | null>(null);
   const { setSent, discard, showSaved } = useSeatingStore.getState();
 
   async function send(sent: SentPlan) {
@@ -168,11 +168,11 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
     setFailure(null);
     try {
       const applied = await api.applySeatingPlan(venueId, sent.body, sent.key);
-      const rows = before.current;
-      const undo = rows && {
+      const was = before.current;
+      const undo = was && {
         venueId,
-        body: inverseRequest(rows, date, applied),
-        emails: mailedRows(rows, state.sendsEmail).map((row) => row.name || row.contact),
+        body: inverseRequest(was.rows, date, applied, was.replaced),
+        emails: mailedRows(was.rows, state.sendsEmail).map((row) => row.name || row.contact),
       };
       discard(state.key);
       void queryClient.invalidateQueries();
@@ -195,7 +195,8 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
     failure,
     clearFailure: () => setFailure(null),
     apply: () => {
-      before.current = state.rows;
+      const replaced = new Set(replacedBy(state.entry.plan).map((party) => party.id));
+      before.current = { rows: state.rows, replaced: state.nearby.filter((row) => replaced.has(row.id)) };
       const sent = {
         key: crypto.randomUUID(),
         body: applyRequest(state.entry.plan, state.rows, date),

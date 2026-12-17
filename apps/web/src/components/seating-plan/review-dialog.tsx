@@ -31,8 +31,10 @@ export function ReviewDialog({
   const problemCount = left;
   const without = state.rows.filter((row) => state.marks.get(row.ref) === "waiting" && row.tables.length === 0);
   const emails = mailedRows(changed, state.sendsEmail);
-  // Saved reservations a joined party takes the place of: said, since saving cancels them.
-  const replaced = replacedBy(state.entry.plan).length;
+  // Saved reservations the plan replaces are said, since saving cancels them: those a joined party takes the place
+  // of, and the joined parties it takes apart.
+  const apart = Object.keys(state.entry.plan.split ?? {}).length;
+  const replaced = replacedBy(state.entry.plan).length - apart;
   const sized = <Key extends string>(key: Key, rows: typeof changed, count = rows.length) => ({ key, rows, count });
   const groups = [
     sized("seating.review.new", changed.filter((row) => !row.stored)),
@@ -41,6 +43,7 @@ export function ReviewDialog({
     ),
     sized("seating.review.without", without),
     sized("seating.review.replaced", changed.filter((row) => row.members.some((member) => member.version)), replaced),
+    sized("seating.review.apart", [], apart),
   ].filter((group) => group.count > 0);
   const created = changed.filter((row) => !row.stored).length;
   const namesOf = (rows: typeof changed) => rows.map((row) => words.name(row.ref)).join(", ");
@@ -58,7 +61,7 @@ export function ReviewDialog({
           {groups.map(({ key, rows, count }) => (
             <div key={key} className="px-3.5 py-2.5">
               <dt className="font-semibold">{t(key, { count })}</dt>
-              <dd className="mt-0.5 break-words text-muted-foreground">{namesOf(rows)}</dd>
+              {rows.length > 0 && <dd className="mt-0.5 break-words text-muted-foreground">{namesOf(rows)}</dd>}
             </div>
           ))}
         </dl>

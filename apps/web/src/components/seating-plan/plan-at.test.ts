@@ -16,6 +16,7 @@ const row = (ref: string, time: string, partySize: number, tables: string[], sta
   pinned: false,
   seated: false,
   members: [],
+  byHand: false,
   changed: [],
   elsewhere: null,
 });

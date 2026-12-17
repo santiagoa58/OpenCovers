@@ -358,6 +358,13 @@
       "when": 1797444362202,
       "tag": "0050_loose_lifeguard",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797524821858,
+      "tag": "0051_magenta_jack_murdock",
+      "breakpoints": true
     }
   ]
 }

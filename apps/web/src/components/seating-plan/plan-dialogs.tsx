@@ -39,7 +39,7 @@ function PartySheetOf({ screen }: { screen: PlanScreen }) {
       }}
       onSeparate={() => {
         if (!openRow) return;
-        edits.change((plan) => separateParty(plan, openRow.ref));
+        edits.change((plan) => separateParty(plan, state.rows, openRow.ref));
         view.setOpenRef(null);
       }}
       onPair={(other, kind) => openRow && edits.changeAndSeat((plan) => pairParties(plan, openRow.ref, other, kind))}

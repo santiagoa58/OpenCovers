@@ -39,6 +39,7 @@ export function toApi(reservation: Reservation, venueId: string) {
     reconfirmation: reservation.reconfirmation,
     reconfirmationRecordedAt: reservation.reconfirmationRecordedAt ?? null,
     guestLocale: reservation.guestLocale ?? null,
+    joined: reservation.joined ?? undefined,
     createdAt: reservation.createdAt,
     tables: reservation.tableIds,
   };

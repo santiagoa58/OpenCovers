@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { joinedSchema } from "./joined";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { idempotencyKeys, reservations, services, tableAllocations, tables, tombstones, venues } from "../db/schema";
@@ -49,6 +50,8 @@ const create = z.strictObject({
   zone: z.string().optional(),
   guest: z.strictObject({ name: z.string().max(200).optional(), contact: z.string().max(320).optional() }).optional(),
   commentary: z.string().trim().max(COMMENTARY_MAX_LENGTH).optional(),
+  /** The parties it was joined from, kept so the plan can take it apart again (ADR-0035). */
+  joined: joinedSchema.optional(),
 });
 
 const distinct = (ids: string[]) => new Set(ids).size === ids.length;
@@ -59,7 +62,8 @@ export const seatingPlanSchema = z
     date: planDate.optional(),
     changes: z.array(change).max(PLAN_PARTIES).default([]),
     create: z.array(create).max(PLAN_PARTIES).default([]),
-    cancel: z.array(z.strictObject({ id: z.string().min(1), expectedVersion: version })).max(PLAN_PARTIES).default([]),
+    /** `replaced`: its guests stay booked as part of another party of this plan, so nobody is told of a cancellation. */
+    cancel: z.array(z.strictObject({ id: z.string().min(1), expectedVersion: version, replaced: z.literal(true).optional() })).max(PLAN_PARTIES).default([]),
   })
   .refine((plan) => plan.changes.length + plan.create.length + plan.cancel.length > 0)
   .refine((plan) => distinct([...plan.changes, ...plan.cancel].map((party) => party.id)))
@@ -251,6 +255,7 @@ async function writeArrivals({ tx, venue, by }: Placing, arrivals: Arrival[]): P
       guestName: party.guest?.name,
       guestContact: party.guest?.contact,
       commentary: party.commentary,
+      joined: party.joined,
       bookedVia: by.principal,
       basis: "service",
       ownerPrincipal: by.principal,

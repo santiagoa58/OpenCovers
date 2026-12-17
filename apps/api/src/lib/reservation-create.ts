@@ -135,6 +135,7 @@ export async function insertReservation(
     ...consentColumns(input.consent ?? "unknown"),
     ...ratingColumns(input.rating ?? null),
     commentary: normalizeCommentary(input.commentary ?? ""),
+    joined: input.joined,
     ...reconfirmationColumns(input.reconfirmation ?? "none"),
   });
   for (const tableId of tableIds) {
