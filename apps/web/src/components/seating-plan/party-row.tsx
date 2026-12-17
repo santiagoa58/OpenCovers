@@ -188,7 +188,10 @@ export function PartyRow({
         onClick={onOpen}
         className={cn(
           "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 active:bg-accent focus-visible:bg-accent disabled:opacity-60",
-          mark === "conflict" && "bg-danger-soft/50",
+          // The plan's own work is told apart at a glance by an edge in the colour of its pill: what saving would write.
+          (!row.stored || row.changed.length > 0) && "shadow-[inset_3px_0_0_var(--info)]",
+          mark === "waiting" && "shadow-[inset_3px_0_0_var(--warning)]",
+          mark === "conflict" && "bg-danger-soft/50 shadow-[inset_3px_0_0_var(--destructive)]",
         )}
       >
         <span className="pt-px text-sm font-semibold tabular-nums">{displayTime(row.time)}</span>

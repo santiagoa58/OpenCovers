@@ -187,6 +187,7 @@ describe("SeatingPlanView", () => {
     await user.click(await screen.findByRole("button", { name: "Not now" }));
     expect(status()).toHaveTextContent("No changes");
 
+    await user.click(screen.getByRole("button", { name: /Seating rules/ }));
     await user.selectOptions(screen.getByLabelText("Seat first"), "Most parties");
     await user.click(screen.getByRole("button", { name: "Suggest tables" }));
     await user.click(await screen.findByRole("button", { name: "Use these tables" }));
