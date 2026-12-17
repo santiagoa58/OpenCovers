@@ -134,8 +134,8 @@ export function CreateKeyDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 {t("common.cancel")}
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? t("setup.keys.creating") : t("setup.keys.create")}
+              <Button type="submit" pending={isSubmitting} pendingLabel={t("setup.keys.creating")}>
+                {t("setup.keys.create")}
               </Button>
             </DialogFooter>
           </form>

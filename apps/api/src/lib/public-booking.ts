@@ -273,6 +273,7 @@ export async function guestView(db: Db, target: PublicVenue, reservationId: stri
     commentary: row.commentary,
     consent: row.consent,
     changeableUntil: new Date(row.startsAt.getTime() - target.settings.selfServiceCutoffMinutes * 60_000).toISOString(),
+    cutoffMinutes: target.settings.selfServiceCutoffMinutes,
     linkExpiresAt: linkExpiry(row.endsAt).toISOString(),
   };
 }

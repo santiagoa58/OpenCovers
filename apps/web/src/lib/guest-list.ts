@@ -19,6 +19,8 @@ export interface GuestList {
   }[];
   /** The day the list itself states. */
   date?: string;
+  /** How long every party stays, when the list or the person says it for all of them. */
+  stayMinutes?: number;
   /** Lines that are not parties. */
   skipped?: string[];
 }
@@ -40,6 +42,8 @@ export interface ListRow {
   unknownTables: string[];
   /** A party with this name, time and size is in the plan already. */
   known: boolean;
+  /** The time of an earlier line of the list with the same name and size: the party may be listed twice. */
+  twiceAt: string | null;
 }
 
 const plain = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
@@ -56,6 +60,20 @@ export function matchTables(names: string[], tables: Table[]): { ids: string[]; 
   return { ids: [...ids], unknown };
 }
 
+type ListedRow = GuestList["rows"][number];
+/** Two lines that may be one party: the same number of guests, and the same name or the same note (a room number). */
+const sameParty = (a: ListedRow, b: ListedRow) =>
+  a.guests === b.guests &&
+  ((a.name.trim() !== "" && plain(a.name) === plain(b.name)) || (a.note?.trim() && plain(a.note) === plain(b.note ?? "")));
+
+/** The time of an earlier line that may be the same party, or null. Empty for an earlier line with no time. */
+function earlierTwin(list: GuestList, index: number): string | null {
+  const read = list.rows[index];
+  if (!read) return null;
+  const twin = list.rows.slice(0, index).find((other) => sameParty(other, read));
+  return twin ? (twin.time ?? "") : null;
+}
+
 export function listRows(list: GuestList, tables: Table[], plan: PlanRow[]): ListRow[] {
   return list.rows.map((read, index) => {
     const { ids, unknown } = matchTables(read.tableNames ?? [], tables);
@@ -70,11 +88,12 @@ export function listRows(list: GuestList, tables: Table[], plan: PlanRow[]): Lis
       guests: read.guests,
       time: read.time ?? "",
       tables: ids,
-      stay: read.stayMinutes ?? null,
+      stay: read.stayMinutes ?? list.stayMinutes ?? null,
       note: read.note ?? "",
       check: (read.unsure ?? []).filter((field) => !(field === "guests" && read.guests === null) && !(field === "time" && read.time === null)),
       unknownTables: unknown,
       known,
+      twiceAt: earlierTwin(list, index),
     };
   });
 }

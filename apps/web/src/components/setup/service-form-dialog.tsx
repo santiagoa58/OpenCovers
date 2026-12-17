@@ -93,8 +93,8 @@ export function ServiceFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {submitLabel(t, { isSubmitting, editing }, "setup.services.add")}
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("common.saving")}>
+              {submitLabel(t, editing, "setup.services.add")}
             </Button>
           </DialogFooter>
         </form>

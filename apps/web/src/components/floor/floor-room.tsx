@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Ticker } from "@/components/ui/ticker";
 import { ArmchairIcon } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
@@ -64,7 +65,7 @@ function FloorLegend({ tables }: { tables: CanvasTable[] }) {
       {/* The key to the colours, as a count of each: "8 free, 2 late". Every state is always listed, so it stays put.
           On a phone it is one line that scrolls sideways rather than two that push the tables down. */}
       <ul
-        className="flex items-center gap-x-3.5 gap-y-1.5 text-sm max-sm:w-full max-sm:overflow-x-auto max-sm:pr-6 max-sm:whitespace-nowrap max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:text-[0.8125rem] max-sm:[scrollbar-width:none] sm:flex-wrap"
+        className="flex items-center gap-x-3.5 gap-y-1.5 text-sm max-sm:w-full max-sm:overflow-x-auto max-sm:pr-6 max-sm:whitespace-nowrap max-sm:scroll-fade-x max-sm:text-[0.8125rem] max-sm:[scrollbar-width:none] sm:flex-wrap"
         data-testid="floor-legend"
         aria-label={t("floor.legend.label")}
       >
@@ -73,7 +74,7 @@ function FloorLegend({ tables }: { tables: CanvasTable[] }) {
           return (
             <li key={tone} data-tone={tone} className={cn("inline-flex shrink-0 items-center gap-1.5", count === 0 && "text-muted-foreground")}>
               <span aria-hidden="true" className={cn("size-3.5 shrink-0 rounded-[5px]", swatch)} />
-              <span className="font-semibold tabular-nums">{count}</span>
+              <Ticker value={count} className="font-semibold tabular-nums" />
               <span>{t(labelKey)}</span>
             </li>
           );

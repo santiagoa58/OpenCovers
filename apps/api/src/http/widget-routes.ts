@@ -6,6 +6,7 @@ import {
   defaultWidgetDist,
   embedScriptHeaders,
   notFoundHtml,
+  preferredLanguage,
   readWidgetAsset,
   SELF_SERVICE_TITLES,
   selfServiceHeaders,
@@ -71,9 +72,13 @@ widgetRoutes.get("/w/:bookingKey", async (c) => {
   if (!target) return widgetNotFound(c);
   const assets = widgetAssets(widgetDist());
   if (!assets) return widgetNotBuilt(c);
+  // `?lang=`, then the guest's browser language when the widget speaks it, then the venue's setting.
   const lang = c.req.query("lang");
   const html = widgetHtml({
-    lang: lang && (LOCALES as readonly string[]).includes(lang) ? lang : target.settings.locale,
+    lang:
+      (lang && (LOCALES as readonly string[]).includes(lang) ? lang : null) ??
+      preferredLanguage(c.req.header("accept-language"), LOCALES) ??
+      target.settings.locale,
     title: target.venue.name,
     assets,
   });
@@ -88,7 +93,10 @@ widgetRoutes.get("/r", (c) => {
   const assets = widgetAssets(widgetDist());
   if (!assets) return widgetNotBuilt(c);
   const query = c.req.query("lang");
-  const lang = query && Object.hasOwn(SELF_SERVICE_TITLES, query) ? query : "es";
+  const lang =
+    (query && Object.hasOwn(SELF_SERVICE_TITLES, query) ? query : null) ??
+    preferredLanguage(c.req.header("accept-language"), Object.keys(SELF_SERVICE_TITLES)) ??
+    "es";
   return c.body(widgetHtml({ lang, title: SELF_SERVICE_TITLES[lang], assets }), 200, selfServiceHeaders());
 });
 
@@ -99,6 +107,9 @@ widgetRoutes.get("/r/waitlist", (c) => {
   const assets = widgetAssets(widgetDist());
   if (!assets) return widgetNotBuilt(c);
   const query = c.req.query("lang");
-  const lang = query && Object.hasOwn(WAITLIST_TITLES, query) ? query : "es";
+  const lang =
+    (query && Object.hasOwn(WAITLIST_TITLES, query) ? query : null) ??
+    preferredLanguage(c.req.header("accept-language"), Object.keys(WAITLIST_TITLES)) ??
+    "es";
   return c.body(widgetHtml({ lang, title: WAITLIST_TITLES[lang], assets }), 200, selfServiceHeaders());
 });

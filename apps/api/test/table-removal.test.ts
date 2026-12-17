@@ -24,12 +24,17 @@ import {
 import { applySeatingPlan } from "../src/lib/seating-plan";
 import { addDays, localDateTime } from "../src/lib/time";
 import { PARK, dropParkTrigger, holdPark, installParkTrigger, parked, waitUntil } from "./event-park";
+import { json } from "./json";
+import { must } from "./must";
+import { at } from "./clock";
 
 // C81, ADR-0030: a table that a reservation still holds cannot be removed.
 const TZ = "Europe/Madrid";
 const TODAY = localDateTime(new Date(), TZ).date;
 const TOMORROW = addDays(TODAY, 1);
 const YESTERDAY = addDays(TODAY, -1);
+/** Late tomorrow, when a party of tomorrow can be seated and one that did not come is a no-show. */
+const lateTomorrow = <T>(run: () => Promise<T>) => at(`${TOMORROW}T21:30:00Z`, run);
 
 let venueCount = 0;
 let keyCount = 0;
@@ -65,12 +70,12 @@ async function adminCookie(venueId: string, role: "admin" | "write" = "admin") {
     body: { name: "Staff", email: `tr-${++keyCount}@example.com`, password: "password123" },
     asResponse: true,
   });
-  const { user } = (await res.clone().json()) as { user: { id: string } };
+  const { user } = await json<{ user: { id: string } }>(res.clone());
   await addMembership(db, user.id, venueId, role);
-  return res.headers.get("set-cookie") as string;
+  return must(res.headers.get("set-cookie"), "the session cookie");
 }
 
-function request(venueId: string, path: string, who: Record<string, string>, method = "GET", body?: unknown) {
+function request(venueId: string, path: string, who: Record<string, string | undefined>, method = "GET", body?: unknown) {
   return app.request(`/v1/venues/${venueId}${path}`, {
     method,
     headers: { "content-type": "application/json", origin: "http://localhost:3000", "Idempotency-Key": key(), ...who },
@@ -125,10 +130,10 @@ describe("removing a table that reservations hold (C81)", () => {
   it("lets a table go once nothing unfinished holds it: ended, no-show, cancelled and past reservations do not block", async () => {
     const v = await seedVenue();
     const attended = await book(v, TOMORROW, ["t1"], "12:00");
-    expect((await setStatus(db, v, attended, "seated", key(), null)).ok).toBe(true);
+    expect((await lateTomorrow(() => setStatus(db, v, attended, "seated", key(), null))).ok).toBe(true);
     expect((await setStatus(db, v, attended, "attended", key(), null)).ok).toBe(true);
     const noShow = await book(v, TOMORROW, ["t1"], "15:00");
-    expect((await setStatus(db, v, noShow, "no_show", key(), null)).ok).toBe(true);
+    expect((await lateTomorrow(() => setStatus(db, v, noShow, "no_show", key(), null))).ok).toBe(true);
     const cancelled = await book(v, TOMORROW, ["t1"], "18:00");
     expect((await cancelReservation(db, v, cancelled, key(), null)).ok).toBe(true);
     // Never marked: yesterday's reservation still reads booked.
@@ -169,7 +174,7 @@ describe("removing a table that reservations hold (C81)", () => {
 
   it("puts a removed table back as it was, and its past reservations name it again", async () => {
     const v = await seedVenue();
-    const before = (await listTables(db, v)).find((t) => t.id === "t1")!;
+    const before = must((await listTables(db, v)).find((t) => t.id === "t1"));
     const past = await book(v, YESTERDAY);
     expect(await deleteTable(db, v, "t1")).toEqual({ ok: true });
     // What the staff app's Undo sends: the same id, then its place on the plan.
@@ -200,7 +205,7 @@ describe("removing a table over HTTP (C81)", () => {
         details: { reservations: 2, nextDate: addDays(TODAY, 2) },
       });
     }
-    const list = (await (await request(v, "/tables", { cookie })).json()) as { tables: { id: string }[] };
+    const list = await json<{ tables: { id: string }[] }>(await request(v, "/tables", { cookie }));
     expect(list.tables.map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
   });
 
@@ -208,7 +213,7 @@ describe("removing a table over HTTP (C81)", () => {
     const v = await seedVenue();
     await book(v, TOMORROW);
     const res = await request(v, "/tables/t1", { cookie: await adminCookie(v) }, "DELETE");
-    expect(((await res.json()) as { message: string }).message).toBe(
+    expect((await json(res)).message).toBe(
       `1 reservation still holds this table. It is on ${TOMORROW}.`,
     );
   });
@@ -217,7 +222,7 @@ describe("removing a table over HTTP (C81)", () => {
     const v = await seedVenue();
     const res = await request(v, "/tables/t3", { cookie: await adminCookie(v) }, "DELETE");
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { tables: { id: string }[] }).tables.map((t) => t.id)).toEqual(["t1", "t2"]);
+    expect((await json<{ tables: { id: string }[] }>(res)).tables.map((t) => t.id)).toEqual(["t1", "t2"]);
   });
 
   it("is still for admins only, and says nothing of a held table to anyone else", async () => {
@@ -282,7 +287,7 @@ describe("a booking and a removal at the same moment (C81)", () => {
       const moving = await book(v, TOMORROW, ["t2"]);
       const planned = await book(v, TOMORROW, ["t3"], "18:00");
       const reopened = await book(v, TOMORROW, ["t1"], "21:00");
-      expect((await setStatus(db, v, reopened, "no_show", key(), null)).ok).toBe(true);
+      expect((await lateTomorrow(() => setStatus(db, v, reopened, "no_show", key(), null))).ok).toBe(true);
       const results = await Promise.all([
         modifyReservation(db, v, moving, { tableIds: ["t1"] }, key()),
         applySeatingPlan(db, v, { changes: [{ id: planned, expectedVersion: 1, partySize: 2, tables: ["t1"] }], create: [], cancel: [] }, key(), { principal: "staff", origin: null }),
@@ -367,7 +372,7 @@ describe("a write that is still running holds its table against removal (C81)", 
   it("a no-show put back to booked on the table", async () => {
     const v = await seedVenue();
     const id = await book(v, TOMORROW);
-    expect((await setStatus(db, v, id, "no_show", key(), null)).ok).toBe(true);
+    expect((await lateTomorrow(() => setStatus(db, v, id, "no_show", key(), null))).ok).toBe(true);
     expect(await removeDuring(v, () => setStatus(db, v, id, "booked", key(), PARKED))).toEqual(refused);
   });
 
@@ -383,7 +388,7 @@ describe("a reservation left on a table that no longer exists", () => {
   async function strand(status: "booked" | "seated" = "booked") {
     const v = await seedVenue();
     const id = await book(v, TOMORROW);
-    if (status === "seated") expect((await setStatus(db, v, id, "seated", key(), null)).ok).toBe(true);
+    if (status === "seated") expect((await lateTomorrow(() => setStatus(db, v, id, "seated", key(), null))).ok).toBe(true);
     await db.delete(tables).where(and(eq(tables.venueId, v), eq(tables.id, "t1")));
     return { v, id };
   }
@@ -397,7 +402,7 @@ describe("a reservation left on a table that no longer exists", () => {
     expect((await getTableAvailability(db, v, TOMORROW, "12:00", 2)).map((t) => [t.id, t.available])).toEqual([["t2", true], ["t3", true]]);
     const slots = (await getAvailability(db, v, TOMORROW, 2))["all day"] ?? [];
     expect(slots.find((s) => s.time === "12:00")?.available).toBe(true);
-    expect((await explainSlot(db, v, { date: TOMORROW, time: "12:00", partySize: 2 })).available).toBe(true);
+    expect(must(await explainSlot(db, v, { date: TOMORROW, time: "12:00", partySize: 2 }), "an explanation").available).toBe(true);
     expect((await getPacing(db, v, TOMORROW))[0].slots.find((s) => s.time === "12:00")).toEqual({ time: "12:00", capacity: 6, covers: 2 });
 
     const cookie = await adminCookie(v);
@@ -412,7 +417,7 @@ describe("a reservation left on a table that no longer exists", () => {
     expect((await getReservation(db, v, id))?.status).toBe("booked");
     expect((await modifyReservation(db, v, id, { tableIds: ["t2"] }, key())).ok).toBe(true);
     expect(await holds(id)).toEqual(["t2"]);
-    expect((await setStatus(db, v, id, "seated", key(), null)).ok).toBe(true);
+    expect((await lateTomorrow(() => setStatus(db, v, id, "seated", key(), null))).ok).toBe(true);
   });
 
   it("cannot be moved in time or grown while it points at the missing table, and its notes still save", async () => {
@@ -433,7 +438,7 @@ describe("a reservation left on a table that no longer exists", () => {
 
   it("is not reopened onto the missing table", async () => {
     const { v, id } = await strand();
-    expect((await setStatus(db, v, id, "no_show", key(), null)).ok).toBe(true);
+    expect((await lateTomorrow(() => setStatus(db, v, id, "no_show", key(), null))).ok).toBe(true);
     expect(await setStatus(db, v, id, "booked", key(), null)).toEqual({ ok: false, code: "table_required" });
     // Once the table is back, as Undo puts it, the reservation reopens on it.
     await upsertTable(db, v, { id: "t1", name: "T1", seats: 4 });

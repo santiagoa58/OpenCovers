@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronLeftIcon } from "lucide-react";
 import { useNavigation } from "@/components/layout/navigation";
 import { PageHeader } from "@/components/layout/page-header";
-import { viewLabel, type ViewId } from "@/components/layout/sidebar";
+import { viewLabel, type ViewId } from "@/components/layout/nav-items";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";

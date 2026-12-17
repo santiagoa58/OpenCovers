@@ -29,6 +29,8 @@ export const ERRORS = {
   // ADR-0032: the floor layouts changed since the caller read them.
   layouts_changed: { status: 409, retryable: false },
   invalid_transition: { status: 409, retryable: false },
+  // A booking seated or finished before its day, or a no-show before its time.
+  too_early: { status: 409, retryable: false },
   already_cancelled: { status: 409, retryable: false },
   notice_address_required: { status: 409, retryable: false },
   public_profile_incomplete: { status: 409, retryable: false },

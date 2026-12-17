@@ -28,7 +28,7 @@ jobs:
         with:
           version: 2.6.8
       - name: Biome lint
-        run: biome lint apps
+        run: biome lint --error-on-warnings apps
 
   # Run type checks independently of tests so the slow database suite does not
   # block quick feedback about TypeScript errors.

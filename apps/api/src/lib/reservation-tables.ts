@@ -6,7 +6,7 @@ import { ReservationError } from "./reservation-errors";
 import { ACTIVE_STATUSES } from "./reservation-statuses";
 import type { Db, DbTx, Reason, VenueRow } from "./reservation-types";
 import { lockPlanner, tablesExist } from "./table-locks";
-import { pickTables } from "./table-pick";
+import { joinTables, pickTables } from "./table-pick";
 
 export type TableFit = { ok: true; tableIds: string[] } | { ok: false; reason: Reason };
 
@@ -15,7 +15,15 @@ export const largestParty = (layout: LayoutRoom, zone: string) =>
   layout.unitsWith(NO_CHANGES).filter((unit) => !zone || unit.zone === zone).reduce((sum, unit) => sum + unit.seats, 0);
 
 /** The tables a party gets out of `allTables`, the tables and joins its zone allows, while `busyIds` are held. */
-export function fitTables(allTables: Unit[], normally: number, busyIds: ReadonlySet<string>, partySize: number, zone: string): TableFit {
+export function fitTables(
+  allTables: Unit[],
+  normally: number,
+  busyIds: ReadonlySet<string>,
+  partySize: number,
+  zone: string,
+  /** Join tables when no single one seats the party. False for staff, who are asked instead (ADR-0035). */
+  join = true,
+): TableFit {
   const zoneDetail = zone ? { zone } : {};
   const totalCapacity = Math.max(normally, allTables.reduce((sum, t) => sum + t.seats, 0));
   if (partySize > totalCapacity) {
@@ -29,8 +37,14 @@ export function fitTables(allTables: Unit[], normally: number, busyIds: Readonly
     };
   }
   const free = allTables.filter((t) => !t.members.some((id) => busyIds.has(id)));
-  const picked = pickTables(free, partySize);
+  // One table when one seats the party. A booking online or by key with none that does gets tables of one area that
+  // stand together: a guest cannot choose (ADR-0033). Staff are told which tables could be joined, and choose
+  // (ADR-0035). A plan never joins.
+  const single = pickTables(free, partySize);
+  const joinable = single ? null : joinTables(free, partySize, allTables.flatMap((t) => t.boxes ?? []));
+  const picked = single ?? (join ? joinable : null);
   if (picked !== null) return { ok: true, tableIds: free.filter((t) => picked.includes(t.id)).flatMap((t) => t.members) };
+  const joined = joinable && { joinable: free.filter((t) => joinable.includes(t.id)).flatMap((t) => t.members).sort() };
   return {
     ok: false,
     reason: {
@@ -43,6 +57,7 @@ export function fitTables(allTables: Unit[], normally: number, busyIds: Readonly
         seatsFree: free.reduce((sum, t) => sum + t.seats, 0),
         largestFreeTable: free.reduce((max, t) => Math.max(max, t.seats), 0),
         ...zoneDetail,
+        ...joined,
       },
     },
   };
@@ -56,6 +71,7 @@ export async function tableReasons(
   partySize: number,
   zone: string,
   exceptId?: string,
+  join = true,
 ): Promise<TableFit> {
   const layout = await loadLayoutRoom(exec, venue.id, venue.timezone, startsAt);
   const busy = await exec
@@ -71,7 +87,7 @@ export async function tableReasons(
       ),
     );
   const units = layout.unitsDuring(startsAt, endsAt).filter((unit) => !zone || unit.zone === zone);
-  return fitTables(units, largestParty(layout, zone), new Set(busy.map((b) => b.tableId)), partySize, zone);
+  return fitTables(units, largestParty(layout, zone), new Set(busy.map((b) => b.tableId)), partySize, zone, join);
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { ChatStatus, UIMessage } from "ai";
 import { ArrowDownIcon, HandIcon, LoaderCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -81,11 +81,12 @@ export function AssistantThread({
   onRetry: () => void;
 }) {
   const t = useT();
-  const { working, undecided, held, sentHere } = useAssistantSession();
+  const { working, held, sentHere } = useAssistantSession();
   const end = useFollowEnd(messages, status, error, working);
+  // What was already said when the thread opened is there; what comes after arrives.
+  const [opened] = useState(messages.length);
   const changes = changesOf(messages);
   const waiting = changes.filter((call) => changePhase(call) === "pending" && !held.includes(call.id) && !sentHere.includes(call.id));
-  const queued = changes.some((call) => changePhase(call) === "queued");
 
   const send = (value: AssistantSubmission) => {
     end.follow();
@@ -102,12 +103,12 @@ export function AssistantThread({
               <Welcome onPick={(text) => send({ text, files: [] })} disabled={!maxBytes || working} />
             ) : (
               messages.map((message, index) => (
-                <Message key={message.id} message={message} live={working && index === messages.length - 1} />
+                <Message key={message.id} message={message} live={working && index === messages.length - 1} fresh={index >= opened} />
               ))
             )}
-            {outbox !== null && <Said text={outbox.text} files={outbox.files} waiting />}
+            {outbox !== null && <Said text={outbox.text} files={outbox.files} waiting fresh />}
             {isQuiet(status, messages) && (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <p className="flex animate-fade items-center gap-2 text-sm text-muted-foreground">
                 <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />
                 {t("assistant.thinking")}
               </p>
@@ -134,7 +135,7 @@ export function AssistantThread({
         {spokenOf(working, messages, t)}
       </p>
       {waiting.length > 0 && <WaitingBar waiting={waiting} working={working} onReview={end.showFirstPending} />}
-      <AssistantComposer working={working} blocked={outbox !== null || (queued && undecided > 0)}
+      <AssistantComposer working={working} blocked={outbox !== null}
         draft={draft} maxBytes={maxBytes} documents={documents} onSend={send} onStop={onStop} />
     </>
   );

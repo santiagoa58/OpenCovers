@@ -90,11 +90,11 @@ async function publicSlots(
   const times = [...new Set(grid.filter((s) => s.available).map((s) => s.time))].sort();
   const asked = zones.flatMap((z) => times.map((time) => ({ date, time, partySize, zone: z, walkIn: false })));
   const judged = await evaluateSlots(db, view.venue, view.serviceRows, asked);
-  const freeIn = new Map(zones.map((z) => [z, new Set(asked.filter((request, i) => request.zone === z && judged[i]!.length === 0).map(({ time }) => time))]));
+  const freeIn = new Map(zones.map((z) => [z, new Set(asked.filter((request, i) => request.zone === z && judged[i].length === 0).map(({ time }) => time))]));
   const slots: PublicSlot[] = [];
   for (const time of times) {
     const slot: PublicSlot = { time };
-    if (zones.length > 0) slot.zones = zones.filter((z) => freeIn.get(z)!.has(time));
+    if (zones.length > 0) slot.zones = zones.filter((z) => freeIn.get(z)?.has(time));
     if (showServiceNames) slot.service = serviceAt(view.serviceRows, date, time)?.name ?? "";
     if (zone !== undefined && !slot.zones?.includes(zone)) continue;
     slots.push(slot);
@@ -126,7 +126,7 @@ export async function publicDays(
     dates.map(async (date): Promise<{ date: string; status: PublicDayStatus; firstTime: string | null }> => {
       if (!view) return { date, status: "closed", firstTime: null };
       const { times, reason, slots } = await publicDayGrid(db, view, date, partySize);
-      if (times.length > 0) return { date, status: "available", firstTime: times[0]! };
+      if (times.length > 0) return { date, status: "available", firstTime: times[0] };
       if (reason !== null) return { date, status: "outside_window", firstTime: null };
       if (slots.every((s) => s.codes.some((code) => DATE_OR_CLOCK_CODES.has(code)))) {
         return { date, status: "closed", firstTime: null };

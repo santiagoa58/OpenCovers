@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
@@ -10,13 +11,32 @@ const auth = vi.hoisted(() => ({
   session: null as unknown,
   signUpEmail: vi.fn(),
   signInEmail: vi.fn(),
+  listeners: new Set<() => void>(),
 }));
+
+function setSession(session: unknown) {
+  auth.session = session;
+  for (const listener of auth.listeners) listener();
+}
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({ data: auth.session, isPending: false }),
+    useSession: () => {
+      const data = useSyncExternalStore(
+        (listener) => {
+          auth.listeners.add(listener);
+          return () => auth.listeners.delete(listener);
+        },
+        () => auth.session,
+      );
+      return { data, isPending: false };
+    },
     signUp: { email: auth.signUpEmail },
     signIn: { email: auth.signInEmail },
+    signOut: async () => {
+      setSession(null);
+      return { error: null };
+    },
   },
 }));
 
@@ -114,11 +134,48 @@ describe("invitation redeem flow", () => {
     const user = userEvent.setup();
     renderWithApp(<App inviteToken={TOKEN} />);
 
-    await user.click(screen.getByRole("button", { name: "Join restaurant" }));
+    await user.click(screen.getByRole("button", { name: "Join as ana@example.com" }));
 
     expect(await screen.findByText("dashboard")).toBeInTheDocument();
     expect(api.calls("POST", "/v1/invitations/redeem")[0].body).toEqual({ token: TOKEN });
     expect(useUiStore.getState().venueId).toBe("v9");
+  });
+
+  it("offers the signed-in account by its email, or signing out to use another one with the invitation kept", async () => {
+    auth.session = { user: { email: "ana@example.com" } };
+    auth.signUpEmail.mockResolvedValue({ error: null });
+    const user = userEvent.setup();
+    renderWithApp(<App inviteToken={TOKEN} />);
+
+    expect(screen.getByRole("button", { name: "Join as ana@example.com" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Use another account" }));
+
+    expect(await screen.findByText("Create your account to join the restaurant.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name"), "Bea");
+    await user.type(screen.getByLabelText("Email"), "bea@example.com");
+    await user.type(screen.getByLabelText("Password"), "hunter2hunter2");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() =>
+      expect(auth.signUpEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ fetchOptions: { headers: { "X-Invitation-Token": TOKEN } } }),
+      ),
+    );
+  });
+
+  it("opens the invitation when only the address's fragment changes in a page already loaded", async () => {
+    auth.session = { user: { email: "ana@example.com" } };
+    mockApi({ "GET /v1/venues": { body: { venues: [] } } });
+    renderWithApp(<App />);
+    expect(screen.getByText("dashboard")).toBeInTheDocument();
+
+    act(() => {
+      window.history.replaceState(null, "", `/#/invite?token=${TOKEN}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+
+    expect(await screen.findByRole("button", { name: "Join as ana@example.com" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("");
   });
 
   it("shows the invalid invitation error and stays on the page", async () => {
@@ -129,7 +186,7 @@ describe("invitation redeem flow", () => {
     const user = userEvent.setup();
     renderWithApp(<App inviteToken={TOKEN} />);
 
-    await user.click(screen.getByRole("button", { name: "Join restaurant" }));
+    await user.click(screen.getByRole("button", { name: "Join as ana@example.com" }));
 
     expect(
       await screen.findByText("This invitation link doesn't work. Ask for a new one."),
@@ -174,7 +231,7 @@ describe("invitation link check", () => {
     renderWithApp(<App inviteToken={TOKEN} />);
 
     expect(await screen.findByText("This invitation doesn't work")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Join restaurant" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Join as/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Go to OpenCovers" }));
     expect(await screen.findByText("dashboard")).toBeInTheDocument();
   });

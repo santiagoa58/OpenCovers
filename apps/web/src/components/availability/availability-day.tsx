@@ -68,23 +68,22 @@ export function AvailabilityDay({
       empty={services.length === 0}
       loadingContent={<Skeleton className="h-64 w-full" />}
       emptyContent={<NoOpeningHours venueId={venueId} scope={noHours ? "venue" : "day"} />}
+      className="space-y-6"
     >
-      <div className="space-y-6">
-        <SlotLegend />
-        {services.map(([service, slots]) => (
-          <ServiceSlots
-            key={service}
-            service={service}
-            venueId={venueId}
-            date={date}
-            partySize={partySize}
-            slots={slots}
-            pastBefore={pastBefore}
-            loadOf={(time) => load.get(`${service}|${time}`)}
-            onSelect={onSelect}
-          />
-        ))}
-      </div>
+      <SlotLegend />
+      {services.map(([service, slots]) => (
+        <ServiceSlots
+          key={service}
+          service={service}
+          venueId={venueId}
+          date={date}
+          partySize={partySize}
+          slots={slots}
+          pastBefore={pastBefore}
+          loadOf={(time) => load.get(`${service}|${time}`)}
+          onSelect={onSelect}
+        />
+      ))}
     </AsyncContent>
   );
 }

@@ -2,6 +2,8 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { FilterChips } from "@/components/ui/filter-chips";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { AnimatedRows } from "@/components/ui/motion-list";
 import { useT } from "@/i18n";
 import { applyEdits, keepEdit, resetParty, type Plan, type PlanRow } from "@/lib/seating-draft";
 import { ALL_DAY, type ServiceGroup } from "@/lib/seating-services";
@@ -27,7 +29,7 @@ function PlanPartyRow({ screen, party }: { screen: PlanScreen; party: PlanRow })
       onFix={(fix) => settle((plan) => applyEdits(plan, state.rows, fix.edits))}
       onKeep={() => settle((plan) => keepEdit(plan, party))}
       onReset={() => settle((plan) => resetParty(plan, party.ref))}
-      onAddTable={canEditSetup(nav?.role) ? () => nav?.goTo("setup", "room") : undefined}
+      onAddTable={canEditSetup(nav?.role) ? () => view.setDialog("tables") : undefined}
     />
   );
 }
@@ -39,37 +41,42 @@ function ServiceSection({ screen, group }: { screen: PlanScreen; group: ServiceG
   const { view } = screen;
   const closed = view.folded.includes(group.name);
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
-      <h2>
-        <button
-          type="button"
-          aria-expanded={!closed}
-          onClick={() => view.setFolded((names) => (closed ? names.filter((name) => name !== group.name) : [...names, group.name]))}
-          className="flex min-h-11 w-full items-center justify-between gap-3 bg-muted/50 px-4 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <span className="min-w-0">
-            <span className="inline-block font-semibold first-letter:uppercase">{group.name || t("seating.otherTimes")}</span>
-            {group.hours && (
-              <span className="text-muted-foreground tabular-nums">
-                {" "}
-                · {formatClockRange(group.hours.from, group.hours.to, timeFormat)}
-              </span>
-            )}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-2 text-muted-foreground">
-            {t("seating.parties", { count: group.rows.length })}
-            <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", closed && "-rotate-90")} />
-          </span>
-        </button>
-      </h2>
-      {!closed && (
-        <ul className="divide-y border-t">
-          {group.rows.map((party) => (
-            <PlanPartyRow key={party.ref} screen={screen} party={party} />
-          ))}
-        </ul>
-      )}
-    </section>
+    <Collapsible
+      asChild
+      open={!closed}
+      onOpenChange={(open) => view.setFolded((names) => (open ? names.filter((name) => name !== group.name) : [...names, group.name]))}
+    >
+      <section className="overflow-hidden rounded-xl border bg-card">
+        <h2>
+          <CollapsibleTrigger
+            className="flex min-h-11 w-full items-center justify-between gap-3 bg-muted/50 px-4 py-2 text-left text-sm transition-colors outline-none hover:bg-muted active:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <span className="min-w-0">
+              <span className="inline-block font-semibold first-letter:uppercase">{group.name || t("seating.otherTimes")}</span>
+              {group.hours && (
+                <span className="text-muted-foreground tabular-nums">
+                  {" "}
+                  · {formatClockRange(group.hours.from, group.hours.to, timeFormat)}
+                </span>
+              )}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-2 text-muted-foreground">
+              {t("seating.parties", { count: group.rows.length })}
+              <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform duration-base", closed && "-rotate-90")} />
+            </span>
+          </CollapsibleTrigger>
+        </h2>
+        <CollapsibleContent asChild>
+          <ul className="relative divide-y border-t animate-reveal">
+            <AnimatedRows>
+              {group.rows.map((party) => (
+                <PlanPartyRow key={party.ref} screen={screen} party={party} />
+              ))}
+            </AnimatedRows>
+          </ul>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
   );
 }
 

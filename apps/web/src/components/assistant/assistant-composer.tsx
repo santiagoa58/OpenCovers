@@ -12,7 +12,7 @@ const MAX_TEXT = 4000;
 const KIND_ICONS: Record<AttachmentKind, typeof ImageIcon> = { image: ImageIcon, sheet: FileSpreadsheetIcon, document: FileTextIcon };
 
 /** The mark of an attached file: what kind of thing it is, next to its name. */
-function AttachmentIcon({ mediaType, className }: { mediaType: string; className?: string }) {
+export function AttachmentIcon({ mediaType, className }: { mediaType: string; className?: string }) {
   const Icon = KIND_ICONS[attachmentKind(mediaType)];
   return <Icon aria-hidden="true" className={cn("size-4 shrink-0", className)} />;
 }
@@ -90,8 +90,8 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, documents
             className="size-11" disabled={!maxBytes || draft.reading} onClick={() => fileInput.current?.click()}>
             <PaperclipIcon />
           </Button>
-          <p id="assistant-input-hint" className={cn("min-w-0 flex-1 text-xs text-muted-foreground", !blocked && "max-sm:sr-only")}>
-            {blocked ? t("assistant.input.decideFirst") : t("assistant.input.hint")}
+          <p id="assistant-input-hint" className="min-w-0 flex-1 text-xs text-muted-foreground max-sm:sr-only">
+            {t("assistant.input.hint")}
           </p>
           {working ? (
             <Button type="button" variant="secondary" size="icon" className="ml-auto rounded-full sm:size-8" aria-label={t("assistant.stop")} onClick={onStop}>

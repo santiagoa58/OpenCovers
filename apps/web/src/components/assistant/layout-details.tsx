@@ -1,7 +1,7 @@
 import { SearchIcon } from "lucide-react";
 import { InlineAlert } from "@/components/inline-alert";
 import { NeedTableList } from "@/components/layouts/need-table";
-import { openPlan } from "@/components/seating-plan/plan-entry";
+import { openPlan } from "@/components/seating-plan/open-plan";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { Layouts, Table } from "@/lib/api";

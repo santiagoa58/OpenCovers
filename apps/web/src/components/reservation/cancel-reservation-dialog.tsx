@@ -37,8 +37,8 @@ export function CancelReservationDialog({
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             {t("reservation.cancel.keep")}
           </Button>
-          <Button type="button" variant="destructive" onClick={onConfirm} disabled={pending}>
-            {pending ? t("reservation.cancel.cancelling") : t("reservation.cancel.confirm")}
+          <Button type="button" variant="destructive" onClick={onConfirm} pending={pending} pendingLabel={t("reservation.cancel.cancelling")}>
+            {t("reservation.cancel.confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>

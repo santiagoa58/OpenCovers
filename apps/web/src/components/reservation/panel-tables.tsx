@@ -66,8 +66,8 @@ function TableEditor({ reservation: r, chosen, panel, labelledBy }: { reservatio
       {panel.failure?.at === "tables" && <InlineAlert reveal>{panel.failure.message}</InlineAlert>}
       {chosen.dirty && (
         <div className="flex flex-wrap gap-2 rounded-xl border border-tint/30 bg-accent/60 p-2">
-          <Button variant="outline" className="flex-1 border-tint/40 bg-card font-semibold" disabled={panel.pending || !chosen.ready} onClick={() => void panel.saveTables()}>
-            {panel.pending ? t("common.saving") : t("reservation.assign.save")}
+          <Button variant="outline" className="flex-1 border-tint/40 bg-card font-semibold" pending={panel.pending} pendingLabel={t("common.saving")} disabled={!chosen.ready} onClick={() => void panel.saveTables()}>
+            {t("reservation.assign.save")}
           </Button>
           <Button variant="ghost" disabled={panel.pending} onClick={() => panel.choose(chosen.saved)}>
             {t("reservation.panel.resetTables")}

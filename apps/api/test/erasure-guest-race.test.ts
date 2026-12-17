@@ -74,15 +74,14 @@ describe("erasure racing a booking for the same guest", () => {
       const venueId = `race-create-${round}`;
       await seedVenue(venueId);
       await book(venueId, EVA, "Eva", "1", "20:00");
-      const [created] = await settled(
-        createReservation(
-          db,
-          venueId,
-          { date: "2026-11-12", time: "22:00", durationMinutes: 60, partySize: 2, tableIds: ["2"], guestName: "Eva", guestContact: EVA },
-          `${venueId}-second`,
-        ),
-        erase(db, venueId, EVA),
+      const creating = createReservation(
+        db,
+        venueId,
+        { date: "2026-11-12", time: "22:00", durationMinutes: 60, partySize: 2, tableIds: ["2"], guestName: "Eva", guestContact: EVA },
+        `${venueId}-second`,
       );
+      await settled<unknown>(creating, erase(db, venueId, EVA));
+      const created = await creating;
       expect(created.ok).toBe(true);
       expect(await dangling(venueId)).toEqual([]);
       // The second booking is either erased, or it came after the erasure and has its own guest row.
@@ -149,7 +148,7 @@ describe("erasure racing a merge or an unmerge", () => {
     await until(async () => (await waiting()) > before + 1);
     hold.release();
     await hold.done;
-    await settled(merge, erasing);
+    await settled<unknown>(merge, erasing);
     expect(await dangling(venueId)).toEqual([]);
     const left = await db
       .select()
@@ -174,7 +173,7 @@ describe("erasure racing a merge or an unmerge", () => {
     await until(async () => (await waiting()) > before + 1);
     hold.release();
     await hold.done;
-    await settled(unmerge, erasing);
+    await settled<unknown>(unmerge, erasing);
     expect(await dangling(venueId)).toEqual([]);
     const left = await db
       .select()

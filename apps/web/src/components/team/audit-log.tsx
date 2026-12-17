@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Pill, type PillTone } from "@/components/pill";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import {
   Table,
   TableBody,
@@ -125,10 +127,12 @@ function AuditBody({
   onRetry: () => void;
 }) {
   const t = useT();
+  const arrival = useArrival(pending);
   if (pending) return <Skeleton className="h-24 w-full" />;
   if (error && entries.length === 0) {
     return (
       <InlineAlert
+        className={arrival}
         action={
           <Button variant="outline" size="sm" onClick={onRetry}>
             {t("common.tryAgain")}
@@ -139,8 +143,12 @@ function AuditBody({
       </InlineAlert>
     );
   }
-  if (entries.length === 0) return <div className="py-2 text-sm text-muted-foreground">{t("team.audit.empty")}</div>;
-  return <AuditTable entries={entries} members={members} />;
+  if (entries.length === 0) return <div className={cn("py-2 text-sm text-muted-foreground", arrival)}>{t("team.audit.empty")}</div>;
+  return (
+    <div className={arrival}>
+      <AuditTable entries={entries} members={members} />
+    </div>
+  );
 }
 
 export function AuditLog({ venueId }: { venueId: string }) {

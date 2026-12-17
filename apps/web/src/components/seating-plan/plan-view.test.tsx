@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanCheck, PlanProblem } from "@/lib/api";
 import { shiftIso, todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
@@ -59,7 +59,7 @@ function setup({
           parties: moved,
           problems: problems(asked),
           summary: { parties: 2, guests: 6, busiest: null },
-          suggestion: asked.mode === "suggest" ? { complete: true } : null,
+          suggestion: asked.mode === "suggest" ? {} : null,
         },
       };
     },
@@ -85,6 +85,20 @@ describe("SeatingPlanView", () => {
     useSeatingStore.getState().forget();
     window.history.replaceState(null, "", "/");
     resetApiMocks();
+  });
+
+  it("leaves room under the list for the floating save bar, as tall as the bar", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches("[data-testid=plan-bar]") ? 114 : 0;
+    });
+    try {
+      setup();
+      await screen.findByTestId("plan-status");
+      expect(screen.getByTestId("plan-bar")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("plan-content")).toHaveStyle({ paddingBottom: "114px" }));
+    } finally {
+      height.mockRestore();
+    }
   });
 
   it("offers the smallest way out first, keeps the others behind a button, and never names the party to itself", async () => {
@@ -118,9 +132,8 @@ describe("SeatingPlanView", () => {
     await user.click(lee.getByRole("button", { name: "2 other options" }));
     expect(lee.getByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeInTheDocument();
     expect(lee.getByRole("button", { name: "Change the time to 20:00, at T1" })).toBeInTheDocument();
-    expect(status()).toHaveTextContent("Fix 1 problem to save");
-    // How to save is never hidden, and what stands in the way is said beside it.
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    // A party that only needs a table does not hold the plan back: with nothing changed yet, the plan says it needs one.
+    expect(status()).toHaveTextContent("1 party needs a table");
 
     await user.click(lee.getByRole("button", { name: "Seat at T3" }));
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
@@ -148,7 +161,7 @@ describe("SeatingPlanView", () => {
     const ruiz = await row("ruiz");
     expect(ruiz.getByText("Has a problem")).toBeInTheDocument();
     expect(ruiz.queryByText(/Shares/)).toBeNull();
-    expect(status()).toHaveTextContent("Fix 1 problem to save");
+    expect(status()).toHaveTextContent("1 party to sort out before saving");
   });
 
   it("seats the biggest groups first unless told otherwise, and uses a suggestion as one step", async () => {
@@ -175,6 +188,23 @@ describe("SeatingPlanView", () => {
     expect(status()).toHaveTextContent("2 changes");
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(status()).toHaveTextContent("No changes");
+  });
+
+  it("says which booked parties still need a table when the plan is opened for them, and seats them from Suggest tables", async () => {
+    const { user } = setup({
+      day: () => [party("lee", "Lee", "19:00", 4, ["T1"]), party("ruiz", "Ruiz", "19:30", 2, [])],
+      suggest: [{ id: "ruiz", tables: ["T2"] }],
+    });
+    const ruiz = await row("ruiz");
+    // The same words as in the agenda and on the floor, as work to do: the plan has not touched it.
+    expect(await ruiz.findByText("Needs a table")).toBeInTheDocument();
+    await waitFor(() => expect(status()).toHaveTextContent("1 party needs a table"));
+
+    await user.click(screen.getByRole("button", { name: "Suggest tables" }));
+    await user.click(await screen.findByRole("button", { name: "Use these tables" }));
+    expect(await ruiz.findByText("T2")).toBeInTheDocument();
+    await waitFor(() => expect(status()).toHaveTextContent("1 change not saved"));
+    expect(status()).not.toHaveTextContent("needs a table");
   });
 
   it("applies the plan and forgets the draft", async () => {

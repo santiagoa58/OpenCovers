@@ -72,7 +72,10 @@ export function SettingsCard({
   );
 }
 
-/** A switch with its state in words. `live` is what is saved, `checked` is what the form says now. */
+/**
+ * A switch with its state in words. The switch saves by itself when it is turned, so it never shows a state that is
+ * not saved: `live` is what is saved, `checked` is the same, or where a save under way is taking it.
+ */
 export function StatusPanel({
   id,
   label,

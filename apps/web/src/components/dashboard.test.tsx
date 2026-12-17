@@ -2,12 +2,12 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/stores/ui-store";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({ data: { user: { email: "ana@example.com" } } }),
+    useSession: () => ({ data: { user: { name: "Ana Núñez", email: "ana@example.com" } } }),
     signOut: vi.fn(),
   },
 }));

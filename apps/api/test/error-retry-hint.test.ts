@@ -3,6 +3,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { migrateDb } from "../src/db/migrate";
 import { ERRORS, errorBody } from "../src/lib/errors";
+import { json } from "./json";
 
 const { default: app } = await import("../src/app");
 
@@ -18,12 +19,12 @@ describe("error retry hint", () => {
   it("returns retryable false on a 4xx the caller must change something to fix", async () => {
     const res = await app.request("/v1/venues/some-venue/config");
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ code: "unauthorized", message: "unauthorized", retryable: false });
+    expect(await json(res)).toEqual({ code: "unauthorized", message: "unauthorized", retryable: false });
   });
 
   it("returns retryable false on a bad key, matching the registry", async () => {
     const res = await app.request("/v1/venues/some-venue/config", { headers: { apikey: "not-a-key" } });
-    const body = await res.json();
+    const body = await json(res);
     expect(res.status).toBe(ERRORS[body.code as keyof typeof ERRORS].status);
     expect(body.retryable).toBe(ERRORS[body.code as keyof typeof ERRORS].retryable);
   });

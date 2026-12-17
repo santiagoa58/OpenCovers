@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
+import { signOut } from "@/lib/forget";
 import { useUiStore } from "@/stores/ui-store";
 import { SignInForm } from "./sign-in-form";
 import { SignUpForm } from "./sign-up-form";
@@ -50,11 +51,12 @@ function Shell({
  */
 export function InviteGate({
   token,
-  signedIn,
+  account,
   onDone,
 }: {
   token: string;
-  signedIn: boolean;
+  /** The email of the account signed in on this device, or null when nobody is. */
+  account: string | null;
   onDone: () => void;
 }) {
   const t = useT();
@@ -68,12 +70,16 @@ export function InviteGate({
     return (
       <Shell title={t("auth.invite.invalidTitle")} description={t("auth.invite.invalidDescription")}>
         <Button className="w-full" onClick={onDone}>
-          {signedIn ? t("auth.invite.invalidContinueSignedIn") : t("auth.invite.invalidContinue")}
+          {account !== null ? t("auth.invite.invalidContinueSignedIn") : t("auth.invite.invalidContinue")}
         </Button>
       </Shell>
     );
   }
-  return signedIn ? <InviteJoin token={token} onDone={onDone} /> : <InviteSignedOut token={token} onDone={onDone} />;
+  return account !== null ? (
+    <InviteJoin token={token} account={account} onDone={onDone} />
+  ) : (
+    <InviteSignedOut token={token} onDone={onDone} />
+  );
 }
 
 /** A signed-out visitor with an invitation: sign up with the token, or sign in and join. */
@@ -102,8 +108,12 @@ export function InviteSignedOut({ token, onDone }: { token: string; onDone: () =
   );
 }
 
-/** A signed-in user with an invitation: one click redeems it. */
-export function InviteJoin({ token, onDone }: { token: string; onDone: () => void }) {
+/**
+ * A signed-in user with an invitation: one click redeems it for the account named on the button. The link may be meant
+ * for another account (a shared device, a second email), so signing out from here keeps the invitation: the next screen
+ * is the sign-up or sign-in for it.
+ */
+export function InviteJoin({ token, account, onDone }: { token: string; account: string; onDone: () => void }) {
   const t = useT();
   const queryClient = useQueryClient();
   const setVenue = useUiStore((s) => s.setVenue);
@@ -129,8 +139,16 @@ export function InviteJoin({ token, onDone }: { token: string; onDone: () => voi
     <Shell description={t("auth.invite.joinDescription")}>
       <div className="space-y-4">
         {error && <InlineAlert>{error}</InlineAlert>}
-        <Button className="w-full" onClick={join} disabled={pending}>
-          {pending ? t("auth.invite.joining") : t("auth.invite.join")}
+        <Button
+          className="h-auto min-h-11 w-full py-2 whitespace-normal [overflow-wrap:anywhere] sm:h-auto sm:min-h-9"
+          onClick={join}
+          pending={pending}
+          pendingLabel={t("auth.invite.joining")}
+        >
+          {t("auth.invite.joinAs", { email: account })}
+        </Button>
+        <Button variant="outline" className="w-full" onClick={() => void signOut()} disabled={pending}>
+          {t("auth.invite.otherAccount")}
         </Button>
         <Button variant="ghost" className="w-full" onClick={onDone} disabled={pending}>
           {t("auth.invite.notNow")}

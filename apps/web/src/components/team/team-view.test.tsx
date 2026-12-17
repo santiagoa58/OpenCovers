@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Sidebar } from "@/components/layout/sidebar";
+import { Sidebar } from "@/components/layout/app-sidebar";
 import type { Invitation, Member } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { TeamView } from "./team-view";
@@ -56,6 +56,8 @@ describe("TeamView", () => {
     const row = screen.getByText("new@example.com").closest("li") as HTMLElement;
     expect(within(row).getByText("Pending")).toBeInTheDocument();
     expect(within(row).getByText("View only")).toBeInTheDocument();
+    // A friendly day, never a clock with seconds.
+    expect(within(row).getByText("Expires Thu, Nov 19")).toBeInTheDocument();
   });
 
   it("lists members with their role", async () => {

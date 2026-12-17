@@ -18,7 +18,8 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FloorCanvas, nodeKey } from "@/components/floor/floor-canvas";
+import { FloorCanvas } from "@/components/floor/floor-canvas";
+import { nodeKey } from "@/components/floor/canvas-model";
 import { FieldMessage } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { LoadError } from "@/components/load-error";
@@ -27,6 +28,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useT, type Translate } from "@/i18n";
 import type { Layouts } from "@/lib/api";
 import { ExtraTableDialog } from "./extra-table-dialog";
@@ -64,27 +66,30 @@ function EditorRoom({ editor }: { editor: EditorState }) {
   const t = useT();
   const { tablesQuery, items, shown, canvas, moving, picking } = editor.editing;
   const { chosen, last } = picking;
+  const arrival = useArrival(tablesQuery.isPending);
   if (tablesQuery.isError && !tablesQuery.data) {
     return <LoadError compact what={t("setup.tables.loadWhat")} error={tablesQuery.error} retrying={tablesQuery.isRefetching} onRetry={() => void tablesQuery.refetch()} />;
   }
   if (!tablesQuery.data) return <Skeleton className="h-[320px] w-full" />;
   return (
-    <FloorCanvas
-      handle={canvas}
-      tables={shown}
-      items={items}
-      mode="edit"
-      itemsFixed
-      locked={!moving}
-      onPick={picking.pick}
-      picked={moving ? [] : chosen}
-      selected={moving && last ? nodeKey("table", last) : null}
-      onSelect={(key) => {
-        const next = shown.find(({ id }) => nodeKey("table", id) === key);
-        if (next) picking.selectOnly(next.id);
-      }}
-      onTableUpdate={(id, to, keys) => editor.editing.moves.place(id, to, keys ? `nudge ${id}` : null)}
-    />
+    <div className={arrival}>
+      <FloorCanvas
+        handle={canvas}
+        tables={shown}
+        items={items}
+        mode="edit"
+        itemsFixed
+        locked={!moving}
+        onPick={picking.pick}
+        picked={moving ? [] : chosen}
+        selected={moving && last ? nodeKey("table", last) : null}
+        onSelect={(key) => {
+          const next = shown.find(({ id }) => nodeKey("table", id) === key);
+          if (next) picking.selectOnly(next.id);
+        }}
+        onTableUpdate={(id, to, keys) => editor.editing.moves.place(id, to, keys ? `nudge ${id}` : null)}
+      />
+    </div>
   );
 }
 
@@ -223,7 +228,6 @@ function EditorTools({ editor }: { editor: EditorState }) {
 
 /** The label of the button that ends the editing. */
 function endLabel(editor: EditorState, t: Translate): string {
-  if (editor.saving.pending) return t("common.saving");
   return editor.edit.kind === "time" ? t("layouts.edit.continue") : t("setup.form.saveChanges");
 }
 
@@ -241,7 +245,7 @@ function EditorFooter({ editor }: { editor: EditorState }) {
       <Button variant="outline" className="ml-auto" disabled={pending} onClick={editor.askToLeave}>
         {t("common.cancel")}
       </Button>
-      <Button disabled={!editor.ready || moving || pending} onClick={() => void save()}>
+      <Button pending={pending} pendingLabel={t("common.saving")} disabled={!editor.ready || moving} onClick={() => void save()}>
         {endLabel(editor, t)}
       </Button>
     </div>

@@ -1,6 +1,8 @@
 import { type Translate, t } from "@/i18n";
+import type { Table } from "@/lib/api";
 import { isApiError, unavailableText, type UnavailableTable } from "@/lib/error-message";
 import { seatsOf, type TableChoice } from "@/lib/table-choices";
+import { joinOffer } from "./join-offer";
 import { refusalOf, type Refusal, type RefusalFix } from "./refusal";
 
 export interface FormValues {
@@ -24,8 +26,9 @@ export function holdTime(minutes: number, translate: Translate = t): string {
 }
 
 /** The label of each button that offers a way out of a refusal. */
-export function bookingFixLabels(): Partial<Record<RefusalFix, string>> {
+export function bookingFixLabels(refusal?: Refusal | null): Partial<Record<RefusalFix, string>> {
   return {
+    join: refusal?.join?.label,
     table: t("reservation.refused.fix.table"),
     auto: t("reservation.auto.auto"),
     pickTables: t("reservation.auto.manual"),
@@ -94,7 +97,7 @@ export function missingRefusal(check: BookingCheck): Refusal | null {
 /** A booking the engine turned down: the refusal to show, and whether the tables should be asked about again. */
 export function submitFailure(
   err: unknown,
-  context: { choosing: boolean; duration: number; time: string; partySize: number },
+  context: { choosing: boolean; duration: number; time: string; partySize: number; tables: Table[]; noTableFits: boolean },
 ): { refusal: Refusal; refetch: boolean } {
   const isConflict = isApiError(err, "slot_taken") || isApiError(err, "no_suitable_table");
   if (!isConflict) {
@@ -102,10 +105,24 @@ export function submitFailure(
   }
   if (context.choosing) return { refusal: takenRefusal(context.duration), refetch: true };
   const guests = t("common.guests", { count: context.partySize });
+  const join = joinOffer(err, context.tables);
+  if (join) {
+    return {
+      refusal: {
+        title: t("reservation.refused.noSingle", { guests }),
+        reason: join.area ? t("reservation.refused.joinInArea", { area: join.area }) : t("reservation.refused.join"),
+        fixes: ["join", "pickTables", "time"],
+        tone: "warning",
+        join: { tableIds: join.tableIds, label: t("reservation.refused.fix.join", { tables: join.names }) },
+      },
+      refetch: true,
+    };
+  }
   return {
     refusal: {
       title: t("reservation.refused.noneFree", { time: context.time }),
-      reason: t("reservation.auto.noneLeft", { guests, time: context.time }),
+      // When the form said so before booking, the title and the ways out are enough.
+      reason: context.noTableFits ? "" : t("reservation.auto.noneLeft", { guests, time: context.time }),
       fixes: ["time", "pickTables"],
     },
     refetch: true,

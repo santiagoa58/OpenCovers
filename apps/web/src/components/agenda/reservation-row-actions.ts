@@ -1,16 +1,20 @@
 import { ArmchairIcon, CheckCheckIcon } from "lucide-react";
 import type { MessageKey } from "@/i18n";
+import { noShowDue, seatableNow } from "@/lib/reservation-due";
 
 export type RowAction =
   | { kind: "status"; labelKey: MessageKey; status: string }
   | { kind: "cancel"; labelKey: MessageKey };
 
-export function rowActions(status: string): RowAction[] {
-  switch (status) {
+type Row = { status: string; date: string; time: string };
+
+/** What the row's menu offers. Seat waits for the party's day, and No-show for its time. */
+export function rowActions(reservation: Row): RowAction[] {
+  switch (reservation.status) {
     case "booked":
       return [
-        { kind: "status", labelKey: "agenda.action.seat", status: "seated" },
-        { kind: "status", labelKey: "common.status.noShow", status: "no_show" },
+        ...(seatableNow(reservation) ? [{ kind: "status", labelKey: "agenda.action.seat", status: "seated" } as const] : []),
+        ...(noShowDue(reservation) ? [{ kind: "status", labelKey: "common.status.noShow", status: "no_show" } as const] : []),
         { kind: "cancel", labelKey: "common.cancel" },
       ];
     case "seated":
@@ -31,9 +35,10 @@ export function rowActions(status: string): RowAction[] {
 export type QuickAction = { labelKey: MessageKey; status: string; icon: typeof ArmchairIcon };
 
 /** The one thing staff most often do next, a tap away: seat an arrival, end a visit. */
-export function quickAction(status: string, readOnly: boolean): QuickAction | null {
+export function quickAction(reservation: Row, readOnly: boolean): QuickAction | null {
+  const { status } = reservation;
   if (readOnly) return null;
-  if (status === "booked") return { labelKey: "agenda.action.seat", status: "seated", icon: ArmchairIcon };
+  if (status === "booked" && seatableNow(reservation)) return { labelKey: "agenda.action.seat", status: "seated", icon: ArmchairIcon };
   if (status === "seated") return { labelKey: "reservation.action.endShort", status: "attended", icon: CheckCheckIcon };
   return null;
 }

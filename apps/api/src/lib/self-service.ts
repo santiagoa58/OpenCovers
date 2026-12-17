@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { idempotencyKeys, reservations, selfServiceLinks } from "../db/schema";
 import { claimKey } from "./idempotency";
 
@@ -87,7 +87,7 @@ export async function rotateLink(tx: DbTx, venueId: string, reservationId: strin
       .for("update")
       .limit(1)
   )[0];
-  if (!current || current.status !== "booked" || current.erased) return null;
+  if (current?.status !== "booked" || current.erased) return null;
   await tx
     .update(selfServiceLinks)
     .set({ revokedAt: sql`now()` })

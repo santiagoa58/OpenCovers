@@ -9,7 +9,7 @@ import { reservationView, type ReservationView, type TableView } from "./views";
 export function createReservationTool({ api, tableIds, reservationAnswer }: ToolEnv) {
   return tool({
     description:
-      "Book a table. Without `tables` the engine picks tables that fit. The person approves it in the app before it is applied.",
+      "Book one new party; two or more new parties together go to reportGuestList. Without `tables` the engine gives one table that fits the party and never joins tables. When none is free it refuses with `no_suitable_table`, and `joinable` then names tables that could be joined (with their `zone`); nothing is booked. The person approves it in the app before it is applied.",
     inputSchema: z.object({
       date,
       time,
@@ -32,30 +32,19 @@ export function createReservationTool({ api, tableIds, reservationAnswer }: Tool
   });
 }
 
-export function modifyReservationTool({ api, tableIds, reservationAnswer }: ToolEnv) {
+export function modifyReservationTool({ api, reservationAnswer }: ToolEnv) {
   return tool({
     description:
-      "Change a reservation: its date, time, party size, tables, guest name or note. Send only the fields that change. `tables` replaces the whole list of tables, so to move a party send the complete new list. The person approves it in the app before it is applied.",
+      "Change one reservation's guest name or note, or move it to another day. Send only the fields that change. A move to another day keeps its time and its tables when they are free then. For the time, party size, visit length, area or tables of a reservation of the same day, use changeReservations. The person approves it in the app before it is applied.",
     inputSchema: z
-      .object({
-        reservationId,
-        date: date.optional(),
-        time: time.optional(),
-        partySize: partySize.optional(),
-        tables: tables.min(1).optional(),
-        guestName: guestName.optional(),
-        note: note.optional(),
-      })
-      .refine((input) => Object.keys(input).some((key) => key !== "reservationId" && input[key as keyof typeof input] !== undefined), {
+      .object({ reservationId, date: date.optional(), guestName: guestName.optional(), note: note.optional() })
+      .refine((input) => input.date !== undefined || input.guestName !== undefined || input.note !== undefined, {
         message: "Send at least one field to change",
       }),
     execute: async (input, { toolCallId }) =>
       reservationAnswer(
         await api.post(`/reservations/${segment(input.reservationId)}/modify`, toolCallId, {
           date: input.date,
-          time: input.time,
-          partySize: input.partySize,
-          tables: await tableIds(input.tables),
           guest: input.guestName ? { name: input.guestName } : undefined,
           commentary: input.note,
         }),
@@ -122,7 +111,7 @@ async function changeMany({ api, tableCatalog }: ToolEnv, action: BulkAction, re
 export function changeManyReservationsTool(env: ToolEnv) {
   return tool({
     description:
-      "Do the same thing to several reservations at once, as one change the person approves once: cancel them all, or give them all a status. Use it whenever a request covers more than one reservation. The app lists every one of them on the card. Answers with the ones that changed and the ones that could not.",
+      "Do the same thing to several reservations at once, as one change the person approves once: cancel them all, or give them all a status. Use it whenever a request to cancel or to change the status covers more than one reservation; a change of time, size, visit, area or tables is changeReservations. The app lists every one of them on the card. Answers with the ones that changed and the ones that could not.",
     inputSchema: z.object({
       action: z.enum(["cancel", "booked", "seated", "attended", "no_show"]).describe("`cancel`, or the status to give them, with the meaning of setReservationStatus"),
       reservationIds: z.array(reservationId).min(1).max(MAX_ROWS),

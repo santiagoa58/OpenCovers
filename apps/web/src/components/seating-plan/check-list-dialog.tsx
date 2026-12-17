@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { cn } from "cn";
 import { FieldMessage, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
 import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,7 @@ import type { NewParty } from "@/lib/seating-draft";
 import { ArrivalField } from "./arrival-field";
 import { StayField } from "./stay-field";
 import type { PlanState } from "./use-plan";
+import { useTimeDisplay } from "@/lib/time-format";
 import { stayText } from "./stay-text";
 import type { PlanWords } from "./words";
 
@@ -109,13 +111,24 @@ export function CheckListDialog({
   const id = useId();
   const { rows, tried, chosen, set, submit } = useReadRows(list, state, id, onAdd);
   const otherDay = list.date && validDate(list.date) && list.date !== date ? list.date : null;
+  // The parties the assistant was unsure of, as it first read them: the person's eye goes to these.
+  const [marked] = useState(() => rows.filter((row) => row.check.length > 0 || missingIn(row).length > 0).map((row) => row.key));
+  // When every party is marked, or none, each one is compared anyway.
+  const someMarked = marked.length > 0 && rows.length > marked.length;
+  const description = someMarked
+    ? t("seating.list.checkSome", { count: marked.length, total: rows.length })
+    : t("seating.list.checkDescription", { count: rows.length });
+  useEffect(() => {
+    const first = marked[0];
+    if (first) document.getElementById(`${id}-${first}-row`)?.scrollIntoView({ block: "center" });
+  }, [id, marked]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-4 sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("seating.list.check")}</DialogTitle>
-          <DialogDescription>{t("seating.list.checkDescription", { count: rows.length })}</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {otherDay && <OtherDayAlert otherDay={otherDay} date={date} onChangeDay={onChangeDay} />}
         <form noValidate onSubmit={submit} className="space-y-4">
@@ -252,10 +265,16 @@ function TimeAndTable({ id, row, state, words, venueId, date, onSet }: Omit<RowF
 /** What is wrong with the party as read: a table nobody knows, a field still missing, a field the assistant was unsure of. */
 function RowNotes({ row, tried }: { row: ListRow; tried: boolean }) {
   const t = useT();
+  const displayTime = useTimeDisplay();
   const missing = missingIn(row);
   const needed = t(missing.length > 1 ? "seating.list.missingBoth" : `seating.list.missing.${missing[0] ?? "time"}`);
   return (
     <>
+      {row.twiceAt !== null && (
+        <p className="text-sm font-medium text-warning">
+          {row.twiceAt ? t("seating.list.twice", { time: displayTime(row.twiceAt) }) : t("seating.list.twiceNoTime")}
+        </p>
+      )}
       {row.unknownTables.length > 0 && (
         <p className="text-sm font-medium text-warning">{t("seating.list.unknownTable", { tables: row.unknownTables.join(", ") })}</p>
       )}
@@ -300,14 +319,13 @@ function ReadRow(props: RowFieldsProps) {
   const label = row.name || row.asWritten;
 
   return (
-    <li className="flex gap-3 p-3.5">
-      <label className="-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
+    <li id={`${props.id}-row`} className="flex scroll-mt-4 gap-3 p-3.5">
+      <label htmlFor={`${props.id}-include`} className="-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center">
+        <Checkbox
+          id={`${props.id}-include`}
           checked={row.include}
           aria-label={t("seating.list.include", { name: label })}
-          onChange={(event) => onSet({ include: event.target.checked })}
+          onCheckedChange={(on) => onSet({ include: on === true })}
         />
       </label>
       <div className="min-w-0 flex-1 space-y-2.5">

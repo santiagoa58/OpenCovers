@@ -47,6 +47,14 @@ export function formatInstant(iso: string, locale: string): string {
   }).format(new Date(iso));
 }
 
+/** A length of time as the page's language writes it: "2 hours" for whole hours, else "90 minutes". */
+export function formatSpan(minutes: number, locale: string): string {
+  const whole = minutes >= 60 && minutes % 60 === 0;
+  return new Intl.NumberFormat(locale, { style: "unit", unit: whole ? "hour" : "minute", unitDisplay: "long" }).format(
+    whole ? minutes / 60 : minutes,
+  );
+}
+
 /** The weekday as a short name ("mar", "Tue"), so Tuesday and Wednesday differ on a chip. */
 export function formatWeekdayShort(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(asUtc(date));

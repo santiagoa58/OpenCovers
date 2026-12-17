@@ -28,7 +28,7 @@ function ExtraToggle({ id, isOpen, status, onToggle }: { id: SettingsExtra; isOp
         aria-controls={`settings-${id}-body`}
         onClick={onToggle}
         className={cn(
-          "flex w-full items-center gap-3 px-6 py-4 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset max-2xs:px-4",
+          "flex w-full items-center gap-3 px-6 py-4 text-left transition-colors outline-none hover:bg-muted/50 active:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset max-2xs:px-4",
           "[li:first-child_&]:rounded-t-xl",
           !isOpen && "[li:last-child_&]:rounded-b-xl",
         )}
@@ -55,7 +55,7 @@ function ExtraToggle({ id, isOpen, status, onToggle }: { id: SettingsExtra; isOp
         </span>
         <ChevronDownIcon
           aria-hidden="true"
-          className={cn("size-5 shrink-0 text-muted-foreground transition-transform duration-200", isOpen && "rotate-180")}
+          className={cn("size-5 shrink-0 text-muted-foreground transition-transform duration-base", isOpen && "rotate-180")}
         />
       </button>
     </h3>
@@ -84,7 +84,7 @@ export function ExtraRow({
           id={`settings-${id}-body`}
           aria-labelledby={`settings-${id}-toggle`}
           hidden={!isOpen}
-          className="animate-in px-6 pt-2 pb-6 duration-200 fade-in-0 slide-in-from-top-1 max-2xs:px-4"
+          className="animate-reveal px-6 pt-2 pb-6 max-2xs:px-4"
         >
           {children}
         </section>

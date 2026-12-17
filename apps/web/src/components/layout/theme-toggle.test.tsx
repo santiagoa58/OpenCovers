@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { APP_THEMES } from "@/lib/app-themes";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { renderWithApp } from "@/test/mock-api";
 import { NavigationProvider } from "./navigation";
 import { THEME_MODES } from "./theme-modes";

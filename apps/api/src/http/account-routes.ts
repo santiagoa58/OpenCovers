@@ -49,6 +49,6 @@ accountRoutes.post("/v1/venues", async (c) => {
   // Venue creation has historically treated null as the default UTC timezone.
   const timezone = body.timezone ?? undefined;
   if (timezone !== undefined && !isValidTimeZone(timezone)) return sendError(c, "invalid_request");
-  const { id } = await createVenue(db, user.id, { name: body.name, timezone });
+  const { id } = await createVenue(db, user.id, { name: body.name, timezone, locale: body.locale });
   return c.json({ venue: { id, name: body.name } }, 201);
 });

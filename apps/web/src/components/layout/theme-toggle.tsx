@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckIcon, PaletteIcon, SettingsIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { APP_THEMES } from "@/lib/app-themes";
-import { useTheme } from "@/lib/theme";
+import { useTheme } from "@/lib/theme-context";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

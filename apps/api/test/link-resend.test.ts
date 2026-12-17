@@ -22,10 +22,14 @@ import { migrateDb } from "../src/db/migrate";
 import { events, reservations, selfServiceLinks, sentEmails, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { LINK_RESEND, RESEND_KIND } from "../src/lib/link-resend";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { emailVenue } from "../src/lib/email-venue";
 import { buildLinkEmail } from "../src/lib/mailer";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime } from "../src/lib/time";
+import type { GuestViewBody, PublicConfigBody, PublicCreatedBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 const config = challengeConfigFromEnv();
 const ahead = (days: number) => addDays(localDateTime(new Date(), "Europe/Madrid").date, days);
@@ -65,7 +69,7 @@ async function makeVenue(venue: Partial<typeof venues.$inferInsert> = mailing): 
     body: JSON.stringify({ enabled: true, maxOpenBookingsPerContact: null }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: must((await json<OnlineBooking>(res)).bookingKey, "the booking key") };
 }
 
 let contacts = 0;
@@ -81,12 +85,12 @@ async function book(v: Venue, contact: string, date = ahead(30)) {
     body: JSON.stringify(body),
   });
   if (res.status !== 200) throw new Error(`create failed: ${await res.text()}`);
-  const { selfServiceToken } = await res.json();
+  const selfServiceToken = must((await json<PublicCreatedBody>(res)).selfServiceToken, "the self-service token");
   const [link] = await db
     .select({ reservationId: selfServiceLinks.reservationId })
     .from(selfServiceLinks)
     .where(eq(selfServiceLinks.id, selfServiceToken.split(".")[0]));
-  return { id: link.reservationId, token: selfServiceToken as string, createKey, body };
+  return { id: link.reservationId, token: selfServiceToken, createKey, body };
 }
 
 function staff(v: Venue, path: string, payload: unknown) {
@@ -218,7 +222,7 @@ describe("a resend rotates the link and mails the stored address", () => {
     expect((await read(b.token)).status).toBe(404);
     const fresh = await read(token);
     expect(fresh.status).toBe(200);
-    expect((await fresh.json()).version).toBe(1);
+    expect((await json<GuestViewBody>(fresh)).version).toBe(1);
     expect(await liveLinks(b.id)).toHaveLength(1);
   });
 
@@ -232,7 +236,7 @@ describe("a resend rotates the link and mails the stored address", () => {
     expect(tokensIn(message.text)).toHaveLength(LINK_RESEND.perEmail);
     const dates = [...message.text.matchAll(/^Día: (.+)$/gm)].map((m) => m[1]);
     expect(dates).toEqual([1, 2, 3, 4, 5].map((d) => formatEmailDay(ahead(d), "es")));
-    const latest = booked.find((b) => b.day === LINK_RESEND.perEmail + 1)!;
+    const latest = must(booked.find((b) => b.day === LINK_RESEND.perEmail + 1));
     expect((await read(latest.token)).status).toBe(200);
   });
 
@@ -262,7 +266,7 @@ describe("a resend rotates the link and mails the stored address", () => {
       body: JSON.stringify(b.body),
     });
     expect(replay.status).toBe(200);
-    const { selfServiceToken } = await replay.json();
+    const selfServiceToken = must((await json<PublicCreatedBody>(replay)).selfServiceToken, "the self-service token");
     expect((await read(emailed)).status).toBe(404);
     expect((await read(selfServiceToken)).status).toBe(200);
     expect(await db.select().from(reservations).where(eq(reservations.venueId, v.id))).toHaveLength(1);
@@ -329,7 +333,7 @@ describe("caps keep the route from being a mail relay", () => {
     const sent = mailTo(contact);
     expect(sent).toHaveLength(LINK_RESEND.perReservation);
     expect((await ledger(b.id)).map((r) => r.version).sort()).toEqual([1, 2, 3]);
-    const [last] = tokensIn(sent.at(-1)!.text);
+    const [last] = tokensIn(must(sent.at(-1)).text);
     expect((await read(last)).status).toBe(200);
   });
 
@@ -430,8 +434,8 @@ describe("the public config says whether the resend can send", () => {
   it("is true with email on and a way to send, false otherwise", async () => {
     const on = await makeVenue();
     const off = await makeVenue({ notificationsEnabled: false });
-    expect((await (await app.request(`/v1/public/${on.key}`)).json()).linkResend).toBe(true);
-    expect((await (await app.request(`/v1/public/${off.key}`)).json()).linkResend).toBe(false);
+    expect((await json<PublicConfigBody>(await app.request(`/v1/public/${on.key}`))).linkResend).toBe(true);
+    expect((await json<PublicConfigBody>(await app.request(`/v1/public/${off.key}`))).linkResend).toBe(false);
   });
 });
 

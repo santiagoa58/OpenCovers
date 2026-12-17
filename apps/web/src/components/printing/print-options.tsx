@@ -1,29 +1,34 @@
 import { useId } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { TimeField } from "@/components/time-field";
 import { useT } from "@/i18n";
 import { SCOPES, SCOPE_LABEL, type PrintScope } from "./print-model";
 
 export function ScopePicker({ scope, onChange }: { scope: PrintScope; onChange: (scope: PrintScope) => void }) {
   const t = useT();
+  const id = useId();
   return (
-    <fieldset className="space-y-2" aria-label={t("preshift.print.scope")}>
-      <legend className="text-sm font-medium">{t("preshift.print.scope")}</legend>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+    <div className="space-y-2">
+      <p id={id} className="text-sm font-medium">{t("preshift.print.scope")}</p>
+      <RadioGroup
+        aria-labelledby={id}
+        value={scope}
+        onValueChange={(next) => {
+          const chosen = SCOPES.find((option) => option === next);
+          if (chosen) onChange(chosen);
+        }}
+        className="grid-cols-1 gap-2 sm:grid-cols-3"
+      >
         {SCOPES.map((option) => (
-          <label key={option} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm has-[:checked]:border-tint has-[:checked]:bg-accent">
-            <input
-              type="radio"
-              name="reservation-print-scope"
-              checked={scope === option}
-              onChange={() => onChange(option)}
-              className="accent-primary"
-            />
+          <label key={option} htmlFor={`${id}-${option}`} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm has-data-[state=checked]:border-tint has-data-[state=checked]:bg-accent">
+            <RadioGroupItem id={`${id}-${option}`} value={option} />
             {t(SCOPE_LABEL[option])}
           </label>
         ))}
-      </div>
-    </fieldset>
+      </RadioGroup>
+    </div>
   );
 }
 
@@ -65,16 +70,17 @@ export function PrintToggles({
   onNotesChange: (on: boolean) => void;
 }) {
   const t = useT();
+  const id = useId();
   return (
     <div className="space-y-2 text-sm">
       {showInactive && (
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={includeInactive} onChange={(e) => onInactiveChange(e.target.checked)} className="size-4 accent-primary" />
+        <label htmlFor={`${id}-inactive`} className="flex cursor-pointer items-center gap-2">
+          <Checkbox id={`${id}-inactive`} checked={includeInactive} onCheckedChange={(on) => onInactiveChange(on === true)} />
           {t("preshift.print.includeInactive")}
         </label>
       )}
-      <label className="flex cursor-pointer items-center gap-2">
-        <input type="checkbox" checked={includeNotes} onChange={(e) => onNotesChange(e.target.checked)} className="size-4 accent-primary" />
+      <label htmlFor={`${id}-notes`} className="flex cursor-pointer items-center gap-2">
+        <Checkbox id={`${id}-notes`} checked={includeNotes} onCheckedChange={(on) => onNotesChange(on === true)} />
         {t("preshift.print.includeNotes")}
       </label>
     </div>

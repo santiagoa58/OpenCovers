@@ -1,7 +1,6 @@
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import { reservations, services, tableAllocations, venues } from "../db/schema";
-import type { Unit } from "./layout-room";
 import { loadLayoutRoom } from "./layouts";
 import { ACTIVE_STATUSES } from "./reservation-statuses";
 import type { Db, ReservationRow, VenueRow } from "./reservation-types";
@@ -9,7 +8,9 @@ import { type CheckedDay, DayCheck } from "./seating-check-problems";
 import type { Entry, SeatingAnswer } from "./seating-check-types";
 import { DayRoom } from "./seating-fixes";
 import { PLAN_PARTIES, planClientId, planDate, planPartySize, planStay, planTables, planTime } from "./seating-plan";
-import { SEAT_FIRST, type SeatFirst, suggestTables, type Taken } from "./seating-suggest";
+import { type DaySuggestion, suggestDay, suggestionOf } from "./seating-day-suggest";
+import { seatingRulesSchema } from "./seating-rules";
+import { SEAT_FIRST } from "./seating-suggest";
 import { addDays, formatTime, toTimestamp } from "./time";
 import { turnMinutes } from "./turn-times";
 
@@ -23,6 +24,8 @@ const known = z.strictObject({
   time: planTime.optional(),
   durationMinutes: planStay.optional(),
   pinned: z.boolean().optional(),
+  /** The area the party asks for from now on; `""` for none. */
+  zone: z.string().optional(),
 });
 const added = z.strictObject({
   clientId: planClientId,
@@ -32,6 +35,8 @@ const added = z.strictObject({
   tables: planTables.optional(),
   pinned: z.boolean().optional(),
   zone: z.string().optional(),
+  /** Never joined with another party, whatever the instructions: one somebody is told about (ADR-0035). */
+  ownTable: z.boolean().optional(),
 });
 
 export const seatingCheckSchema = z
@@ -39,6 +44,7 @@ export const seatingCheckSchema = z
     date: planDate,
     mode: z.enum(["check", "suggest"]).default("check"),
     seatFirst: z.enum(SEAT_FIRST).default("biggest_groups"),
+    rules: seatingRulesSchema.default({ firstFrom: 3 }),
     parties: z.array(z.union([known, added])).max(PLAN_PARTIES),
   })
   .refine(({ parties }) => {
@@ -47,8 +53,6 @@ export const seatingCheckSchema = z
   });
 export type SeatingCheck = z.infer<typeof seatingCheckSchema>;
 
-export type { SeatingAnswer, SeatingProblem } from "./seating-check-types";
-
 type SentParty = Extract<SeatingCheck["parties"][number], { id: string }>;
 type AddedParty = Exclude<SeatingCheck["parties"][number], { id: string }>;
 
@@ -56,24 +60,29 @@ type AddedParty = Exclude<SeatingCheck["parties"][number], { id: string }>;
 function storedEntry(row: ReservationRow, sent: SentParty | undefined, before: string[], date: string, venue: VenueRow): Entry {
   const partySize = sent?.partySize ?? row.partySize;
   const seats = sent?.tables ?? before;
-  const timeChanged = sent?.time !== undefined && sent.time !== formatTime(row.startsAt, venue.timezone);
-  const start = timeChanged ? toTimestamp(date, sent!.time!, venue.timezone).getTime() : row.startsAt.getTime();
+  const sentTime = sent?.time;
+  const timeChanged = sentTime !== undefined && sentTime !== formatTime(row.startsAt, venue.timezone);
+  const start = timeChanged ? toTimestamp(date, sentTime, venue.timezone).getTime() : row.startsAt.getTime();
   const end = start + (sent?.durationMinutes !== undefined ? sent.durationMinutes * MINUTE : row.endsAt.getTime() - row.startsAt.getTime());
   const moved = [...seats].sort().join("\0") !== [...before].sort().join("\0");
+  const zone = sent?.zone ?? row.zone;
   return {
     ref: row.id,
     key: { id: row.id },
     start,
     end,
     size: partySize,
-    zone: row.zone,
+    zone,
     tables: [...seats].sort(),
     seated: row.status === "seated",
     pinned: sent?.pinned === true && seats.length > 0,
     judged: timeChanged,
     relocated: moved,
-    touched: timeChanged || moved || partySize !== row.partySize || end - start !== row.endsAt.getTime() - row.startsAt.getTime(),
+    touched:
+      timeChanged || moved || zone !== row.zone || partySize !== row.partySize || end - start !== row.endsAt.getTime() - row.startsAt.getTime(),
     stale: sent !== undefined && sent.expectedVersion !== row.version,
+    // A booked party keeps its own reservation: only parties the plan adds are joined (ADR-0035).
+    joinable: false,
   };
 }
 
@@ -96,6 +105,7 @@ function addedEntry(party: AddedParty, date: string, venue: VenueRow): Entry {
     relocated: true,
     touched: true,
     stale: false,
+    joinable: party.ownTable !== true,
   };
 }
 
@@ -113,7 +123,7 @@ function planEntries(plan: SeatingCheck, day: ReservationRow[], held: Map<string
   return { entries, missing };
 }
 
-type Suggested = ReturnType<typeof suggest> | null;
+type Suggested = DaySuggestion | null;
 
 function answerParty(entry: Entry, suggested: Suggested, check: DayCheck, day: CheckedDay) {
   const ceiling = day.venue.overbookingCeiling;
@@ -126,6 +136,7 @@ function answerParty(entry: Entry, suggested: Suggested, check: DayCheck, day: C
     durationMinutes: Math.round((entry.end - entry.start) / MINUTE),
     tables: seats,
     moved: seats.join("\0") !== entry.tables.join("\0"),
+    joined: suggested?.shared.has(entry.ref) === true,
     overbooking: entry.tables.length === 0 && guests <= ceiling ? { guests, ceiling } : null,
   };
 }
@@ -142,7 +153,7 @@ function answerOf(day: CheckedDay, check: DayCheck, suggested: Suggested): Seati
       guests: entries.reduce((sum, entry) => sum + entry.size, 0),
       busiest: busiest && { time: clock(busiest.at), guests: busiest.guests, seats: check.seatsAt(busiest.at) },
     },
-    suggestion: suggested && { complete: suggested.complete },
+    suggestion: suggested && suggestionOf(suggested, entries),
   };
 }
 
@@ -155,6 +166,8 @@ export async function checkSeatingPlan(
   db: Db,
   venueId: string,
   plan: SeatingCheck,
+  /** Asked by a member in the staff app, whose times are not held to the opening hours (ADR-0033). */
+  staff = false,
 ): Promise<{ ok: true; answer: SeatingAnswer } | { ok: false; code: "venue_not_found" }> {
   const stored = await db.transaction((tx) => readDay(tx, venueId, plan.date), {
     isolationLevel: "repeatable read",
@@ -169,34 +182,12 @@ export async function checkSeatingPlan(
     (held.get(row.id) ?? []).map((tableId) => ({ tableId, start: row.startsAt.getTime(), end: row.endsAt.getTime() })),
   );
   const room = new DayRoom(layout, entries, taken);
-  const day: CheckedDay = { date: plan.date, venue, serviceRows, layout, entries, others, held, room, clock };
+  const day: CheckedDay = { date: plan.date, venue, serviceRows, layout, entries, others, held, room, clock, staff };
   const check = new DayCheck(day);
   for (const id of missing) check.note(0, { kind: "reservation_changed", parties: [{ id }], fixes: [] });
   for (const [i, entry] of entries.entries()) check.checkEntry(i, entry);
-  const suggested = plan.mode === "suggest" ? suggest(room, entries, taken, plan.seatFirst) : null;
+  const suggested = plan.mode === "suggest" ? suggestDay(room, entries, taken, plan) : null;
   return { ok: true, answer: answerOf(day, check, suggested) };
-}
-
-/**
- * Tables for everyone, out of what the layouts offer each visit. A party the first answer leaves without one, because
- * the layout closed tables of the area it asked for, may then be given one elsewhere (ADR-0032).
- */
-function suggest(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: SeatFirst) {
-  const units = new Map<string, Unit>();
-  const parties = entries.map((entry) => ({
-    ...entry,
-    fixed: entry.seated || entry.pinned,
-    units: room.layout.unitsDuring(new Date(entry.start), new Date(entry.end)).map((unit) => {
-      // A join can have other seats under another layout, and is then another choice.
-      const id = (units.get(unit.id)?.seats ?? unit.seats) === unit.seats ? unit.id : `${unit.id} ${unit.seats}`;
-      units.set(id, { ...unit, id });
-      return id;
-    }),
-  }));
-  const first = suggestTables(parties, [...units.values()], taken, seatFirst);
-  const left = new Set(parties.filter((party) => !first.tables.get(party.ref)?.length && room.zoneShrinks(party)).map((party) => party.ref));
-  if (left.size === 0) return first;
-  return suggestTables(parties.map((party) => (left.has(party.ref) ? { ...party, zone: "" } : party)), [...units.values()], taken, seatFirst);
 }
 
 /** The stored day, with whatever a neighbouring day leaves on its tables. */

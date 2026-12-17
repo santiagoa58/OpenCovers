@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
-import { type FloorCanvasHandle, nodeKey } from "@/components/floor/floor-canvas";
+import { type FloorCanvasHandle, nodeKey } from "@/components/floor/canvas-model";
 import { GRID_SNAP } from "@/components/floor/geometry";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { useTables } from "@/hooks/use-tables";

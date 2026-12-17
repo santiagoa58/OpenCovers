@@ -4,6 +4,7 @@ import { BanIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useT } from "@/i18n";
 import { api, type ExplainResponse } from "@/lib/api";
 import { apiErrorText } from "@/lib/error-message";
@@ -83,6 +84,7 @@ function ExplanationBody({
   onPick: (time: string) => void;
 }) {
   const t = useT();
+  const arrival = useArrival(isPending);
   if (isPending) {
     return (
       <div className="space-y-2">
@@ -91,8 +93,8 @@ function ExplanationBody({
       </div>
     );
   }
-  if (isError || !data) return <FieldMessage>{t("availability.explainFailed")}</FieldMessage>;
-  return <Explanation reasons={data.reasons} nearest={data.nearest} onPick={onPick} />;
+  // What it says fades in where the placeholder stood.
+  return <div className={arrival}>{isError || !data ? <FieldMessage>{t("availability.explainFailed")}</FieldMessage> : <Explanation reasons={data.reasons} nearest={data.nearest} onPick={onPick} />}</div>;
 }
 
 function Explanation({

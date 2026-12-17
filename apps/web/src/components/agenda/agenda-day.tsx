@@ -55,7 +55,7 @@ export function AgendaDay({
   const { data, isPending, isError, error, isRefetching, refetch } = day.agenda;
   const { groups, gone } = day;
   const goneOpen = showGone || day.words !== "" || groups.length === 0;
-  const list = { tableNames: day.tableNames, targets, actions, readOnly, isDisplaced: day.isDisplaced };
+  const list = { tableNames: day.tableNames, targets, actions, readOnly, isDisplaced: day.isDisplaced, searching: query !== "" };
 
   return (
     <AsyncContent
@@ -67,6 +67,7 @@ export function AgendaDay({
       empty={day.reservations.length === 0}
       loadingContent={<AgendaSkeleton />}
       emptyContent={<EmptyDay venueId={venueId} />}
+      className="space-y-6"
     >
       <div className="space-y-3">
         <AgendaToolbar
@@ -74,7 +75,6 @@ export function AgendaDay({
           onFilterChange={setFilter}
           counts={day.counts}
           showNeedsTable={day.needTable > 0}
-          anyWithoutTable={day.anyWithoutTable}
           query={query}
           onQueryChange={setQuery}
         />
@@ -91,9 +91,11 @@ export function AgendaDay({
         />
       )}
       {groups.map((group) => (
-        <ServiceGroup key={group.service} service={group.service} items={group.items} {...list} />
+        // Keyed by day and filter too: another day or another filter is a new list, which fades in, not one whose rows
+        // all come and go. A row that changes on its own (seated, cancelled, added) still arrives or leaves.
+        <ServiceGroup key={`${date}:${filter}:${group.service}`} service={group.service} items={group.items} {...list} />
       ))}
-      {gone.length > 0 && <GoneGroup open={goneOpen} onToggle={() => setShowGone(!goneOpen)} items={gone} {...list} />}
+      {gone.length > 0 && <GoneGroup key={`${date}:${filter}`} open={goneOpen} onToggle={() => setShowGone(!goneOpen)} items={gone} {...list} />}
     </AsyncContent>
   );
 }

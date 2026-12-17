@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
 import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
+import { AnimatedRow } from "@/components/ui/motion-list";
 import { useT, type Translate } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
 import { refOf, type PlanRow } from "@/lib/seating-draft";
@@ -38,6 +39,18 @@ function tablesNow(row: PlanRow, mark: PlanMark | undefined, words: PlanWords, t
   return mark === "waiting" ? t("seating.needsTable") : t("seating.noTable");
 }
 
+/** A party the plan joined from several: how many, so the name with dots between reads as people together. */
+function Joined({ row }: { row: PlanRow }) {
+  const t = useT();
+  if (row.members.length === 0) return null;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground">
+      <UsersIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="break-words">{t("seating.joined", { count: row.members.length })}</span>
+    </span>
+  );
+}
+
 /** The values of the party, each with the stored one before it when the plan changes it. */
 function PartyValues({ row, mark, words, overbooking }: { row: PlanRow; mark?: PlanMark; words: PlanWords; overbooking?: { guests: number; ceiling: number } }) {
   const t = useT();
@@ -51,6 +64,7 @@ function PartyValues({ row, mark, words, overbooking }: { row: PlanRow; mark?: P
       {(row.tables.length > 0 || row.elsewhere !== "gone") && (
         <Value now={tablesNow(row, mark, words, t)} before={was("tables") ? before : undefined} missing={row.tables.length === 0 && !overbooking} />
       )}
+      <Joined row={row} />
       {row.stay > 0 && (
         <span className="text-muted-foreground">
           <Value
@@ -167,13 +181,13 @@ export function PartyRow({
 }) {
   const displayTime = useTimeDisplay();
   return (
-    <li id={`plan-party-${row.ref}`} tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+    <AnimatedRow id={`plan-party-${row.ref}`} tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <button
         type="button"
         disabled={disabled}
         onClick={onOpen}
         className={cn(
-          "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:bg-accent disabled:opacity-60",
+          "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 active:bg-accent focus-visible:bg-accent disabled:opacity-60",
           mark === "conflict" && "bg-danger-soft/50",
         )}
       >
@@ -186,7 +200,7 @@ export function PartyRow({
       {problems.map((problem) => (
         <WaysOut key={problem.kind + JSON.stringify(problem.parties)} {...{ row, words, problem, disabled, onFix, onAddTable }} />
       ))}
-    </li>
+    </AnimatedRow>
   );
 }
 

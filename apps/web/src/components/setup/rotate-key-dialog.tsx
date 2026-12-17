@@ -45,8 +45,8 @@ export function RotateKeyDialog({ venueId, open, onOpenChange }: { venueId: stri
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
-          <Button variant="destructive" disabled={rotate.isPending} onClick={() => rotate.mutate()}>
-            {rotate.isPending ? t("onlinebooking.rotating") : t("onlinebooking.rotateKey")}
+          <Button variant="destructive" pending={rotate.isPending} pendingLabel={t("onlinebooking.rotating")} onClick={() => rotate.mutate()}>
+            {t("onlinebooking.rotateKey")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -51,7 +51,7 @@ export default function App({ inviteToken = null }: { inviteToken?: string | nul
   if (!session && error) return <ServerUnreachable onRetry={() => void refetch()} />;
 
   if (token) {
-    return <InviteGate token={token} signedIn={Boolean(session)} onDone={() => setToken(null)} />;
+    return <InviteGate token={token} account={session ? session.user.email : null} onDone={() => setToken(null)} />;
   }
 
   return session ? <Dashboard /> : <AuthScreen />;

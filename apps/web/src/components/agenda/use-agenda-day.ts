@@ -37,7 +37,6 @@ export function useAgendaDay(venueId: string, date: string, filter: FilterId, qu
     isDisplaced,
     active,
     needTable,
-    anyWithoutTable: active.some(withoutTable),
     counts: countByFilter(reservations, active, needTable),
     words,
     // The day's list is the bookings that are still alive. The cancelled and the no-shows wait in a folded group

@@ -22,7 +22,11 @@ import {
   type FormChallenge,
 } from "../src/lib/public-challenge";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
+import type { ErasureResult } from "../src/lib/venue";
 import { saturdayAhead } from "./dates";
+import type { AvailabilityBody, PublicConfigBody, PublicCreatedBody, PublicTimesBody, ReservationBody, ReservationListBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 const SATURDAY = saturdayAhead();
 const SUNDAY = addDays(SATURDAY, 1);
@@ -66,7 +70,7 @@ async function makeVenue(
     body: JSON.stringify({ enabled: true, ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: (await json<{ bookingKey: string }>(res)).bookingKey };
 }
 
 function oldChallenge(bookingKey: string, ageMs = 10_000): FormChallenge {
@@ -121,7 +125,7 @@ async function staffSessionCookie(): Promise<string> {
     body: { name: "Staff", email: `pub-staff-${Math.random().toString(36).slice(2)}@example.com`, password: "password123" },
     asResponse: true,
   });
-  return res.headers.get("set-cookie") as string;
+  return must(res.headers.get("set-cookie"), "the session cookie");
 }
 
 const INVALID = JSON.stringify({ code: "invalid_request", message: "invalid_request", retryable: false });
@@ -137,7 +141,7 @@ describe("C40 public surface and venue isolation", () => {
     expect(first.headers.get("cache-control")).toBe("no-store");
     expect(first.headers.get("access-control-allow-origin")).toBeNull();
     expect(first.headers.get("set-cookie")).toBeNull();
-    const a = await first.json();
+    const a = await json<PublicConfigBody>(first);
     expect(a).toEqual({
       venue: { name: `Casa ${venueCount}`, locale: "es", theme: {}, phone: "+34 600 123 456", address: null },
       minPartySize: 2,
@@ -154,7 +158,7 @@ describe("C40 public surface and venue isolation", () => {
       zones: [],
       waitlistEnabled: false,
     });
-    const b = await (await getPublic(v.key)).json();
+    const b = await json<PublicConfigBody>(await getPublic(v.key));
     expect(b.challenge.nonce).not.toBe(a.challenge.nonce);
     const text = JSON.stringify(a);
     for (const leak of [v.id, "owner@example.com", "dinner", v.admin]) expect(text).not.toContain(leak);
@@ -163,7 +167,7 @@ describe("C40 public surface and venue isolation", () => {
   it("returns the venue's theme as stored, colors in lower case", async () => {
     const theme = { colors: { primary: "#aa0000", text: "#111111" }, radius: 0, font: "rounded", logoUrl: "https://cdn.example.com/logo.png?v=2" };
     const v = await makeVenue({ settings: { theme: { ...theme, colors: { primary: "#AA0000", text: "#111111" } } } });
-    expect((await (await getPublic(v.key)).json()).venue.theme).toEqual(theme);
+    expect((await json<PublicConfigBody>(await getPublic(v.key))).venue.theme).toEqual(theme);
   });
 
   it("answers an unknown, malformed, rotated or disabled key with the same 404 on every route", async () => {
@@ -172,7 +176,7 @@ describe("C40 public surface and venue isolation", () => {
       method: "POST",
       headers: { apikey: rotated.admin },
     });
-    expect((await getPublic((await rotation.json()).bookingKey)).status).toBe(200);
+    expect((await getPublic((await json<{ bookingKey: string }>(rotation)).bookingKey)).status).toBe(200);
     const disabled = await makeVenue();
     await app.request(`/v1/venues/${disabled.id}/online-booking`, {
       method: "PUT",
@@ -231,13 +235,13 @@ describe("C42 public availability", () => {
     const res = await availability(v.key, SATURDAY, 2);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const answer = await res.json();
+    const answer = await json<PublicTimesBody>(res);
     expect(Object.keys(answer).sort()).toEqual(["date", "partySize", "reason", "times"]);
     expect(answer.times[0]).toBe("20:00");
     expect(answer.times).toEqual([...answer.times].sort());
     expect(answer.times).toHaveLength(12);
-    expect((await (await availability(v.key, SUNDAY, 2)).json()).times).toEqual([]);
-    expect((await (await availability(v.key, SATURDAY, 5)).json()).times).toEqual([]);
+    expect((await json<PublicTimesBody>(await availability(v.key, SUNDAY, 2))).times).toEqual([]);
+    expect((await json<PublicTimesBody>(await availability(v.key, SATURDAY, 5))).times).toEqual([]);
   });
 
   it("refuses a malformed date or party size", async () => {
@@ -252,9 +256,9 @@ describe("C42 public availability", () => {
   it("leaves out a time only the overbooking ceiling could fill, which the staff view shows", async () => {
     const v = await makeVenue({ venue: { overbookingCeiling: 10 } });
     expect((await staffCreate(v, { date: SATURDAY, time: "20:00", partySize: 4 })).status).toBe(200);
-    const staff = await (await app.request(`/v1/venues/${v.id}/availability?date=${SATURDAY}&partySize=2`, { headers: { apikey: v.admin } })).json();
-    expect(staff.availability.dinner.find((s: { time: string }) => s.time === "20:00").available).toBe(true);
-    const times = (await (await availability(v.key, SATURDAY, 2)).json()).times;
+    const staff = await json<AvailabilityBody>(await app.request(`/v1/venues/${v.id}/availability?date=${SATURDAY}&partySize=2`, { headers: { apikey: v.admin } }));
+    expect(must(staff.availability.dinner.find((s) => s.time === "20:00"), "the 20:00 slot").available).toBe(true);
+    const times = (await json<PublicTimesBody>(await availability(v.key, SATURDAY, 2))).times;
     expect(times).not.toContain("20:00");
     expect(times).toContain("22:00");
   });
@@ -263,7 +267,7 @@ describe("C42 public availability", () => {
     const v = await makeVenue({ seats: [2, 4], settings: { maxPartySize: 4 } });
     await staffCreate(v, { date: SATURDAY, time: "21:00", partySize: 4 });
     for (const party of [1, 3, 5]) {
-      const listed = new Set<string>((await (await availability(v.key, SATURDAY, party)).json()).times);
+      const listed = new Set<string>((await json<PublicTimesBody>(await availability(v.key, SATURDAY, party))).times);
       for (const time of ["19:45", "20:00", "20:30", "21:00", "21:15", "22:45"]) {
         const probe = await makeProbe(v, time, party);
         expect([time, party, probe]).toEqual([time, party, listed.has(time)]);
@@ -302,7 +306,7 @@ describe("C43 public create and attribution", () => {
     }));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const answer = await res.json();
+    const answer = await json<PublicCreatedBody>(res);
     expect(answer).toEqual({
       reservation: {
         venue: { name: expect.any(String), locale: "es", theme: {}, phone: null, address: null },
@@ -316,6 +320,7 @@ describe("C43 public create and attribution", () => {
         commentary: "window seat",
         consent: "unknown",
         changeableUntil: expect.any(String),
+        cutoffMinutes: 120,
         linkExpiresAt: expect.any(String),
       },
       selfServiceToken: expect.stringMatching(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/),
@@ -325,7 +330,7 @@ describe("C43 public create and attribution", () => {
     expect(Date.parse(answer.reservation.linkExpiresAt)).toBe(start + 120 * 60_000 + 48 * 3_600_000);
     const [row] = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
     expect(row).toMatchObject({ bookedVia: "widget", ownerPrincipal: "widget", basis: "service", guestContact: "Ana.Garcia@Example.com" });
-    const staffView = await (await app.request(`/v1/venues/${v.id}/reservations/${row.id}`, { headers: { apikey: v.admin } })).json();
+    const staffView = await json<ReservationBody>(await app.request(`/v1/venues/${v.id}/reservations/${row.id}`, { headers: { apikey: v.admin } }));
     expect(staffView.tables).toEqual([`${v.id}-t0`]);
     expect(await counts(v.id)).toEqual({ reservations: 1, events: 1, keys: 1 });
     const text = JSON.stringify(answer.reservation);
@@ -335,7 +340,7 @@ describe("C43 public create and attribution", () => {
   it("masks a phone to its last two digits", async () => {
     const v = await makeVenue();
     const res = await create(v.key, body(v.key, { guest: { name: "Bo", contact: "+34600123456" } }));
-    expect((await res.json()).reservation.guest.contact).toBe("***56");
+    expect((await json<PublicCreatedBody>(res)).reservation.guest.contact).toBe("***56");
   });
 
   it("refuses named tables, zones, ratings, reconfirmation and malformed guests, writing nothing", async () => {
@@ -380,18 +385,18 @@ describe("C43 public create and attribution", () => {
     ];
     for (const [override, status, code] of cases) {
       const res = await create(v.key, body(v.key, override));
-      expect([override, res.status, (await res.json()).code]).toEqual([override, status, code]);
+      expect([override, res.status, (await json(res)).code]).toEqual([override, status, code]);
     }
     const early = await makeVenue({ settings: { leadTimeMinutes: 2 * 1440 } });
     const tooSoon = await create(early.key, body(early.key, { date: tomorrow }));
-    expect((await tooSoon.json()).code).toBe("lead_time_violation");
+    expect((await json(tooSoon)).code).toBe("lead_time_violation");
     const near = await makeVenue({ settings: { maxAdvanceDays: 30 } });
     const res = await create(near.key, body(near.key));
-    expect((await res.json()).code).toBe("beyond_booking_horizon");
+    expect((await json(res)).code).toBe("beyond_booking_horizon");
     for (const [venue, date] of [[v, NEXT_SATURDAY], [early, tomorrow], [near, SATURDAY]] as const) {
-      expect((await (await availability(venue.key, date, 2)).json()).times).toEqual([]);
+      expect((await json<PublicTimesBody>(await availability(venue.key, date, 2))).times).toEqual([]);
     }
-    expect((await (await availability(early.key, SATURDAY, 2)).json()).times).toContain("20:00");
+    expect((await json<PublicTimesBody>(await availability(early.key, SATURDAY, 2))).times).toContain("20:00");
   });
 
   it("records consent only when the venue asks, and never a refusal", async () => {
@@ -407,7 +412,7 @@ describe("C43 public create and attribution", () => {
     expect(onRow.consentRecordedAt).toBeInstanceOf(Date);
     const denied = await create(on.key, body(on.key, { guest: { name: "Ana", contact: newContact(), consent: "denied" } }));
     expect(denied.status).toBe(400);
-    expect((await (await getPublic(on.key)).json()).askConsent).toBe(true);
+    expect((await json<PublicConfigBody>(await getPublic(on.key))).askConsent).toBe(true);
   });
 
   it("never overbooks: slot_taken where a staff create is accepted under the ceiling", async () => {
@@ -416,9 +421,9 @@ describe("C43 public create and attribution", () => {
       expect((await staffCreate(v, { date: SATURDAY, time: "20:00", partySize: 4 })).status).toBe(200);
       const res = await create(v.key, body(v.key));
       expect(res.status).toBe(409);
-      expect((await res.json()).code).toBe("slot_taken");
+      expect((await json(res)).code).toBe("slot_taken");
       const staff = await staffCreate(v, { date: SATURDAY, time: "20:00", partySize: 2 });
-      if (ceiling > 0) expect((await staff.json()).tables).toEqual([]);
+      if (ceiling > 0) expect((await json<ReservationBody>(staff)).tables).toEqual([]);
       const [{ held }] = await db
         .select({ held: count() })
         .from(reservations)
@@ -431,8 +436,8 @@ describe("C43 public create and attribution", () => {
     const v = await makeVenue({ seats: [4] });
     const [a, b] = await Promise.all([create(v.key, body(v.key)), create(v.key, body(v.key))]);
     const answers = [
-      { status: a.status, code: a.status === 200 ? "ok" : (await a.json()).code },
-      { status: b.status, code: b.status === 200 ? "ok" : (await b.json()).code },
+      { status: a.status, code: a.status === 200 ? "ok" : (await json(a)).code },
+      { status: b.status, code: b.status === 200 ? "ok" : (await json(b)).code },
     ].sort((x, y) => x.status - y.status);
     expect(answers).toEqual([
       { status: 200, code: "ok" },
@@ -451,7 +456,7 @@ describe("C44 public idempotency", () => {
     expect(first.status).toBe(200);
     const again = await create(v.key, payload, key);
     expect(again.status).toBe(200);
-    expect((await again.json()).reservation).toEqual((await first.json()).reservation);
+    expect((await json<PublicCreatedBody>(again)).reservation).toEqual((await json<PublicCreatedBody>(first)).reservation);
     const expired = oldChallenge(v.key, 31 * 60_000);
     const late = await create(v.key, { ...payload, challenge: expired, solution: solve(expired) }, key.toUpperCase());
     expect(late.status).toBe(200);
@@ -477,16 +482,16 @@ describe("C44 public idempotency", () => {
   it("keeps public keys apart from staff keys, and per venue", async () => {
     const v = await makeVenue({ seats: [4, 4, 4] });
     const k = crypto.randomUUID();
-    const staff = await (await staffCreate(v, { date: SATURDAY, time: "21:00", partySize: 4, guest: { name: "Staff", contact: "staff@example.com" } }, k)).json();
+    const staff = await json<ReservationBody>(await staffCreate(v, { date: SATURDAY, time: "21:00", partySize: 4, guest: { name: "Staff", contact: "staff@example.com" } }, k));
     const pub = await create(v.key, body(v.key), k);
     expect(pub.status).toBe(200);
-    const view = (await pub.json()).reservation;
+    const view = (await json<PublicCreatedBody>(pub)).reservation;
     expect(view.time).toBe("20:00");
     expect(JSON.stringify(view)).not.toContain("staff@example.com");
     const k2 = crypto.randomUUID();
     expect((await create(v.key, body(v.key), k2)).status).toBe(200);
     const staffAfter = await staffCreate(v, { date: SATURDAY, time: "22:00", partySize: 2 }, k2);
-    expect((await staffAfter.json()).id).not.toBe(staff.id);
+    expect((await json<ReservationBody>(staffAfter)).id).not.toBe(staff.id);
     const other = await makeVenue();
     expect((await create(other.key, body(other.key), k2)).status).toBe(200);
     expect((await counts(v.id)).reservations).toBe(4);
@@ -544,7 +549,7 @@ describe("C45 bot protection", () => {
     const v = await makeVenue();
     const challenge = oldChallenge(v.key);
     const failing = await create(v.key, body(v.key, { challenge, solution: solve(challenge), date: SUNDAY, time: "13:00" }));
-    expect((await failing.json()).code).toBe("outside_hours");
+    expect((await json(failing)).code).toBe("outside_hours");
     await refused(v, body(v.key, { challenge, solution: solve(challenge) }));
   });
 });
@@ -558,7 +563,7 @@ describe("C46 per-contact caps", () => {
     expect((await create(v.key, as("20:15", `  ${contact.toUpperCase()} `))).status).toBe(200);
     const over = await create(v.key, as("20:30"));
     expect(over.status).toBe(409);
-    expect(await over.json()).toEqual({ code: "online_booking_limit", message: "online_booking_limit", retryable: false });
+    expect(await json(over)).toEqual({ code: "online_booking_limit", message: "online_booking_limit", retryable: false });
     expect((await counts(v.id)).reservations).toBe(2);
     expect((await staffCreate(v, { date: SATURDAY, time: "21:00", partySize: 2, guest: { name: "Ana", contact } })).status).toBe(200);
     const [booked] = await db
@@ -610,7 +615,7 @@ describe("C46 per-contact caps", () => {
       expect((await create(v.key, body(v.key, { time, guest: { name: "Ana", contact } }))).status).toBe(200);
     }
     const res = await create(v.key, body(v.key, { time: "20:30", guest: { name: "Ana", contact } }));
-    expect((await res.json()).code).toBe("guest_booking_limit");
+    expect((await json(res)).code).toBe("guest_booking_limit");
   });
 
   it("never refuses a staff create with the online cap", async () => {
@@ -625,20 +630,20 @@ describe("C54 guest blocklist on the public create", () => {
   it("declines a blocked contact where it would book, leaving nothing, and the same key books after removal", async () => {
     const v = await makeVenue();
     const contact = "blocked@example.com";
-    const hash = blocklistHash(blocklistKeys.current, v.id, normalizeContact(contact, null)!);
+    const hash = blocklistHash(blocklistKeys.current, v.id, must(normalizeContact(contact, null)));
     const entry = await insertBlocklistEntry(db, v.id, hash, { reason: null, createdBy: "admin" });
     const key = crypto.randomUUID();
     const payload = body(v.key, { guest: { name: "Bo", contact } });
     const res = await create(v.key, payload, key);
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ code: "booking_declined", message: "booking_declined", retryable: false });
+    expect(await json(res)).toEqual({ code: "booking_declined", message: "booking_declined", retryable: false });
     expect(await counts(v.id)).toEqual({ reservations: 0, events: 0, keys: 0 });
     expect(await db.select().from(guests).where(eq(guests.venueId, v.id))).toEqual([]);
     const closed = await create(v.key, body(v.key, { time: "13:00", guest: { name: "Bo", contact } }));
-    expect((await closed.json()).code).toBe("outside_hours");
-    const plain = await (await availability(v.key, SATURDAY, 2)).json();
+    expect((await json(closed)).code).toBe("outside_hours");
+    const plain = await json<PublicTimesBody>(await availability(v.key, SATURDAY, 2));
     expect(plain.times).toContain("20:00");
-    await db.execute(sql`delete from guest_blocklist where id = ${entry!.id}`);
+    await db.execute(sql`delete from guest_blocklist where id = ${must(entry).id}`);
     expect((await create(v.key, payload, key)).status).toBe(200);
     const elsewhere = await makeVenue();
     expect((await create(elsewhere.key, body(elsewhere.key, { guest: { name: "Bo", contact } }))).status).toBe(200);
@@ -658,13 +663,13 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
 
   async function publicCreate(v: Venue, overrides: Record<string, unknown> = {}, key: string = crypto.randomUUID()) {
     const res = await create(v.key, body(v.key, overrides), key);
-    const json = await res.json();
-    return { res, json, key };
+    const answer = await json<PublicCreatedBody>(res);
+    return { res, answer, key };
   }
 
   async function staffId(v: Venue, token: string) {
     const rows = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
-    return rows.find((r) => r.guestContact === token)!.id;
+    return must(rows.find((r) => r.guestContact === token)).id;
   }
 
   it("stores each of the seven codes and shows it as guestLocale through get, list, search and agenda", async () => {
@@ -675,12 +680,12 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
       expect(res.status).toBe(200);
       const id = await staffId(v, contact);
       expect(await stored(id)).toBe(code);
-      expect(((await (await staffGet(v, `/reservations/${id}`)).json()) as any).guestLocale).toBe(code);
+      expect((await json<ReservationBody>(await staffGet(v, `/reservations/${id}`))).guestLocale).toBe(code);
     }
-    const search = (await (await staffGet(v, `/reservations/search?dateStart=${SATURDAY}&dateEnd=${SUNDAY}`)).json()) as any;
-    const agenda = (await (await staffGet(v, `/agenda?date=${SATURDAY}`)).json()) as any;
+    const search = await json<ReservationListBody>(await staffGet(v, `/reservations/search?dateStart=${SATURDAY}&dateEnd=${SUNDAY}`));
+    const agenda = await json<ReservationListBody>(await staffGet(v, `/agenda?date=${SATURDAY}`));
     for (const feed of [search, agenda]) {
-      expect(feed.reservations.map((r: any) => r.guestLocale).sort()).toEqual(["ca", "de", "en", "es", "fr", "it", "pt"]);
+      expect(feed.reservations.map((r) => r.guestLocale).sort()).toEqual(["ca", "de", "en", "es", "fr", "it", "pt"]);
     }
   });
 
@@ -697,18 +702,18 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
     expect((await staffPost(v, "/reservations", { ...booking, guestLocale: "en", locale: "en" })).status).toBe(400);
     const made = await staffPost(v, "/reservations", booking);
     expect(made.status).toBe(200);
-    const staffRes = (await made.json()) as any;
+    const staffRes = await json<ReservationBody>(made);
     expect(staffRes.guestLocale).toBeNull();
     expect(await stored(staffRes.id)).toBeNull();
     // The list is the caller's own bookings (by principal), so it shows the staff one, with null.
-    const list = (await (await staffGet(v, "/reservations")).json()) as any;
-    expect(list.reservations.map((r: any) => r.guestLocale)).toEqual([null]);
+    const list = await json<ReservationListBody>(await staffGet(v, "/reservations"));
+    expect(list.reservations.map((r) => r.guestLocale)).toEqual([null]);
 
     const walkPayload = { partySize: 2, date: SATURDAY, time: "21:00" };
     expect((await staffPost(v, "/reservations/walk-in", { ...walkPayload, guestLocale: "fr" })).status).toBe(400);
     const walk = await staffPost(v, "/reservations/walk-in", walkPayload);
     expect(walk.status).toBe(200);
-    expect(await stored(((await walk.json()) as any).id)).toBeNull();
+    expect(await stored((await json<ReservationBody>(walk)).id)).toBeNull();
 
     expect((await staffPost(v, `/reservations/${publicId}/modify`, { partySize: 3, guestLocale: "de" })).status).toBe(400);
     const modified = await staffPost(v, `/reservations/${publicId}/modify`, { partySize: 3 });
@@ -744,9 +749,9 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
   it("keeps it through a guest modify and a staff modify", async () => {
     const v = await makeVenue({ seats: [4, 6] });
     const contact = newContact();
-    const { json } = await publicCreate(v, { locale: "pt", guest: { name: "Ana", contact } });
+    const { answer } = await publicCreate(v, { locale: "pt", guest: { name: "Ana", contact } });
     const id = await staffId(v, contact);
-    const headers = { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Self-Service-Token": json.selfServiceToken };
+    const headers = { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Self-Service-Token": must(answer.selfServiceToken, "a self-service token") };
     const unknownLocale = await app.request("/v1/public/self-service/modify", {
       method: "POST", headers, body: JSON.stringify({ version: 1, partySize: 3, locale: "de" }),
     });
@@ -769,7 +774,7 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
     const id = await staffId(v, contact);
     const res = await staffPost(v, "/erasure", { principal: "widget" });
     expect(res.status).toBe(200);
-    const counts = (await res.json()) as any;
+    const counts = await json<ErasureResult>(res);
     expect(counts.erasedReservations).toBe(1);
     const [row] = await db.select().from(reservations).where(eq(reservations.id, id));
     expect(row).toMatchObject({ erased: true, guestLocale: null });

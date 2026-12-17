@@ -61,7 +61,8 @@
     },
     {
       "includes": [
-        "apps/web/src/index.css"
+        "apps/web/src/index.css",
+        "apps/web/src/components/ui/sonner.css"
       ],
       "linter": {
         "rules": {

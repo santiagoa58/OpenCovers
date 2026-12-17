@@ -2,9 +2,7 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-
-// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely.
-export type Json = any;
+import type { AppliedPlan, PlanAnswer, Reply, ReservationBody } from "./api-body";
 
 let venueCount = 0;
 let keyCount = 0;
@@ -24,16 +22,16 @@ export async function seatingVenue(name: string, room: Room[], venue: Partial<ty
   await addKey(db, `write-${id}`, "writer", [id], "write");
   await addKey(db, `read-${id}`, "reader", [id], "read");
 
-  const send = async (path: string, body?: unknown, key = `seat-${++keyCount}`, apikey = `write-${id}`) => {
+  const send = async <T = unknown>(path: string, body?: unknown, key = `seat-${++keyCount}`, apikey = `write-${id}`): Promise<Reply<T>> => {
     const res = await app.request(`/v1/venues/${id}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { apikey, "content-type": "application/json", "Idempotency-Key": key },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: res.status, body: (await res.json()) as Json };
+    return { status: res.status, body: (await res.json()) as Reply<T>["body"] };
   };
   const book = async (body: Record<string, unknown>) => {
-    const res = await send("/reservations", body);
+    const res = await send<ReservationBody>("/reservations", body);
     if (res.status !== 200) throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
     return res.body;
   };
@@ -41,8 +39,8 @@ export async function seatingVenue(name: string, room: Room[], venue: Partial<ty
     id,
     send,
     book,
-    check: (body: unknown) => send("/seating-plan/check", body),
-    apply: (body: unknown, key?: string) => send("/seating-plan", body, key),
-    read: async (reservation: string) => (await send(`/reservations/${reservation}`)).body,
+    check: (body: unknown) => send<PlanAnswer>("/seating-plan/check", body),
+    apply: (body: unknown, key?: string) => send<AppliedPlan>("/seating-plan", body, key),
+    read: async (reservation: string) => (await send<ReservationBody>(`/reservations/${reservation}`)).body,
   };
 }

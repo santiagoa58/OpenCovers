@@ -57,8 +57,8 @@ export function AssignTablesDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.close")}
           </Button>
-          <Button type="button" className="sm:min-w-36" disabled={form.pending || !form.ready} onClick={() => void form.save()}>
-            {form.pending ? t("common.saving") : t("reservation.assign.save")}
+          <Button type="button" className="sm:min-w-36" pending={form.pending} pendingLabel={t("common.saving")} disabled={!form.ready} onClick={() => void form.save()}>
+            {t("reservation.assign.save")}
           </Button>
         </StickyFooter>
       </DialogContent>

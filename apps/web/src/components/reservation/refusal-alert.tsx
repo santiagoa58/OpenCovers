@@ -14,6 +14,7 @@ export function RefusalAlert({
 }) {
   return (
     <InlineAlert
+      tone={refusal.tone}
       reveal={refusal}
       title={refusal.title}
       action={

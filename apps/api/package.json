@@ -17,6 +17,7 @@
     "ai": "^7.1.5",
     "better-auth": "1.7.25",
     "drizzle-orm": "^0.45.4",
+    "highs": "1.16.0",
     "hono": "^4.13.18",
     "libphonenumber-js": "^1.13.16",
     "pg": "^8.23.1",

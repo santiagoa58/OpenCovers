@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { PublicReservation, SelfServiceApi } from "./api";
 import { BookingDetails } from "./BookingDetails";
 import { CancelBooking } from "./CancelBooking";
+import { ContactVenue } from "./ContactVenue";
 import { EditBooking } from "./EditBooking";
 import type { Locale, Translate } from "./messages";
 import { useBookingActions, useBookingForm, useMode } from "./use-booking-actions";
@@ -23,7 +24,7 @@ export function OpenBooking(props: {
   const { mode, moved, setMode } = useMode();
   const form = useBookingForm(view);
   const actions = useBookingActions({ api, view, form, newKey, setMode, onView, onInvalid, onCancelled });
-  const callVenue = view.venue.phone ? t("manage.callPhone", { phone: view.venue.phone }) : t("manage.call");
+  const callVenue = <ContactVenue t={t} venue={view.venue} />;
   const shared = { t, view, notice: actions.notice, callVenue, busy: actions.busy };
 
   if (mode === "edit") {

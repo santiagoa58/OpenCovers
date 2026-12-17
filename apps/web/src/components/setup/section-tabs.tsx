@@ -1,53 +1,15 @@
-import { useEffect, useRef, type KeyboardEvent, type Ref } from "react";
-import { cn } from "cn";
+import { useEffect, useRef, type Ref } from "react";
+import * as m from "motion/react-m";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/i18n";
-import type { SettingsTab } from "@/lib/settings-section";
-import { tabAfterKey, tabId, type Section } from "./settings-sections";
+import { tabId, type Section } from "./settings-sections";
 import { useTabOverflow } from "./use-tab-overflow";
 
-function SectionTab({ section, selected, buttonRef, onSelect, onKeyDown }: {
-  section: Section;
-  selected: boolean;
-  buttonRef: Ref<HTMLButtonElement>;
-  onSelect: () => void;
-  onKeyDown: (e: KeyboardEvent) => void;
-}) {
-  const t = useT();
-  return (
-    <button
-      ref={buttonRef}
-      id={tabId(section.id)}
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      aria-controls={`settings-${section.id}`}
-      tabIndex={selected ? 0 : -1}
-      onClick={onSelect}
-      onKeyDown={onKeyDown}
-      className={cn(
-        "shrink-0 rounded-full border px-3.5 py-1.5 text-sm max-sm:min-h-11 font-medium transition-colors",
-        "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        selected
-          ? "border-primary bg-primary text-primary-foreground"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground",
-      )}
-    >
-      {t(section.label)}
-    </button>
-  );
-}
-
-export function SectionTabs({
-  ref,
-  sections,
-  active,
-  onSelect,
-}: {
-  ref?: Ref<HTMLDivElement>;
-  sections: Section[];
-  active: string;
-  onSelect: (id: SettingsTab) => void;
-}) {
+/**
+ * The tabs of Settings, under the `Tabs` of `ui/tabs` that `SetupView` puts around them and their panels: Radix moves
+ * between them with the arrow keys, Home and End, and the chosen one has the pill that slides.
+ */
+export function SectionTabs({ ref, sections, active }: { ref?: Ref<HTMLDivElement>; sections: Section[]; active: string }) {
   const t = useT();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const { list, measure, style } = useTabOverflow();
@@ -55,17 +17,9 @@ export function SectionTabs({
   // The bar scrolls sideways on a narrow screen; keep the active tab in view, and in the middle where it can be, so
   // the faded edge that says "there is more" never lies over the tab that is selected.
   useEffect(() => {
-    refs.current[active]?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    refs.current[active]?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: calm ? "auto" : "smooth" });
   }, [active]);
-
-  const onKeyDown = (e: KeyboardEvent, index: number) => {
-    const next = tabAfterKey(e.key, index, sections.length - 1);
-    if (next === null) return;
-    e.preventDefault();
-    const id = sections[next].id;
-    onSelect(id);
-    refs.current[id]?.focus();
-  };
 
   return (
     // Fixed under the top bar while the page scrolls. It lies above everything else that sticks in Settings (a
@@ -75,27 +29,24 @@ export function SectionTabs({
       data-testid="settings-tabs"
       className="sticky top-16 z-[6] -mx-4 border-b bg-background/95 px-4 backdrop-blur max-[18rem]:top-0 max-2xs:static sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
     >
-      <div
-        ref={list}
-        role="tablist"
-        aria-label={t("setup.nav")}
-        onScroll={measure}
-        className="flex gap-2 overflow-x-auto py-2 [scrollbar-width:none]"
-        style={style}
-      >
-        {sections.map((section, index) => (
-          <SectionTab
-            key={section.id}
-            section={section}
-            selected={section.id === active}
-            buttonRef={(el) => {
-              refs.current[section.id] = el;
-            }}
-            onSelect={() => onSelect(section.id)}
-            onKeyDown={(e) => onKeyDown(e, index)}
-          />
-        ))}
-      </div>
+      <TabsList asChild variant="pill" aria-label={t("setup.nav")} className="flex w-full overflow-x-auto py-2 [scrollbar-width:none]">
+        {/* `layoutScroll`: the bar scrolls sideways, and the pill must know where it was scrolled to when it sets off. */}
+        <m.div layoutScroll ref={list} onScroll={measure} style={style}>
+          {sections.map((section) => (
+            <TabsTrigger
+              key={section.id}
+              ref={(el) => {
+                refs.current[section.id] = el;
+              }}
+              value={section.id}
+              id={tabId(section.id)}
+              aria-controls={`settings-${section.id}`}
+            >
+              {t(section.label)}
+            </TabsTrigger>
+          ))}
+        </m.div>
+      </TabsList>
     </div>
   );
 }

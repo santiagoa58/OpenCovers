@@ -1,5 +1,5 @@
 import { MonitorIcon, MoonIcon, SunIcon, type LucideIcon } from "lucide-react";
-import type { ThemePreference } from "@/lib/theme";
+import type { ThemePreference } from "@/lib/theme-context";
 import type { MessageKey } from "@/i18n";
 
 /**

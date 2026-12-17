@@ -1,10 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
+import { MotionGlobalConfig } from "motion/react";
 import { afterAll, afterEach, beforeEach } from "vitest";
 import { resetDeferred, setUndoWindow } from "@/lib/deferred";
 import { useUiStore } from "@/stores/ui-store";
 
 afterEach(cleanup);
+
+// jsdom paints nothing, so Motion has nothing to animate: every animation ends at once, an exit included, and a test
+// sees the end state without waiting for frames that never come.
+MotionGlobalConfig.skipAnimations = true;
 
 // jsdom has no ResizeObserver, and Radix measures some of its parts with one. Nothing has a size here, so it never fires.
 class NoResizeObserver implements ResizeObserver {

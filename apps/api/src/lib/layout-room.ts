@@ -1,3 +1,4 @@
+import { type Box, boxOf, type Placed } from "./table-places";
 import { addDays, isoWeekday, localDateTime, serviceWindow, toTime, toTimestamp } from "./time";
 
 /**
@@ -22,6 +23,8 @@ export interface RoomTable {
   zone: string;
   /** An extra table: in the room only while a layout puts it out. */
   layoutOnly: boolean;
+  /** Where it stands on the normal floor plan. Left out when nothing is known of it. */
+  place?: Placed;
 }
 
 export interface Layout {
@@ -77,6 +80,8 @@ export interface Unit {
   name: string;
   seats: number;
   zone: string;
+  /** Where its tables stand under the layout, when that is known. */
+  boxes?: Box[];
 }
 
 export interface LayoutOn {
@@ -152,20 +157,27 @@ export function tidyChanges(changes: LayoutChanges, tables: RoomTable[]): Layout
       const left = join.tables.filter(there);
       if (left.length === join.tables.length) return [join];
       if (left.length < 2) return [];
-      return [{ tables: left, seats: Math.min(join.seats, left.reduce((sum, id) => sum + byId.get(id)!.seats, 0)) }];
+      return [{ tables: left, seats: Math.min(join.seats, left.reduce((sum, id) => sum + (byId.get(id)?.seats ?? 0), 0)) }];
     }),
     moved: changes.moved.filter((place) => there(place.id)),
   };
 }
 
 /** The tables and joins of a room under these changes. */
+/** Where a table stands under the changes: moved there by the layout, or where the floor plan has it. */
+function boxUnder(table: RoomTable, moved: LayoutChanges["moved"]): Box[] {
+  if (!table.place) return [];
+  const to = moved.find((place) => place.id === table.id);
+  return [boxOf(to ? { ...table.place, x: to.x, y: to.y, rotation: to.rotation } : table.place)];
+}
+
 export function unitsOf(tables: RoomTable[], changes: LayoutChanges): Unit[] {
-  const { closed, extra, joins } = tidyChanges(changes, tables);
+  const { closed, extra, joins, moved } = tidyChanges(changes, tables);
   const open = new Map(tables.filter((table) => !closed.includes(table.id) && (!table.layoutOnly || extra.includes(table.id))).map((table) => [table.id, table]));
   const joined = joins
     .filter((join) => join.tables.every((id) => open.has(id)))
     .map((join): Unit => {
-      const members = join.tables.map((id) => open.get(id)!);
+      const members = join.tables.flatMap((id) => open.get(id) ?? []);
       const zones = new Set(members.map((table) => table.zone));
       return {
         id: [...join.tables].sort().join("+"),
@@ -174,13 +186,14 @@ export function unitsOf(tables: RoomTable[], changes: LayoutChanges): Unit[] {
         seats: join.seats,
         // A join across zones is in neither of them.
         zone: zones.size === 1 ? members[0].zone : "",
+        boxes: members.flatMap((table) => boxUnder(table, moved)),
       };
     });
   const within = new Set(joined.flatMap((unit) => unit.members));
   return [
     ...[...open.values()]
       .filter((table) => !within.has(table.id))
-      .map(({ id, name, seats, zone }): Unit => ({ id, members: [id], name, seats, zone })),
+      .map((table): Unit => ({ id: table.id, members: [table.id], name: table.name, seats: table.seats, zone: table.zone, boxes: boxUnder(table, moved) })),
     ...joined,
   ];
 }
@@ -264,7 +277,10 @@ export class LayoutRoom {
     const [first, ...others] = [...new Set(this.during(startsAt, endsAt).map(({ on }) => on.changes))].map((changes) => this.unitsWith(changes));
     return others.reduce((kept, units) => {
       const seats = new Map(units.map((unit) => [unit.id, unit.seats]));
-      return kept.flatMap((unit) => (seats.has(unit.id) ? [{ ...unit, seats: Math.min(unit.seats, seats.get(unit.id)!) }] : []));
+      return kept.flatMap((unit) => {
+        const fewest = seats.get(unit.id);
+        return fewest === undefined ? [] : [{ ...unit, seats: Math.min(unit.seats, fewest) }];
+      });
     }, first);
   }
 

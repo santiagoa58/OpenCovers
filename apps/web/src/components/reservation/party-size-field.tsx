@@ -11,7 +11,7 @@ const QUICK = [1, 2, 3, 4, 5, 6, 7, 8];
 const MORE = "more";
 
 const CHIP =
-  "flex h-11 items-center justify-center rounded-lg border text-base font-medium tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:text-sm";
+  "flex h-11 items-center justify-center rounded-lg border text-base font-medium tabular-nums press outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:text-sm";
 const ON = "border-primary bg-primary text-primary-foreground shadow-xs";
 const OFF = "bg-card hover:bg-accent hover:text-accent-foreground";
 

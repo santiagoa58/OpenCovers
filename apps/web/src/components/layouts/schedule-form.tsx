@@ -165,8 +165,8 @@ export function ScheduleForm({
             <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={pending || problem}>
-              {pending ? t("common.saving") : t("setup.form.saveChanges")}
+            <Button type="submit" pending={pending} pendingLabel={t("common.saving")} disabled={problem}>
+              {t("setup.form.saveChanges")}
             </Button>
           </StickyFooter>
         </form>

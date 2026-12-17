@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { events, idempotencyKeys, reservations, user, venueMemberships } from "../db/schema";
 import type { EventChannel } from "./origin";
 

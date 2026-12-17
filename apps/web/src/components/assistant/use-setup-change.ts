@@ -32,7 +32,7 @@ interface Source {
 function useSetupSources(kind: ChangeKind | undefined, venueId: string) {
   const on = (...kinds: ChangeKind[]) => (kind && kinds.includes(kind) ? venueId : null);
   const services = useServices(on("hoursSave", "hoursRemove"));
-  const tables = useTables(on("tableSave", "tableRemove"));
+  const tables = useTables(on("tableSave", "tablesAdd", "tableRemove"));
   const rules = useVenueConfig(on("bookingRules"));
   const online = useOnlineBooking(on("onlineBooking"));
   const profile = usePublicProfile(on("publicProfile"));
@@ -46,6 +46,7 @@ function useSetupSources(kind: ChangeKind | undefined, venueId: string) {
     hoursSave: services,
     hoursRemove: services,
     tableSave: tables,
+    tablesAdd: tables,
     tableRemove: tables,
     bookingRules: rules,
     onlineBooking: online,

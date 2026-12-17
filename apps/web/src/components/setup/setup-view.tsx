@@ -4,6 +4,7 @@ import { useT } from "@/i18n";
 import { canEditSetup } from "@/components/layout/navigation";
 import { LayoutList } from "@/components/layouts/layout-list";
 import { PageHeader } from "@/components/layout/page-header";
+import { Tabs } from "@/components/ui/tabs";
 import type { Role } from "@/lib/api";
 import type { SettingsTab } from "@/lib/settings-section";
 import { BookingPolicyCard } from "./booking-policy-card";
@@ -83,16 +84,21 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
         <PageHeader title={t("setup.title")} description={t("setup.description")} />
         <SettingsSearch entries={entries} tabLabel={tabLabel} onChoose={reveal} />
       </div>
-      <SectionTabs ref={bar} sections={sections} active={active} onSelect={select} />
-      {sections.map((section) => {
-        const isActive = section.id === active;
-        const mounted = isActive || (KEEP_MOUNTED.has(section.id) && opened.includes(section.id));
-        return mounted ? (
-          <SettingsSection key={section.id} section={section} hidden={!isActive}>
-            {content(section.id)}
-          </SettingsSection>
-        ) : null;
-      })}
+      <Tabs value={active} onValueChange={(id) => {
+          const next = sections.find((s) => s.id === id);
+          if (next) select(next.id);
+        }} className="gap-6">
+        <SectionTabs ref={bar} sections={sections} active={active} />
+        {sections.map((section) => {
+          const isActive = section.id === active;
+          const mounted = isActive || (KEEP_MOUNTED.has(section.id) && opened.includes(section.id));
+          return mounted ? (
+            <SettingsSection key={section.id} section={section} hidden={!isActive}>
+              {content(section.id)}
+            </SettingsSection>
+          ) : null;
+        })}
+      </Tabs>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { list, record } from "./views";
 export function saveOpeningHoursTool({ api }: SetupEnv) {
   return tool({
     description:
-      "Add opening hours or change existing ones, found by their name. Send only what changes; new hours need both times, and open every day unless weekdays are given. A name cannot be changed: that is new hours and removing the old ones. Reservations already made stay as they are. The person approves it in the app before it is applied.",
+      "Add opening hours or change existing ones, found by their name. Send only what changes; new hours need both times, and open every day unless weekdays are given. A name cannot be changed: that is new hours and removing the old ones. Reservations already made stay as they are: find those the change leaves outside the hours and offer to deal with them. The person approves it in the app before it is applied.",
     inputSchema: z.object({
       name: hoursName,
       openStart: clock.optional().describe("Opening time, 24-hour HH:MM"),

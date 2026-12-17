@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { FloorCanvasHandle } from "@/components/floor/floor-canvas";
+import type { FloorCanvasHandle } from "@/components/floor/canvas-model";
 import type { Layouts } from "@/lib/api";
 import { isReady, type LayoutEdit, same, startDraft, startNameOf } from "./layout-edit";
 import type { LayoutPick } from "./layout-pick";

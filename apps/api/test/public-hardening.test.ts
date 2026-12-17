@@ -31,12 +31,16 @@ import {
   venues,
 } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { GUEST_MODIFY_EMAILS } from "../src/lib/notifications";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
 import { addDays, localDateTime } from "../src/lib/time";
 import { widgetCsp } from "../src/lib/widget-page";
+import type { PublicConfigBody, PublicCreatedBody, ReservationBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 const config = challengeConfigFromEnv();
 const today = () => localDateTime(new Date(), "Europe/Madrid").date;
@@ -82,7 +86,7 @@ async function makeVenue(
     body: JSON.stringify({ enabled: true, ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: must((await json<OnlineBooking>(res)).bookingKey, "bookingKey") };
 }
 
 let contacts = 0;
@@ -114,9 +118,9 @@ async function book(v: Venue, overrides: Record<string, unknown> = {}) {
   const body = createBody(v.key, overrides);
   const res = await publicCreate(v.key, body, createKey);
   if (res.status !== 200) throw new Error(`create failed: ${await res.text()}`);
-  const { selfServiceToken } = await res.json();
-  const link = await findLink(db, selfServiceToken);
-  return { id: link!.reservationId, token: selfServiceToken as string, createKey, body };
+  const token = must((await json<PublicCreatedBody>(res)).selfServiceToken, "selfServiceToken");
+  const link = await findLink(db, token);
+  return { id: must(link).reservationId, token, createKey, body };
 }
 
 function modify(token: string, payload: unknown) {
@@ -160,7 +164,7 @@ describe("guest modify emails are capped per reservation", () => {
     for (let i = 0; i < 10; i++) {
       const res = await modify(b.token, { version, partySize: i % 2 === 0 ? 3 : 2 });
       expect(res.status).toBe(200);
-      version = (await res.json()).version;
+      version = (await json<ReservationBody>(res)).version;
     }
     expect(version).toBe(11);
     expect(await confirmations(b.id)).toHaveLength(1);
@@ -179,7 +183,7 @@ describe("guest modify emails are capped per reservation", () => {
         .where(eq(sentEmails.reservationId, b.id));
       const res = await modify(b.token, { version, partySize: i % 2 === 0 ? 3 : 2 });
       expect(res.status).toBe(200);
-      version = (await res.json()).version;
+      version = (await json<ReservationBody>(res)).version;
       await confirmations(b.id);
     }
     expect(await confirmations(b.id)).toHaveLength(GUEST_MODIFY_EMAILS.perReservation);
@@ -225,9 +229,9 @@ describe("public horizon and retention", () => {
     expect((await publicCreate(v.key, createBody(v.key, { date: "9999-12-28" }))).status).toBe(400);
     const res = await publicCreate(v.key, createBody(v.key, { date: ahead(366) }));
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("beyond_booking_horizon");
+    expect((await json(res)).code).toBe("beyond_booking_horizon");
     expect((await publicCreate(v.key, createBody(v.key, { date: ahead(365) }))).status).toBe(200);
-    const cfg = await (await app.request(`/v1/public/${v.key}`)).json();
+    const cfg = await json<PublicConfigBody>(await app.request(`/v1/public/${v.key}`));
     expect(cfg.maxAdvanceDays).toBe(365);
   });
 
@@ -243,7 +247,7 @@ describe("public horizon and retention", () => {
     expect((await publicCreate(v.key, createBody(v.key, { date: "9999-12-31", time: "22:00" }))).status).toBe(400);
     const created = await staff(v, "/reservations", { date: "9999-12-31", time: "22:00", partySize: 2 });
     expect(created.status).toBe(400);
-    expect((await created.json()).code).toBe("invalid_request");
+    expect((await json(created)).code).toBe("invalid_request");
     const walkIn = await staff(v, "/reservations/walk-in", { date: "9999-12-31", time: "22:00", partySize: 2 });
     expect(walkIn.status).toBe(400);
     for (const date of ["9999-12-31", "0001-01-01", "2030-02-30", "abc"]) {
@@ -266,24 +270,25 @@ describe("public horizon and retention", () => {
     const v = await makeVenue({ settings: { maxAdvanceDays: 1000 } });
     const contact = nextContact();
     const first = await staff(v, "/reservations", { date: NEAR, time: "20:00", partySize: 2, guest: { name: "Real", contact } });
-    const { id: realId } = await first.json();
+    const { id: realId } = await json<ReservationBody>(first);
     const old = new Date("2020-01-01T20:00:00Z");
     await db
       .update(reservations)
       .set({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000), date: "2020-01-01" })
       .where(eq(reservations.id, realId));
-    const [{ guestId }] = await db.select({ guestId: reservations.guestId }).from(reservations).where(eq(reservations.id, realId));
-    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId!));
+    const [{ guestId: bookedGuest }] = await db.select({ guestId: reservations.guestId }).from(reservations).where(eq(reservations.id, realId));
+    const guestId = must(bookedGuest, "the guest of the booking");
+    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId));
 
     const stranger = await book(v, { date: ahead(300), guest: { name: "Stranger", contact } });
-    const [guest] = await db.select().from(guests).where(eq(guests.id, guestId!));
+    const [guest] = await db.select().from(guests).where(eq(guests.id, guestId));
     expect(guest.lastVisitAt.getTime()).toBeLessThanOrEqual(Date.now());
     expect((await cancel(stranger.token)).status).toBe(200);
 
-    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId!));
+    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId));
     await db.update(venues).set({ retentionDays: 30 }).where(eq(venues.id, v.id));
     await runRetention(db);
-    const [after] = await db.select().from(guests).where(eq(guests.id, guestId!));
+    const [after] = await db.select().from(guests).where(eq(guests.id, guestId));
     expect(after.email).toBeNull();
     const [cancelled] = await db.select().from(reservations).where(eq(reservations.id, stranger.id));
     expect(cancelled.erased).toBe(true);
@@ -350,7 +355,7 @@ describe("allowedOrigins are plain origins", () => {
     }
     const ok = await put(v, ["https://Shop.Example:8443", "https://xn--caf-dma.example"]);
     expect(ok.status).toBe(200);
-    expect((await ok.json()).allowedOrigins).toEqual(["https://shop.example:8443", "https://xn--caf-dma.example"]);
+    expect((await json<OnlineBooking>(ok)).allowedOrigins).toEqual(["https://shop.example:8443", "https://xn--caf-dma.example"]);
   });
 
   it("drops stored entries that are not safe CSP sources", async () => {

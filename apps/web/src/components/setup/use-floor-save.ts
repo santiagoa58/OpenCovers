@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { nodeKey } from "@/components/floor/floor-canvas";
+import { nodeKey } from "@/components/floor/canvas-model";
 import { useT } from "@/i18n";
 import type { FloorItem, Table } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";

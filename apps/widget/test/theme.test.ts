@@ -157,16 +157,16 @@ describe("dark mode", () => {
   });
 
   it("tells a framed page from a top-level one", () => {
-    const top = {} as Window;
+    const top = {} as Window & typeof globalThis;
     expect(isFramed({ self: top, top })).toBe(false);
-    expect(isFramed({ self: {} as Window, top })).toBe(true);
+    expect(isFramed({ self: {} as Window & typeof globalThis, top })).toBe(true);
   });
 
   it("follows the system on its own page, and in an iframe only when the embed asks", () => {
-    const top = {} as Window;
+    const top = {} as Window & typeof globalThis;
     const own = { self: top, top, location: { search: "" } as Location };
     expect(followsSystemScheme(own)).toBe(true);
-    const frame = { self: {} as Window, top };
+    const frame = { self: {} as Window & typeof globalThis, top };
     expect(followsSystemScheme({ ...frame, location: { search: "" } as Location })).toBe(false);
     expect(followsSystemScheme({ ...frame, location: { search: "?lang=en" } as Location })).toBe(false);
     for (const search of ["?scheme=dark", "?scheme=AUTO", "?scheme=", "?x=scheme=auto"]) {

@@ -39,12 +39,14 @@ import {
   readEntry,
   snapshot,
   staff,
-  staffList,
   today,
   TOKEN,
   TZ,
   type Venue,
 } from "./waitlist-helpers";
+import type { PublicCreatedBody, WaitlistGuestViewBody, WaitlistListBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 beforeAll(async () => {
   await migrateDb();
@@ -55,11 +57,16 @@ beforeAll(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
+async function staffList(v: Venue, date?: string, apikey = v.admin) {
+  const res = await staff(v, "GET", `/waitlist${date === undefined ? "" : `?date=${date}`}`, undefined, null, apikey);
+  return { status: res.status, body: await json<WaitlistListBody>(res) };
+}
+
 const INVALID_LINK = { code: "self_service_link_invalid", message: "self_service_link_invalid", retryable: false };
 
 async function expectLinkInvalid(res: Response) {
   expect(res.status).toBe(404);
-  expect(await res.json()).toEqual(INVALID_LINK);
+  expect(await json(res)).toEqual(INVALID_LINK);
 }
 
 async function booking(v: Venue) {
@@ -69,7 +76,7 @@ async function booking(v: Venue) {
     headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
     body: JSON.stringify({ date: ahead(10), time: "20:00", partySize: 2, guest: { name: "Ana", contact: nextContact() }, challenge, solution: solve(challenge) }),
   });
-  return (await res.json()).selfServiceToken as string;
+  return must((await json<PublicCreatedBody>(res)).selfServiceToken, "the self-service token");
 }
 
 /** A venue whose one service is open all day, so a walk-in (a seat) works whenever the test runs. */
@@ -95,7 +102,7 @@ describe("C74 waitlist token and entry read", () => {
       revokedAt: null,
       leaveKey: null,
     });
-    expect(rows[0]!.expiresAt.toISOString()).toBe(endOfDate(ahead(10), TZ).toISOString());
+    expect(rows[0].expiresAt.toISOString()).toBe(endOfDate(ahead(10), TZ).toISOString());
     // The database refuses a second link for the entry.
     await expect(
       db.insert(waitlistLinks).values({ id: crypto.randomUUID(), venueId: v.id, entryId, secretHash: "0".repeat(64), expiresAt: new Date() }),
@@ -121,7 +128,7 @@ describe("C74 waitlist token and entry read", () => {
     const res = await readEntry(token);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const view = await res.json();
+    const view = await json<WaitlistGuestViewBody>(res);
     expect(view).toEqual(answer.entry);
     expect(Object.keys(view).sort()).toEqual(["date", "guest", "linkExpiresAt", "partySize", "status", "venue", "window"]);
     expect(Object.keys(view.venue).sort()).toEqual(["address", "locale", "name", "phone", "theme"]);
@@ -137,11 +144,11 @@ describe("C74 waitlist token and entry read", () => {
     const v = await allDay();
     const cancelled = await joined(v);
     expect((await staff(v, "POST", `/waitlist/${cancelled.entryId}/cancel`)).status).toBe(200);
-    expect((await (await readEntry(cancelled.token)).json()).status).toBe("cancelled");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(cancelled.token))).status).toBe("cancelled");
     const seated = await joined(v, { date: ahead(1) });
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, seated.entryId));
     expect((await staff(v, "POST", `/waitlist/${seated.entryId}/seat`)).status).toBe(200);
-    expect((await (await readEntry(seated.token)).json()).status).toBe("seated");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(seated.token))).status).toBe("seated");
   });
 
   it("answers every failure with one 404, byte for byte", async () => {
@@ -153,7 +160,7 @@ describe("C74 waitlist token and entry read", () => {
     const { token } = await joined(v);
     const [linkId, secret] = token.split(".") as [string, string];
     const expired = await joined(v);
-    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(waitlistLinks.id, expired.token.split(".")[0]!));
+    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(waitlistLinks.id, expired.token.split(".")[0]));
     const left = await joined(v);
     expect((await leave(left.token)).status).toBe(200);
     const erased = await joined(v);
@@ -183,7 +190,7 @@ describe("C74 waitlist token and entry read", () => {
         body: JSON.stringify({ version: 1, partySize: 3 }),
       });
       expect(res.status).toBe(404);
-      expect((await res.json()).code).toBe("self_service_link_invalid");
+      expect((await json(res)).code).toBe("self_service_link_invalid");
     }
     // The booking token still reads its booking; the waitlist token still reads its entry.
     expect((await app.request("/v1/public/self-service", { headers: { "X-Self-Service-Token": bookingToken } })).status).toBe(200);
@@ -206,7 +213,7 @@ describe("C74 waitlist token and entry read", () => {
   it("works just before the expiry and fails just after, by the database clock", async () => {
     const v = await makeVenue();
     const { token } = await joined(v);
-    const id = token.split(".")[0]!;
+    const id = token.split(".")[0];
     await db.update(waitlistLinks).set({ expiresAt: sql`now() + interval '1 minute'` }).where(eq(waitlistLinks.id, id));
     expect((await readEntry(token)).status).toBe(200);
     await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 millisecond'` }).where(eq(waitlistLinks.id, id));
@@ -221,7 +228,8 @@ describe("C74 waitlist token and entry read", () => {
     await app.request(`/v1/venues/${v.id}/online-booking/rotate-key`, { method: "POST", headers: { apikey: v.admin } });
     await putOnline(v.id, v.admin, { enabled: false });
     expect((await readEntry(token)).status).toBe(200);
-    for (const headers of [{ apikey: v.admin }, { cookie: "better-auth.session_token=abc" }]) {
+    const ignored: Record<string, string>[] = [{ apikey: v.admin }, { cookie: "better-auth.session_token=abc" }];
+    for (const headers of ignored) {
       const res = await readEntry(token, headers);
       expect(res.status).toBe(200);
       expect(res.headers.get("set-cookie")).toBeNull();
@@ -236,7 +244,7 @@ describe("C74 waitlist token and entry read", () => {
       vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void logs.push(args.map(String).join(" ")));
     }
     const { token, key } = await joined(v);
-    const secret = token.split(".")[1]!;
+    const secret = token.split(".")[1];
     await readEntry(token);
     await readEntry(`${crypto.randomUUID()}.${secret}`);
     await leave(token, key);
@@ -265,12 +273,13 @@ describe("C75 waitlist leave", () => {
     const res = await leave(token, key);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const view = await res.json();
+    const view = await json<WaitlistGuestViewBody>(res);
     expect(view.status).toBe("cancelled");
     expect((await staffList(v, ahead(10))).body.entries).toEqual([]);
-    const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, entryId));
-    expect(link!.revokedAt).not.toBeNull();
-    expect(link!.leaveKey).toBe(`public:${key}`);
+    const [maybeLink] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, entryId));
+    const link = must(maybeLink, "the link");
+    expect(link.revokedAt).not.toBeNull();
+    expect(link.leaveKey).toBe(`public:${key}`);
     expect(await eventsOf(v.id)).toEqual([]);
     await new Promise((r) => setTimeout(r, 50));
     expect(mail.sent.length).toBe(mails);
@@ -304,15 +313,15 @@ describe("C75 waitlist leave", () => {
     await staff(v, "POST", `/waitlist/${cancelled.entryId}/cancel`);
     const res = await leave(cancelled.token);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("invalid_transition");
+    expect((await json(res)).code).toBe("invalid_transition");
     const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, cancelled.entryId));
-    expect(link!.revokedAt).toBeNull();
+    expect(must(link).revokedAt).toBeNull();
     expect((await readEntry(cancelled.token)).status).toBe(200);
     const seated = await joined(v, { date: ahead(2) });
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, seated.entryId));
     await staff(v, "POST", `/waitlist/${seated.entryId}/seat`);
     expect((await leave(seated.token)).status).toBe(409);
-    expect((await (await readEntry(seated.token)).json()).status).toBe("seated");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(seated.token))).status).toBe("seated");
   });
 
   it("needs a UUID key, and refuses a key of another kind", async () => {
@@ -321,7 +330,7 @@ describe("C75 waitlist leave", () => {
     for (const bad of [null, "", "nope"]) {
       const res = await leave(token, bad);
       expect(res.status).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     expect((await leave(token, key)).status).toBe(400);
     const other = await joined(v);
@@ -329,8 +338,8 @@ describe("C75 waitlist leave", () => {
     expect((await leave(other.token, used)).status).toBe(200);
     const third = await joined(v);
     expect((await leave(third.token, used)).status).toBe(400);
-    expect((await (await readEntry(token)).json()).status).toBe("waiting");
-    expect((await (await readEntry(third.token)).json()).status).toBe("waiting");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(token))).status).toBe("waiting");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(third.token))).status).toBe("waiting");
   });
 
   it("ends a race with a staff cancel, a seat or another leave with one outcome", async () => {
@@ -349,10 +358,11 @@ describe("C75 waitlist leave", () => {
       await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, c.entryId));
       const [left, seat] = await Promise.all([leave(c.token), staff(v, "POST", `/waitlist/${c.entryId}/seat`)]);
       expect([left.status, seat.status].sort()).toEqual([200, 409]);
-      const [row] = await db.select().from(waitlist).where(eq(waitlist.id, c.entryId));
-      const seated = await db.select().from(reservations).where(and(eq(reservations.venueId, v.id), eq(reservations.id, row!.reservationId ?? "-")));
-      expect(row!.status === "seated").toBe(seated.length === 1);
-      expect(["seated", "cancelled"]).toContain(row!.status);
+      const [maybeRow] = await db.select().from(waitlist).where(eq(waitlist.id, c.entryId));
+      const row = must(maybeRow, "the row");
+      const seated = await db.select().from(reservations).where(and(eq(reservations.venueId, v.id), eq(reservations.id, row.reservationId ?? "-")));
+      expect(row.status === "seated").toBe(seated.length === 1);
+      expect(["seated", "cancelled"]).toContain(row.status);
     }
   });
 
@@ -361,7 +371,7 @@ describe("C75 waitlist leave", () => {
     const { token, entryId } = await joined(v);
     await staff(v, "POST", `/waitlist/${entryId}/cancel`);
     const [link] = await db.select().from(waitlistLinks).where(eq(waitlistLinks.entryId, entryId));
-    expect(link!.revokedAt).toBeNull();
+    expect(must(link).revokedAt).toBeNull();
     expect((await readEntry(token)).status).toBe(200);
   });
 });
@@ -374,18 +384,18 @@ describe("C76 staff waitlist with dates", () => {
     // Staff waitlist entries always use the server-selected date/source; unknown fields must not be silently discarded.
     const added = await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva" } });
     expect(added.status).toBe(201);
-    const [entry] = (await added.json()).entries;
+    const [entry] = (await json<WaitlistListBody>(added)).entries;
     expect(entry).toMatchObject({ date: null, windowStart: null, windowEnd: null, source: "staff" });
     expect(Object.keys(entry).sort()).toEqual(
       ["createdAt", "date", "guestContact", "guestName", "id", "partySize", "reservationId", "source", "status", "venueId", "windowEnd", "windowStart", "zone"],
     );
     const cancel = await staff(v, "POST", `/waitlist/${entry.id}/cancel`);
-    expect((await cancel.json()).entries).toEqual([]);
+    expect((await json<WaitlistListBody>(cancel)).entries).toEqual([]);
   });
 
   it("lists today's queue without a date, the same with today's date, and a date's entries with one", async () => {
     const v = await makeVenue();
-    const sameDay = await (await staff(v, "POST", "/waitlist", { partySize: 2 })).json();
+    const sameDay = await json<WaitlistListBody>(await staff(v, "POST", "/waitlist", { partySize: 2 }));
     const later = await joined(v, { date: ahead(5) });
     const todays = await joined(v, { date: ahead(6) });
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, todays.entryId));
@@ -393,10 +403,10 @@ describe("C76 staff waitlist with dates", () => {
     await db.update(waitlist).set({ date: addDays(today(), -1) }).where(eq(waitlist.id, past.entryId));
 
     const plain = await staffList(v);
-    expect(plain.body.entries.map((e: { id: string }) => e.id)).toEqual([sameDay.entries[0].id, todays.entryId]);
+    expect(plain.body.entries.map((e) => e.id)).toEqual([sameDay.entries[0].id, todays.entryId]);
     expect((await staffList(v, today())).body).toEqual(plain.body);
-    expect((await staffList(v, ahead(5))).body.entries.map((e: { id: string }) => e.id)).toEqual([later.entryId]);
-    expect((await staffList(v, addDays(today(), -1))).body.entries.map((e: { id: string }) => e.id)).toEqual([past.entryId]);
+    expect((await staffList(v, ahead(5))).body.entries.map((e) => e.id)).toEqual([later.entryId]);
+    expect((await staffList(v, addDays(today(), -1))).body.entries.map((e) => e.id)).toEqual([past.entryId]);
     expect((await staffList(v, ahead(5), v.read)).status).toBe(200);
     for (const bad of ["tomorrow", "2026-02-30", "1899-12-31", ""]) {
       const res = await staffList(v, bad);
@@ -420,23 +430,23 @@ describe("C77 seating a dated entry", () => {
     for (const e of [future, past]) {
       const res = await staff(v, "POST", `/waitlist/${e.entryId}/seat`, undefined, key);
       expect(res.status).toBe(409);
-      expect((await res.json()).code).toBe("invalid_transition");
+      expect((await json(res)).code).toBe("invalid_transition");
     }
     expect((await entriesOf(v.id)).every((e) => e.status === "waiting")).toBe(true);
     expect(await db.select().from(reservations).where(eq(reservations.venueId, v.id))).toEqual([]);
     expect(await db.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.venueId, v.id), eq(idempotencyKeys.key, key)))).toEqual([]);
     expect(await eventsOf(v.id)).toEqual([]);
     // The same key then seats a same-day entry.
-    const sameDay = (await (await staff(v, "POST", "/waitlist", { partySize: 2 })).json()).entries[0];
+    const sameDay = (await json<WaitlistListBody>(await staff(v, "POST", "/waitlist", { partySize: 2 }))).entries[0];
     expect((await staff(v, "POST", `/waitlist/${sameDay.id}/seat`, undefined, key)).status).toBe(200);
     // Today's public entry seats like any other, and its guest view reads seated.
     const todays = await joined(v, { date: ahead(1) });
     await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, todays.entryId));
     expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
-    expect((await (await readEntry(todays.token)).json()).status).toBe("seated");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(todays.token))).status).toBe("seated");
     // An unseat puts it back (C80): the guest reads waiting again with the same link, and can still leave.
     expect((await staff(v, "POST", `/waitlist/${todays.entryId}/unseat`, undefined, crypto.randomUUID())).status).toBe(200);
-    expect((await (await readEntry(todays.token)).json()).status).toBe("waiting");
+    expect((await json<WaitlistGuestViewBody>(await readEntry(todays.token))).status).toBe("waiting");
     expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
     // The status check comes first: a cancelled future entry is still invalid_transition.
     await staff(v, "POST", `/waitlist/${future.entryId}/cancel`);
@@ -454,7 +464,7 @@ describe("C78 retention and erasure of public waitlist entries", () => {
     await leave(left.token);
     const later = await joined(v, { date: ahead(4) });
     const elsewhere = await joined(other, { date: ahead(5) });
-    const sameDay = await (await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva", contact: nextContact() } })).json();
+    const sameDay = await json<WaitlistListBody>(await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva", contact: nextContact() } }));
 
     // Just before the local midnight that ends the date the entries stay; just after, they go.
     const end = endOfDate(date, TZ);
@@ -485,7 +495,7 @@ describe("C78 retention and erasure of public waitlist entries", () => {
 
   it("still deletes same-day entries past the retention period (C18)", async () => {
     const v = await makeVenue();
-    const added = await (await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva", contact: nextContact() } })).json();
+    const added = await json<WaitlistListBody>(await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva", contact: nextContact() } }));
     await runRetention(db, new Date(Date.now() + 401 * 86_400_000));
     expect((await entriesOf(v.id)).map((e) => e.id)).not.toContain(added.entries[0].id);
   });
@@ -509,7 +519,7 @@ describe("C78 retention and erasure of public waitlist entries", () => {
     expect(created.status).toBe(200);
 
     const [guest] = await db.select({ id: guests.id }).from(guests).where(and(eq(guests.venueId, v.id), eq(guests.email, contact)));
-    const res = await erase(db, v.id, guest!.id);
+    const res = await erase(db, v.id, must(guest).id);
     expect(res.erasedWaitlistEntries).toBe(2);
     for (const t of [a.token, b.token]) await expectLinkInvalid(await readEntry(t));
     await expectLinkInvalid(await leave(b.token, keyA));

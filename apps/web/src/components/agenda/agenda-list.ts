@@ -53,8 +53,5 @@ export function matchesWords(r: Reservation, words: string, tableNames: Map<stri
   return haystack.some((text) => text?.toLocaleLowerCase().includes(words));
 }
 
-/** Red when someone has no table at all, amber when only the floor layout changed under them. */
-export function filterTone(id: FilterId, anyWithoutTable: boolean): "danger" | "warning" | undefined {
-  if (id !== "needsTable") return undefined;
-  return anyWithoutTable ? "danger" : "warning";
-}
+/** A party that needs a table is work to do, in amber like its row (ADR-0035); red is kept for clashes. */
+export const filterTone = (id: FilterId): "warning" | undefined => (id === "needsTable" ? "warning" : undefined);

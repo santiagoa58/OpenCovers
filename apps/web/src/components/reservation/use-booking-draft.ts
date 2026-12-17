@@ -63,12 +63,25 @@ export function useBookingDraft(open: boolean, start: BookingStart) {
 
 export type BookingDraft = ReturnType<typeof useBookingDraft>;
 
-/** Moves a time that is not on the venue's grid to the first free slot after it, until the host picks one. */
+/**
+ * Moves a time that is not on the venue's grid to the first free slot after it, until the host picks one. On opening,
+ * a time that is full for the party moves on too, so the form starts on a time it can book; once the form has opened,
+ * a full time stays, as the host may be changing the party for it. A form opened on chosen tables keeps its time.
+ */
 export function useSnapToGrid(open: boolean, slots: Availability | undefined, draft: BookingDraft) {
-  const { time, timeTouched, snapTime } = draft;
+  const { time, timeTouched, snapTime, selected } = draft;
+  const opening = useRef(true);
   useEffect(() => {
-    if (!open || timeTouched.current || !slots || slotAt(slots, time)) return;
+    if (!open) opening.current = true;
+  }, [open]);
+  useEffect(() => {
+    if (!open || !slots) return;
+    const first = opening.current;
+    opening.current = false;
+    if (timeTouched.current) return;
+    const slot = slotAt(slots, time);
+    if (slot && (slot.available || !first || selected.length > 0)) return;
     const next = nextFreeFrom(slots, time);
     if (next) snapTime(next);
-  }, [open, slots, time, timeTouched, snapTime]);
+  }, [open, slots, time, timeTouched, snapTime, selected.length]);
 }

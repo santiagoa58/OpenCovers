@@ -13,9 +13,14 @@ import { events, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { findLink } from "../src/lib/self-service";
+import { localDateTime } from "../src/lib/time";
+import type { EventFeedBody, GuestViewBody, PublicCreatedBody, ReservationBody } from "./api-body";
 import { saturdayAhead } from "./dates";
+import { json } from "./json";
+import { must } from "./must";
 
 const SATURDAY = saturdayAhead();
 const config = challengeConfigFromEnv();
@@ -81,13 +86,14 @@ async function trail(reservationId: string) {
 
 // One reservation through its whole life, then the trail it left.
 async function lifecycle(who: Who) {
-  const created = await send(who, "POST", "/reservations", booking());
+  // Today's, so it can be seated: a party is seated on its own day.
+  const created = await send(who, "POST", "/reservations", { ...booking(), date: localDateTime(new Date(), "Europe/Madrid").date });
   expect(created.status).toBe(200);
-  const { id } = await created.json();
+  const { id } = await json<ReservationBody>(created);
   expect((await send(who, "POST", `/reservations/${id}/modify`, { partySize: 3 })).status).toBe(200);
   expect((await send(who, "POST", `/reservations/${id}/status`, { status: "seated" })).status).toBe(200);
   const second = await send(who, "POST", "/reservations", booking());
-  const { id: other } = await second.json();
+  const { id: other } = await json<ReservationBody>(second);
   expect((await send(who, "POST", `/reservations/${other}/cancel`)).status).toBe(200);
   return { id, other };
 }
@@ -135,21 +141,21 @@ describe("event channel and actor", () => {
 
   it("ignores any other channel value on an API key, and the header on a session", async () => {
     const a = await send({ apikey: "origin-writer", channel: "staff" }, "POST", "/reservations", booking());
-    expect((await trail((await a.json()).id))[0].channel).toBe("api");
+    expect((await trail((await json<ReservationBody>(a)).id))[0].channel).toBe("api");
     const { id: userId, who } = await staffSession();
     const res = await app.request(`/v1/venues/${VENUE}/reservations`, {
       method: "POST",
       headers: { ...headersFor(who, crypto.randomUUID()), "X-OpenCovers-Channel": "mcp" },
       body: JSON.stringify(booking()),
     });
-    expect(await trail((await res.json()).id)).toEqual([{ type: "created", channel: "staff", actor: userId }]);
+    expect(await trail((await json<ReservationBody>(res)).id)).toEqual([{ type: "created", channel: "staff", actor: userId }]);
   });
 
   it("records a waitlist seating and a walk-in with the caller's origin", async () => {
     const who = { apikey: "origin-writer", channel: "mcp" };
     const walk = await send(who, "POST", "/reservations/walk-in", { date: SATURDAY, time: "22:00", partySize: 2, tables: ["t11"] });
     expect(walk.status).toBe(200);
-    const row = (await trail((await walk.json()).id))[0];
+    const row = (await trail((await json<ReservationBody>(walk)).id))[0];
     expect(row.channel).toBe("mcp");
   });
 
@@ -157,7 +163,7 @@ describe("event channel and actor", () => {
     const who = { apikey: "origin-writer", channel: "mcp" };
     const body = booking();
     const key = crypto.randomUUID();
-    const first = await (await send(who, "POST", "/reservations", body, key)).json();
+    const first = await json<ReservationBody>(await send(who, "POST", "/reservations", body, key));
     // The repeat comes from another channel. The first event stays as it was written.
     const again = await send({ apikey: "origin-writer-2" }, "POST", "/reservations", body, key);
     expect(again.status).toBe(200);
@@ -176,7 +182,7 @@ describe("the public channel", () => {
   beforeAll(async () => {
     const res = await send({ apikey: "origin-admin" }, "PUT", "/online-booking", { enabled: true });
     expect(res.status).toBe(200);
-    bookingKey = (await res.json()).bookingKey;
+    bookingKey = must((await json<OnlineBooking>(res)).bookingKey, "the booking key");
   });
 
   function publicCreate(headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) {
@@ -199,11 +205,11 @@ describe("the public channel", () => {
   it("records create, modify and cancel by the guest as widget with no actor", async () => {
     const res = await publicCreate();
     expect(res.status).toBe(200);
-    const { selfServiceToken } = await res.json();
-    const id = (await findLink(db, selfServiceToken))!.reservationId;
+    const selfServiceToken = must((await json<PublicCreatedBody>(res)).selfServiceToken, "the self-service token");
+    const id = must((await findLink(db, selfServiceToken))).reservationId;
     const guestHeaders = { "X-Self-Service-Token": selfServiceToken, "Idempotency-Key": crypto.randomUUID() };
     const read = await app.request("/v1/public/self-service", { headers: guestHeaders });
-    const { version } = await read.json();
+    const { version } = await json<GuestViewBody>(read);
     const modified = await app.request("/v1/public/self-service/modify", {
       method: "POST",
       headers: { ...guestHeaders, "content-type": "application/json" },
@@ -229,7 +235,7 @@ describe("the public channel", () => {
     // Even if callers forge auth/channel headers on a valid booking, its origin remains the public widget.
     const res = await publicCreate(headers);
     expect(res.status).toBe(200);
-    const id = (await findLink(db, (await res.json()).selfServiceToken))!.reservationId;
+    const id = must(await findLink(db, must((await json<PublicCreatedBody>(res)).selfServiceToken, "the self-service token"))).reservationId;
     expect(await trail(id)).toEqual([{ type: "created", channel: "widget", actor: null }]);
   });
 });
@@ -240,7 +246,7 @@ describe("rows without an origin", () => {
     expect(await trail("legacy")).toEqual([{ type: "created", channel: null, actor: null }]);
     const feed = await send({ apikey: "origin-admin" }, "GET", "/events?cursor=");
     expect(feed.status).toBe(200);
-    for (const e of (await feed.json()).events) {
+    for (const e of (await json<EventFeedBody>(feed)).events) {
       expect(Object.keys(e)).not.toContain("channel");
       expect(Object.keys(e)).not.toContain("actor");
     }

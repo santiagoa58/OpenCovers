@@ -92,23 +92,22 @@ describe("PublicProfileCard", () => {
     expect(await screen.findByText("Public profile saved")).toBeInTheDocument();
   });
 
-  it("sends the enable flag and coordinates together", async () => {
+  it("publishes at once from the switch, alone, and saves the coordinates with the button", async () => {
     const user = userEvent.setup();
     const api = setup();
     renderWithApp(<PublicProfileCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Publish the profile"));
     await user.type(screen.getByLabelText("Latitude"), "40.4168");
+    await user.click(screen.getByLabelText("Publish the profile"));
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
+    expect(api.calls("PUT", PATH)[0].body).toEqual({ publicProfileEnabled: true });
+    expect(screen.getByLabelText("Latitude")).toHaveValue("40.4168");
+
     await user.type(screen.getByLabelText("Longitude"), "-3.7038");
     await user.click(screen.getByRole("button", { name: "Save public profile" }));
-
-    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
-    expect(api.calls("PUT", PATH)[0].body).toEqual({
-      publicProfileEnabled: true,
-      latitude: 40.4168,
-      longitude: -3.7038,
-    });
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(2));
+    expect(api.calls("PUT", PATH)[1].body).toEqual({ latitude: 40.4168, longitude: -3.7038 });
   });
 
   it("explains what is missing when the API refuses to publish", async () => {

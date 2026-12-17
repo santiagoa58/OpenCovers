@@ -28,22 +28,22 @@ export function scripted(...steps: Step[]) {
     doStream: async () => {
       const step = steps[Math.min(call, steps.length - 1)] ?? { text: "" };
       call += 1;
-      const chunks = Array.isArray(step)
-        ? [
-            ...step.map((toolCall, index) => ({
-              type: "tool-call" as const,
-              toolCallId: toolCall.id ?? `call-${call}-${index}`,
-              toolName: toolCall.tool,
-              input: JSON.stringify(toolCall.input),
-            })),
-            { type: "finish" as const, finishReason: { unified: "tool-calls" as const, raw: undefined }, usage },
-          ]
-        : [
-            { type: "text-start" as const, id: "text-1" },
-            { type: "text-delta" as const, id: "text-1", delta: step.text },
-            { type: "text-end" as const, id: "text-1" },
-            { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage },
-          ];
+      if (Array.isArray(step)) {
+        const toolCalls = step.map((toolCall, index) => ({
+          type: "tool-call" as const,
+          toolCallId: toolCall.id ?? `call-${call}-${index}`,
+          toolName: toolCall.tool,
+          input: JSON.stringify(toolCall.input),
+        }));
+        const finish = { type: "finish" as const, finishReason: { unified: "tool-calls" as const, raw: undefined }, usage };
+        return { stream: simulateReadableStream({ chunks: [...toolCalls, finish] }) };
+      }
+      const chunks = [
+        { type: "text-start" as const, id: "text-1" },
+        { type: "text-delta" as const, id: "text-1", delta: step.text },
+        { type: "text-end" as const, id: "text-1" },
+        { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage },
+      ];
       return { stream: simulateReadableStream({ chunks }) };
     },
   });
@@ -93,7 +93,7 @@ export function decide(messages: UIMessage[], approved: boolean): UIMessage[] {
       ...last,
       parts: last.parts.map((part) =>
         "toolCallId" in part && part.state === "approval-requested"
-          ? ({ ...part, state: "approval-responded", approval: { ...part.approval, approved } } as typeof part)
+          ? { ...part, state: "approval-responded", approval: { ...part.approval, approved } }
           : part,
       ),
     },

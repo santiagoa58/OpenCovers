@@ -1,5 +1,7 @@
+import { useId } from "react";
 import { cn } from "cn";
 import { CalendarDaysIcon, LayoutGridIcon, MenuIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { ActivePill } from "@/components/ui/active-pill";
 import { type MessageKey, useT } from "@/i18n";
 import { inMenu, type ViewId } from "./nav-items";
 
@@ -10,7 +12,10 @@ const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[
 ];
 
 const TAB =
-  "group relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium text-muted-foreground outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95";
+  "group relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium text-muted-foreground outline-none pill-ink focus-visible:ring-[3px] focus-visible:ring-ring/50";
+// The capsule around the icon of the screen that is open; it slides to the next one.
+const ICON = "pill-item flex h-7 w-14 max-w-full items-center justify-center rounded-full";
+const PILL = "rounded-full bg-accent";
 
 /**
  * Navigation for phones and tablets (below `lg`), along the bottom edge where the thumb rests: the three screens of
@@ -30,6 +35,7 @@ export function BottomNav({
   onMore: () => void;
 }) {
   const t = useT();
+  const group = useId();
   // More is lit for a screen that lives in its menu. The free times are in no menu, so they light nothing.
   const elsewhere = inMenu(active) && !TABS.some((tab) => tab.id === active);
   const tab = (item: (typeof TABS)[number]) => {
@@ -42,12 +48,8 @@ export function BottomNav({
         aria-current={isActive ? "page" : undefined}
         className={cn(TAB, isActive && "text-tint")}
       >
-        <span
-          className={cn(
-            "flex h-7 w-14 max-w-full items-center justify-center rounded-full transition-[background-color,transform] duration-200",
-            isActive ? "bg-accent" : "group-hover:bg-muted",
-          )}
-        >
+        <span className={cn(ICON, !isActive && "transition-colors group-hover:bg-muted")}>
+          {isActive && <ActivePill group={group} value={item.id} className={PILL} />}
           <item.icon className="size-5" aria-hidden="true" />
         </span>
         <span className="max-w-full truncate px-1 max-2xs:sr-only">{t(item.labelKey)}</span>
@@ -60,16 +62,17 @@ export function BottomNav({
       data-testid="bottom-nav"
       className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-16px_rgb(0_0_0/0.25)] backdrop-blur-lg lg:hidden print:hidden"
     >
-      <div className={cn("mx-auto grid h-16 max-w-xl items-stretch px-2", onAdd ? "grid-cols-5" : "grid-cols-4")}>
+      <div className={cn("isolate mx-auto grid h-16 max-w-xl items-stretch px-2", onAdd ? "grid-cols-5" : "grid-cols-4")}>
         {tab(TABS[0])}
         {tab(TABS[1])}
         {onAdd && (
-          <div className="flex items-center justify-center">
+          // Above the capsule as it slides past from one side to the other.
+          <div className="relative z-10 flex items-center justify-center">
             <button
               type="button"
               onClick={onAdd}
               aria-label={t("layout.tab.add")}
-              className="flex size-13 max-w-full -translate-y-3 items-center max-2xs:size-11 max-2xs:-translate-y-2 justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 outline-none ring-4 ring-background transition-transform duration-150 hover:bg-primary/90 focus-visible:ring-ring/60 active:scale-90"
+              className="flex size-13 max-w-full -translate-y-3 items-center max-2xs:size-11 max-2xs:-translate-y-2 justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 outline-none ring-4 ring-background press [--press-scale:0.92] hover:bg-primary/90 focus-visible:ring-ring/60"
             >
               <PlusIcon className="size-6" aria-hidden="true" />
             </button>
@@ -77,12 +80,8 @@ export function BottomNav({
         )}
         {tab(TABS[2])}
         <button type="button" onClick={onMore} aria-current={elsewhere ? "page" : undefined} className={cn(TAB, elsewhere && "text-tint")}>
-          <span
-            className={cn(
-              "flex h-7 w-14 max-w-full items-center justify-center rounded-full transition-colors duration-200",
-              elsewhere ? "bg-accent" : "group-hover:bg-muted",
-            )}
-          >
+          <span className={cn(ICON, !elsewhere && "transition-colors group-hover:bg-muted")}>
+            {elsewhere && <ActivePill group={group} value="more" className={PILL} />}
             <MenuIcon className="size-5" aria-hidden="true" />
           </span>
           <span className="max-w-full truncate px-1 max-2xs:sr-only">{t("layout.tab.more")}</span>

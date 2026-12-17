@@ -10,6 +10,7 @@ import { claimKey } from "./idempotency";
 import { loadLayoutRoom, unavailableDetails } from "./layouts";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
+import { madeByStaff } from "./origin";
 import { applyChannel, STAFF, servicesOf, venueOf } from "./reservation-channel";
 import { ReservationError, replanOnConflict, writeFailure } from "./reservation-errors";
 import { bookingWindow, serviceReasons, TIME, timeReasons } from "./reservation-rules";
@@ -189,7 +190,8 @@ async function createRefusal(db: Db, storedVenue: VenueRow, plan: Omit<CreatePla
   // change to the request gets past it.
   const byKey = plan.input.origin?.channel === "api" || plan.input.origin?.channel === "mcp";
   if (byKey && !storedVenue.enabled) return { code: "venue_not_enabled" };
-  const code = reasons[0]?.code ?? (plan.service ? null : "outside_hours");
+  // A staff write needs no opening hours (ADR-0033): a venue without any files it under none.
+  const code = reasons[0]?.code ?? (plan.service || madeByStaff(plan.input.origin) ? null : "outside_hours");
   if (code) return { code };
   if (plan.autoAssign) return null;
   return namedTablesRefusal(db, plan, plan.input.tableIds as string[]);
@@ -203,14 +205,15 @@ async function replayCreate(tx: DbTx, plan: CreatePlan, existing: { kind: string
   }
   // Only a hash of the token is stored, so a public repeat cannot return the first token. It rotates.
   const link = plan.channel.kind === "public" ? await rotateLink(tx, venueId, existing.reservationId) : undefined;
-  return { id: existing.reservationId, version: existing.version, selfServiceToken: link && link.token };
+  const selfServiceToken = link === undefined ? undefined : (link?.token ?? null);
+  return { id: existing.reservationId, version: existing.version, selfServiceToken };
 }
 
 /** The tables the engine picks for a party that named none: an empty list when it overbooks. */
 async function assignTables(tx: DbTx, plan: CreatePlan): Promise<string[]> {
   const { venue, zone, startsAt, endsAt, input } = plan;
   await lockPlanner(tx, venue.id);
-  const fit = await tableReasons(tx, venue, startsAt, endsAt, input.partySize, zone);
+  const fit = await tableReasons(tx, venue, startsAt, endsAt, input.partySize, zone, undefined, !madeByStaff(input.origin));
   if (fit.ok) return fit.tableIds;
   const taken = fit.reason.code === "no_suitable_table" || (zone !== "" && fit.reason.code === "party_size_too_large");
   if (plan.channel.kind === "public" && taken) {
@@ -224,7 +227,9 @@ async function assignTables(tx: DbTx, plan: CreatePlan): Promise<string[]> {
   ) {
     return [];
   }
-  throw new ReservationError(fit.reason.code);
+  // A member is told which tables could be joined, and chooses (ADR-0035).
+  const joinable = fit.reason.code === "no_suitable_table" ? fit.reason.details.joinable : undefined;
+  throw new ReservationError(fit.reason.code, joinable ? { joinable } : undefined);
 }
 
 async function tablesFor(tx: DbTx, plan: CreatePlan): Promise<string[]> {
@@ -242,11 +247,11 @@ async function writeCreate(tx: DbTx, plan: CreatePlan) {
   const venueId = venue.id;
   const existing = await claimKey(tx, venueId, key);
   if (existing) return replayCreate(tx, plan, existing);
-  if (refusal || !service) throw new ReservationError(refusal?.code ?? "outside_hours", refusal?.details);
+  if (refusal || (!service && !madeByStaff(input.origin))) throw new ReservationError(refusal?.code ?? "outside_hours", refusal?.details);
   const guest = await claimGuest(tx, venue, input, { startsAt, walkIn: plan.walkIn, openCap: plan.openCap });
   const tableIds = await tablesFor(tx, plan);
   await insertReservation(tx, venue, input, {
-    id, service: service.name, startsAt, endsAt, guestId: guest?.id ?? null, tableIds, walkIn: plan.walkIn,
+    id, service: service?.name ?? "", startsAt, endsAt, guestId: guest?.id ?? null, tableIds, walkIn: plan.walkIn,
   });
   const link = channel.kind === "public" ? await mintLink(tx, venueId, id, endsAt) : undefined;
   await tx.insert(idempotencyKeys).values({
@@ -275,7 +280,7 @@ export async function createReservation(
   const walkIn = input.initialStatus === "seated";
   const request = { date: input.date, time: input.time, partySize: input.partySize, zone, walkIn, durationMinutes: input.durationMinutes };
   const { startsAt, endsAt } = bookingWindow(venue, request);
-  const { service, reasons } = timeReasons(venue, serviceRows, request, startsAt, Date.now());
+  const { service, reasons } = timeReasons(venue, serviceRows, request, startsAt, Date.now(), madeByStaff(input.origin));
   reasons.push(...serviceReasons(service, request));
   const openCap = channel.kind === "public" ? channel.rules.maxOpenBookingsPerContact : null;
   const autoAssign = !input.tableIds || input.tableIds.length === 0;

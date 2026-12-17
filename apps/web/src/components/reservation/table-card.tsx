@@ -57,7 +57,7 @@ export function TableCard({
       aria-label={`${table.name}, ${t("common.seats", { count: table.seats })}, ${status}`}
       onClick={onTap}
       className={cn(
-        "flex min-h-[3.75rem] flex-col justify-between gap-1 rounded-xl border px-3 py-2 text-left transition-[color,background-color,border-color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed",
+        "flex min-h-[3.75rem] flex-col justify-between gap-1 rounded-xl border px-3 py-2 text-left press press-soft outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed",
         tone.card,
       )}
     >

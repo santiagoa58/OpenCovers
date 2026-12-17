@@ -34,10 +34,10 @@ export function ServiceSlots({ service, venueId, date, partySize, slots: all, pa
             type="button"
             aria-expanded={showPast}
             onClick={() => setShowPast((open) => !open)}
-            className="col-span-full flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9"
+            className="col-span-full flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted active:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9"
           >
             {t(showPast ? "availability.past.hide" : "availability.past.show", { count: past })}
-            <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 transition-transform", showPast && "rotate-180")} />
+            <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 transition-transform duration-base", showPast && "rotate-180")} />
           </button>
         )}
         {slots.map((slot, index) =>

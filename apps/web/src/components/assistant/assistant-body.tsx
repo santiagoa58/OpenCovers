@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { PlugZapIcon } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useArrival } from "@/components/ui/use-arrival";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/error-message";
 
@@ -43,10 +45,17 @@ function NotSetUp() {
   );
 }
 
-/** The conversation when the server has the assistant turned on, and what to do about it when it has not. */
+/**
+ * The conversation when the server has the assistant turned on, and what to do about it when it has not. What
+ * follows the placeholder fades in where it stood, in a column that fills the panel as the parts did on their own.
+ */
 export function AssistantBody({ status, children }: { status: UseQueryResult<{ enabled: boolean }>; children: ReactNode }) {
+  const arrival = useArrival(status.isPending);
   if (status.isPending) return <Waiting />;
+  return <div className={cn("flex min-h-0 flex-1 flex-col", arrival)}>{settled(status, children)}</div>;
+}
+
+function settled(status: UseQueryResult<{ enabled: boolean }>, children: ReactNode) {
   if (status.isError) return <StatusFailed status={status} />;
-  if (!status.data.enabled) return <NotSetUp />;
-  return <>{children}</>;
+  return status.data?.enabled ? children : <NotSetUp />;
 }

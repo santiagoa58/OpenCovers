@@ -9,11 +9,13 @@ import {
   isLayout,
   modifyRows,
   names,
+  partiesAsked,
   record,
   refusedOnes,
   resultReservation,
   shortDate,
   tableNames,
+  tablesAsked,
   text,
   undoneIds,
   type ToolCall,
@@ -71,6 +73,10 @@ export function summaryOf(call: ToolCall, cx: WordsContext): string {
     case "hoursSave":
     case "tableSave":
       return savedSentence(call, t);
+    case "tablesAdd":
+      return t("assistant.done.tablesAdded", { count: tablesAsked(call).length });
+    case "replace":
+      return t("assistant.done.replaced", { count: Array.isArray(call.output?.rows) ? call.output.rows.length : partiesAsked(call).length });
     default:
       return t(DONE[kind] ?? "assistant.done.applied", { count: changedCount(call) });
   }

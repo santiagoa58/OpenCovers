@@ -6,6 +6,7 @@ import { migrateDb } from "../src/db/migrate";
 import { user } from "../src/db/schema";
 import { auth } from "../src/lib/auth";
 import { signupMode } from "../src/lib/signup";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -98,7 +99,7 @@ describe("SIGNUP=closed", () => {
       }),
     });
     expect(res.status).toBe(403);
-    const body = await res.json();
+    const body = await json(res);
     expect(body.code).toBe("SIGNUP_CLOSED");
     expect(await userCount()).toBe(0);
   });

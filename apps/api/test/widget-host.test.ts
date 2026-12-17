@@ -23,6 +23,9 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { OnlineBooking } from "../src/lib/online-booking";
+import { json } from "./json";
+import { must } from "./must";
 
 let bookingKey = "";
 
@@ -45,7 +48,7 @@ beforeAll(async () => {
     headers: { apikey: "whost-admin", "content-type": "application/json" },
     body: JSON.stringify({ enabled: true, allowedOrigins: ["https://casa.example"] }),
   });
-  bookingKey = (await res.json()).bookingKey;
+  bookingKey = must((await json<OnlineBooking>(res)).bookingKey, "the booking key");
 });
 
 it("serves the widget page and assets on the widget host only; the staff host gets the unknown-key page", async () => {

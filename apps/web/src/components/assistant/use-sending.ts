@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import { OUTCOME_UNKNOWN, type ToolCall } from "./changes";
+import { changePhase, changesOf, OUTCOME_UNKNOWN, type ToolCall } from "./changes";
 import { MOVED_ON, rewriteCalls } from "./chat-turns";
 import type { AssistantSubmission } from "./assistant-draft";
 import type { AssistantChat, LatestChat } from "./use-assistant-chat";
@@ -25,7 +25,8 @@ interface Waiting {
 
 /**
  * Send what the person wrote. Changes left undecided are dismissed for them, never applied behind a new request. One
- * they approved whose answer never came may be in place, so it is not called dismissed.
+ * they approved whose answer never came may be in place, so it is not called dismissed. One they approved while others
+ * of its step were still undecided is applied first, and the message follows the answer to it.
  */
 export function useSending(chat: AssistantChat, waiting: Waiting) {
   const { sendMessage, setMessages, clearError, error } = chat;
@@ -50,7 +51,9 @@ export function useSending(chat: AssistantChat, waiting: Waiting) {
   const send = (value: AssistantSubmission) => {
     if (outbox !== null) return;
     clearError();
-    if (!holdsAny()) {
+    // A change approved that waits for the rest of its step to be decided. One whose answer was lost waits for nothing.
+    const approved = pending.length > 0 && changesOf(chat.messages).some((call) => changePhase(call) === "queued");
+    if (!holdsAny() && !approved) {
       sendNow(value);
       return;
     }

@@ -2,6 +2,7 @@ import { ChevronRightIcon, StarIcon } from "lucide-react";
 import { cn } from "cn";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
+import { AnimatedRow } from "@/components/ui/motion-list";
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
@@ -28,14 +29,14 @@ export function PreShiftRowView({
   const { reservation, tableNames, large, commentary } = row;
   const displayTime = useTimeDisplay();
   return (
-    <li
+    <AnimatedRow
       data-slot="preshift-row"
       className={cn(
         "relative grid min-h-11 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:grid-cols-[4rem_minmax(0,13rem)_6rem_8rem_minmax(0,1fr)] md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
         large && "border-l-warning",
         // The button on the name covers the row: the row answers the pointer, the press and the keyboard for it.
         onOpen &&
-          "pr-11 transition-colors hover:bg-muted/50 active:bg-muted has-[[data-row-open]:focus-visible]:bg-accent/60 has-[[data-row-open]:focus-visible]:ring-[3px] has-[[data-row-open]:focus-visible]:ring-ring/50 has-[[data-row-open]:focus-visible]:ring-inset print:pr-4",
+          "pr-11 transition-colors hover:bg-muted/40 has-[[data-row-open]:active]:bg-muted has-[[data-row-open]:focus-visible]:bg-accent/60 has-[[data-row-open]:focus-visible]:ring-[3px] has-[[data-row-open]:focus-visible]:ring-ring/50 has-[[data-row-open]:focus-visible]:ring-inset print:pr-4",
       )}
     >
       <div>
@@ -101,7 +102,7 @@ export function PreShiftRowView({
       {onOpen && (
         <ChevronRightIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground print:hidden" />
       )}
-    </li>
+    </AnimatedRow>
   );
 }
 

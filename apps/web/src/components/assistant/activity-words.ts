@@ -1,4 +1,4 @@
-import { viewLabel } from "@/components/layout/sidebar";
+import { viewLabel } from "@/components/layout/nav-items";
 import type { MessageKey, Translate } from "@/i18n";
 import { SCREENS } from "./app-tools";
 import { shortDate, text, type ToolCall } from "./changes";
@@ -12,6 +12,7 @@ const ACTIVITY: Record<string, MessageKey> = {
   getReservation: "assistant.activity.getReservation",
   getFloorStatus: "assistant.activity.getFloorStatus",
   findFreeTables: "assistant.activity.findFreeTables",
+  checkDay: "assistant.activity.checkDay",
   getAvailableTimes: "assistant.activity.getAvailableTimes",
   listTables: "assistant.activity.listTables",
   listServices: "assistant.activity.listServices",
@@ -20,6 +21,7 @@ const ACTIVITY: Record<string, MessageKey> = {
   readSeatingPlan: "assistant.activity.readSeatingPlan",
   editSeatingPlan: "assistant.activity.editSeatingPlan",
   suggestSeatingPlan: "assistant.activity.suggestSeatingPlan",
+  setSeatingRules: "assistant.activity.setSeatingRules",
   reportGuestList: "assistant.activity.reportGuestList",
 };
 

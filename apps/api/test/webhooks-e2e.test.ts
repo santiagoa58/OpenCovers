@@ -9,7 +9,9 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-import { runWebhookDeliveries, webhookDepsFromEnv } from "../src/lib/webhooks";
+import { type WebhookCreated, runWebhookDeliveries, webhookDepsFromEnv } from "../src/lib/webhooks";
+import type { ReservationBody } from "./api-body";
+import { json } from "./json";
 
 type Delivery = { headers: IncomingHttpHeaders; body: string };
 
@@ -55,7 +57,7 @@ describe("webhook end to end", () => {
       body: JSON.stringify({ url: `http://127.0.0.1:${port}/hooks/opencovers` }),
     });
     expect(registered.status).toBe(201);
-    const { secret } = await registered.json();
+    const { secret } = await json<WebhookCreated>(registered);
 
     const booked = await app.request(`/v1/venues/${venueId}/reservations`, {
       method: "POST",
@@ -68,7 +70,7 @@ describe("webhook end to end", () => {
       }),
     });
     expect(booked.status).toBe(200);
-    const reservation = await booked.json();
+    const reservation = await json<ReservationBody>(booked);
 
     const deps = webhookDepsFromEnv();
     await runWebhookDeliveries(db, { ...deps, now: () => new Date(Date.now() + 5_000) });
@@ -90,6 +92,6 @@ describe("webhook end to end", () => {
     expect(verifyWebhook(`${secret}x`, delivery.body, signature)).toBe(false);
 
     const read = await app.request(`/v1/venues/${venueId}/reservations/${payload.reservationId}`, { headers });
-    expect((await read.json()).guest.consent).toBe("granted");
+    expect((await json<ReservationBody>(read)).guest.consent).toBe("granted");
   });
 });

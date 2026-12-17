@@ -1,5 +1,5 @@
-import { pickTables } from "./table-pick";
-import type { LayoutRoom, Unit } from "./layout-room";
+import { joinTables, pickTables } from "./table-pick";
+import { type LayoutRoom, NO_CHANGES, type Unit } from "./layout-room";
 import type { Taken } from "./seating-suggest";
 import { TURN_MINUTES_MIN } from "./turn-times";
 
@@ -64,7 +64,12 @@ export class DayRoom {
 
   /** What holds a table during `span`, leaving out the parties in `except`. */
   holders(tableId: string, span: Span, except: readonly string[]) {
-    return this.holds.get(tableId)!.filter((hold) => overlaps(hold, span) && !(hold.ref !== null && except.includes(hold.ref)));
+    return (this.holds.get(tableId) ?? []).filter((hold) => overlaps(hold, span) && !(hold.ref !== null && except.includes(hold.ref)));
+  }
+
+  /** Where every table of the floor stands, so a table between two others keeps them apart. */
+  get boxes() {
+    return this.layout.unitsWith(NO_CHANGES).flatMap((unit) => unit.boxes ?? []);
   }
 
   /** What the layouts on during `span` offer, in the area the party asked for. */
@@ -103,21 +108,30 @@ export function fixesFor(room: DayRoom, party: DayParty, slots: Slot[]): Fix[] {
   return [...elsewhere, ...fixes];
 }
 
+/**
+ * The ways out, in the order a host would try them: a free table, moving one other party, tables pushed together,
+ * another time, and last a shorter stay, which no fix offers before every way that keeps everyone's visit whole.
+ */
 function fixesIn(room: DayRoom, party: DayParty, slots: Slot[]): Fix[] {
   const own = room.ownTables(party, party);
   const fixes: Fix[] = [];
   // A party that is already at its table stays there; only someone else, or its own stay, can give way.
-  if (!party.seated) {
-    const picked = pickUnits(room.free(party, party, [party.ref]), party.size);
-    if (picked) fixes.push({ kind: picked.length === 1 ? "table" : "join", edits: [{ ref: party.ref, tables: tablesOf(picked) }] });
-    else {
-      const move = moveOneOther(room, party);
-      if (move) fixes.push(move);
-    }
-  }
+  if (!party.seated) fixes.push(...placesNow(room, party), ...otherTimes(room, party, slots));
   const stay = shorterStay(room, party, own);
   if (stay) fixes.push(stay);
-  if (!party.seated) fixes.push(...otherTimes(room, party, slots));
+  return fixes;
+}
+
+/** A free table; else one other party moved to free one, and tables of one area pushed together. */
+function placesNow(room: DayRoom, party: DayParty): Fix[] {
+  const free = room.free(party, party, [party.ref]);
+  const picked = pickUnits(free, party.size);
+  if (picked) return [{ kind: "table", edits: [{ ref: party.ref, tables: tablesOf(picked) }] }];
+  const fixes: Fix[] = [];
+  const move = moveOneOther(room, party);
+  if (move) fixes.push(move);
+  const joined = joinTables(free, party.size, room.boxes);
+  if (joined) fixes.push({ kind: "join", edits: [{ ref: party.ref, tables: tablesOf(free.filter((unit) => joined.includes(unit.id))) }] });
   return fixes;
 }
 

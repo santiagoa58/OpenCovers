@@ -5,6 +5,8 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { auth } from "../src/lib/auth";
 import { addKey } from "../src/lib/api-keys";
+import type { VenueCreatedBody, VenueKeysBody } from "./api-body";
+import { json } from "./json";
 
 beforeAll(async () => {
   await migrateDb();
@@ -33,7 +35,7 @@ async function createVenue(cookie: string): Promise<string> {
     headers: { Cookie: cookie, "Content-Type": "application/json" },
     body: JSON.stringify({ name: "Key Venue" }),
   });
-  const { venue } = await res.json();
+  const { venue } = await json<VenueCreatedBody>(res);
   return venue.id;
 }
 
@@ -48,7 +50,7 @@ describe("venue keys", () => {
       body: JSON.stringify({ key: "agent-key-1", principal: "my-agent", role: "write" }),
     });
     expect(created.status).toBe(201);
-    const createdBody = await created.json();
+    const createdBody = await json<VenueKeysBody>(created);
     expect(createdBody.keys).toHaveLength(1);
     expect(createdBody.keys[0].principal).toBe("my-agent");
     expect(createdBody.keys[0].role).toBe("write");
@@ -58,7 +60,7 @@ describe("venue keys", () => {
     const list = await app.request(`/v1/venues/${venueId}/keys`, {
       headers: { Cookie: cookie },
     });
-    expect((await list.json()).keys).toEqual([
+    expect((await json<VenueKeysBody>(list)).keys).toEqual([
       { principal: "my-agent", role: "write", hash },
     ]);
 
@@ -73,7 +75,7 @@ describe("venue keys", () => {
       headers: { Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify({ hash }),
     });
-    expect((await revoked.json()).keys).toEqual([]);
+    expect((await json<VenueKeysBody>(revoked)).keys).toEqual([]);
 
     const after = await app.request(
       `/v1/venues/${venueId}/agenda?date=2026-11-12`,

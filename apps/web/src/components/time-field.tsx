@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ClockIcon } from "lucide-react";
 import { cn } from "cn";
-import { everyMinutes, type TimeOptionGroup } from "@/components/time-field-options";
+import { aroundHours, everyMinutes, type HoursWindow, type TimeOptionGroup } from "@/components/time-field-options";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useT } from "@/i18n";
 import { formatClockTime } from "@/lib/time-format";
@@ -22,9 +22,17 @@ interface TimeFieldProps {
   options?: TimeOptionGroup[];
   /** Minutes between the times of the list, across the whole day, when there are no `options`. */
   step?: number;
+  /**
+   * The day's opening hours: with `step`, the list keeps to the hours around them, and its last choice opens the
+   * whole day, so any time is still a tap away.
+   */
+  hours?: HoursWindow[];
 }
 
-type PartsProps = Omit<TimeFieldProps, "options" | "step">;
+type PartsProps = Omit<TimeFieldProps, "options" | "step" | "hours">;
+
+/** The value of the last choice of a shortened list, which opens the whole day. */
+const WHOLE_DAY = "whole-day";
 type TimeFormat = "12h" | "24h";
 
 const MINUTES = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"));
@@ -36,14 +44,20 @@ function isTime(value: string): boolean {
 }
 
 /** Browser-independent time control. Only HH:mm values reach state and the API. */
-export function TimeField({ options, step, ...field }: TimeFieldProps) {
+export function TimeField({ options, step, hours, ...field }: TimeFieldProps) {
+  const [wholeDay, setWholeDay] = useState(false);
+  const around = !options && step && hours && !wholeDay ? aroundHours(step, hours) : [];
+  if (around.length !== 0) return <TimeList {...field} groups={around} onWholeDay={() => setWholeDay(true)} />;
   const groups = options ?? (step ? everyMinutes(step) : null);
   if (groups) return <TimeList {...field} groups={groups} />;
   return <TimeParts {...field} />;
 }
 
 /** One list of the times to choose from. */
-function TimeList({ id, label, value, onChange, onBlur, disabled, className, groups }: PartsProps & { groups: TimeOptionGroup[] }) {
+function TimeList({
+  id, label, value, onChange, onBlur, disabled, className, groups, onWholeDay,
+}: PartsProps & { groups: TimeOptionGroup[]; onWholeDay?: () => void }) {
+  const t = useT();
   const format = useUiStore((state) => state.timeFormat);
   const valid = isTime(value);
   // A time outside the list (a walk-in at 12:32, a booking made before the slots changed) stays choosable.
@@ -65,11 +79,16 @@ function TimeList({ id, label, value, onChange, onBlur, disabled, className, gro
         value={valid ? value : ""}
         disabled={disabled}
         onBlur={onBlur}
-        onChange={(event) => event.target.value && onChange(event.target.value)}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (next === WHOLE_DAY) onWholeDay?.();
+          else if (next) onChange(next);
+        }}
       >
         {!valid && <option value="">--:--</option>}
         {valid && !listed && <option value={value}>{formatClockTime(value, format)}</option>}
         {groups.map((group) => <TimeGroupOptions key={groupKey(group)} group={group} format={format} />)}
+        {onWholeDay && <option value={WHOLE_DAY}>{t("dates.time.wholeDay")}</option>}
       </NativeSelect>
     </div>
   );

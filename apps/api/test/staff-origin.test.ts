@@ -6,6 +6,8 @@ import { migrateDb } from "../src/db/migrate";
 import { venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
+import { json } from "./json";
+import { must } from "./must";
 
 const TRUSTED = "http://localhost:5173";
 const SIBLING = "https://book.example.com";
@@ -25,10 +27,10 @@ beforeEach(async () => {
     body: { name: "Staff", email: `staff-${crypto.randomUUID()}@example.com`, password: "password123" },
     asResponse: true,
   });
-  cookie = res.headers.get("set-cookie")!;
+  cookie = must(res.headers.get("set-cookie"));
   const made = await send("POST", "/v1/venues", { body: JSON.stringify({ name: "Casa" }) });
   expect(made.status).toBe(201);
-  venueId = (await made.json()).venue.id;
+  venueId = (await json<{ venue: { id: string } }>(made)).venue.id;
 });
 
 interface Options {
@@ -51,7 +53,7 @@ function send(method: string, path: string, { body, type = "application/json", o
   });
 }
 
-const venueCount = async () => (await db.select({ n: count() }).from(venues))[0]!.n;
+const venueCount = async () => (await db.select({ n: count() }).from(venues))[0].n;
 
 describe("staff writes made with a session cookie", () => {
   const create = { body: JSON.stringify({ name: "Forged" }) };
@@ -60,7 +62,7 @@ describe("staff writes made with a session cookie", () => {
     for (const type of ["text/plain", "application/json"]) {
       const res = await send("POST", "/v1/venues", { ...create, type, origin: SIBLING });
       expect(res.status, type).toBe(403);
-      expect((await res.json()).code).toBe("forbidden");
+      expect((await json(res)).code).toBe("forbidden");
     }
     const removed = await send("DELETE", `/v1/venues/${venueId}/webhooks/none`, { origin: SIBLING });
     expect(removed.status).toBe(403);
@@ -73,7 +75,7 @@ describe("staff writes made with a session cookie", () => {
     for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"]) {
       const res = await send("POST", "/v1/venues", { ...create, type });
       expect(res.status, type).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     expect((await send("POST", "/v1/venues", { ...create, type: "text/plain", origin: TRUSTED })).status).toBe(400);
     expect(await venueCount()).toBe(1);
@@ -85,7 +87,7 @@ describe("staff writes made with a session cookie", () => {
     expect((await send("POST", "/v1/venues", { ...create, type: "application/json; charset=utf-8" })).status).toBe(201);
     expect((await send("POST", "/v1/venues", create)).status).toBe(201);
     const removed = await send("DELETE", `/v1/venues/${venueId}/webhooks/none`, { origin: TRUSTED });
-    expect((await removed.json()).code).toBe("webhook_not_found");
+    expect((await json(removed)).code).toBe("webhook_not_found");
     expect(await venueCount()).toBe(5);
   });
 

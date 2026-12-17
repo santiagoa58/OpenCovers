@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { must } from "./must";
 
 // The production Caddyfile's framing rules (ADR-0017 section 1, C41). scripts/check-caddy-widget.sh runs the same
 // file in Caddy and reads the headers; this reads the file, so CI catches an edit that weakens it.
@@ -46,8 +47,8 @@ function handle(block: string, matcher: string): string | null {
 }
 
 const blocks = siteBlocks(caddyfile);
-const staff = blocks.get("{$SITE_ADDRESS:http://localhost}")!;
-const widget = blocks.get("{$WIDGET_ADDRESS:http://widget.invalid}")!;
+const staff = must(blocks.get("{$SITE_ADDRESS:http://localhost}"));
+const widget = must(blocks.get("{$WIDGET_ADDRESS:http://widget.invalid}"));
 
 describe("production Caddyfile", () => {
   it("has the staff site and the widget site, and nothing else", () => {
@@ -74,7 +75,7 @@ describe("production Caddyfile", () => {
   });
 
   it("proxies /v1/public/* with frame-ancestors 'none', and serves nothing else", () => {
-    const pub = handle(widget, "/v1/public/*")!;
+    const pub = must(handle(widget, "/v1/public/*"));
     expect(pub).toMatch(/header Content-Security-Policy "[^"]*frame-ancestors 'none'"/);
     expect(pub).toContain("reverse_proxy {$API_UPSTREAM:api:3000}");
     expect(widget).not.toMatch(/handle \/(api|v1)\/\* /);

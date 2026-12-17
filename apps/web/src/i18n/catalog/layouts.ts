@@ -4,7 +4,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   en: {
     "layouts.normal": "Normal",
-    "layouts.withChanges": "{name} with changes",
+    "layouts.withChanges": "{name} with table changes",
     "layouts.button": "Layout: {name}",
     "layouts.loadWhat": "the floor layouts",
 
@@ -13,7 +13,7 @@ export default defineMessages({
     "layouts.said.untilMidnight": "{name} is on until midnight.",
     "layouts.said.untilTime": "{name} is on until {time}.",
     "layouts.said.untilDate": "{name} is on until {date}.",
-    "layouts.said.planned": "{name} is set for {date}.",
+    "layouts.said.planned": "Planned for {date}: {name}.",
     "layouts.said.plannedGone": "{name} won't be used on {date}.",
     "layouts.said.next": "Next: {name}, {date}.",
     "layouts.undone": "Undone.",
@@ -183,7 +183,7 @@ export default defineMessages({
   },
   es: {
     "layouts.normal": "Normal",
-    "layouts.withChanges": "{name} con cambios",
+    "layouts.withChanges": "{name} con cambios de mesas",
     "layouts.button": "Distribución: {name}",
     "layouts.loadWhat": "las distribuciones de la sala",
 
@@ -192,7 +192,7 @@ export default defineMessages({
     "layouts.said.untilMidnight": "{name} está activa hasta medianoche.",
     "layouts.said.untilTime": "{name} está activa hasta las {time}.",
     "layouts.said.untilDate": "{name} está activa hasta el {date}.",
-    "layouts.said.planned": "{name} queda prevista para el {date}.",
+    "layouts.said.planned": "Previsto para el {date}: {name}.",
     "layouts.said.plannedGone": "{name} ya no se usará el {date}.",
     "layouts.said.next": "Después: {name}, {date}.",
     "layouts.undone": "Deshecho.",

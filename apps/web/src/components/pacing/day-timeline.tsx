@@ -51,7 +51,7 @@ export function DayTimeline({
           tabIndex={0}
           onScroll={updateScrollState}
           data-testid="booking-load-strip"
-          className="flex min-w-0 snap-x snap-proximity divide-x overflow-x-auto overscroll-x-contain rounded-xl focus-visible:outline-2 focus-visible:outline-tint"
+          className="scroll-fade-x flex min-w-0 snap-x snap-proximity divide-x overflow-x-auto overscroll-x-contain rounded-xl focus-visible:outline-2 focus-visible:outline-tint"
         >
           {services.map((service) => (
             <ServiceColumn key={service.service} service={service} activeKey={activeKey} onSelectTime={onSelectTime} />

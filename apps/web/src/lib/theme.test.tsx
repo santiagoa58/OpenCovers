@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "./theme";
+import { ThemeProvider } from "./theme-provider";
 import { Probe } from "@/test/theme-probe";
 
 function mockSystem(initial: boolean) {

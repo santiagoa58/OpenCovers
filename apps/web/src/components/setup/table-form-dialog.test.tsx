@@ -92,4 +92,50 @@ describe("TableFormDialog", () => {
     expect(await screen.findByText("Another table has this name.")).toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
   });
+
+  it("adds a run of numbered tables from one name, each on the next free place, with one Add button", async () => {
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      "POST /v1/venues/v1/tables": { body: { tables: [] } },
+      "PATCH /v1/venues/v1/tables/a1": { body: { tables: [] } },
+      "PATCH /v1/venues/v1/tables/a2": { body: { tables: [] } },
+      "PATCH /v1/venues/v1/tables/a3": { body: { tables: [] } },
+    });
+    renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Name"), "A1");
+    await user.clear(screen.getByLabelText("How many"));
+    await user.type(screen.getByLabelText("How many"), "3");
+    expect(screen.getByText("Adds A1–A3")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Table code")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add 3 tables" }));
+
+    await waitFor(() => expect(api.calls("PATCH", "/v1/venues/v1/tables/a3")).toHaveLength(1));
+    expect(api.calls("POST", "/v1/venues/v1/tables").map((call) => call.body)).toEqual([
+      expect.objectContaining({ id: "a1", name: "A1", seats: 2 }),
+      expect.objectContaining({ id: "a2", name: "A2", seats: 2 }),
+      expect.objectContaining({ id: "a3", name: "A3", seats: 2 }),
+    ]);
+  });
+
+  it("keeps the tables that were saved and offers the rest again when one fails", async () => {
+    let posted = 0;
+    mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      "POST /v1/venues/v1/tables": () => (++posted === 2 ? { status: 500, body: { code: "transient" } } : { body: { tables: [] } }),
+      "PATCH /v1/venues/v1/tables/a1": { body: { tables: [] } },
+    });
+    renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Name"), "A1");
+    await user.clear(screen.getByLabelText("How many"));
+    await user.type(screen.getByLabelText("How many"), "3");
+    await user.click(screen.getByRole("button", { name: "Add 3 tables" }));
+
+    expect(await screen.findByText(/1 table was added first/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("A2");
+    expect(screen.getByRole("button", { name: "Add 2 tables" })).toBeInTheDocument();
+  });
 });

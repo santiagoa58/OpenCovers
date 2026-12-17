@@ -3,9 +3,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services } from "../src/db/schema";
-import { chooseLayout, dropChoice, layoutsView, saveLayouts } from "../src/lib/layouts";
+import { chooseLayout, dropChoice, type LayoutsView, layoutsView, saveLayouts } from "../src/lib/layouts";
 import { addDays, isoWeekday, toTimestamp } from "../src/lib/time";
 import { changes, DAY, GROUPS, layoutVenue, RAIN, TODAY, ZONE } from "./layout-helpers";
+import { must } from "./must";
+import { seatedAhead } from "./clock";
 
 beforeAll(async () => {
   await migrateDb();
@@ -31,7 +33,7 @@ describe("keeping layouts (C87)", () => {
       expect((await v.send("GET", "/layouts", undefined, who)).status).toBe(200);
       expect((await v.send("PUT", "/layouts", body, who)).body.code).toBe("forbidden");
       expect((await v.send("POST", "/layouts/choices", { expectedVersion: 0, layoutId: null, when: { now: true, until: null } }, who)).body.code).toBe("forbidden");
-      expect((await v.send("POST", "/layouts/undo", { expectedVersion: 0 }, who)).body.code).toBe("forbidden");
+      expect((await v.send<LayoutsView>("POST", "/layouts/undo", { expectedVersion: 0 }, who)).body.code).toBe("forbidden");
     }
     expect((await v.send("PUT", "/layouts", body, await v.staff("admin", "Ada"))).status).toBe(200);
   });
@@ -64,8 +66,8 @@ describe("keeping layouts (C87)", () => {
   it("keeps extra tables out of the normal plan, and out of reach of its routes", async () => {
     const v = await layoutVenue();
     await v.save({ layouts: [{ ...GROUPS, changes: changes({ extra: ["x1"] }) }], extraTables: [X1] });
-    const { tables } = (await v.send("GET", "/tables")).body;
-    expect(tables.filter((table: { layoutOnly?: true }) => table.layoutOnly).map((table: { id: string }) => table.id)).toEqual(["x1"]);
+    const { tables } = (await v.send<{ tables: { id: string; layoutOnly?: true }[] }>("GET", "/tables")).body;
+    expect(tables.filter((table) => table.layoutOnly).map((table) => table.id)).toEqual(["x1"]);
     const admin = await v.staff("admin", "Ada");
     expect((await v.send("POST", "/tables", { id: "x1", name: "Mine", seats: 1 }, admin)).body.code).toBe("invalid_request");
     await v.send("DELETE", "/tables/x1", undefined, admin);
@@ -87,7 +89,7 @@ describe("keeping layouts (C87)", () => {
     const v = await layoutVenue();
     const date = { id: "s1", layoutId: "rain", from: DAY, until: DAY, days: [(isoWeekday(DAY) % 7) + 1], start: null, end: null };
     await v.save({ layouts: [RAIN], schedules: [date] });
-    expect((await v.send("GET", `/layouts?date=${DAY}&time=20:00`)).body.on).toMatchObject({ layoutId: "rain", scheduleId: "s1", lastDate: DAY });
+    expect((await v.send<LayoutsView>("GET", `/layouts?date=${DAY}&time=20:00`)).body.on).toMatchObject({ layoutId: "rain", scheduleId: "s1", lastDate: DAY });
   });
 
   it("forgets a table that leaves the normal plan", async () => {
@@ -137,11 +139,11 @@ describe("putting a layout on (C88)", () => {
     await v.choose({ layoutId: null, when: { date: DAY, start: "19:00", end: "21:00" } });
     const { body } = await v.choose({ layoutId: "rain", when: { now: true, until: "today" } });
     expect(body.on).toMatchObject({ layoutId: "rain", otherwise: { layoutId: "groups", changed: false } });
-    const asked = (await v.send("GET", `/layouts?date=${DAY}&time=20:00`)).body.on;
+    const asked = (await v.send<LayoutsView>("GET", `/layouts?date=${DAY}&time=20:00`)).body.on;
     expect(asked).toMatchObject({ layoutId: null, reason: "choice", otherwise: { layoutId: "groups" } });
-    expect((await v.send("GET", `/layouts?date=${DAY}`)).body.code).toBe("invalid_request");
+    expect((await v.send<LayoutsView>("GET", `/layouts?date=${DAY}`)).body.code).toBe("invalid_request");
     const at = async (date: string, time: string) =>
-      (await db.transaction((tx) => layoutsView(tx, v.id, toTimestamp(date, time, ZONE))))!.on;
+      must((await db.transaction((tx) => layoutsView(tx, v.id, toTimestamp(date, time, ZONE))))).on;
     expect(await at(addDays(TODAY, 2), "20:00")).toMatchObject({ layoutId: "groups", reason: "choice" });
     expect(await at(DAY, "20:00")).toMatchObject({ layoutId: null, reason: "choice" });
     expect(await at(DAY, "21:00")).toMatchObject({ layoutId: "groups" });
@@ -153,7 +155,7 @@ describe("putting a layout on (C88)", () => {
     const at = (seconds: number) => new Date(toTimestamp(DAY, "20:00", ZONE).getTime() + seconds * 1000);
     const pick = (expectedVersion: number, layoutId: string, now: Date) =>
       chooseLayout(db, v.id, { expectedVersion, dryRun: false, layoutId, extraTables: [], when: { now: true, until: null } }, "ana", now);
-    const on = async (time: string) => (await v.send("GET", `/layouts?date=${DAY}&time=${time}`)).body.on.layoutId;
+    const on = async (time: string) => (await v.send<LayoutsView>("GET", `/layouts?date=${DAY}&time=${time}`)).body.on.layoutId;
 
     await pick(1, "groups", at(5));
     const rain = await pick(2, "rain", at(20));
@@ -169,11 +171,11 @@ describe("putting a layout on (C88)", () => {
     const first = (await v.choose({ layoutId: "rain", when: { now: true, until: "today" } })).body;
     const second = (await v.choose({ layoutId: "groups", when: { now: true, until: "today" } })).body;
     expect(second.choices).toHaveLength(1);
-    const back = await v.send("POST", "/layouts/undo", { expectedVersion: second.version });
+    const back = await v.send<LayoutsView>("POST", "/layouts/undo", { expectedVersion: second.version });
     expect(back.body.choices).toEqual(first.choices);
     expect(back.body.on.layoutId).toBe("rain");
     expect(back.body.undo).toBeNull();
-    expect((await v.send("POST", "/layouts/undo", { expectedVersion: back.body.version })).body.code).toBe("invalid_request");
+    expect((await v.send<LayoutsView>("POST", "/layouts/undo", { expectedVersion: back.body.version })).body.code).toBe("invalid_request");
   });
 
   it("undoes a deleted layout with its schedule, its choice and its extra table", async () => {
@@ -184,8 +186,8 @@ describe("putting a layout on (C88)", () => {
     const before = (await v.choose({ layoutId: "groups", when: { now: true, until: null } })).body;
     const gone = (await v.save({ layouts: [] })).body;
     expect(gone).toMatchObject({ layouts: [], choices: [], extraTables: [], on: { reason: "normal" } });
-    const back = (await v.send("POST", "/layouts/undo", { expectedVersion: gone.version })).body;
-    for (const field of ["layouts", "schedules", "extraTables", "choices", "on"]) expect(back[field]).toEqual(before[field]);
+    const back = (await v.send<LayoutsView>("POST", "/layouts/undo", { expectedVersion: gone.version })).body;
+    for (const field of ["layouts", "schedules", "extraTables", "choices", "on"] as const) expect(back[field]).toEqual(before[field]);
   });
 
   it("takes the place of earlier plans within its hours, and leaves a wider one", async () => {
@@ -202,7 +204,7 @@ describe("putting a layout on (C88)", () => {
     const v = await layoutVenue();
     await v.save({ layouts: [RAIN] });
     const on = (await v.choose({ layoutId: "rain", when: { now: true, until: null } })).body;
-    const off = (await v.send("DELETE", `/layouts/choices/${on.on.choiceId}`, { expectedVersion: on.version })).body;
+    const off = (await v.send<LayoutsView>("DELETE", `/layouts/choices/${on.on.choiceId}`, { expectedVersion: on.version })).body;
     expect(off).toMatchObject({ choices: [], on: { reason: "normal" } });
   });
 
@@ -231,7 +233,7 @@ describe("who would need another table (C88)", () => {
     await v.book({ tables: ["t1"] });
     const later = await v.book({ date: addDays(DAY, 1), tables: ["p2"], time: "21:00" });
     const seated = await v.book({ tables: ["p2"], time: "21:00" });
-    await v.send("POST", `/reservations/${seated.id}/status`, { status: "seated" });
+    await seatedAhead(seated.id);
 
     const dry = await v.choose({ dryRun: true, layoutId: "rain", when: { now: true, until: null } });
     expect(dry.body.needTable).toEqual([

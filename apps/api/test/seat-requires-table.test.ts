@@ -5,6 +5,9 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { events, reservations, services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { ReservationBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 const DATE = "2026-11-12";
 let requestCounter = 0;
@@ -53,9 +56,9 @@ async function overbooked(venueId: string) {
   await fill(venueId);
   const res = await book(venueId);
   expect(res.status).toBe(200);
-  const body = await res.json();
+  const body = await json<ReservationBody>(res);
   expect(body.tables).toEqual([]);
-  return body as { id: string; version: number };
+  return body;
 }
 
 function post(venueId: string, id: string, action: "status" | "modify" | "cancel", body: unknown = {}, idem?: string) {
@@ -79,8 +82,8 @@ async function eventCount(id: string, type: string) {
 }
 
 async function freeTable(venueId: string, tableId: string) {
-  const all = (await (await call(venueId, "/reservations")).json()).reservations as { id: string; tables: string[] }[];
-  const holder = all.find((r) => r.tables.includes(tableId))!;
+  const all = (await json<{ reservations: ReservationBody[] }>(await call(venueId, "/reservations"))).reservations;
+  const holder = must(all.find((r) => r.tables.includes(tableId)));
   expect((await post(venueId, holder.id, "cancel")).status).toBe(200);
 }
 
@@ -97,7 +100,7 @@ describe("seating needs a table", () => {
     const over = await overbooked(venueId);
     const res = await seat(venueId, over.id);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("table_required");
+    expect((await json(res)).code).toBe("table_required");
     const row = await rowOf(over.id);
     expect(row.status).toBe("booked");
     expect(row.version).toBe(over.version);
@@ -113,7 +116,7 @@ describe("seating needs a table", () => {
     expect(assigned.status).toBe(200);
     const res = await seat(venueId, over.id);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: "seated", tables: ["1"] });
+    expect(await json(res)).toMatchObject({ status: "seated", tables: ["1"] });
     expect(await held(over.id)).toEqual(["1"]);
   });
 
@@ -122,26 +125,26 @@ describe("seating needs a table", () => {
     const over = await overbooked(venueId);
     const taken = await post(venueId, over.id, "modify", { tables: ["1"] });
     expect(taken.status).toBe(409);
-    expect((await taken.json()).code).toBe("slot_taken");
+    expect((await json(taken)).code).toBe("slot_taken");
     expect(await held(over.id)).toEqual([]);
     const res = await seat(venueId, over.id);
-    expect((await res.json()).code).toBe("table_required");
+    expect((await json(res)).code).toBe("table_required");
   });
 
   it("still seats a booked reservation that holds tables", async () => {
     const venueId = await seedVenue();
-    const created = await (await book(venueId)).json();
+    const created = await json<ReservationBody>(await book(venueId));
     expect(created.tables).toHaveLength(1);
     const res = await seat(venueId, created.id);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: "seated", version: 2, tables: created.tables });
+    expect(await json(res)).toMatchObject({ status: "seated", version: 2, tables: created.tables });
   });
 
   it("keeps a walk-in seated immediately with its tables", async () => {
     const venueId = await seedVenue();
     const auto = await call(venueId, "/reservations/walk-in", { method: "POST", body: { date: DATE, time: "21:00", partySize: 2 } });
     expect(auto.status).toBe(200);
-    const autoBody = await auto.json();
+    const autoBody = await json<ReservationBody>(auto);
     expect(autoBody.status).toBe("seated");
     expect(autoBody.tables).toHaveLength(1);
     const named = await call(venueId, "/reservations/walk-in", {
@@ -149,7 +152,7 @@ describe("seating needs a table", () => {
       body: { date: DATE, time: "21:00", partySize: 2, tables: [autoBody.tables[0] === "1" ? "2" : "1"] },
     });
     expect(named.status).toBe(200);
-    expect(await named.json()).toMatchObject({ status: "seated" });
+    expect(await json(named)).toMatchObject({ status: "seated" });
   });
 
   it("leaves attended and no_show unchanged", async () => {
@@ -157,17 +160,17 @@ describe("seating needs a table", () => {
     const over = await overbooked(venueId);
     const noShow = await post(venueId, over.id, "status", { status: "no_show" });
     expect(noShow.status).toBe(200);
-    expect(await noShow.json()).toMatchObject({ status: "no_show" });
+    expect(await json(noShow)).toMatchObject({ status: "no_show" });
 
-    const normal = await (await book(venueId, { time: "19:00" })).json();
+    const normal = await json<ReservationBody>(await book(venueId, { time: "19:00" }));
     expect((await seat(venueId, normal.id)).status).toBe(200);
     const attended = await post(venueId, normal.id, "status", { status: "attended" });
     expect(attended.status).toBe(200);
-    expect(await attended.json()).toMatchObject({ status: "attended" });
+    expect(await json(attended)).toMatchObject({ status: "attended" });
 
-    const early = await (await book(venueId, { time: "19:00" })).json();
+    const early = await json<ReservationBody>(await book(venueId, { time: "19:00" }));
     const skipped = await post(venueId, early.id, "status", { status: "attended" });
-    expect((await skipped.json()).code).toBe("invalid_transition");
+    expect((await json(skipped)).code).toBe("invalid_transition");
   });
 
   it("reports invalid_transition before table_required", async () => {
@@ -175,16 +178,16 @@ describe("seating needs a table", () => {
     const over = await overbooked(venueId);
     expect((await post(venueId, over.id, "cancel")).status).toBe(200);
     const res = await seat(venueId, over.id);
-    expect((await res.json()).code).toBe("invalid_transition");
+    expect((await json(res)).code).toBe("invalid_transition");
   });
 
   it("replays a seat with the same key without a second write", async () => {
     const venueId = await seedVenue();
-    const created = await (await book(venueId)).json();
-    const first = await (await seat(venueId, created.id, "seat-once")).json();
+    const created = await json<ReservationBody>(await book(venueId));
+    const first = await json<ReservationBody>(await seat(venueId, created.id, "seat-once"));
     const again = await seat(venueId, created.id, "seat-once");
     expect(again.status).toBe(200);
-    expect((await again.json()).version).toBe(first.version);
+    expect((await json<ReservationBody>(again)).version).toBe(first.version);
     expect(await eventCount(created.id, "seated")).toBe(1);
   });
 
@@ -192,7 +195,7 @@ describe("seating needs a table", () => {
     const venueId = await seedVenue();
     const over = await overbooked(venueId);
     const refused = await seat(venueId, over.id, "seat-retry");
-    expect((await refused.json()).code).toBe("table_required");
+    expect((await json(refused)).code).toBe("table_required");
     await freeTable(venueId, "2");
     expect((await post(venueId, over.id, "modify", { tables: ["2"] })).status).toBe(200);
     const retried = await seat(venueId, over.id, "seat-retry");
@@ -202,18 +205,18 @@ describe("seating needs a table", () => {
 
   it("keeps a seated booking from giving up its last table", async () => {
     const venueId = await seedVenue();
-    const created = await (await book(venueId)).json();
+    const created = await json<ReservationBody>(await book(venueId));
     expect((await seat(venueId, created.id)).status).toBe(200);
     const res = await post(venueId, created.id, "modify", { tables: [] });
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("table_required");
+    expect((await json(res)).code).toBe("table_required");
     expect(await held(created.id)).toEqual(created.tables);
     expect((await rowOf(created.id)).version).toBe(2);
   });
 
   it("keeps a booked reservation able to give up its tables within the ceiling", async () => {
     const venueId = await seedVenue();
-    const created = await (await book(venueId)).json();
+    const created = await json<ReservationBody>(await book(venueId));
     const res = await post(venueId, created.id, "modify", { tables: [] });
     expect(res.status).toBe(200);
     expect(await held(created.id)).toEqual([]);

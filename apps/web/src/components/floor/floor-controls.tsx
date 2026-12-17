@@ -5,8 +5,10 @@ import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { PlanSeatingButton } from "@/components/seating-plan/plan-entry";
 import { TimeField } from "@/components/time-field";
+import { hoursOn } from "@/components/time-field-options";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useServices } from "@/hooks/use-services";
 import { useT } from "@/i18n";
 import type { FloorMoment } from "@/lib/url-state";
 import { useTimeDisplay } from "@/lib/time-format";
@@ -75,7 +77,7 @@ function LiveBadge({ time }: { time: string }) {
       className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md bg-success-soft px-3 text-sm font-medium text-success"
     >
       <span aria-hidden="true" className="relative flex size-2">
-        <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
+        <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 animate-live" />
         <span className="relative inline-flex size-2 rounded-full bg-success" />
       </span>
       <span data-testid="floor-selected-time">
@@ -91,11 +93,12 @@ export function FloorFilterBar({ venueId, moment, floor }: { venueId: string; mo
   const t = useT();
   const displayTime = useTimeDisplay();
   const { date, time, live } = moment;
+  const services = useServices(venueId).data?.services;
   return (
     <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="floor-filter-bar">
       <DayNav date={date} onChange={moment.setDate} showToday={false} />
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <TimeField label={t("floor.mapTime")} value={time} onChange={moment.setTime} step={15} className="w-auto shrink-0 bg-background" />
+        <TimeField label={t("floor.mapTime")} value={time} onChange={moment.setTime} step={15} hours={hoursOn(services, date)} className="w-auto shrink-0 bg-background" />
         {live ? (
           <LiveBadge time={time} />
         ) : (

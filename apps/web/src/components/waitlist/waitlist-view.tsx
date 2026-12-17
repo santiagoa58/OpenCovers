@@ -5,6 +5,7 @@ import { NoOpeningHours } from "@/components/no-opening-hours";
 import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { AnimatedRows } from "@/components/ui/motion-list";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT } from "@/i18n";
 import { usePendingIds } from "@/lib/deferred";
@@ -55,9 +56,11 @@ export function WaitlistView({ venueId }: { venueId: string }) {
         empty={entries.length === 0}
         loadingContent={<WaitlistSkeleton />}
         emptyContent={<EmptyWaitlist onAdd={() => setAddOpen(true)} />}
+        className="space-y-5"
       >
         <WaitlistSummary entries={entries} now={now} />
-        <ol className="divide-y overflow-hidden rounded-xl border bg-card">
+        <ol className="relative divide-y overflow-hidden rounded-xl border bg-card">
+          <AnimatedRows>
           {entries.map((entry, index) => (
             <WaitlistRow
               key={entry.id}
@@ -70,6 +73,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
               onRemove={() => remove(entry)}
             />
           ))}
+          </AnimatedRows>
         </ol>
         <WaitlistLegend />
       </AsyncContent>

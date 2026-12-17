@@ -292,7 +292,7 @@ describe("NewReservationDialog", () => {
     );
   });
 
-  it("offers the day's times as one list, marks a full one and proposes the nearest free time", async () => {
+  it("opens on the next free time, offers the day's times as one list, marks a full one and proposes the nearest free time", async () => {
     const { user } = setup({
       [DAY]: { body: { availability: {
         lunch: [{ time: "13:00", available: true, type: "standard" }],
@@ -306,11 +306,31 @@ describe("NewReservationDialog", () => {
     const time = await screen.findByRole("combobox", { name: "Time" });
     await screen.findByRole("option", { name: "20:30 · full" });
     expect(screen.getByRole("group", { name: "Lunch" })).toBeInTheDocument();
+    // It opened on a full time, so it starts on the next free one; a full time the host picks stays, with the way out.
+    await waitFor(() => expect(time).toHaveValue("20:45"));
+    await user.selectOptions(time, "20:30");
     expect(time).toHaveValue("20:30");
     expect(screen.getByText("20:30 is full for 2 guests.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use 20:45" }));
     expect(time).toHaveValue("20:45");
     expect(screen.queryByText("20:30 is full for 2 guests.")).not.toBeInTheDocument();
+  });
+
+  it("suggests no free time for a party no single table seats, however many tables could be joined", async () => {
+    const { user } = setup({
+      [DAY]: { body: { availability: { dinner: [
+        { time: "20:30", available: false, type: "standard" },
+        { time: "20:45", available: true, type: "standard" },
+      ] } } },
+    }, TABLES, 12);
+    const time = await screen.findByRole("combobox", { name: "Time" });
+    await waitFor(() => expect(screen.getByTestId("reservation-auto-table")).toHaveTextContent("No free table seats 12 guests at 20:30."));
+    // The day counts joined tables, but a staff booking joins nothing: no time is offered as free, none is moved to.
+    expect(time).toHaveValue("20:30");
+    expect(screen.queryByRole("button", { name: "Use 20:45" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "20:45 · full" })).toBeInTheDocument();
+    await user.selectOptions(time, "20:45");
+    expect(screen.queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
   });
 
   it("moves a time that is not one of the venue's slots to the next free slot, until the host picks one", async () => {
@@ -410,6 +430,25 @@ describe("NewReservationDialog", () => {
     expect(alert).toHaveTextContent("Nothing was saved. Try again in a moment.");
     expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("does not promise a table when only joined tables would seat the party: a booking gets one table", async () => {
+    setup({}, TABLES, 6);
+    expect(await screen.findByTestId("reservation-auto-table")).toHaveTextContent("No free table seats 6 guests at 20:30.");
+  });
+
+  it("does not say again what the form already said when no table was free before booking", async () => {
+    const { user } = setup({
+      "GET /v1/venues/v1/tables/availability": { body: { tables: TABLES.map((t) => ({ id: t.id, available: false })) } },
+      [CREATE]: { status: 409, body: { code: "no_suitable_table" } },
+    });
+    expect(await screen.findByTestId("reservation-auto-table")).toHaveTextContent("No free table seats 2 guests at 20:30.");
+    await submit(user);
+    const alert = await refused();
+    expect(alert).toHaveTextContent("No free table at 20:30");
+    expect(within(alert).getByRole("button", { name: "Pick another time" })).toBeInTheDocument();
+    // Once is enough: the box above the guest already says no table seats them.
+    expect(screen.getAllByText(/No free table seats 2 guests at 20:30/)).toHaveLength(1);
   });
 
   it("says that no table is left when the engine finds none for a booking it was to choose", async () => {

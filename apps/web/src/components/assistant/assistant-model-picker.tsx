@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useT, type MessageKey } from "@/i18n";
@@ -11,7 +12,7 @@ const HINTS: Record<string, MessageKey> = {
   "openai/gpt-6.2-sol": "assistant.model.hint.thorough",
 };
 
-export function AssistantModelPicker({ models, model, disabled, failed, needsDocuments, onChange, onRetry }: {
+export function AssistantModelPicker({ models, model, disabled, failed, needsDocuments, onChange, onRetry, className }: {
   models: AssistantCatalogModel[];
   model: AssistantCatalogModel | undefined;
   disabled: boolean;
@@ -20,18 +21,19 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsDoc
   needsDocuments: boolean;
   onChange: (id: string) => void;
   onRetry: () => void;
+  className?: string;
 }) {
   const t = useT();
   const id = useId();
   const hint = model ? HINTS[model.id] : undefined;
   if (failed) return (
-    <div role="status" className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
+    <div role="status" className={cn("flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs", className)}>
       <span>{t("assistant.model.failed")}</span>
       <Button type="button" size="sm" variant="ghost" onClick={onRetry}>{t("common.tryAgain")}</Button>
     </div>
   );
   return (
-    <div className="border-b px-3 py-2 text-xs">
+    <div className={cn("border-b px-3 py-2 text-xs", className)}>
       <div className="flex items-center gap-2">
         <label htmlFor={id} className="shrink-0 font-medium">{t("assistant.model.label")}</label>
         <NativeSelect id={id} size="sm" className="flex-1" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>

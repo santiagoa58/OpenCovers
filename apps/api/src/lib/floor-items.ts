@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { floorItems } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 
 export type Db = NodePgDatabase<typeof schema>;
 

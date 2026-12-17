@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { useId } from "react";
 import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,12 +11,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { FieldMessage } from "@/components/form-parts";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { useAddWaitlist, useAddWaitlistFields } from "./use-add-waitlist";
-import { CHIP, MAX_PARTY } from "./waitlist-add";
+import { MAX_PARTY } from "./waitlist-add";
 
 export function AddWaitlistDialog({
   venueId,
@@ -28,7 +29,8 @@ export function AddWaitlistDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
-  const tables = useTables(open ? venueId : null).data?.tables ?? [];
+  // Read whether or not it is open: the places to sit stay on the sheet while it slides away.
+  const tables = useTables(venueId).data?.tables ?? [];
   const zones = [...new Set(tables.filter((table) => !table.layoutOnly).map((table) => table.zone).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const fields = useAddWaitlistFields(open);
   const { submit, submitting, failure } = useAddWaitlist(venueId, open, fields, () => onOpenChange(false));
@@ -61,8 +63,8 @@ export function AddWaitlistDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={submitting || !validParty}>
-              {submitLabel(t, submitting, validParty, partySize)}
+            <Button type="submit" pending={submitting} pendingLabel={t("waitlist.add.adding")} disabled={!validParty}>
+              {submitLabel(t, validParty, partySize)}
             </Button>
           </DialogFooter>
         </form>
@@ -71,25 +73,33 @@ export function AddWaitlistDialog({
   );
 }
 
-function submitLabel(t: ReturnType<typeof useT>, submitting: boolean, validParty: boolean, partySize: number): string {
-  if (submitting) return t("waitlist.add.adding");
+function submitLabel(t: ReturnType<typeof useT>, validParty: boolean, partySize: number): string {
   return validParty ? t("waitlist.add.submit", { count: partySize }) : t("waitlist.add.submitPlain");
 }
 
 function ZonePicker({ zones, value, onChange }: { zones: string[]; value: string; onChange: (zone: string) => void }) {
   const t = useT();
+  const id = useId();
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">{t("waitlist.add.zone")}</legend>
-      <div className="flex flex-wrap gap-1.5">
+    <div className="space-y-2">
+      <p id={id} className="text-sm font-medium">{t("waitlist.add.zone")}</p>
+      <RadioGroup
+        aria-labelledby={id}
+        value={value}
+        onValueChange={onChange}
+        className="flex flex-wrap gap-1.5"
+      >
         {["", ...zones].map((zone) => (
-          <label key={zone || "any"} className="relative">
-            <input type="radio" name="wl-zone" className="peer sr-only" checked={value === zone} onChange={() => onChange(zone)} />
-            <span className={cn(CHIP, "h-10 rounded-full px-3.5 text-sm")}>{zone || t("waitlist.add.anyZone")}</span>
-          </label>
+          <RadioGroupCard
+            key={zone || "any"}
+            value={zone}
+            className="flex h-10 items-center justify-center rounded-full border bg-card px-3.5 text-sm font-medium select-none data-[state=unchecked]:hover:bg-accent data-[state=checked]:border-tint data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+          >
+            {zone || t("waitlist.add.anyZone")}
+          </RadioGroupCard>
         ))}
-      </div>
-    </fieldset>
+      </RadioGroup>
+    </div>
   );
 }
 

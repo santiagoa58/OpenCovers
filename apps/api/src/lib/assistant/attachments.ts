@@ -92,7 +92,8 @@ export function assistantMessageError(messages: UIMessage[], documents: boolean)
 }
 
 /** The words of a small text file, or null when the part is not one or its bytes are not UTF-8 text. */
-function textOf(part: FileUIPart): string | null {
+/** The text of a small text file, or null for any other file. */
+export function textOf(part: FileUIPart): string | null {
   if (!isText(part.mediaType)) return null;
   const payload = payloadOf(part);
   if (payload === null) return null;

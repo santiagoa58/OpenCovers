@@ -54,11 +54,13 @@ export function PlanToolbar({ screen }: { screen: PlanScreen }) {
         // With parties that need a table and nothing done about it yet, this is the next step.
         variant={fresh && changed.length === 0 && waiting + needTable > 0 ? "default" : "secondary"}
         className="@max-3xl:col-span-full"
-        disabled={locked || suggesting.suggesting || rows.length === 0}
+        pending={suggesting.suggesting}
+        pendingLabel={t("seating.suggesting")}
+        disabled={locked || rows.length === 0}
         onClick={() => void suggesting.suggest()}
       >
         <SparklesIcon aria-hidden="true" />
-        {suggesting.suggesting ? t("seating.suggesting") : t("seating.suggest")}
+        {t("seating.suggest")}
       </Button>
     </div>
   );

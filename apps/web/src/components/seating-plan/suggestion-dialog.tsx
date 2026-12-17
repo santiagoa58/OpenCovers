@@ -6,9 +6,6 @@ import { useTimeDisplay } from "@/lib/time-format";
 import type { Suggestion } from "./read-suggestion";
 import type { PlanWords } from "./words";
 
-// Kept for the assistant, which still reads suggestions from here.
-export { readSuggestion } from "./read-suggestion";
-
 /** The suggestion before it is in the plan: who would sit where, and who still would not. */
 export function SuggestionDialog({
   suggestion,
@@ -23,20 +20,19 @@ export function SuggestionDialog({
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
-  const { moves, moved, seated, without, complete } = suggestion;
+  const { moves, moved, seated, without } = suggestion;
   const counts = [
     moved > 0 && t("seating.suggestion.move", { count: moved }),
     seated > 0 && t("seating.suggestion.seat", { count: seated }),
     without.length > 0 && t("seating.suggestion.without", { count: without.length }),
   ].filter(Boolean);
-  const nothingToMove = without.length ? t("seating.suggestion.noneLeft") : t("seating.suggestion.none");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("seating.suggestion.title")}</DialogTitle>
           <DialogDescription>
-            {moves.length ? counts.join(" · ") : nothingToMove}
+            {moves.length ? counts.join(" · ") : t("seating.suggestion.none")}
           </DialogDescription>
         </DialogHeader>
         {moves.length > 0 && (
@@ -62,7 +58,6 @@ export function SuggestionDialog({
             {t("seating.suggestion.withoutNames", { count: without.length, names: without.map((row) => words.name(row.ref)).join(", ") })}
           </p>
         )}
-        {!complete && <p className="text-sm text-muted-foreground">{t("seating.suggestion.partial")}</p>}
         <DialogFooter>
           {moves.length > 0 ? (
             <>

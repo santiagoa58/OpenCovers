@@ -1,5 +1,5 @@
 import { servicesOf, venueOf } from "./reservation-channel";
-import { servesDate } from "./reservation-rules";
+import { serviceAt, servesDate } from "./reservation-rules";
 import type { AvailabilitySlot, ChannelVenue, Db, Explanation, ServiceRow, SlotRequest } from "./reservation-types";
 import { evaluateSlots } from "./slot-evaluation";
 import { addDays, serviceWindow, toMinutes, toTime } from "./time";
@@ -26,7 +26,9 @@ export async function gridAvailability(
       const { start, end } = serviceWindow(service.openStart, service.openEnd);
       const requests: SlotRequest[] = [];
       for (let m = start; m < end; m += venue.slotIntervalMinutes) {
-        requests.push({ date: addDays(date, Math.floor(m / (24 * 60))), time: toTime(m % (24 * 60)), partySize, zone, walkIn: false });
+        const request = { date: addDays(date, Math.floor(m / (24 * 60))), time: toTime(m % (24 * 60)), partySize, zone, walkIn: false };
+        // A time where hours overlap is listed once, under the hours a booking then is filed under.
+        if (serviceAt(serviceRows, request.date, request.time) === service) requests.push(request);
       }
       return { service, requests };
     });
@@ -35,7 +37,7 @@ export async function gridAvailability(
   let next = 0;
   for (const { service, requests } of starts) {
     result[service.name] = requests.flatMap((request) => {
-      const reasons = judged[next++]!;
+      const reasons = judged[next++];
       if (reasons.some((r) => r.code === "outside_hours")) return [];
       return [{ date: request.date, time: request.time, available: reasons.length === 0, codes: reasons.map((r) => r.code) }];
     });

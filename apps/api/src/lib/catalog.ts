@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { reservations, services, tableAllocations, tables, venues } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { lockPlanner } from "./table-locks";
 import { localDateTime, toTimestamp } from "./time";
 

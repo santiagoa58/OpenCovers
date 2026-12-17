@@ -16,9 +16,11 @@ import {
   listWebhooks,
   runWebhookDeliveries,
   type DeliveryDeps,
+  type WebhookCreated,
   type WebhookRequest,
 } from "../src/lib/webhooks";
 import { PARK, dropParkTrigger, holdPark, installParkTrigger, parked, settlesOrBlocks, waitUntil } from "./event-park";
+import { json } from "./json";
 
 const PUBLIC_V4 = "93.184.215.14";
 const PUBLIC_V6 = "2606:2800:21f:cb07:6820:80da:af6b:8b2c";
@@ -557,7 +559,7 @@ describe("webhook admin API", () => {
     const { venueId, key } = await venueWithKey();
     const created = await call(venueId, key, "POST", "", { url: `https://${PUBLIC_V4}/hook` });
     expect(created.status).toBe(201);
-    const body = await created.json();
+    const body = await json<WebhookCreated>(created);
     expect(body).toEqual({ id: expect.any(String), url: `https://${PUBLIC_V4}/hook`, enabled: true, secret: expect.any(String) });
     expect(Buffer.from(body.secret, "base64url")).toHaveLength(32);
 
@@ -584,7 +586,7 @@ describe("webhook admin API", () => {
     for (const url of [`http://${PUBLIC_V4}/hook`, "https://localhost/hook"]) {
       const res = await call(venueId, key, "POST", "", { url });
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ code: "webhook_url_rejected", message: "webhook_url_rejected", retryable: false });
+      expect(await json(res)).toEqual({ code: "webhook_url_rejected", message: "webhook_url_rejected", retryable: false });
     }
     expect((await call(venueId, key, "POST", "", {})).status).toBe(400);
   });
@@ -597,27 +599,27 @@ describe("webhook admin API", () => {
     }
     const sixth = await call(venueId, key, "POST", "", { url: `https://${PUBLIC_V4}/hook/5` });
     expect(sixth.status).toBe(409);
-    expect((await sixth.json()).code).toBe("webhook_limit_reached");
+    expect((await json(sixth)).code).toBe("webhook_limit_reached");
   });
 
   it("isolates webhooks per venue", async () => {
     const a = await venueWithKey();
     const b = await venueWithKey();
-    const created = await (await call(a.venueId, a.key, "POST", "", { url: `https://${PUBLIC_V4}/hook` })).json();
+    const created = await json<WebhookCreated>(await call(a.venueId, a.key, "POST", "", { url: `https://${PUBLIC_V4}/hook` }));
 
     const crossDelete = await call(b.venueId, b.key, "DELETE", `/${created.id}`);
     const unknownDelete = await call(b.venueId, b.key, "DELETE", "/no-such-webhook");
     expect(crossDelete.status).toBe(404);
-    expect(await crossDelete.json()).toEqual(await unknownDelete.json());
-    expect(await (await call(b.venueId, b.key, "GET")).json()).toEqual({ webhooks: [] });
+    expect(await json(crossDelete)).toEqual(await json(unknownDelete));
+    expect(await json(await call(b.venueId, b.key, "GET"))).toEqual({ webhooks: [] });
 
     const crossVenue = await call(a.venueId, b.key, "GET");
     expect(crossVenue.status).toBe(404);
-    expect((await crossVenue.json()).code).toBe("venue_not_found");
+    expect((await json(crossVenue)).code).toBe("venue_not_found");
 
     const ownDelete = await call(a.venueId, a.key, "DELETE", `/${created.id}`);
     expect(ownDelete.status).toBe(200);
-    expect(await ownDelete.json()).toEqual({ webhooks: [] });
+    expect(await json(ownDelete)).toEqual({ webhooks: [] });
   });
 
   it("forbids a read key", async () => {

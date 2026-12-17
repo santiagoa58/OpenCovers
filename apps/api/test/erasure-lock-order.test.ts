@@ -50,11 +50,11 @@ async function link(venueId: string, reservationId: string): Promise<string> {
   return issued.token.split(".")[0];
 }
 
-async function settled<T>(...calls: Promise<T>[]): Promise<T[]> {
+async function settled<T extends Promise<unknown>[]>(...calls: T): Promise<{ [K in keyof T]: Awaited<T[K]> }> {
   const results = await Promise.allSettled(calls);
   const failed = results.filter((r) => r.status === "rejected");
   expect(failed.map((r) => String((r as PromiseRejectedResult).reason))).toEqual([]);
-  return results.map((r) => (r as PromiseFulfilledResult<T>).value);
+  return Promise.all(calls);
 }
 
 async function leftovers(venueId: string, reservationId?: string) {

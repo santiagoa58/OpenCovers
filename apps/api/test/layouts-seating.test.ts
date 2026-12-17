@@ -2,8 +2,9 @@ import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
+import type { AppliedPlan, PlanAnswer } from "./api-body";
 import { DAY, GROUPS, layoutVenue, RAIN } from "./layout-helpers";
-import type { Json } from "./seating-helpers";
+import { seatedAhead } from "./clock";
 
 beforeAll(async () => {
   await migrateDb();
@@ -12,8 +13,8 @@ beforeAll(async () => {
 
 type Venue = Awaited<ReturnType<typeof layoutVenue>>;
 const check = async (v: Venue, body: Record<string, unknown> = {}) =>
-  (await v.send("POST", "/seating-plan/check", { date: DAY, parties: [], ...body })).body;
-const apply = (v: Venue, body: Record<string, unknown>) => v.send("POST", "/seating-plan", { date: DAY, ...body });
+  (await v.send<PlanAnswer>("POST", "/seating-plan/check", { date: DAY, parties: [], ...body })).body;
+const apply = (v: Venue, body: Record<string, unknown>) => v.send<AppliedPlan>("POST", "/seating-plan", { date: DAY, ...body });
 async function putOn(v: Venue, layout: typeof RAIN, when: Record<string, unknown> = { date: DAY }) {
   await v.save({ layouts: [layout] });
   const chosen = await v.choose({ layoutId: layout.id, when });
@@ -32,7 +33,7 @@ describe("the seating plan under a floor layout (C89)", () => {
     const v = await layoutVenue();
     const out = await v.book({ tables: ["p1"], zone: "Terrace" });
     const seated = await v.book({ tables: ["p2"] });
-    await v.send("POST", `/reservations/${seated.id}/status`, { status: "seated" });
+    await seatedAhead(seated.id);
     await putOn(v, RAIN, { date: DAY, start: "18:00", end: "23:30" });
 
     const { problems } = await check(v);
@@ -45,19 +46,24 @@ describe("the seating plan under a floor layout (C89)", () => {
     expect((await check(v)).problems).toEqual([]);
   });
 
-  it("finds everyone a table after the terrace closes, moving nobody who is fine", async () => {
+  it("finds everyone a table after the terrace closes, moving nobody who is fine, and offers a join it does not make", async () => {
     const v = await layoutVenue();
     const inside = await v.book({ tables: ["t1"] });
     const out = await v.book({ tables: ["p1"], zone: "Terrace" });
     const late = await v.book({ tables: ["p2"], time: "22:00", partySize: 4 });
     await putOn(v, RAIN);
-    const { parties, suggestion } = await check(v, { mode: "suggest" });
-    const at = (id: string) => parties.find((party: Json) => party.id === id);
-    expect(suggestion.complete).toBe(true);
+    const { parties, problems } = await check(v, { mode: "suggest" });
+    const at = (id: string) => parties.find((party) => party.id === id);
     expect(at(inside.id)).toMatchObject({ tables: ["t1"], moved: false });
     expect(at(out.id)).toMatchObject({ tables: ["t2"], moved: true });
-    expect(at(late.id)).toMatchObject({ tables: ["t1", "t2"], moved: true });
-    const changes = parties.filter((party: Json) => party.moved).map(({ id, tables }: Json) => ({ id, tables, expectedVersion: 1 }));
+    // No open table seats four. Pushing T1 and T2 together does: that is offered, never done by itself.
+    expect(at(late.id)).toMatchObject({ tables: [], moved: true });
+    const offered = problems.find((problem) => problem.parties[0].id === late.id)?.fixes.find((fix) => fix.kind === "join");
+    expect(offered?.edits).toEqual([{ id: late.id, tables: ["t1", "t2"] }]);
+    const changes = [
+      ...parties.filter((party) => party.moved && party.id !== late.id).map(({ id, tables }) => ({ id, tables, expectedVersion: 1 })),
+      { id: late.id, tables: ["t1", "t2"], expectedVersion: 1 },
+    ];
     expect((await apply(v, { changes })).status).toBe(200);
     expect((await v.layouts()).needTable).toEqual([]);
   });
@@ -68,9 +74,9 @@ describe("the seating plan under a floor layout (C89)", () => {
     const two = await v.book({ tables: ["t1"], time: "18:00" });
     await putOn(v, { ...GROUPS, changes: { ...GROUPS.changes, closed: ["p1"] } });
     const { parties, problems } = await check(v, { mode: "suggest" });
-    expect(problems.map((problem: Json) => [problem.parties[0].id, problem.reason])).toEqual([[two.id, "joined"], [five.id, "closed"]]);
-    expect(parties.find((party: Json) => party.id === five.id).tables).toEqual(["t1", "t2"]);
-    expect([["t1", "t2"], ["p2"]]).toContainEqual(parties.find((party: Json) => party.id === two.id).tables);
+    expect(problems.map((problem) => [problem.parties[0].id, problem.reason])).toEqual([[two.id, "joined"], [five.id, "closed"]]);
+    expect(parties.find((party) => party.id === five.id)?.tables).toEqual(["t1", "t2"]);
+    expect([["t1", "t2"], ["p2"]]).toContainEqual(parties.find((party) => party.id === two.id)?.tables);
   });
 
   it("does not put two parties at a table and at the join it is part of", async () => {
@@ -83,8 +89,8 @@ describe("the seating plan under a floor layout (C89)", () => {
       { clientId: "other", time: "20:00", partySize: 4 },
     ];
     const answer = await check(v, { mode: "suggest", parties });
-    expect(answer.parties.every((party: Json) => party.tables.length > 0)).toBe(true);
-    const create = answer.parties.map(({ clientId, time, partySize, tables }: Json) => ({ clientId, time, partySize, tables }));
+    expect(answer.parties.every((party) => party.tables.length > 0)).toBe(true);
+    const create = answer.parties.map(({ clientId, time, partySize, tables }) => ({ clientId, time, partySize, tables }));
     expect((await apply(v, { create })).status).toBe(200);
   });
 
@@ -104,6 +110,6 @@ describe("the seating plan under a floor layout (C89)", () => {
     await putOn(v, RAIN);
     const answer = await check(v, { parties: [{ clientId: "big", time: "20:00", partySize: 6 }] });
     expect(answer.problems[0]).toMatchObject({ kind: "not_enough_seats", guests: 6, seats: 4 });
-    expect(answer.summary.busiest.seats).toBe(4);
+    expect(answer.summary.busiest?.seats).toBe(4);
   });
 });

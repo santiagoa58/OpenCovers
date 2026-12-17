@@ -123,7 +123,7 @@ export function PlanTable({
         className={cn(
           "group absolute select-none outline-none",
           plan.arranging
-            ? "cursor-move touch-none transition-[opacity,scale,filter] duration-150 motion-reduce:transition-none"
+            ? "cursor-move touch-none transition-[opacity,scale,filter] motion-reduce:transition-none"
             : "transition-opacity",
           facts.tappable && "cursor-pointer",
           held && HELD,

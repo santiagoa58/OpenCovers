@@ -7,6 +7,7 @@ import { claimKey } from "./idempotency";
 import { heldSeats, loadLayoutRoom } from "./layouts";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
+import { madeByStaff } from "./origin";
 import { applyChannel, servicesOf, venueOf } from "./reservation-channel";
 import { ReservationError, replanOnConflict, writeFailure } from "./reservation-errors";
 import { assertChangeable, assertReplay, lockForGuest, lockReservation } from "./reservation-guards";
@@ -87,10 +88,12 @@ async function scheduleOf(tx: DbTx, venue: VenueRow, current: ReservationRow, in
   const startsAt = toTimestamp(date, time, venue.timezone);
   const endsAt = new Date(startsAt.getTime() + (current.endsAt.getTime() - current.startsAt.getTime()));
   const serviceRows = await servicesOf(tx, venue.id);
-  const { service, reasons } = timeReasons(venue, serviceRows, slot, startsAt, Date.now());
+  // A guest's own change keeps to the opening hours; a staff one does not (ADR-0033).
+  const staff = input.selfService === undefined && madeByStaff(input.origin);
+  const { service, reasons } = timeReasons(venue, serviceRows, slot, startsAt, Date.now(), staff);
   reasons.push(...serviceReasons(service, slot));
-  if (!service || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
-  return { changed: true, date, service: service.name, startsAt, endsAt };
+  if ((!service && !staff) || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
+  return { changed: true, date, service: service?.name ?? "", startsAt, endsAt };
 }
 
 /** Whether `tableIds`, when given, differ from the tables the reservation holds. */
@@ -146,7 +149,7 @@ async function assertPlacement(tx: DbTx, venue: VenueRow, current: ReservationRo
     throw new ReservationError("invalid_transition");
   }
   const grows = partyChanged && placement.partySize > current.partySize;
-  if (tablesChanged && current.status === "seated" && tableIds!.length === 0) {
+  if (tablesChanged && current.status === "seated" && tableIds?.length === 0) {
     throw new ReservationError("table_required");
   }
   if (tablesChanged || grows || schedule.changed) await assertSeats(tx, venue, current, placement);
@@ -193,15 +196,15 @@ function changedColumns({ input, placement, details, commentary }: Modification,
   const { schedule } = placement;
   return {
     version,
-    ...(placement.partyChanged ? { partySize: input.partySize! } : {}),
-    ...(details.name ? { guestName: input.guestName!.trim() } : {}),
+    ...(placement.partyChanged ? { partySize: placement.partySize } : {}),
+    ...(details.name && input.guestName !== undefined ? { guestName: input.guestName.trim() } : {}),
     ...(schedule.changed ? {
       date: schedule.date, service: schedule.service, startsAt: schedule.startsAt, endsAt: schedule.endsAt,
     } : {}),
-    ...(details.consent ? consentColumns(input.consent!) : {}),
-    ...(details.rating ? ratingColumns(input.rating!) : {}),
+    ...(details.consent && input.consent !== undefined ? consentColumns(input.consent) : {}),
+    ...(details.rating && input.rating !== undefined ? ratingColumns(input.rating) : {}),
     ...(details.commentary ? { commentary } : {}),
-    ...(details.reconfirmation ? reconfirmationColumns(input.reconfirmation!) : {}),
+    ...(details.reconfirmation && input.reconfirmation !== undefined ? reconfirmationColumns(input.reconfirmation) : {}),
   };
 }
 
@@ -209,7 +212,7 @@ async function moveAllocations(tx: DbTx, { venueId, id, placement }: Modificatio
   const { schedule } = placement;
   if (placement.tablesChanged) {
     await tx.delete(tableAllocations).where(eq(tableAllocations.reservationId, id));
-    for (const tableId of placement.tableIds!) {
+    for (const tableId of placement.tableIds ?? []) {
       await tx.insert(tableAllocations).values({
         reservationId: id, venueId, tableId,
         startsAt: schedule.startsAt, endsAt: schedule.endsAt,
@@ -248,10 +251,11 @@ async function placementOf(tx: DbTx, venue: VenueRow, current: ReservationRow, i
   const guest = input.selfService;
   const schedule = await scheduleOf(tx, venue, current, input);
   const partyChanged = input.partySize !== undefined && input.partySize !== current.partySize;
+  const partySize = input.partySize ?? current.partySize;
   const tableIds =
-    guest && partyChanged ? await guestTables(tx, venue.id, current, input.partySize!, guest.rules) : input.tableIds;
+    guest && partyChanged ? await guestTables(tx, venue.id, current, partySize, guest.rules) : input.tableIds;
   const tablesChanged = await tablesDiffer(tx, venue.id, current.id, tableIds);
-  return { partyChanged, tablesChanged, tableIds, schedule, partySize: input.partySize ?? current.partySize, guest };
+  return { partyChanged, tablesChanged, tableIds, schedule, partySize, guest };
 }
 
 async function applyModify(tx: DbTx, venueId: string, id: string, input: ModifyReservationInput, key: string) {

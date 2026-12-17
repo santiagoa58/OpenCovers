@@ -45,6 +45,8 @@ availabilityRoutes.get("/v1/venues/:venueId/tables/availability", async (c) => {
   if (!isCalendarDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !/^[1-9]\d*$/.test(size)) {
     return sendError(c, "invalid_request");
   }
-  const tables = await getTableAvailability(db, venueId, date, time, Number(size));
+  // A party being moved asks without its own tables in the way.
+  const except = c.req.query("except");
+  const tables = await getTableAvailability(db, venueId, date, time, Number(size), except || undefined);
   return c.json({ tables });
 });

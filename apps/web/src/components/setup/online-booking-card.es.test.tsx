@@ -42,7 +42,7 @@ function setup(warnings: unknown[] = []) {
 
 async function loaded() {
   await screen.findByLabelText("Grupo más grande");
-  await screen.findByLabelText("lunch");
+  await screen.findByRole("checkbox", { name: "lunch" });
 }
 
 describe("OnlineBookingCard in Spanish", () => {
@@ -56,12 +56,12 @@ describe("OnlineBookingCard in Spanish", () => {
 
     expect(screen.getByText("Reservas en línea")).toBeInTheDocument();
     expect(screen.getByLabelText("Aceptar reservas en línea")).toBeChecked();
-    expect(screen.getByRole("button", { name: "Berenjena" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Suaves" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Moderna" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Berenjena" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Suaves" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Moderna" })).toBeChecked();
     expect(screen.getByLabelText("Otro color")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Vista previa de la página de reservas" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Lun")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Lun" })).toBeInTheDocument();
     expect(screen.getByText("Reserva una mesa")).toBeInTheDocument();
     expect(screen.getByText("Página de reservas y código para incrustar")).toBeInTheDocument();
     // The frame is named for the guest who hears it, in the language of the booking page.
@@ -95,7 +95,7 @@ describe("OnlineBookingCard in Spanish", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Lun"));
+    await user.click(screen.getByRole("checkbox", { name: "Lun" }));
     await user.click(screen.getByRole("button", { name: "Guardar reservas en línea" }));
 
     await waitFor(() =>
@@ -124,7 +124,7 @@ describe("OnlineBookingCard in Spanish", () => {
 
     expect(screen.getByText("Zonas que el cliente puede elegir")).toBeInTheDocument();
     expect(screen.getByLabelText("Mostrar los nombres de tus horarios")).toBeInTheDocument();
-    await user.click(await screen.findByLabelText("terraza"));
+    await user.click(await screen.findByRole("checkbox", { name: "terraza" }));
     await user.click(screen.getByRole("button", { name: "Guardar reservas en línea" }));
     expect(await screen.findByText("Elige al menos dos zonas, o ninguna.")).toBeInTheDocument();
     expect(screen.queryByText(/Pick at least two areas/)).not.toBeInTheDocument();

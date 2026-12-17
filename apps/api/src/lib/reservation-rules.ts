@@ -25,6 +25,8 @@ export function bookingWindow(venue: VenueRow, request: SlotRequest) {
 // The service that covers a local date and time. A service belongs to the weekday it
 // opens on, so the part of an overnight service after midnight counts against the
 // previous date's weekday. `ignoreDays` finds a service by time alone.
+// Where hours overlap (an event's hours across Dinner), the shorter ones own the time, the earlier-opening on a tie:
+// each time of a day then belongs to one service, in the time lists and in the agenda alike.
 export function serviceAt(
   serviceRows: ServiceRow[],
   date: string,
@@ -32,15 +34,18 @@ export function serviceAt(
   ignoreDays = false,
 ): ServiceRow | null {
   const minute = toMinutes(time);
+  let owner: { service: ServiceRow; length: number } | null = null;
   for (const service of serviceRows) {
     const { start, end } = serviceWindow(service.openStart, service.openEnd);
     const m = normalizeMinute(minute, start);
     if (m < start || m >= end) continue;
-    if (ignoreDays) return service;
     const openedOn = m === minute ? date : addDays(date, -1);
-    if (service.days.includes(isoWeekday(openedOn))) return service;
+    if (!ignoreDays && !service.days.includes(isoWeekday(openedOn))) continue;
+    const length = end - start;
+    const better = !owner || length < owner.length || (length === owner.length && service.openStart < owner.service.openStart);
+    if (better) owner = { service, length };
   }
-  return null;
+  return owner?.service ?? null;
 }
 
 export function servesDate(service: ServiceRow, date: string): boolean {
@@ -160,20 +165,49 @@ function blockedDateReason(venue: ChannelVenue, request: SlotRequest): Reason | 
   };
 }
 
+/** How far, in minutes, a time of day lies from a service's window: 0 inside it. */
+function distanceTo(service: ServiceRow, time: string): number {
+  const { start, end } = serviceWindow(service.openStart, service.openEnd);
+  const minute = normalizeMinute(toMinutes(time), start);
+  if (minute < end) return 0;
+  return Math.min(minute - end, start + DAY_MINUTES - minute);
+}
+
+/**
+ * The opening hours a time belongs to: the ones that serve it, else the nearest ones of that weekday, the later on a
+ * tie, else the nearest of any day. Null only when the venue has no opening hours. A booking staff make outside the
+ * hours is filed under them (ADR-0033), so it shows with the parties around it.
+ */
+export function homeService(serviceRows: ServiceRow[], date: string, time: string): ServiceRow | null {
+  const serving = serviceAt(serviceRows, date, time);
+  if (serving) return serving;
+  const that = serviceRows.filter((service) => servesDate(service, date));
+  const pool = that.length ? that : serviceRows;
+  const ranked = [...pool].sort((a, b) => distanceTo(a, time) - distanceTo(b, time) || b.openStart.localeCompare(a.openStart));
+  return ranked[0] ?? null;
+}
+
+/**
+ * The reasons a time cannot be booked. `staff`: the restaurant's own write. Opening hours limit what guests can book,
+ * not what the restaurant decides, so a staff write is not held to them, and its time is filed under `homeService`
+ * (ADR-0033). The lead time, the horizon and closed dates apply to everyone, as before.
+ */
 export function timeReasons(
   venue: ChannelVenue,
   serviceRows: ServiceRow[],
   request: SlotRequest,
   startsAt: Date,
   now: number,
+  staff = false,
 ): { service: ServiceRow | null; reasons: Reason[] } {
-  const service = serviceAt(serviceRows, request.date, request.time);
+  const served = serviceAt(serviceRows, request.date, request.time);
   const clockAndDate = [
     leadTimeReason(venue, request, startsAt, now),
     horizonReason(venue, request, now),
     blockedDateReason(venue, request),
   ].filter((reason): reason is Reason => reason !== null);
-  return { service, reasons: [...hoursReasons(venue, serviceRows, request, service), ...clockAndDate] };
+  if (staff) return { service: homeService(serviceRows, request.date, request.time), reasons: clockAndDate };
+  return { service: served, reasons: [...hoursReasons(venue, serviceRows, request, served), ...clockAndDate] };
 }
 
 export function serviceReasons(service: ServiceRow | null, request: SlotRequest): Reason[] {

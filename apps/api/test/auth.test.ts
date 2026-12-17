@@ -21,7 +21,7 @@ describe("auth", () => {
         password: "password123",
       },
     });
-    expect(res.error).toBeUndefined();
+    expect(Reflect.get(res, "error")).toBeUndefined();
 
     const users = await db.select().from(user);
     expect(users).toHaveLength(1);

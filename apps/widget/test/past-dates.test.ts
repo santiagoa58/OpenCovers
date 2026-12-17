@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TimeList } from "../src/App";
+import { TimeList } from "../src/TimeList";
 import { translator } from "../src/messages";
 import { VenueHeader } from "../src/ui";
 
@@ -15,15 +15,15 @@ function list(times: Parameters<typeof TimeList>[0]["times"]) {
 
 describe("the time list when a date has no times", () => {
   it("says to choose a date from today for a past date", () => {
-    expect(list({ kind: "loaded", times: [], reason: "past_date" })).toContain("Choose today or a later date");
+    expect(list({ kind: "loaded", times: [], slots: null, reason: "past_date" })).toContain("Choose today or a later date");
   });
 
   it("says it is too far ahead past the horizon", () => {
-    expect(list({ kind: "loaded", times: [], reason: "beyond_horizon" })).toContain("too far ahead");
+    expect(list({ kind: "loaded", times: [], slots: null, reason: "beyond_horizon" })).toContain("too far ahead");
   });
 
   it("keeps the no-free-times message for any other empty answer", () => {
-    expect(list({ kind: "loaded", times: [], reason: null })).toContain("No free times left");
+    expect(list({ kind: "loaded", times: [], slots: null, reason: null })).toContain("No free times left");
   });
 });
 

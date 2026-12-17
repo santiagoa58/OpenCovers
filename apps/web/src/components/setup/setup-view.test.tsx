@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_THEMES } from "@/lib/app-themes";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { translateIn } from "@/i18n";
@@ -219,19 +219,19 @@ describe("SetupView", () => {
     it("says it changes only this device, and offers every theme of the top-bar menu with its name and hint", async () => {
       appearance();
       expect(await screen.findByText("This device only")).toBeInTheDocument();
-      const themes = within(screen.getByRole("group", { name: "Color theme" }));
-      expect(themes.getAllByRole("button")).toHaveLength(APP_THEMES.length);
-      expect(themes.getByRole("button", { name: "Ink Neutral charcoal" })).toHaveAttribute("aria-pressed", "true");
-      expect(themes.getByRole("button", { name: "Playlist Black and bright green" })).toHaveAttribute("aria-pressed", "false");
+      const themes = within(screen.getByRole("radiogroup", { name: "Color theme" }));
+      expect(themes.getAllByRole("radio")).toHaveLength(APP_THEMES.length);
+      expect(themes.getByRole("radio", { name: "Ink Neutral charcoal" })).toBeChecked();
+      expect(themes.getByRole("radio", { name: "Playlist Black and bright green" })).not.toBeChecked();
     });
 
     it("applies a theme and light or dark at once, and keeps them on the device", async () => {
       const user = userEvent.setup();
       appearance();
-      await user.click(await screen.findByRole("button", { name: /Playlist/ }));
+      await user.click(await screen.findByRole("radio", { name: /Playlist/ }));
       expect(document.documentElement.dataset.theme).toBe("playlist");
       expect(localStorage.getItem("theme-colors")).toBe("playlist");
-      expect(screen.getByRole("button", { name: /Playlist/ })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("radio", { name: /Playlist/ })).toBeChecked();
 
       const mode = within(screen.getByRole("radiogroup", { name: "Light or dark" }));
       expect(mode.getByRole("radio", { name: "Automatic" })).toBeChecked();
@@ -260,7 +260,7 @@ describe("SetupView", () => {
 
     it("is open to every role, without the pointer to what only an admin can change", async () => {
       appearance("write");
-      expect(await screen.findByRole("group", { name: "Color theme" })).toBeInTheDocument();
+      expect(await screen.findByRole("radiogroup", { name: "Color theme" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Set the booking page color" })).not.toBeInTheDocument();
     });
   });
@@ -329,18 +329,21 @@ describe("SetupView", () => {
         "PUT /v1/venues/v1/config": (req) => ({ body: { ...CONFIG, ...(req.body as object), resendConfigured: true } }),
       });
       renderWithApp(<SetupView venueId="v1" role="admin" />);
-      await user.click(await screen.findByLabelText("Email confirmations"));
-      await user.type(screen.getByLabelText("From address"), "hola@example.com");
+      await user.type(await screen.findByLabelText("From address"), "hola@example.com");
+      await user.click(screen.getByLabelText("Email confirmations"));
+      // The switch saves at once and alone, and the row says so; what is typed stays.
+      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
+      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ notificationsEnabled: true });
+      await waitFor(() => expect(row(/Emails to guests/)).toHaveTextContent("Emails to guestsOn"));
+      expect(screen.getByLabelText("From address")).toHaveValue("hola@example.com");
       await user.type(screen.getByLabelText("API key from Resend"), "re_123");
       await user.click(screen.getByRole("button", { name: "Save email settings" }));
-      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
-      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({
-        notificationsEnabled: true,
+      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(2));
+      expect(api.calls("PUT", "/v1/venues/v1/config")[1].body).toEqual({
         fromEmail: "hola@example.com",
         resendApiKey: "re_123",
       });
-      expect(await screen.findByText("Email settings saved")).toBeInTheDocument();
-      await waitFor(() => expect(row(/Emails to guests/)).toHaveTextContent("Emails to guestsOn"));
+      expect((await screen.findAllByText("Email settings saved")).length).toBeGreaterThan(0);
       // The key is never shown back.
       expect(screen.getByLabelText("API key from Resend")).toHaveValue("");
     });
@@ -352,10 +355,13 @@ describe("SetupView", () => {
       });
       renderWithApp(<SetupView venueId="v1" role="admin" />);
       await user.click(await screen.findByLabelText("Let outside apps book"));
-      await user.click(screen.getByRole("button", { name: "Save changes" }));
       await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(1));
-      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ enabled: false, noticeAddress: "" });
+      expect(api.calls("PUT", "/v1/venues/v1/config")[0].body).toEqual({ enabled: false });
       await waitFor(() => expect(row(/Booking sites and AI agents/)).toHaveTextContent("Booking sites and AI agentsOff"));
+      await user.type(screen.getByLabelText("Email for notices"), "sala@example.com");
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/config")).toHaveLength(2));
+      expect(api.calls("PUT", "/v1/venues/v1/config")[1].body).toEqual({ noticeAddress: "sala@example.com" });
     });
 
     it.each([

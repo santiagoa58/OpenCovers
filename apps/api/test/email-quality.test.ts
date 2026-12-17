@@ -9,6 +9,7 @@ import { buildEmail, buildLinkEmail, buildWaitlistJoinEmail, GUEST_MANAGE_LINK_E
 import { contrast } from "../src/lib/contrast";
 import { icsUid } from "../src/lib/ics";
 import { parseIcs } from "./ics-parse";
+import { must } from "./must";
 
 const MAX_HTML_BYTES = 90 * 1024; // Gmail clips a message at about 102 KB.
 const EVIL = `Casa <img src=x onerror=alert(1)> "&' <script>alert(1)</script>`;
@@ -45,7 +46,12 @@ const base = { date: "2026-12-01", time: "20:30", partySize: 4, service: "Cena",
 
 interface Case {
   name: string;
+  /** The mail kind, the same in every locale and for every venue. */
+  kind: string;
   locale: string;
+  /** The venue the mail was built for, and the name it has in the list above. */
+  venue: EmailVenue | undefined;
+  venueName: string;
   mail: BuiltEmail;
   /** The booking facts the text must carry. */
   facts: string[];
@@ -57,16 +63,19 @@ function cases(): Case[] {
   const out: Case[] = [];
   for (const locale of Object.keys(EMAIL_CATALOGS)) {
     const facts = [formatEmailDay(base.date, locale), base.time, String(base.partySize)];
+    const add = (kind: string, venueName: string, venue: EmailVenue | undefined, mail: BuiltEmail, calendar: Case["calendar"]) =>
+      out.push({ name: `${locale} ${kind} ${venueName}`, kind, locale, venue, venueName, mail, facts, calendar });
     for (const [vname, venue] of venues) {
       const ctx = { ...base, venue };
-      out.push({ name: `${locale} confirmation ${vname}`, locale, mail: buildEmail("confirmation", { ...ctx, booking: booking(1) }, locale), facts, calendar: "PUBLISH" });
-      out.push({ name: `${locale} modification ${vname}`, locale, mail: buildEmail("confirmation", { ...ctx, booking: booking(2) }, locale), facts, calendar: "PUBLISH" });
-      out.push({ name: `${locale} cancellation ${vname}`, locale, mail: buildEmail("cancellation", { ...ctx, booking: booking(3) }, locale), facts, calendar: "CANCEL" });
-      out.push({ name: `${locale} notice ${vname}`, locale, mail: buildEmail("notice", { ...ctx, booking: booking(1) }, locale), facts, calendar: null });
-      out.push({
-        name: `${locale} self-service link ${vname}`,
-        locale,
-        mail: buildLinkEmail(
+      add("confirmation", vname, venue, buildEmail("confirmation", { ...ctx, booking: booking(1) }, locale), "PUBLISH");
+      add("modification", vname, venue, buildEmail("confirmation", { ...ctx, booking: booking(2) }, locale), "PUBLISH");
+      add("cancellation", vname, venue, buildEmail("cancellation", { ...ctx, booking: booking(3) }, locale), "CANCEL");
+      add("notice", vname, venue, buildEmail("notice", { ...ctx, booking: booking(1) }, locale), null);
+      add(
+        "self-service link",
+        vname,
+        venue,
+        buildLinkEmail(
           [
             { date: base.date, time: base.time, partySize: base.partySize, url: "https://reservas.example.com/r?lang=es#tokenA" },
             { date: "2026-12-05", time: "21:00", partySize: 1, url: "https://reservas.example.com/r?lang=es#tokenB" },
@@ -74,39 +83,45 @@ function cases(): Case[] {
           locale,
           venue,
         ),
-        facts,
-        calendar: null,
-      });
+        null,
+      );
       // The waitlist join (ADR-0021, C70): the date and the party; no time, only the window the guest gave.
-      out.push({
-        name: `${locale} waitlist join ${vname}`,
-        locale,
-        mail: buildWaitlistJoinEmail(
+      add(
+        "waitlist join",
+        vname,
+        venue,
+        buildWaitlistJoinEmail(
           { date: base.date, window: { from: base.time, to: "22:00" }, partySize: base.partySize, url: "https://reservas.example.com/r/waitlist?lang=es#tokenW" },
           locale,
           venue,
         ),
-        facts,
-        calendar: null,
-      });
+        null,
+      );
     }
     // A booking with no calendar data still builds.
-    out.push({ name: `${locale} confirmation without booking`, locale, mail: buildEmail("confirmation", { ...base, venue: full }, locale), facts, calendar: null });
+    out.push({ name: `${locale} confirmation without booking`, kind: "confirmation without booking", locale, venue: full, venueName: "full", mail: buildEmail("confirmation", { ...base, venue: full }, locale), facts, calendar: null });
   }
   return out;
 }
 
 const all = cases();
-const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, "&"));
+/**
+ * One mail of each kind, for what the layout fixes whatever the language or the venue: the one template writes the
+ * media query, the resets, the head metas, the preheader's hiding and padding and the button's height, and no locale
+ * or venue datum reaches any of them (the copy and the venue name only fill the text slots, escaped). The Spanish mail
+ * with the full venue carries the most blocks, so it has every button a kind can have.
+ */
+const perKind = all.filter((c) => c.locale === "es" && c.venueName === "full");
+const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 
 /** A small tag reader for the layout's own markup (no parser dependency): every start tag with its attributes. */
 /** Every link of the html is in the text, except the VML twin and the phone. */
-function expectLinksPrinted(mail: { html: string; text: string }, locale: Parameters<typeof message>[0]) {
+function expectLinksPrinted(mail: { html: string; text: string }, locale: Parameters<typeof message>[0], name: string) {
   for (const href of new Set(hrefs(mail.html))) {
     if (href.startsWith("tel:") || href === SITE_URL) continue;
     // A map link on the address row shows as the address in text. Only the "how to get there" button prints its URL.
     const printed = href.includes("google.com/maps") ? mail.html.includes(`>${message(locale, "map.open")}</a>`) : true;
-    if (printed) expect(mail.text, href).toContain(href);
+    if (printed) expect(mail.text, `${name}: ${href}`).toContain(href);
   }
 }
 
@@ -122,15 +137,32 @@ function startTags(html: string): { name: string; attrs: Record<string, string>;
   const bare = html.replace(/<!--[\s\S]*?-->/g, blank).replace(/<style>[\s\S]*?<\/style>/, blank);
   for (const m of bare.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/gi)) {
     const attrs: Record<string, string> = {};
-    for (const at of m[2]!.matchAll(/([a-z][a-z0-9:-]*)(?:="([^"]*)")?/gi)) attrs[at[1]!.toLowerCase()] = at[2] ?? "";
-    out.push({ name: m[1]!.toLowerCase(), attrs, end: m.index! + m[0].length });
+    for (const at of m[2].matchAll(/([a-z][a-z0-9:-]*)(?:="([^"]*)")?/gi)) attrs[at[1].toLowerCase()] = at[2] ?? "";
+    out.push({ name: m[1].toLowerCase(), attrs, end: must(m.index) + m[0].length });
   }
   return out;
 }
 const cssProps = (style: string): Record<string, string> =>
   Object.fromEntries(style.split(";").filter(Boolean).map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]));
 const hasClass = (t: { attrs: Record<string, string> }, cls: string) => (t.attrs.class ?? "").split(" ").includes(cls);
-const styleBlock = (html: string) => /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;
+const styleBlock = (html: string) => must(/<style>([\s\S]*?)<\/style>/.exec(html))[1];
+
+/**
+ * Runs `check` on every case and fails once with every case that broke, each on a line that starts with its name, so
+ * one run shows all the broken emails and not only the first.
+ */
+function everyCase(list: readonly Case[], check: (c: Case) => void) {
+  const broken: string[] = [];
+  for (const c of list) {
+    try {
+      check(c);
+    } catch (error) {
+      const first = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+      broken.push(first.startsWith(c.name) ? first.slice(0, 300) : `${c.name}: ${first.slice(0, 300)}`);
+    }
+  }
+  expect(broken).toEqual([]);
+}
 
 describe("email quality bar", () => {
   it("covers every kind in every shipped locale", () => {
@@ -138,58 +170,72 @@ describe("email quality bar", () => {
     for (const locale of Object.keys(EMAIL_CATALOGS)) expect(all.some((c) => c.locale === locale && c.name.includes("cancellation"))).toBe(true);
   });
 
-  describe.each(all.map((c) => [c.name, c] as const))("%s", (_name, c) => {
-    const { mail } = c;
+  it("has one mail of each kind to check what the layout fixes", () => {
+    expect(new Set(perKind.map((c) => c.kind)).size).toBe(new Set(all.map((c) => c.kind)).size);
+  });
 
-    it("shows no raw ISO date anywhere", () => {
+  it("shows no raw ISO date anywhere", () => {
+    everyCase(all, ({ mail, name }) => {
       const iso = /\b\d{4}-\d{2}-\d{2}\b/;
-      expect(mail.subject).not.toMatch(iso);
-      expect(mail.text).not.toMatch(iso);
-      expect(mail.html.replace(/href="[^"]*"/g, "")).not.toMatch(iso);
+      expect(mail.subject, name).not.toMatch(iso);
+      expect(mail.text, name).not.toMatch(iso);
+      expect(mail.html.replace(/href="[^"]*"/g, ""), name).not.toMatch(iso);
     });
+  });
 
-    it("has a bounded, specific subject", () => {
-      expect(mail.subject.length).toBeGreaterThan(10);
-      expect(mail.subject.length).toBeLessThanOrEqual(MAX_SUBJECT_LENGTH);
-      expect(mail.subject).not.toMatch(/[—\n\r]/);
+  it("has a bounded, specific subject", () => {
+    everyCase(all, ({ mail, name }) => {
+      expect(mail.subject.length, name).toBeGreaterThan(10);
+      expect(mail.subject.length, name).toBeLessThanOrEqual(MAX_SUBJECT_LENGTH);
+      expect(mail.subject, name).not.toMatch(/[—\n\r]/);
     });
+  });
 
-    it("escapes every value: no markup from venue data survives", () => {
-      expect(mail.html).not.toMatch(/<script/i);
-      expect(mail.html).not.toContain("<img src=x");
-      expect(mail.html).not.toContain("<b>1</b>");
-      expect(mail.html).not.toMatch(/<[^>]*\sonerror=/i);
+  it("escapes every value: no markup from venue data survives", () => {
+    everyCase(all, ({ mail, name }) => {
+      expect(mail.html, name).not.toMatch(/<script/i);
+      expect(mail.html, name).not.toContain("<img src=x");
+      expect(mail.html, name).not.toContain("<b>1</b>");
+      expect(mail.html, name).not.toMatch(/<[^>]*\sonerror=/i);
     });
+  });
 
-    it("has only https links, or tel: for the phone, none empty", () => {
+  it("has only https links, or tel: for the phone, none empty", () => {
+    everyCase(all, ({ mail, name }) => {
       const found = hrefs(mail.html);
-      expect(found.length).toBeGreaterThan(0);
+      expect(found.length, name).toBeGreaterThan(0);
       for (const href of found) {
-        expect(href, "empty href").not.toBe("");
-        expect(href, href).toMatch(/^(https:\/\/\S+|tel:\+?\d{5,20})$/);
+        expect(href, `${name}: empty href`).not.toBe("");
+        expect(href, `${name}: ${href}`).toMatch(/^(https:\/\/\S+|tel:\+?\d{5,20})$/);
       }
-      for (const m of mail.text.matchAll(/https?:\/\/\S+/g)) expect(m[0]).toMatch(/^https:/);
+      for (const m of mail.text.matchAll(/https?:\/\/\S+/g)) expect(m[0], name).toMatch(/^https:/);
     });
+  });
 
-    it("gives every image fixed size and an alt, so blocked images shift nothing", () => {
+  it("gives every image fixed size and an alt, so blocked images shift nothing", () => {
+    everyCase(all, ({ mail, name }) => {
       for (const img of mail.html.matchAll(/<img\b[^>]*>/g)) {
-        expect(img[0]).toMatch(/\salt="[^"]*"/);
-        expect(img[0]).toMatch(/\swidth="\d+"/);
-        expect(img[0]).toMatch(/\sheight="\d+"/);
+        expect(img[0], name).toMatch(/\salt="[^"]*"/);
+        expect(img[0], name).toMatch(/\swidth="\d+"/);
+        expect(img[0], name).toMatch(/\sheight="\d+"/);
       }
     });
+  });
 
-    it("has a hidden preheader that is not the heading", () => {
+  it("has a hidden preheader that is not the heading", () => {
+    everyCase(all, ({ mail, name }) => {
       const pre = /<div style="display:none;[^"]*">([^<]*)<\/div>/.exec(mail.html)?.[1] ?? "";
       const visible = pre.replace(/&#8199;|&zwnj;/g, "").trim();
-      expect(visible.length).toBeGreaterThan(15);
-      expect(visible.length).toBeLessThanOrEqual(110);
-      expect(visible).not.toBe(mail.subject);
+      expect(visible.length, name).toBeGreaterThan(15);
+      expect(visible.length, name).toBeLessThanOrEqual(110);
+      expect(visible, name).not.toBe(mail.subject);
     });
+  });
 
-    it("hides the preheader and pads it so the inbox preview ends at its text", () => {
-      const first = startTags(mail.html).find((t) => t.name === "div")!;
-      expect(cssProps(first.attrs.style ?? "")).toMatchObject({
+  it("hides the preheader and pads it so the inbox preview ends at its text", () => {
+    everyCase(perKind, ({ mail, name }) => {
+      const first = must(startTags(mail.html).find((t) => t.name === "div"));
+      expect(cssProps(first.attrs.style ?? ""), name).toMatchObject({
         display: "none",
         "max-height": "0",
         overflow: "hidden",
@@ -201,108 +247,140 @@ describe("email quality bar", () => {
       const inner = mail.html.slice(first.end, mail.html.indexOf("</div>", first.end));
       const padding = /(?:&#8199;|&zwnj;|&nbsp;|&#847;)+$/.exec(inner)?.[0] ?? "";
       const count = (padding.match(/&[#a-z0-9]+;/g) ?? []).length;
-      expect(count).toBeGreaterThanOrEqual(100);
-      expect(count).toBeLessThanOrEqual(150);
+      expect(count, name).toBeGreaterThanOrEqual(100);
+      expect(count, name).toBeLessThanOrEqual(150);
     });
+  });
 
-    it("keeps the preheader padding out of the plain-text part", () => {
-      expect(mail.text).not.toMatch(/&#8199;|&zwnj;|&nbsp;|&#847;/);
-      expect(mail.text).not.toMatch(/(?:[\u200b-\u200d\u2007\u00a0\ufeff]|\u034f)/u);
+  it("keeps the preheader padding out of the plain-text part", () => {
+    everyCase(all, ({ mail, name }) => {
+      expect(mail.text, name).not.toMatch(/&#8199;|&zwnj;|&nbsp;|&#847;/);
+      expect(mail.text, name).not.toMatch(/(?:[​-‍  ﻿]|͏)/u);
     });
+  });
 
-    it("has a 620px phone breakpoint that fills the width, drops the radius and keeps buttons full width and tall", () => {
+  it("has a 620px phone breakpoint that fills the width, drops the radius and keeps buttons full width and tall", () => {
+    everyCase(perKind, ({ mail, name }) => {
       const media = /@media only screen and \(max-width:\s*620px\)\{([\s\S]*?)\n\}/.exec(styleBlock(mail.html))?.[1] ?? "";
-      expect(media).not.toBe("");
+      expect(media, name).not.toBe("");
       const rule = (sel: string) => new RegExp(`(?:^|\\n)\\.${sel}\\{([^}]*)\\}`).exec(media)?.[1] ?? "";
-      expect(rule("card")).toMatch(/width:100%!important/);
-      expect(rule("card")).toMatch(/border-radius:0!important/);
-      expect(rule("wrap")).toMatch(/padding:\d+px 0!important/);
-      expect(rule("h1")).toMatch(/font-size:2[0-6]px!important/);
-      expect(rule("btn-tbl")).toMatch(/width:100%!important/);
-      expect(rule("btn-a")).toMatch(/min-height:(4[4-9]|[5-9]\d)px!important/);
+      expect(rule("card"), name).toMatch(/width:100%!important/);
+      expect(rule("card"), name).toMatch(/border-radius:0!important/);
+      expect(rule("wrap"), name).toMatch(/padding:\d+px 0!important/);
+      expect(rule("h1"), name).toMatch(/font-size:2[0-6]px!important/);
+      expect(rule("btn-tbl"), name).toMatch(/width:100%!important/);
+      expect(rule("btn-a"), name).toMatch(/min-height:(4[4-9]|[5-9]\d)px!important/);
       // The classes sit on the elements, and the inline base stays the 600px layout for clients that drop the block.
       const tags = startTags(mail.html);
-      const card = tags.find((t) => hasClass(t, "card"))!;
-      expect(card.attrs.width).toBe("600");
-      expect(cssProps(card.attrs.style!)["max-width"]).toBe("600px");
-      for (const cls of ["wrap", "h1", "bar"]) expect(tags.some((t) => hasClass(t, cls)), cls).toBe(true);
+      const card = must(tags.find((t) => hasClass(t, "card")));
+      expect(card.attrs.width, name).toBe("600");
+      expect(cssProps(must(card.attrs.style))["max-width"], name).toBe("600px");
+      for (const cls of ["wrap", "h1", "bar"]) expect(tags.some((t) => hasClass(t, cls)), `${name}: ${cls}`).toBe(true);
     });
+  });
 
-    it("carries the client resets: Outlook table spacing, image defaults, text size adjust, DPI and a 600px ghost table", () => {
+  it("carries the client resets: Outlook table spacing, image defaults, text size adjust, DPI and a 600px ghost table", () => {
+    everyCase(perKind, ({ mail, name }) => {
       const css = styleBlock(mail.html);
-      expect(css).toMatch(/table,td\{[^}]*border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt/);
-      expect(css).toMatch(/body\{[^}]*-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%/);
-      expect(css).toMatch(/img\{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;display:block\}/);
-      expect(css).toMatch(/a\[x-apple-data-detectors\][^{]*\{[^}]*color:inherit!important/);
-      expect(mail.html).toMatch(/<!--\[if mso\]>(?:(?!<!\[endif\]).)*<o:PixelsPerInch>96<\/o:PixelsPerInch>.*?<!\[endif\]-->/s);
-      expect(mail.html).toMatch(/<!--\[if mso\]><table[^>]*width="600"[^>]*><tr><td width="600"><!\[endif\]-->/);
-      expect(mail.html).toContain("<!--[if mso]></td></tr></table><![endif]-->");
-      expect(mail.html).toContain('<meta name="x-apple-disable-message-reformatting">');
-      expect(mail.html).toMatch(/<meta name="format-detection" content="[^"]*telephone=no/);
+      expect(css, name).toMatch(/table,td\{[^}]*border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt/);
+      expect(css, name).toMatch(/body\{[^}]*-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%/);
+      expect(css, name).toMatch(/img\{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;display:block\}/);
+      expect(css, name).toMatch(/a\[x-apple-data-detectors\][^{]*\{[^}]*color:inherit!important/);
+      expect(mail.html, name).toMatch(/<!--\[if mso\]>(?:(?!<!\[endif\]).)*<o:PixelsPerInch>96<\/o:PixelsPerInch>.*?<!\[endif\]-->/s);
+      expect(mail.html, name).toMatch(/<!--\[if mso\]><table[^>]*width="600"[^>]*><tr><td width="600"><!\[endif\]-->/);
+      expect(mail.html, name).toContain("<!--[if mso]></td></tr></table><![endif]-->");
+      expect(mail.html, name).toContain('<meta name="x-apple-disable-message-reformatting">');
+      expect(mail.html, name).toMatch(/<meta name="format-detection" content="[^"]*telephone=no/);
     });
+  });
 
-    it("declares language, color schemes, a dark palette, a viewport and a title", () => {
-      expect(mail.html).toMatch(/<html lang="[a-z]{2}"/);
-      expect(mail.html).toContain('<meta name="color-scheme" content="light dark">');
-      expect(mail.html).toContain("@media (prefers-color-scheme:dark)");
-      expect(mail.html).toContain('name="viewport"');
-      expect(mail.html).toMatch(/<title>[^<]+<\/title>/);
+  it("declares a color scheme, a dark palette and a viewport", () => {
+    everyCase(perKind, ({ mail, name }) => {
+      expect(mail.html, name).toContain('<meta name="color-scheme" content="light dark">');
+      expect(mail.html, name).toContain("@media (prefers-color-scheme:dark)");
+      expect(mail.html, name).toContain('name="viewport"');
     });
+  });
 
-    it("stays under the size budget", () => {
-      expect(Buffer.byteLength(mail.html)).toBeLessThan(MAX_HTML_BYTES);
+  it("declares the language and a title in every mail, as the locale gives them", () => {
+    everyCase(all, ({ mail, name, locale }) => {
+      expect(mail.html, name).toContain(`<html lang="${locale}"`);
+      expect(mail.html, name).toMatch(/<title>[^<]+<\/title>/);
     });
+  });
 
-    it("sets text at 16px or more for the body, 13px or more for everything but the preheader", () => {
+  it("stays under the size budget", () => {
+    everyCase(all, ({ mail, name }) => {
+      expect(Buffer.byteLength(mail.html), name).toBeLessThan(MAX_HTML_BYTES);
+    });
+  });
+
+  it("sets text at 16px or more for the body, 13px or more for everything but the preheader", () => {
+    expect(BODY_PX).toBeGreaterThanOrEqual(16);
+    everyCase(all, ({ mail, name }) => {
       const visible = mail.html.replace(/<div style="display:none;[^"]*">[^<]*<\/div>/, "").replace(/<style>[\s\S]*?<\/style>/, "");
       const sizes = [...visible.matchAll(/font-size:(\d+)px/g)].map((m) => Number(m[1]));
-      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
-      expect(BODY_PX).toBeGreaterThanOrEqual(16);
-      expect(visible).toContain(`font-size:${BODY_PX}px`);
+      expect(Math.min(...sizes), name).toBeGreaterThanOrEqual(13);
+      expect(visible, name).toContain(`font-size:${BODY_PX}px`);
     });
+  });
 
-    it("makes every button at least 44px tall", () => {
-      for (const a of mail.html.matchAll(/<a class="btn-a[^"]*"[^>]*>/g)) expect(a[0]).toMatch(/min-height:(4[4-9]|[5-9]\d)px/);
-    });
-
-    it("has a plain text part that says the same things", () => {
-      expect(mail.text.trim().length).toBeGreaterThan(40);
-      expect(mail.text.endsWith("\n")).toBe(true);
-      for (const fact of c.facts) expect(mail.text, fact).toContain(fact);
-      const venue = venues.find(([n]) => c.name.endsWith(n))?.[1];
-      if (venue?.name && c.facts.length > 0) {
-        // The text names the venue, and every link of the html is in the text, except the VML twin and the phone.
-        expect(mail.text).toContain(venue.name);
+  it("makes every button at least 44px tall", () => {
+    let buttons = 0;
+    everyCase(perKind, ({ mail, name }) => {
+      for (const a of mail.html.matchAll(/<a class="btn-a[^"]*"[^>]*>/g)) {
+        buttons += 1;
+        expect(a[0], name).toMatch(/min-height:(4[4-9]|[5-9]\d)px/);
       }
-      expectLinksPrinted(mail, c.locale);
-      expect(mail.text).not.toMatch(/<(table|td|div|a|span|br|style)\b/i);
     });
+    expect(buttons).toBeGreaterThan(0);
+  });
 
-    it("carries the facts in the html as well", () => {
-      for (const fact of c.facts) expect(mail.html.replace(/&amp;/g, "&"), fact).toContain(fact);
+  it("has a plain text part that says the same things", () => {
+    everyCase(all, ({ mail, name, facts, venue, locale }) => {
+      expect(mail.text.trim().length, name).toBeGreaterThan(40);
+      expect(mail.text.endsWith("\n"), name).toBe(true);
+      for (const fact of facts) expect(mail.text, `${name}: ${fact}`).toContain(fact);
+      // The text names the venue, and every link of the html is in the text, except the VML twin and the phone.
+      if (venue?.name && facts.length > 0) expect(mail.text, name).toContain(venue.name);
+      expectLinksPrinted(mail, locale, name);
+      expect(mail.text, name).not.toMatch(/<(table|td|div|a|span|br|style)\b/i);
     });
+  });
 
-    if (c.calendar) {
-      it("attaches a well-formed calendar file", () => {
-        expect(mail.attachments).toHaveLength(1);
-        const [file] = mail.attachments;
-        expect(file!.filename).toMatch(/^[a-z-]+\.ics$/);
-        const ics = parseIcs(Buffer.from(file!.content, "base64").toString("utf8"));
-        expect(ics.calendar.find((p) => p.name === "METHOD")?.value).toBe(c.calendar);
-        expect(ics.get("DTSTART")).toBe("20261201T193000Z");
-        expect(ics.get("DTEND")).toBe("20261201T213000Z");
-        expect(ics.get("UID")).toBe(icsUid("v1", "r1"));
-        expect(ics.get("STATUS")).toBe(c.calendar === "CANCEL" ? "CANCELLED" : "CONFIRMED");
-        expect(Number(ics.get("SEQUENCE"))).toBe(sequenceOf(c.name));
-        // No venue text is trusted blindly into the file: it is escaped, never a new property.
-        expect(ics.event.map((p) => p.name)).not.toContain("ATTENDEE");
-        expect(ics.event.map((p) => p.name)).not.toContain("ORGANIZER");
-      });
-    } else {
-      it("attaches nothing", () => {
-        expect(mail.attachments ?? []).toHaveLength(0);
-      });
-    }
+  it("carries the facts in the html as well", () => {
+    everyCase(all, ({ mail, name, facts }) => {
+      for (const fact of facts) expect(mail.html.replace(/&amp;/g, "&"), `${name}: ${fact}`).toContain(fact);
+    });
+  });
+
+  it("attaches a well-formed calendar file to the booking mails", () => {
+    const booked = all.filter((c) => c.calendar);
+    expect(booked.length).toBeGreaterThan(0);
+    everyCase(booked, ({ mail, name, calendar }) => {
+      expect(mail.attachments, name).toHaveLength(1);
+      const [maybeFile] = mail.attachments;
+      const file = must(maybeFile, "the calendar file");
+      expect(file.filename, name).toMatch(/^[a-z-]+\.ics$/);
+      const ics = parseIcs(Buffer.from(file.content, "base64").toString("utf8"));
+      expect(ics.calendar.find((p) => p.name === "METHOD")?.value, name).toBe(calendar);
+      expect(ics.get("DTSTART"), name).toBe("20261201T193000Z");
+      expect(ics.get("DTEND"), name).toBe("20261201T213000Z");
+      expect(ics.get("UID"), name).toBe(icsUid("v1", "r1"));
+      expect(ics.get("STATUS"), name).toBe(calendar === "CANCEL" ? "CANCELLED" : "CONFIRMED");
+      expect(Number(ics.get("SEQUENCE")), name).toBe(sequenceOf(name));
+      // No venue text is trusted blindly into the file: it is escaped, never a new property.
+      expect(ics.event.map((p) => p.name), name).not.toContain("ATTENDEE");
+      expect(ics.event.map((p) => p.name), name).not.toContain("ORGANIZER");
+    });
+  });
+
+  it("attaches nothing to the other mails", () => {
+    const plain = all.filter((c) => !c.calendar);
+    expect(plain.length).toBeGreaterThan(0);
+    everyCase(plain, ({ mail, name }) => {
+      expect(mail.attachments ?? [], name).toHaveLength(0);
+    });
   });
 });
 
@@ -434,7 +512,7 @@ describe("colors", () => {
 
 describe("catalog copy", () => {
   it.each(Object.keys(EMAIL_CATALOGS))("%s has no long dash, no double space and no stray whitespace", (locale) => {
-    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale])) {
       expect(text, id).not.toContain("—");
       expect(text, id).not.toMatch(/ {2}/);
       expect(text, id).toBe(text.trim());
@@ -442,7 +520,7 @@ describe("catalog copy", () => {
   });
 
   it.each(Object.keys(EMAIL_CATALOGS))("%s has no exclamation mark, no semicolon and no invisible space", (locale) => {
-    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale])) {
       expect(text, id).not.toMatch(/[!¡;]/);
       // A no-break space would reach the plain-text part, which mail clients show as typed.
       expect(text, id).not.toMatch(/[\u00a0\u2007\u200b-\u200d\u202f\ufeff]/u);
@@ -450,14 +528,14 @@ describe("catalog copy", () => {
   });
 
   it.each(Object.keys(EMAIL_CATALOGS))("%s ends with a full stop exactly where es does: sentences do, labels and subjects do not", (locale) => {
-    const es = EMAIL_CATALOGS.es!;
-    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale]!)) {
+    const es = must(EMAIL_CATALOGS.es);
+    for (const [id, text] of Object.entries(EMAIL_CATALOGS[locale])) {
       expect(text.endsWith("."), `${id}: ${text}`).toBe(es[id as keyof typeof es].endsWith("."));
     }
   });
 
   it("writes Spanish with its accents", () => {
-    const es = Object.values(EMAIL_CATALOGS.es!).join("\n");
+    const es = Object.values(must(EMAIL_CATALOGS.es)).join("\n");
     for (const wrong of [/\bDia\b/, /\bAnadir\b/, /\bCancelacion\b/, /pedido tu,/, /\bConfirmacion\b/, /\bTelefono\b/, /\bDonde\b/]) {
       expect(es).not.toMatch(wrong);
     }

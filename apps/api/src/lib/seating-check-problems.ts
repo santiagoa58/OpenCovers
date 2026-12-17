@@ -23,6 +23,8 @@ export interface CheckedDay {
   held: Map<string, string[]>;
   room: DayRoom;
   clock: (ms: number) => string;
+  /** The plan is a staff member's: its own times are not held to the opening hours (ADR-0033). */
+  staff: boolean;
 }
 
 /** The one to move gives way first: never a seated party, a pinned one only when both are, and else the later arrival. */
@@ -81,7 +83,7 @@ export class DayCheck {
     const parties = [entry.key];
     if (entry.stale) this.note(entry.start, { kind: "reservation_changed", parties, fixes: [] });
     if (entry.judged) {
-      const [reason] = this.refusals(entry, this.day.clock(entry.start), entry.start, true);
+      const [reason] = this.refusals(entry, this.day.clock(entry.start), entry.start, true, this.day.staff);
       if (reason) this.report(entry, { kind: "not_bookable", parties, reason }, "time");
     }
     if (entry.tables.length === 0) {
@@ -98,20 +100,31 @@ export class DayCheck {
     this.checkClashes(entry, this.day.entries.slice(i + 1));
   }
 
-  private refusals(entry: { size: number; zone: string }, time: string, start: number, newSize: boolean): Reason[] {
+  /** `asked`: a time chosen by staff, which is the restaurant's own and not held to the opening hours (ADR-0033). */
+  private refusals(entry: { size: number; zone: string }, time: string, start: number, newSize: boolean, asked = false): Reason[] {
     const { venue, serviceRows, date } = this.day;
     const request = { date, time, partySize: entry.size, zone: entry.zone, walkIn: false };
-    const { service, reasons } = timeReasons(venue, serviceRows, request, new Date(start), this.now);
+    const { service, reasons } = timeReasons(venue, serviceRows, request, new Date(start), this.now, asked);
     return newSize ? [...reasons, ...serviceReasons(service, request)] : reasons;
   }
 
   private slotsFor(entry: Entry): Slot[] {
     const { venue, serviceRows, date } = this.day;
-    this.open ??= [...new Set(serviceRows.flatMap((s) => generateSlots(s.openStart, s.openEnd, venue.slotIntervalMinutes)))]
+    // Staff may seat a party at any time of the day (ADR-0033), so a time it is offered is the nearest one with a table,
+    // not the nearest one guests may book online.
+    const { staff } = this.day;
+    const windows = staff ? [{ openStart: "00:00", openEnd: "23:59" }] : serviceRows;
+    this.open ??= [...new Set(windows.flatMap((s) => generateSlots(s.openStart, s.openEnd, venue.slotIntervalMinutes)))]
       .sort()
       .map((time) => ({ time, start: toTimestamp(date, time, venue.timezone).getTime() }))
-      .filter((slot) => this.refusals({ size: 1, zone: "" }, slot.time, slot.start, false).length === 0);
-    return this.open.filter((slot) => this.refusals(entry, slot.time, slot.start, true).length === 0);
+      .filter((slot) => this.refusals({ size: 1, zone: "" }, slot.time, slot.start, false, staff).length === 0);
+    return this.open.filter((slot) => this.refusals(entry, slot.time, slot.start, true, staff).length === 0);
+  }
+
+  private keyOf(ref: string): PartyRef {
+    const key = this.keys.get(ref);
+    if (key === undefined) throw new Error(`A fix names the party ${ref}, which is not in the plan`);
+    return key;
   }
 
   private fixesOf(entry: Entry): SeatingProblem["fixes"] {
@@ -119,7 +132,7 @@ export class DayCheck {
       this.found.get(entry) ??
       fixesFor(this.day.room, entry, this.slotsFor(entry)).map((fix) => ({
         kind: fix.kind,
-        edits: fix.edits.map(({ ref, ...edit }) => ({ ...this.keys.get(ref)!, ...edit })),
+        edits: fix.edits.map(({ ref, ...edit }) => ({ ...this.keyOf(ref), ...edit })),
       }));
     this.found.set(entry, fixes);
     return fixes;

@@ -10,7 +10,6 @@ export function AgendaToolbar({
   onFilterChange,
   counts,
   showNeedsTable,
-  anyWithoutTable,
   query,
   onQueryChange,
 }: {
@@ -18,7 +17,6 @@ export function AgendaToolbar({
   onFilterChange: (filter: FilterId) => void;
   counts: Record<FilterId, number>;
   showNeedsTable: boolean;
-  anyWithoutTable: boolean;
   query: string;
   onQueryChange: (query: string) => void;
 }) {
@@ -36,7 +34,7 @@ export function AgendaToolbar({
           value: id,
           label: t(labelKey),
           count: counts[id],
-          tone: filterTone(id, anyWithoutTable),
+          tone: filterTone(id),
         }))}
       />
       <div className="relative md:w-72">

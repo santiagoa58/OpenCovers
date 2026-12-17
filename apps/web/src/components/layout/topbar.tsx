@@ -18,18 +18,19 @@ import {
 import { signOut } from "@/lib/forget";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
+import { personInitials } from "@/lib/format";
 import { AssistantToggle } from "@/components/assistant/assistant-toggle";
 import { useUiStore } from "@/stores/ui-store";
 import { LanguageSelect } from "./language-select";
 import { ThemeToggle } from "./theme-toggle";
 
-export function Topbar({ email }: { email?: string }) {
+export function Topbar({ name, email }: { name?: string; email?: string }) {
   const t = useT();
   const { data } = useVenues();
   const venueId = useUiStore((s) => s.venueId);
   const setVenue = useUiStore((s) => s.setVenue);
   const venues = data?.venues ?? [];
-  const initials = (email ?? "U").slice(0, 2).toUpperCase();
+  const initials = personInitials(name, email);
 
   return (
     <header className="print:hidden sticky top-0 z-10 border-b bg-background/95 backdrop-blur max-[18rem]:static">

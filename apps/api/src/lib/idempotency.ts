@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { idempotencyKeys } from "../db/schema";
 
 type Db = NodePgDatabase<typeof schema>;

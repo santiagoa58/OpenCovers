@@ -1,4 +1,6 @@
 import type { Reason } from "./reservation-types";
+import type { ShareOption } from "./seating-day-suggest";
+import type { LeftOut } from "./seating-share";
 import type { DayParty, FixEdit, FixKind } from "./seating-fixes";
 
 export type PartyRef = { id: string } | { clientId: string };
@@ -29,12 +31,26 @@ export interface SeatingAnswer {
     tables: string[];
     /** In a suggestion: its tables differ from the plan as sent. */
     moved: boolean;
+    /** In a suggestion: it sits with other parties of the plan that arrive at the same time, to be joined into one party with them (ADR-0035). */
+    joined: boolean;
     /** Without a table, and within the venue's overbooking allowance at that time. */
     overbooking: { guests: number; ceiling: number } | null;
   })[];
   problems: SeatingProblem[];
   summary: { parties: number; guests: number; busiest: { time: string; guests: number; seats: number } | null };
-  suggestion: { complete: boolean } | null;
+  suggestion: {
+    /**
+     * Offered, never applied: when the parties the plan adds do not all get a table with their visits as they are, the
+     * longest one visit for all of them that seats more, how many it shortens, and how many are then still without one.
+     */
+    shorterVisits: { minutes: number; shortened: number; unseated: number } | null;
+    /** What sharing the suggestion did under the person's instructions: how many parties and guests, at which tables. */
+    sharing: { parties: number; guests: number; tables: string[] } | null;
+    /** Each party free to move that is still without a table, and why. */
+    leftOut: (PartyRef & { reason: LeftOut })[];
+    /** Offered, never applied: letting the smallest parties share tables, with what it would do. */
+    shareOption: ShareOption | null;
+  } | null;
 }
 
 export interface Entry extends DayParty {
@@ -46,4 +62,6 @@ export interface Entry extends DayParty {
   /** Its arrival or its size is the plan's, so the venue's booking rules apply to it. */
   judged: boolean;
   stale: boolean;
+  /** A party the plan adds that may be joined with others under the instructions (ADR-0035). */
+  joinable: boolean;
 }

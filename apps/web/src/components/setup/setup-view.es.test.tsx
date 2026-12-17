@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { useUiStore } from "@/stores/ui-store";
 import { SetupView } from "./setup-view";
 
@@ -91,7 +91,7 @@ describe("SetupView in Spanish", () => {
     );
     await user.click(await screen.findByRole("tab", { name: "Apariencia" }));
     expect(screen.getByText("Solo en este dispositivo")).toBeInTheDocument();
-    expect(within(screen.getByRole("group", { name: "Tema de color" })).getByRole("button", { name: "Tinta Gris carbón neutro" })).toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Tema de color" })).getByRole("radio", { name: "Tinta Gris carbón neutro" })).toBeInTheDocument();
     expect(within(screen.getByRole("radiogroup", { name: "Claro u oscuro" })).getByRole("radio", { name: "Automático" })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Idioma" })).toBeInTheDocument();
     expect(within(screen.getByRole("radiogroup", { name: "Formato de hora" })).getByRole("radio", { name: "24 horas 16:15" })).toBeInTheDocument();

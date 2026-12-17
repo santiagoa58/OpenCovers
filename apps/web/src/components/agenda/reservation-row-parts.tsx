@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
+import { NeedsTablePill } from "@/components/seating-plan/needs-table-pill";
 import { TableTags } from "@/components/table-tags";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
@@ -72,7 +73,7 @@ export function RowControls({
   handlers: RowHandlers;
 }) {
   const t = useT();
-  const quick = quickAction(reservation.status, readOnly);
+  const quick = quickAction(reservation, readOnly);
   return (
     <div className="relative z-[1] flex items-center justify-end gap-1 max-xs:col-start-2 max-xs:row-start-1 max-2xs:col-span-2 max-2xs:col-start-1 max-2xs:row-start-4 @4xl/agenda:order-last">
       {quick && (
@@ -108,7 +109,7 @@ function RowMenu({ reservation, guestLabel, handlers }: { reservation: Reservati
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {rowActions(reservation.status).map((action) => (
+        {rowActions(reservation).map((action) => (
           <DropdownMenuItem key={action.labelKey} onSelect={() => runAction(action)}>
             {t(action.labelKey)}
           </DropdownMenuItem>
@@ -146,11 +147,7 @@ export function RowDetails({
     <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents">
       <PartySize count={reservation.partySize} className="gap-1.5 text-sm text-muted-foreground" />
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <ReservationTables
-          tableIds={reservation.tables ?? []}
-          tableNames={tableNames}
-          canAssign={canAssignTables(reservation.status)}
-        />
+        <ReservationTables reservation={reservation} guestLabel={guestLabel} tableNames={tableNames} />
         {needsNewTable && <NeedsNewTable guestLabel={guestLabel} readOnly={readOnly} onAssign={onAssign} />}
       </span>
       <StatusBadge status={reservation.status} />
@@ -166,7 +163,7 @@ function NeedsNewTable({ guestLabel, readOnly, onAssign }: { guestLabel: string;
       type="button"
       aria-label={t("agenda.changeTablesNamed", { name: guestLabel })}
       onClick={onAssign}
-      className="relative z-[1] inline-flex min-h-11 items-center gap-1 rounded-lg border border-warning/50 bg-warning-soft px-2.5 text-left text-xs font-semibold text-warning outline-none hover:border-warning focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-8"
+      className="relative z-[1] inline-flex min-h-11 items-center gap-1 rounded-lg border border-warning/50 bg-warning-soft px-2.5 text-left text-xs font-semibold text-warning press outline-none hover:border-warning focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-8"
     >
       {t("agenda.needsNewTable")}
       <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -175,18 +172,18 @@ function NeedsNewTable({ guestLabel, readOnly, onAssign }: { guestLabel: string;
 }
 
 function ReservationTables({
-  tableIds,
+  reservation,
+  guestLabel,
   tableNames,
-  canAssign,
 }: {
-  tableIds: string[];
+  reservation: Reservation;
+  guestLabel: string;
   tableNames: Map<string, string>;
-  canAssign: boolean;
 }) {
-  const t = useT();
-  if (tableIds.length !== 0) return <TableTags names={tableIds.map((id) => tableNames.get(id) ?? id)} />;
-  if (!canAssign) return <span className="text-muted-foreground">—</span>;
-  return (
-    <Pill tone="danger" className="px-2 py-0.5">{t("agenda.unassigned")}</Pill>
-  );
+  const tableIds = reservation.tables ?? [];
+  if (tableIds.length !== 0) {
+    return <TableTags names={tableIds.map((id) => tableNames.get(id) ?? id)} />;
+  }
+  if (!canAssignTables(reservation.status)) return <span className="text-muted-foreground">—</span>;
+  return <NeedsTablePill date={reservation.date} name={guestLabel} />;
 }

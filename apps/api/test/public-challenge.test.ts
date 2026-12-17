@@ -91,7 +91,7 @@ describe("challenge verifier", () => {
     const issued = Array.from({ length: 5 }, () => issueChallenge(config, KEY, 0));
     for (const c of issued) expect(verifier.verify(KEY, c, solve(c), "k1")).toBe(true);
     expect(verifier.size()).toBeLessThanOrEqual(3);
-    expect(verifier.verify(KEY, issued[4]!, solve(issued[4]!), "k2")).toBe(false);
+    expect(verifier.verify(KEY, issued[4], solve(issued[4]), "k2")).toBe(false);
     now = 31 * 60_000;
     const late = issueChallenge(config, KEY, now - 5_000);
     expect(verifier.verify(KEY, late, solve(late), "k3")).toBe(true);

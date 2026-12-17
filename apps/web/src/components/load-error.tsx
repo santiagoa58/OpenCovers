@@ -15,6 +15,7 @@ export function LoadError({
   onRetry,
   retrying = false,
   compact = false,
+  className,
 }: {
   /** The whole heading, already translated: "Could not load the agenda". */
   title?: string;
@@ -25,6 +26,8 @@ export function LoadError({
   retrying?: boolean;
   /** For inside a card: no dashed frame and less padding. */
   compact?: boolean;
+  /** How it arrives when it takes a placeholder's place (`useArrival`). */
+  className?: string;
 }) {
   const t = useT();
   const unreachable = isServerUnreachable(error);
@@ -34,6 +37,7 @@ export function LoadError({
       className={cn(
         "flex flex-col items-center justify-center gap-2 text-center",
         compact ? "py-4" : "rounded-lg border border-dashed py-16",
+        className,
       )}
     >
       <div
@@ -48,8 +52,8 @@ export function LoadError({
       <p className="max-w-sm text-sm text-muted-foreground">
         {unreachable ? t("layout.loadError.unreachable") : t("layout.loadError.serverError")}
       </p>
-      <Button type="button" size="sm" variant="outline" disabled={retrying} onClick={onRetry}>
-        {retrying ? t("common.trying") : t("common.tryAgain")}
+      <Button type="button" size="sm" variant="outline" pending={retrying} pendingLabel={t("common.trying")} onClick={onRetry}>
+        {t("common.tryAgain")}
       </Button>
     </div>
   );

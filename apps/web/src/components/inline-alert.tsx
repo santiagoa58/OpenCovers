@@ -65,7 +65,8 @@ export function InlineAlert({
       data-slot="inline-alert"
       data-tone={tone}
       // The margin keeps it clear of a form's sticky footer when it is scrolled into view.
-      className={cn("flex scroll-mb-24 items-start gap-3 rounded-xl border px-3.5 py-3 text-sm text-foreground", box, className)}
+      // A message that answers what was just done arrives; one that is part of the page from the start is just there.
+      className={cn("flex scroll-mb-24 items-start gap-3 rounded-xl border px-3.5 py-3 text-sm text-foreground", !quiet && "animate-reveal", box, className)}
       {...rest}
     >
       <Icon aria-hidden="true" className={cn("size-5 shrink-0", ink)} />

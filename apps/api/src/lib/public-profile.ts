@@ -179,7 +179,7 @@ export type JsonLd = Record<string, unknown>;
 /** The schema.org Restaurant document, or null when the venue is unknown or has the profile off. */
 export async function getJsonLd(db: Db, venueId: string): Promise<JsonLd | null> {
   const v = (await db.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
-  if (!v || !v.publicProfileEnabled) return null;
+  if (!v?.publicProfileEnabled) return null;
   const p = profileOf(v);
   const rows = await db
     .select({ openStart: services.openStart, openEnd: services.openEnd, days: services.days })

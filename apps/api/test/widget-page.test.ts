@@ -9,7 +9,10 @@ import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { widgetOrigin, widgetServingFromEnv, servesWidgetOn } from "../src/lib/widget-page";
+import { json } from "./json";
+import { must } from "./must";
 
 const POLICY =
   "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' https: data:; " +
@@ -54,7 +57,7 @@ async function makeVenue(settings: Record<string, unknown> = {}, name?: string):
   await db.insert(tables).values({ id: `${id}-t0`, venueId: id, name: "T0", seats: 4 });
   await addKey(db, admin, `admin-${id}`, [id], "admin");
   const res = await putSettings({ id, admin, key: "" }, { enabled: true, ...settings });
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: must((await json<OnlineBooking>(res)).bookingKey, "booking key") };
 }
 
 function putSettings(v: Venue, settings: Record<string, unknown>) {
@@ -65,7 +68,7 @@ function putSettings(v: Venue, settings: Record<string, unknown>) {
   });
 }
 
-const page = (bookingKey: string, init: RequestInit = {}) => app.request(`/w/${bookingKey}`, init);
+const page = async (bookingKey: string, init: RequestInit = {}) => app.request(`/w/${bookingKey}`, init);
 const headersOf = (res: Response) => Object.fromEntries(res.headers.entries());
 
 describe("GET /w/{bookingKey} (C41)", () => {
@@ -133,7 +136,7 @@ describe("GET /w/{bookingKey} (C41)", () => {
       for (const other of others) expect(other).toEqual(one);
       expect(one.body).toContain(`<html lang="${query.slice(6)}">`);
     }
-    const withHeader = (key: string) => app.request(`/w/${key}`, { headers: { "accept-language": "de-DE,de;q=0.9" } }).then(read);
+    const withHeader = async (key: string) => read(await app.request(`/w/${key}`, { headers: { "accept-language": "de-DE,de;q=0.9" } }));
     const [de, ...deOthers] = await Promise.all(keys.map(withHeader));
     for (const other of deOthers) expect(other).toEqual(de);
     expect(de.body).toContain('<html lang="de">');
@@ -144,15 +147,19 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect(en.body).not.toBe(first.body);
 
     expect((await page(rotated.key.replace(/.$/, "x"))).status).toBe(404);
-    const fresh = (await (await app.request(`/v1/venues/${rotated.id}/online-booking`, { headers: { apikey: rotated.admin } })).json())
-      .bookingKey;
+    const settings = await app.request(`/v1/venues/${rotated.id}/online-booking`, { headers: { apikey: rotated.admin } });
+    const fresh = must((await json<OnlineBooking>(settings)).bookingKey, "booking key");
     expect((await page(fresh)).status).toBe(200);
   });
 
-  it("sets <html lang> from a supported lang query, and from the venue's locale otherwise", async () => {
+  it("sets <html lang> from ?lang, then the browser's Accept-Language, then the venue's locale", async () => {
     const es = await makeVenue();
     const en = await makeVenue({ locale: "en" });
-    const lang = async (key: string, query = "") => /<html lang="([^"]*)">/.exec(await (await page(`${key}${query}`)).text())?.[1];
+    const lang = async (key: string, query = "", acceptLanguage?: string) => {
+      const res = await app.request(`/w/${key}${query}`, acceptLanguage ? { headers: { "accept-language": acceptLanguage } } : {});
+      return /<html lang="([^"]*)">/.exec(await res.text())?.[1];
+    };
+    // No header: the venue's setting, as before.
     expect(await lang(es.key)).toBe("es");
     expect(await lang(es.key, "?lang=en")).toBe("en");
     expect(await lang(es.key, "?lang=fr")).toBe("fr");
@@ -161,6 +168,33 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect(await lang(es.key, '?lang="><script>')).toBe("es");
     expect(await lang(en.key)).toBe("en");
     expect(await lang(en.key, "?lang=es")).toBe("es");
+    // The guest's browser beats the venue's setting.
+    expect(await lang(es.key, "", "en-GB,en;q=0.9")).toBe("en");
+    expect(await lang(en.key, "", "es-ES,es;q=0.9")).toBe("es");
+    // A first choice the widget does not ship is skipped; q order decides, not header order.
+    expect(await lang(es.key, "", "ja-JP,ja;q=0.9,en;q=0.8")).toBe("en");
+    expect(await lang(es.key, "", "fr;q=0.4,de;q=0.8")).toBe("de");
+    expect(await lang(en.key, "", "ja,zh;q=0.8")).toBe("en");
+    expect(await lang(es.key, "", "en;q=0")).toBe("es");
+    expect(await lang(es.key, "", "*")).toBe("es");
+    // ?lang overrides the browser, a bad ?lang falls through to it.
+    expect(await lang(es.key, "?lang=fr", "en")).toBe("fr");
+    expect(await lang(es.key, "?lang=xx", "en")).toBe("en");
+    // The answer depends on the header, so no cache may share it.
+    const res = await page(es.key);
+    expect(res.headers.get("vary")).toBe("Accept-Language");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("serves /r and /r/waitlist in the browser's language when the link has no ?lang", async () => {
+    const lang = async (url: string, acceptLanguage?: string) => {
+      const res = await app.request(url, acceptLanguage ? { headers: { "accept-language": acceptLanguage } } : {});
+      return /<html lang="([^"]*)">/.exec(await res.text())?.[1];
+    };
+    expect(await lang("/r")).toBe("es");
+    expect(await lang("/r", "en-US,en;q=0.9")).toBe("en");
+    expect(await lang("/r?lang=fr", "en")).toBe("fr");
+    expect(await lang("/r/waitlist", "ja,en;q=0.5")).toBe("en");
   });
 
   it("escapes the venue name it puts in the title", async () => {
@@ -175,7 +209,7 @@ describe("GET /w/{bookingKey} (C41)", () => {
       body: { name: "Staff", email: `wpage-${Date.now()}@example.com`, password: "password123" },
       asResponse: true,
     });
-    const cookie = signUp.headers.get("set-cookie")!.split(";")[0];
+    const cookie = must(signUp.headers.get("set-cookie")).split(";")[0];
     const plain = await page(v.key);
     for (const headers of [{ cookie }, { apikey: v.admin }]) {
       const res = await page(v.key, { headers });
@@ -225,7 +259,7 @@ describe("GET /w/embed.js (stage 10)", () => {
     const res = await app.request("/w/embed.js");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("/* embed */");
-    const etag = res.headers.get("etag")!;
+    const etag = must(res.headers.get("etag"));
     expect(etag).toMatch(/^"[A-Za-z0-9_-]{22}"$/);
     expect(Object.fromEntries(res.headers)).toEqual({
       "content-type": "text/javascript; charset=utf-8",
@@ -245,7 +279,7 @@ describe("GET /w/embed.js (stage 10)", () => {
 
   it("answers a new hash after the build changes, and 404 without a build", async () => {
     const before = (await app.request("/w/embed.js")).headers.get("etag");
-    const dist = process.env.WIDGET_DIST!;
+    const dist = must(process.env.WIDGET_DIST);
     writeFileSync(path.join(dist, "embed.js"), "/* embed, rebuilt */");
     utimesSync(path.join(dist, "embed.js"), new Date(), new Date(Date.now() + 5000));
     const after = await app.request("/w/embed.js");

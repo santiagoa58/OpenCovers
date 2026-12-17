@@ -50,3 +50,22 @@ export function browserTimeZone(): string {
     return "UTC";
   }
 }
+
+/** The name the browser itself uses for a zone, which may be an older one ("Asia/Calcutta" for "Asia/Kolkata"). */
+function canonical(zone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return zone;
+  }
+}
+
+/**
+ * The zones to choose from and the one chosen at first: the zone of this device. A device that names a zone of the
+ * list by another name gets the list's name, so the zone is listed once; a zone the list lacks is added at its end.
+ */
+export function timeZoneChoices(detected: string = browserTimeZone()): { options: string[]; detected: string } {
+  const own = canonical(detected);
+  const listed = TIMEZONES.find((zone) => zone === detected || canonical(zone) === own);
+  return listed ? { options: [...TIMEZONES], detected: listed } : { options: [...TIMEZONES, detected], detected };
+}

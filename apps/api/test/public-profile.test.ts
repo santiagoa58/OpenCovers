@@ -5,6 +5,23 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { PublicProfile } from "../src/lib/public-profile";
+import { json } from "./json";
+
+/** The JSON-LD document of a venue, as far as these tests read it. */
+interface JsonLdBody {
+  "@context": string;
+  "@type": string;
+  name: string;
+  address: Record<string, string>;
+  telephone: string;
+  url: string;
+  servesCuisine: string;
+  priceRange: string;
+  geo: Record<string, string | number>;
+  openingHoursSpecification: { dayOfWeek: string[]; opens: string; closes: string }[];
+  potentialAction?: { "@type": string; target: { urlTemplate: string } };
+}
 
 const FULL = {
   street: "Calle Mayor 1",
@@ -72,15 +89,15 @@ describe("public profile and JSON-LD", () => {
     expect(res.status).toBe(200);
     const got = await app.request("/v1/venues/pa/public-profile", { headers: { apikey: "pa-write" } });
     expect(got.status).toBe(200);
-    const body = await got.json();
+    const body = await json<PublicProfile>(got);
     expect(body).toMatchObject({ ...FULL, websiteUrl: "https://example.com/", publicProfileEnabled: false });
   });
 
   it("partial update keeps the other fields and null clears", async () => {
     await put("pa", "pa-admin", { cuisine: null, priceRange: "$$$" });
-    const body = await (
-      await app.request("/v1/venues/pa/public-profile", { headers: { apikey: "pa-admin" } })
-    ).json();
+    const body = await json<PublicProfile>(
+      await app.request("/v1/venues/pa/public-profile", { headers: { apikey: "pa-admin" } }),
+    );
     expect(body.cuisine).toBeNull();
     expect(body.priceRange).toBe("$$$");
     expect(body.street).toBe(FULL.street);
@@ -111,18 +128,18 @@ describe("public profile and JSON-LD", () => {
     for (const body of bad) {
       const res = await put("pa", "pa-admin", body);
       expect(res.status, JSON.stringify(body)).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     const lonly = await put("pa", "pa-admin", { latitude: null, longitude: 5 });
     expect(lonly.status).toBe(409);
-    expect((await lonly.json()).code).toBe("public_profile_incomplete");
+    expect((await json(lonly)).code).toBe("public_profile_incomplete");
     await put("pa", "pa-admin", { latitude: FULL.latitude, longitude: FULL.longitude });
   });
 
   it("refuses to enable an incomplete profile", async () => {
     const res = await put("pb", "pb-admin", { publicProfileEnabled: true });
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("public_profile_incomplete");
+    expect((await json(res)).code).toBe("public_profile_incomplete");
     expect((await publicGet("pb")).status).toBe(404);
   });
 
@@ -142,7 +159,7 @@ describe("public profile and JSON-LD", () => {
     expect(res.headers.get("content-type")).toContain("application/ld+json");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("cache-control")).toBe("public, max-age=300");
-    const doc = JSON.parse(await res.text());
+    const doc = await json<JsonLdBody>(res);
     expect(doc["@context"]).toBe("https://schema.org");
     expect(doc["@type"]).toBe("Restaurant");
     expect(doc.name).toBe("Casa Alba");
@@ -167,13 +184,13 @@ describe("public profile and JSON-LD", () => {
     });
     expect(doc.openingHoursSpecification[0].dayOfWeek).toHaveLength(7);
     expect(doc.openingHoursSpecification[1]).toMatchObject({ opens: "20:00", closes: "23:30" });
-    expect(doc.potentialAction["@type"]).toBe("ReserveAction");
-    expect(doc.potentialAction.target.urlTemplate).toBe("https://example.com/reservas");
+    expect(doc.potentialAction?.["@type"]).toBe("ReserveAction");
+    expect(doc.potentialAction?.target.urlTemplate).toBe("https://example.com/reservas");
   });
 
   it("omits ReserveAction without a booking URL", async () => {
     await put("pa", "pa-admin", { bookingUrl: null });
-    const doc = await (await publicGet("pa")).json();
+    const doc = await json<JsonLdBody>(await publicGet("pa"));
     expect(doc.potentialAction).toBeUndefined();
     await put("pa", "pa-admin", { bookingUrl: FULL.bookingUrl });
   });

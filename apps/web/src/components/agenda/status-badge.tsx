@@ -1,5 +1,6 @@
 import type { PillTone } from "@/components/pill";
 import { Pill } from "@/components/pill";
+import { Ticker } from "@/components/ui/ticker";
 import { useT, type MessageKey } from "@/i18n";
 
 const STATUS: Record<string, { labelKey: MessageKey; tone: PillTone }> = {
@@ -15,8 +16,9 @@ export function StatusBadge({ status, className }: { status: string; className?:
   const translate = useT();
   const s = STATUS[status] ?? STATUS.attended;
   return (
+    // A new state changes the colour and lifts the new word into place, so a row that was just seated says so.
     <Pill tone={s.tone} dot className={className}>
-      {STATUS[status] ? translate(s.labelKey) : status}
+      <Ticker value={status}>{STATUS[status] ? translate(s.labelKey) : status}</Ticker>
     </Pill>
   );
 }

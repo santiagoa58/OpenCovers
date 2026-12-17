@@ -77,4 +77,3 @@ export function App({ api, t, locale }: { api: PublicApi; t: Translate; locale: 
   );
 }
 
-export { TimeList } from "./TimeList";

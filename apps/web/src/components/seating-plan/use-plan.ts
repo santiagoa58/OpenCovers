@@ -110,7 +110,7 @@ export function usePlan(venueId: string, date: string) {
     changed: changedRows(rows),
     problems,
     elsewhere,
-    marks: planMarks(problems, elsewhere),
+    marks: planMarks(problems, elsewhere, rows),
     /** Parties that need a table, and what cannot be as it is. The plan can be applied when both are 0. */
     waiting,
     conflicts,

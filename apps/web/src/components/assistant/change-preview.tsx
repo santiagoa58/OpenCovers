@@ -9,6 +9,7 @@ import { KIND_ICON } from "./change-card-words";
 import { changeTitle, isFinal, isLayout, isRemoval, isSetup, type ChangeKind, type ToolCall } from "./changes";
 import { LayoutDetails } from "./layout-details";
 import { ManyDetails } from "./many-details";
+import { PlacesDetails } from "./places-details";
 import { useAssistantSession } from "./session";
 import { SetupDetails } from "./setup-details";
 import { usePreviewState } from "./use-preview-state";
@@ -18,6 +19,7 @@ type PreviewState = ReturnType<typeof usePreviewState>;
 /** What the card says when what it is about could not be read. */
 function loadFailedKey(call: ToolCall, onWaitlist: boolean): MessageKey {
   if (isLayout(call)) return "assistant.layout.loadFailed";
+  if (call.name === "changeReservations") return "assistant.card.loadPlacesFailed";
   if (isSetup(call)) return "assistant.card.loadSetupFailed";
   if (onWaitlist) return "assistant.card.loadWaitlistFailed";
   return "assistant.card.loadFailed";
@@ -28,6 +30,7 @@ function Body({ call, state }: { call: ToolCall; state: PreviewState }) {
   if (isSetup(call)) return <SetupDetails call={call} change={state.setup} />;
   if (isLayout(call)) return state.layout.data?.ok ? <LayoutDetails outcome={state.layout.data} tables={state.tables} /> : null;
   if (call.name === "changeManyReservations") return <ManyDetails call={call} many={state.many} />;
+  if (call.name === "changeReservations") return state.places.data?.ok ? <PlacesDetails proposal={state.places.data} /> : null;
   if (state.blocked) return null;
   return <Details call={call} kind={state.kind} reservation={state.reservation.data} entry={state.entry} tables={state.tables} />;
 }
@@ -37,7 +40,7 @@ function Loading({ call }: { call: ToolCall }) {
   return (
     <p className="flex items-center gap-2 text-muted-foreground">
       <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />
-      {isSetup(call) || isLayout(call) ? t("common.loading") : t("assistant.card.loading")}
+      {isSetup(call) || isLayout(call) || call.name === "changeReservations" ? t("common.loading") : t("assistant.card.loading")}
     </p>
   );
 }
@@ -82,7 +85,7 @@ function Title({ call, kind, destructive, headingId }: { call: ToolCall; kind: C
       <p
         className={cn(
           "flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold tracking-wide uppercase",
-          destructive ? "bg-destructive-solid text-white" : "bg-primary text-primary-foreground",
+          destructive ? "bg-destructive-solid text-destructive-solid-foreground" : "bg-primary text-primary-foreground",
         )}
       >
         <HourglassIcon aria-hidden="true" className="size-3.5" />
@@ -133,7 +136,7 @@ export function Preview({ call }: { call: ToolCall }) {
       data-pending-change
       aria-labelledby={headingId}
       className={cn(
-        "overflow-hidden rounded-xl border-2 bg-card shadow-sm duration-300 animate-in fade-in-0 slide-in-from-bottom-1",
+        "animate-enter overflow-hidden rounded-xl border-2 bg-card shadow-sm",
         destructive ? "border-destructive/50" : "border-tint/45",
       )}
     >

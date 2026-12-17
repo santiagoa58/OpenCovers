@@ -12,6 +12,7 @@ const { migrateDb } = await import("../src/db/migrate");
 const { services, tables, venues } = await import("../src/db/schema");
 const { addKey } = await import("../src/lib/api-keys");
 const { addDays, isoWeekday, localDateTime, toTimestamp } = await import("../src/lib/time");
+const { json } = await import("./json");
 
 afterAll(() => {
   for (const name of ["RATE_LIMIT", "TRUST_PROXY", "RATE_LIMIT_PUBLIC_READ", "RATE_LIMIT_PUBLIC_DAYS"]) {
@@ -58,13 +59,13 @@ async function makeVenue(
     body: JSON.stringify({ enabled: true, ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, admin, key: (await res.json()).bookingKey };
+  return { id, admin, key: (await json<{ bookingKey: string }>(res)).bookingKey };
 }
 
 let ips = 0;
 const nextIp = () => `198.51.${Math.floor(++ips / 250)}.${(ips % 250) + 1}`;
 
-const get = (path: string, ip: string = nextIp()) => app.request(path, { headers: { "x-forwarded-for": ip } });
+const get = async (path: string, ip: string = nextIp()) => app.request(path, { headers: { "x-forwarded-for": ip } });
 
 interface Day {
   date: string;
@@ -79,13 +80,13 @@ interface Days {
 
 async function days(v: Venue, query: string, ip?: string) {
   const res = await get(`/v1/public/${v.key}/days?${query}`, ip);
-  return { res, body: (await res.json()) as Days };
+  return { res, body: await json<Days>(res) };
 }
 
 async function times(v: Venue, date: string, partySize: number) {
   const res = await get(`/v1/public/${v.key}/availability?date=${date}&partySize=${partySize}`);
   expect(res.status).toBe(200);
-  return (await res.json()) as { times: string[]; reason: string | null };
+  return json<{ times: string[]; reason: string | null }>(res);
 }
 
 // Holds every table at every start of a date, through the staff route, so no public time is left on it.
@@ -150,7 +151,7 @@ describe("C63 public day status", () => {
     await fill(v, addDays(start, 2));
     const { body } = await days(v, `from=${start}&days=4&partySize=2`);
     expect(body.days.map((d) => d.status)).toEqual(["closed", "closed", "full", "available"]);
-    expect(body.days[3]!.firstTime).toBe("20:00");
+    expect(body.days[3].firstTime).toBe("20:00");
     expect(body.days.slice(0, 3).every((d) => d.firstTime === null)).toBe(true);
     const past = await days(v, `from=${addDays(today(), -1)}&days=1&partySize=2`);
     expect(past.body.days).toEqual([{ date: addDays(today(), -1), status: "outside_window", firstTime: null }]);
@@ -201,7 +202,7 @@ describe("C63 public day status", () => {
     }
     expect((await times(v, today(), 2)).times).toEqual([]);
     const { body } = await days(v, "days=1&partySize=2");
-    expect(body.days[0]!.status).toBe("full");
+    expect(body.days[0].status).toBe("full");
   });
 
   it("defaults to 12 dates from today, and days 1 and 14 give 1 and 14", async () => {
@@ -243,7 +244,7 @@ describe("C63 public day status", () => {
     for (const query of bad) {
       const res = await get(`/v1/public/${v.key}/days?${query}`);
       expect(res.status, query).toBe(400);
-      expect((await res.json()).code, query).toBe("invalid_request");
+      expect((await json(res)).code, query).toBe("invalid_request");
       expect(res.headers.get("cache-control")).toBe("no-store");
     }
     expect((await days(v, "partySize=2")).res.status).toBe(200);
@@ -307,9 +308,9 @@ describe("C63 public day status", () => {
       const d = await get(`/v1/public/${key}/days?partySize=2`);
       const a = await get(`/v1/public/${key}/availability?date=${addDays(today(), 1)}&partySize=2`);
       expect(d.status).toBe(404);
-      expect((await d.json()).code).toBe("venue_not_found");
+      expect((await json(d)).code).toBe("venue_not_found");
       expect(d.headers.get("cache-control")).toBe("no-store");
-      expect(await get(`/v1/public/${key}/days?partySize=2`).then((r) => r.text())).toBe(await a.text());
+      expect(await (await get(`/v1/public/${key}/days?partySize=2`)).text()).toBe(await a.text());
       expect(Object.fromEntries(d.headers)).toMatchObject({ "cache-control": a.headers.get("cache-control") });
     }
     // A bad query on an unknown key is still the 404, so the key decides first.
@@ -362,7 +363,7 @@ describe("C52 the public_days rule", () => {
     expect((await get(`/v1/public/${v.key}/days?partySize=2`, ip)).status).toBe(200);
     const refused = await get(`/v1/public/${v.key}/days?partySize=2`, ip);
     expect(refused.status).toBe(429);
-    expect((await refused.json()).code).toBe("rate_limited");
+    expect((await json(refused)).code).toBe("rate_limited");
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(refused.headers.get("cache-control")).toBe("no-store");
     // Another address, and the same address on another public read, are not stopped by it.

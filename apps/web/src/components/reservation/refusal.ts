@@ -3,13 +3,17 @@ import { ApiError } from "@/lib/api";
 import { apiErrorText, tableUnavailableText } from "@/lib/error-message";
 
 /** What the person can do about a booking that was not made; each one is a button of the form's alert. */
-export type RefusalFix = "table" | "auto" | "pickTables" | "time" | "date" | "party" | "anyTable" | "waitlist";
+export type RefusalFix = "table" | "auto" | "pickTables" | "time" | "date" | "party" | "anyTable" | "waitlist" | "join";
 
 /** Why a booking or a walk-in was not made, in the words of the form: a short title, the reason and the ways out. */
 export interface Refusal {
   title: string;
   reason: string;
   fixes: RefusalFix[];
+  /** Free tables the engine says could be joined for this party: tapping `join` books exactly these. */
+  /** Left out it is an error; a refusal with a way forward that costs nothing is a warning. */
+  tone?: "warning";
+  join?: { tableIds: string[]; label: string };
 }
 
 /** The engine's refusals that are about when or for how many, each with its title and the field that fixes it. */

@@ -39,8 +39,8 @@ export function ServerBanner() {
         <CloudOffIcon className="size-4 shrink-0" aria-hidden="true" />
         {t("layout.serverBanner.message")}
       </span>
-      <Button type="button" size="sm" variant="outline" disabled={trying} onClick={() => void retry()}>
-        {trying ? t("common.trying") : t("common.tryAgain")}
+      <Button type="button" size="sm" variant="outline" pending={trying} pendingLabel={t("common.trying")} onClick={() => void retry()}>
+        {t("common.tryAgain")}
       </Button>
     </div>
   );

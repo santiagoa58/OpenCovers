@@ -429,7 +429,7 @@ describe("FloorView", () => {
       expect(await rail.findByRole("button", { name: "Open the 20:00 reservation, Rita Mora" })).toBeInTheDocument();
       const late = rail.getByRole("button", { name: "Open the 20:00 reservation, Rita Mora" }).closest("li") as HTMLElement;
       expect(within(late).getByText("Late")).toBeInTheDocument();
-      expect(within(late).getByText("No table")).toBeInTheDocument();
+      expect(within(late).getByText("Needs a table")).toBeInTheDocument();
       const due = rail.getByRole("button", { name: "Open the 20:15 reservation, Leo Paz" }).closest("li") as HTMLElement;
       expect(within(due).queryByText("Late")).not.toBeInTheDocument();
       expect(within(due).getByText("Table 2")).toBeInTheDocument();
@@ -455,6 +455,24 @@ describe("FloorView", () => {
       expect(rail.queryByText("Ivo Sanz")).not.toBeInTheDocument();
       expect(rail.getByText("1 more party arrives later")).toBeInTheDocument();
       expect(within(screen.getByTestId("floor-pane-switch")).getByRole("radio", { name: "Guests 3 parties" })).toHaveTextContent("3");
+    });
+
+    it("marks nobody late on a day that is not today, however the clock reads", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 21, 20, 12) });
+      window.history.replaceState(null, "", "/?view=floor&date=2026-11-22");
+      const missed = { ...arriving, id: "r9", date: "2026-11-22", time: "17:30", guest: { name: "Nora Vidal" } };
+      const due = { ...arriving, id: "r7", date: "2026-11-22", time: "20:00", guest: { name: "Pia Roca" } };
+      mockApi({
+        [FLOOR]: { body: { tables: room } },
+        [ITEMS]: { body: { items: [] } },
+        "GET /v1/venues/v1/agenda": { body: { reservations: [missed, due] } },
+        "GET /v1/venues/v1/tables": { body: { tables: room } },
+      });
+      renderWithApp(<FloorView venueId="v1" />);
+      const rail = within(await screen.findByTestId("floor-service"));
+      expect(await rail.findByRole("button", { name: "Open the 17:30 reservation, Nora Vidal" })).toBeInTheDocument();
+      expect(rail.getByRole("button", { name: "Open the 20:00 reservation, Pia Roca" })).toBeInTheDocument();
+      expect(rail.queryByText("Late")).not.toBeInTheDocument();
     });
 
     it("seats a booked party and ends a visit with one tap each", async () => {
@@ -685,6 +703,25 @@ describe("FloorView", () => {
     expect(warning).toHaveTextContent("First Guest");
     expect(warning).toHaveTextContent("Next Guest");
     expect(warning).toHaveTextContent("30 min overlap");
+  });
+
+  it("tells a party saved without a table as work to do, in amber, not as a clash", async () => {
+    mockApi({
+      [FLOOR]: { body: { tables: [table()] } },
+      [ITEMS]: { body: { items: [] } },
+      "GET /v1/venues/v1/tables": { body: { tables: [
+        { id: "t1", name: "Table 1", seats: 2, zone: "", shape: "round" },
+      ] } },
+      "GET /v1/venues/v1/config": { body: { turnTimes: [{ upTo: 1000, minutes: 90 }] } },
+      "GET /v1/venues/v1/agenda": { body: { reservations: [
+        { id: "a", date: "2026-11-21", time: "17:00", durationMinutes: 90, status: "booked", partySize: 2, tables: ["t1"], guest: { name: "First Guest" } },
+        { id: "b", date: "2026-11-21", time: "17:00", durationMinutes: 90, status: "booked", partySize: 2, tables: [], guest: { name: "Waiting Guest" } },
+      ] } },
+    });
+    renderWithApp(<FloorView venueId="v1" />);
+    const warning = await screen.findByTestId("floor-planning-conflicts");
+    expect(warning).toHaveTextContent("More parties than tables at the busiest time");
+    expect(warning).toHaveAttribute("data-tone", "warning");
   });
 
   it("distinguishes saved short allocations and immediate turns from real table conflicts", async () => {

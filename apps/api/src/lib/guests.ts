@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSnapshot } from "../db/schema";
-import * as schema from "../db/schema";
+import type * as schema from "../db/schema";
 import { normalizeContact, venueCountry, type ContactKey } from "./contact";
 
 export type Db = NodePgDatabase<typeof schema>;

@@ -4,7 +4,7 @@ import { join, relative, resolve } from "node:path";
 import { toast as library } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/stores/ui-store";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { ERROR_NOTICE_MS, NOTICE_MS, toast } from "@/lib/toast";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog";
 import { Toaster } from "./sonner";

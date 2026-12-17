@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FloorCanvas, type FloorCanvasHandle } from "@/components/floor/floor-canvas";
+import { FloorCanvas } from "@/components/floor/floor-canvas";
+import type { FloorCanvasHandle } from "@/components/floor/canvas-model";
 import { FloorAddMenu } from "./floor-add-menu";
 import { FloorArrangeBar } from "./floor-arrange-bar";
 import { useFloorDraftStore } from "./floor-draft";

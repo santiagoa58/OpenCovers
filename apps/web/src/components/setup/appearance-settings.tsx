@@ -2,14 +2,62 @@ import { CheckIcon, SmartphoneIcon } from "lucide-react";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { THEME_MODES, ThemeName, ThemeSwatch } from "@/components/layout/theme-options";
+import { THEME_MODES } from "@/components/layout/theme-modes";
+import { ThemeName, ThemeSwatch } from "@/components/layout/theme-swatch";
 import { LOCALES, LOCALE_NAMES, useLocale, useT } from "@/i18n";
-import { APP_THEMES } from "@/lib/app-themes";
-import { useTheme } from "@/lib/theme";
+import { APP_THEMES, type AppTheme } from "@/lib/app-themes";
+import { useTheme } from "@/lib/theme-context";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ANCHOR } from "./form-anchor";
 import { Group } from "./form-parts";
 import { TimeFormatSettings } from "./time-format-settings";
+
+/** The colour themes side by side, as tiles with a sample of each; one is chosen. */
+function ThemeTiles({ colors, onChange }: { colors: string; onChange: (id: AppTheme) => void }) {
+  const t = useT();
+  return (
+    <RadioGroup
+      aria-label={t("setup.appearance.theme")}
+      value={colors}
+      onValueChange={(id) => {
+        const chosen = APP_THEMES.find((theme) => theme === id);
+        if (chosen) onChange(chosen);
+      }}
+      className="grid-cols-2 max-2xs:grid-cols-1 sm:grid-cols-3 xl:grid-cols-5"
+    >
+      {APP_THEMES.map((id) => {
+        const chosen = colors === id;
+        return (
+          <RadioGroupCard
+            key={id}
+            value={id}
+            data-testid={`appearance-theme-${id}`}
+            className={cn(
+              "relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-sm press-soft hover:border-foreground/30",
+              chosen && "border-tint ring-1 ring-tint",
+            )}
+          >
+            <ThemeSwatch theme={id} large />
+            <span className="flex items-start justify-between gap-2 px-0.5 pb-0.5">
+              <ThemeName theme={id} />
+              {/* The tick is the second sign of the chosen theme, beside the outline. */}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full transition-opacity",
+                  chosen ? "bg-primary text-primary-foreground opacity-100" : "opacity-0",
+                )}
+              >
+                <CheckIcon className="size-3.5" />
+              </span>
+            </span>
+          </RadioGroupCard>
+        );
+      })}
+    </RadioGroup>
+  );
+}
 
 /**
  * How the app looks on this device: the colour theme, light or dark, the language and the time format. Every choice
@@ -35,39 +83,7 @@ export function AppearanceSettings({ onOpenBookingPageColor }: { /** Given to an
       </CardHeader>
       <CardContent className="space-y-8">
         <Group id="settings-theme" title={t("setup.appearance.theme")} description={t("setup.appearance.themeHelp")}>
-          <fieldset aria-label={t("setup.appearance.theme")} className="grid grid-cols-2 gap-3 max-2xs:grid-cols-1 sm:grid-cols-3 xl:grid-cols-5">
-            {APP_THEMES.map((id) => {
-              const chosen = colors === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`appearance-theme-${id}`}
-                  aria-pressed={chosen}
-                  onClick={() => setColors(id)}
-                  className={cn(
-                    "relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-sm transition-[border-color,box-shadow,transform] outline-none hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]",
-                    chosen && "border-tint ring-1 ring-tint",
-                  )}
-                >
-                  <ThemeSwatch theme={id} large />
-                  <span className="flex items-start justify-between gap-2 px-0.5 pb-0.5">
-                    <ThemeName theme={id} />
-                    {/* The tick is the second sign of the chosen theme, beside the outline. */}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full transition-opacity",
-                        chosen ? "bg-primary text-primary-foreground opacity-100" : "opacity-0",
-                      )}
-                    >
-                      <CheckIcon className="size-3.5" />
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </fieldset>
+          <ThemeTiles colors={colors} onChange={setColors} />
         </Group>
 
         <Group id="settings-mode" title={t("layout.theme.mode")} description={t("setup.appearance.modeHelp")}>

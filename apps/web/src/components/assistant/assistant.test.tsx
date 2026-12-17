@@ -686,6 +686,25 @@ describe("a file for the assistant", () => {
     expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
   });
 
+  it("shows in the message sent: a photo as a small picture, any other file as its name", async () => {
+    mockServer({ answers: [[]] });
+    const { container } = renderWithApp(<AssistantDock />);
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "First model" });
+    await user.upload(picker(container), [
+      new File([new Uint8Array([1, 2, 3])], "list.webp", { type: "image/webp" }),
+      new File([new Uint8Array([1, 2, 3])], "menu.pdf", { type: "application/pdf" }),
+    ]);
+    await screen.findByRole("button", { name: "Remove menu.pdf" });
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "Enter these{Enter}");
+
+    const photo = await screen.findByRole("img", { name: "Attachment: list.webp" });
+    expect(photo).toHaveAttribute("src", "data:image/webp;base64,AQID");
+    expect(screen.getByText("Attachment: menu.pdf")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Attachment: menu.pdf" })).not.toBeInTheDocument();
+    expect(screen.getByText("Enter these")).toBeInTheDocument();
+  });
+
   it("is turned down with what to send instead when nothing can read it", async () => {
     mockServer();
     const { container } = renderWithApp(<AssistantDock />);
@@ -979,6 +998,39 @@ describe("a held change and the rest of its step", () => {
   });
 });
 
+describe("a change approved while the rest of its step waits", () => {
+  const TWO_MOVES = both(["modifyReservation", { reservationId: "r1", tables: ["T5"] }], ["modifyReservation", { reservationId: "r1", partySize: 6 }]);
+  const FIRST_APPLIED_SECOND_DISMISSED: Chunk[] = [
+    { type: "start", messageId: "m1" },
+    { type: "tool-output-available", toolCallId: "c1", output: { ok: true, reservation: { id: "r1", time: "19:00", partySize: 4, guestName: "Patel", tables: [{ id: "t5", name: "T5" }] } }, dynamic: false },
+    { type: "tool-output-denied", toolCallId: "c2" },
+    { type: "finish", finishReason: "stop" },
+  ];
+
+  it("says it is approved, and lets the person write on: it is applied first, the rest dismissed, then the message", async () => {
+    const server = mockServer({ answers: [TWO_MOVES, FIRST_APPLIED_SECOND_DISMISSED, ANSWER] });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("move Patel and make it 6");
+    const [first] = await screen.findAllByRole("region");
+    await waitFor(() => expect(within(first).getByRole("button", { name: "Apply" })).toBeEnabled());
+    await user.click(within(first).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Approved")).toBeInTheDocument();
+    expect(screen.getByText("Applies once you've decided the rest.")).toBeInTheDocument();
+    expect(server.chats()).toHaveLength(1);
+
+    await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "anyone else tonight?{Enter}");
+    await waitFor(() => expect(server.chats()).toHaveLength(3));
+    expect(sentCall(server.chats()[1], "c1")).toMatchObject({ state: "approval-responded", approval: { approved: true } });
+    expect(sentCall(server.chats()[1], "c2")).toMatchObject({ state: "approval-responded", approval: { approved: false } });
+    const last = server.chats()[2].body as { messages: { role: string; parts: { text?: string }[] }[] };
+    expect(last.messages.at(-1)).toMatchObject({ role: "user", parts: [{ type: "text", text: "anyone else tonight?" }] });
+    expect(await screen.findByText("Nobody else.")).toBeInTheDocument();
+    expect(screen.getByText("Applied")).toBeInTheDocument();
+    expect(screen.getByText("Dismissed")).toBeInTheDocument();
+  });
+});
+
 describe("an approved change whose answer never came", () => {
   it("is not called dismissed when the person writes on: nobody knows yet", async () => {
     const server = mockServer({ answers: [PROPOSAL, [{ type: "start", messageId: "m1" }, { type: "error", errorText: "transient" }], ANSWER] });
@@ -1110,7 +1162,7 @@ describe("a change of the floor layouts", () => {
     const user = await ask("T1 can't be used");
 
     const card = await screen.findByRole("region", { name: "Change the floor layout" });
-    expect(await within(card).findByText("Normal with changes is on until someone changes it.")).toBeInTheDocument();
+    expect(await within(card).findByText("Normal with table changes is on until someone changes it.")).toBeInTheDocument();
     expect(within(card).getByText("Closed").parentElement).toHaveTextContent("T1");
     expect(within(card).getByText("Joined").parentElement).toHaveTextContent("T5 + Extra 1 (9 seats)");
     expect(within(card).getByText("2 parties need a new table")).toBeInTheDocument();
@@ -1120,7 +1172,7 @@ describe("a change of the floor layouts", () => {
     expect(within(card).queryByRole("button", { name: "Find tables" })).not.toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: "Apply" }));
 
-    expect(await screen.findByText("Normal with changes is on until someone changes it.")).toBeInTheDocument();
+    expect(await screen.findByText("Normal with table changes is on until someone changes it.")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Undone")).toBeInTheDocument();
     expect(server.sent.find((request) => request.path.endsWith("/layouts/undo"))?.body).toEqual({ expectedVersion: 4 });
@@ -1241,7 +1293,7 @@ describe("a change of the floor layouts", () => {
       await screen.findByRole("option", { name: "First model" });
       await user.type(box, "no se puede usar la T1{Enter}");
       const card = await screen.findByRole("region", { name: "Cambiar la distribución de la sala" });
-      expect(await within(card).findByText("Normal con cambios está activa hasta que alguien la cambie.")).toBeInTheDocument();
+      expect(await within(card).findByText("Normal con cambios de mesas está activa hasta que alguien la cambie.")).toBeInTheDocument();
       expect(within(card).getByText("2 grupos necesitan otra mesa")).toBeInTheDocument();
       await user.click(within(card).getByRole("button", { name: "Aplicar" }));
       expect(await screen.findByRole("button", { name: "Deshacer" })).toBeInTheDocument();
@@ -1309,5 +1361,99 @@ describe("a tool that runs here", () => {
     await user.type(screen.getByRole("textbox", { name: "Message to the assistant" }), "{Enter}");
     expect(await screen.findByText("Nobody else.")).toBeInTheDocument();
     expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ state: "output-error" });
+  });
+});
+
+describe("a change of when and where parties sit", () => {
+  const PREVIEW = "POST /assistant/changes-preview";
+  const input = { changes: [{ reservationId: "r1", time: "19:30" }, { reservationId: "r2", time: "19:30" }] };
+  const place = (time: string, tables: string[], partySize = 4) => ({ time, partySize, stayMinutes: 90, tables });
+  const rows = [
+    { reservationId: "r1", guestName: "Patel", before: place("19:00", ["T1"]), after: place("19:30", ["T5"]) },
+    { reservationId: "r2", guestName: "Sato", before: place("19:00", ["T2"], 2), after: place("19:30", ["T2"], 2) },
+  ];
+  const back = [
+    { id: "r1", expectedVersion: 2, time: "19:00", partySize: 4, durationMinutes: 90, zone: "", tables: ["t1"] },
+    { id: "r2", expectedVersion: 2, time: "19:00", partySize: 2, durationMinutes: 90, zone: "", tables: ["t2"] },
+  ];
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is one card with each party as it is and as it would be, one approval, and an Undo that puts them all back", async () => {
+    const server = mockServer({
+      routes: { [PREVIEW]: { ok: true, date: "2030-05-10", rows }, "POST /seating-plan": { changed: [], created: [], cancelled: [] } },
+      answers: [proposal("changeReservations", input), applied({ ok: true, date: "2030-05-10", rows, back })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("move everyone at 7 to 7:30");
+
+    const card = await screen.findByRole("region", { name: "Change 2 reservations" });
+    const list = await within(card).findByRole("list", { name: "What changes for each party" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Patel");
+    expect(items[0]).toHaveTextContent("Now: 19:00 · 4 guests · T1");
+    expect(items[0]).toHaveTextContent("Then: 19:30 · T5");
+    // What stays the same is said once, on the side as it is.
+    expect(items[1]).toHaveTextContent("Then: 19:30");
+    expect(items[1]).not.toHaveTextContent("Then: 19:30 · T2");
+    expect(server.sent.find((request) => request.path.endsWith("/changes-preview"))?.body).toEqual({ input });
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("2 reservations changed")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
+    expect(server.sent.find((request) => request.path.endsWith("/seating-plan"))?.body).toEqual({ date: "2030-05-10", changes: back, create: [], cancel: [] });
+  });
+
+  it("cannot be applied once the day changed so that it no longer works", async () => {
+    mockServer({ routes: { [PREVIEW]: { ok: false, code: "cannot_place" } }, answers: [proposal("changeReservations", input)] });
+    renderWithApp(<AssistantDock />);
+    await ask("move everyone at 7 to 7:30");
+    const card = await screen.findByRole("region", { name: "Change 2 reservations" });
+    expect(await within(card).findByText(/The day has changed since this was proposed/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
+  it("is no card when it could not be made as asked: the assistant tells the person instead", async () => {
+    const refused: Chunk[] = [
+      { type: "start", messageId: "m1" },
+      { type: "start-step" },
+      { type: "tool-input-available", toolCallId: "c1", toolName: "changeReservations", input },
+      { type: "tool-output-available", toolCallId: "c1", output: { ok: false, code: "cannot_place", message: "for the model" }, dynamic: false },
+      { type: "finish-step" },
+      { type: "start-step" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Patel can't move: no table is free at 19:30." },
+      { type: "text-end", id: "t1" },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    ];
+    mockServer({ answers: [refused] });
+    renderWithApp(<AssistantDock />);
+    await ask("move everyone at 7 to 7:30");
+    expect(await screen.findByText("Patel can't move: no table is free at 19:30.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Change 2 reservations" })).not.toBeInTheDocument();
+  });
+});
+
+describe("what the person has on screen", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    useAssistantStore.setState({ openReservation: null });
+  });
+
+  it("goes with each message: the view and its day, the open plan and its unsaved changes, the open reservation", async () => {
+    window.history.replaceState(null, "", "/?view=agenda&date=2030-05-10&plan=2030-05-10");
+    useAssistantStore.setState({ openReservation: "r1" });
+    const server = mockServer({ answers: [[{ type: "start", messageId: "m1" }, { type: "finish", finishReason: "stop" }]] });
+    renderWithApp(<AssistantDock />);
+    await ask("move this party to 8");
+    await waitFor(() => expect(server.chats()).toHaveLength(1));
+    const [sent] = server.chats();
+    expect((sent?.body as { screen: unknown } | undefined)?.screen).toEqual({
+      view: "agenda",
+      date: "2030-05-10",
+      plan: { date: "2030-05-10", unsavedChanges: 0 },
+      reservationId: "r1",
+    });
   });
 });

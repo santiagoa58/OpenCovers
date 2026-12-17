@@ -24,7 +24,7 @@ import { EMPTY_DRAFT, useFloorDraftStore } from "@/components/setup/floor-draft"
 import { defer, isDeferred } from "@/lib/deferred";
 import { toast } from "@/lib/toast";
 import { Toaster } from "@/components/ui/sonner";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider } from "@/lib/theme-provider";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 

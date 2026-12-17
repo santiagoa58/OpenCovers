@@ -100,7 +100,7 @@ function MovableItem({
       style={box}
       className={cn(
         "absolute select-none rounded-sm outline-none",
-        "cursor-move touch-none transition-[scale,filter] duration-150 motion-reduce:transition-none",
+        "cursor-move touch-none transition-[scale,filter] motion-reduce:transition-none",
         "focus-visible:ring-[3px] focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-floor",
         c.selected && "z-[5] ring-2 ring-tint ring-offset-2 ring-offset-floor",
         c.held && HELD,

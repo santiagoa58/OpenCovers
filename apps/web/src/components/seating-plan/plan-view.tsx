@@ -11,7 +11,9 @@ import { PlanAlerts, SuggestAlerts } from "./plan-alerts";
 import { PlanBody } from "./plan-body";
 import { PlanDialogs } from "./plan-dialogs";
 import { PlanStatusBar } from "./plan-status-bar";
+import { PlanRules } from "./plan-rules";
 import { PlanToolbar } from "./plan-toolbar";
+import { useHeight } from "./use-height";
 import { usePlanScreen, type PlanScreen } from "./use-plan-screen";
 
 /** The title with the day, how many parties and guests it holds, and the way out of the worksheet. */
@@ -42,14 +44,19 @@ function PlanHeader({ screen }: { screen: PlanScreen }) {
 function Worksheet({ screen }: { screen: PlanScreen }) {
   const t = useT();
   const { state, applying, view } = screen;
+  const [barRef, barHeight] = useHeight<HTMLDivElement>();
   return (
     <>
       <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>
       <PlanAlerts screen={screen} />
       <PlanToolbar screen={screen} />
+      <PlanRules screen={screen} />
       <SuggestAlerts screen={screen} />
-      <PlanBody screen={screen} />
-      <PlanStatusBar screen={screen} />
+      {/* The save bar floats over the end of the list: the list keeps a bar's height free below it, so its last row scrolls clear. */}
+      <div className="space-y-4" data-testid="plan-content" style={{ paddingBottom: barHeight }}>
+        <PlanBody screen={screen} />
+      </div>
+      <PlanStatusBar screen={screen} barRef={barRef} />
       {!isEmptyPlan(state.entry.plan) && !applying.sending && (
         <Button variant="ghost" className="text-muted-foreground" onClick={() => view.setDialog("discard")}>
           {t("seating.discard")}

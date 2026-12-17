@@ -34,7 +34,7 @@ export function QuickAdd({
   const [adding, setAdding] = useState<{ kind: "reservation" | "walkIn"; date: string; time: string } | null>(null);
   const [addingHours, setAddingHours] = useState(false);
   const nav = useNavigation();
-  const noHours = useNoOpeningHours(open ? venueId : null);
+  const noHours = useNoOpeningHours(venueId);
   const dayLookedAt = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined;
 
   function start(kind: "reservation" | "walkIn") {

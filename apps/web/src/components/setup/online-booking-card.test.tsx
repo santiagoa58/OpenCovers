@@ -58,7 +58,7 @@ function setup(settings: Partial<typeof SETTINGS> = {}, extra: Parameters<typeof
 
 async function loaded() {
   await screen.findByLabelText("Largest party");
-  await screen.findByLabelText("lunch");
+  await screen.findByRole("checkbox", { name: "lunch" });
 }
 
 describe("OnlineBookingCard", () => {
@@ -72,7 +72,7 @@ describe("OnlineBookingCard", () => {
     await waitFor(() => expect(screen.getByLabelText("Largest party")).toHaveValue("6"));
     expect(screen.getByLabelText("Website addresses")).toHaveValue("https://example.com");
     expect(screen.getByLabelText("Take reservations online")).not.toBeChecked();
-    expect(screen.getByLabelText("lunch")).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "lunch" })).toBeChecked();
     expect(screen.getByText(/the first time you turn on online booking/)).toBeInTheDocument();
   });
 
@@ -82,18 +82,16 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Take reservations online"));
     const max = screen.getByLabelText("Largest party");
     await user.clear(max);
     await user.type(max, "10");
-    await user.click(screen.getByLabelText("Sun"));
-    await user.click(screen.getByLabelText("lunch"));
+    await user.click(screen.getByRole("checkbox", { name: "Sun" }));
+    await user.click(screen.getByRole("checkbox", { name: "lunch" }));
     await user.type(screen.getByLabelText("Website addresses"), "https://Example.com");
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect(api.calls("PUT", PATH)[0].body).toEqual({
-      enabled: true,
       maxPartySize: 10,
       weekdays: [1, 2, 3, 4, 5, 6],
       services: ["dinner"],
@@ -130,7 +128,7 @@ describe("OnlineBookingCard", () => {
     expect(api.calls("PUT", PATH)).toHaveLength(0);
   });
 
-  it("reverts the switch and lists only what is missing on online_booking_incomplete", async () => {
+  it("puts the switch back and lists only what is missing on online_booking_incomplete", async () => {
     const user = userEvent.setup();
     setup(
       {},
@@ -144,8 +142,6 @@ describe("OnlineBookingCard", () => {
     await screen.findByLabelText("Largest party");
 
     await user.click(screen.getByLabelText("Take reservations online"));
-    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
     expect(screen.getByLabelText("Take reservations online")).not.toBeChecked();
@@ -165,7 +161,6 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
     await user.click(screen.getByLabelText("Take reservations online"));
-    await user.click(screen.getByRole("button", { name: "Save online booking" }));
     expect(await screen.findByText(/Give your restaurant a name/)).toBeInTheDocument();
     expect(screen.queryByText(/Add your opening hours/)).not.toBeInTheDocument();
   });
@@ -176,7 +171,6 @@ describe("OnlineBookingCard", () => {
     const { queryClient } = renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(screen.getByLabelText("Take reservations online"));
     await user.clear(screen.getByLabelText("Largest party"));
     await user.type(screen.getByLabelText("Largest party"), "5");
     // A new object with the same saved values, as a refetch or a cache write can produce.
@@ -186,8 +180,29 @@ describe("OnlineBookingCard", () => {
     await queryClient.invalidateQueries({ queryKey: ["online-booking", "v1"] });
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
     expect(screen.getByLabelText("Largest party")).toHaveValue("5");
+  });
+
+  it("saves the switch at once, alone, shows it saved and keeps the edits not saved yet", async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    await user.clear(screen.getByLabelText("Largest party"));
+    await user.type(screen.getByLabelText("Largest party"), "5");
+    await user.click(screen.getByLabelText("Take reservations online"));
+
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
+    expect(api.calls("PUT", PATH)[0].body).toEqual({ enabled: true });
+    expect(await screen.findByText("Online booking saved")).toBeInTheDocument();
+    expect(screen.getByLabelText("Take reservations online")).toBeChecked();
+    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.getByLabelText("Largest party")).toHaveValue("5");
+
+    await user.click(screen.getByRole("button", { name: "Save online booking" }));
+    await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(2));
+    expect(api.calls("PUT", PATH)[1].body).toEqual({ maxPartySize: 5 });
   });
 
 
@@ -375,16 +390,16 @@ describe("OnlineBookingCard", () => {
 
   const preview = () => screen.getByTestId("theme-preview");
   const part = (name: string) => preview().querySelector(`[data-part="${name}"]`) as HTMLElement;
-  const pressed = (name: string) => screen.getByRole("button", { name });
+  const choice = (name: string) => screen.getByRole("radio", { name });
 
   it("shows the built-in look when the venue has no theme", async () => {
     setup();
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    expect(pressed("Aubergine")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("Soft")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("Modern")).toHaveAttribute("aria-pressed", "true");
+    expect(choice("Aubergine")).toBeChecked();
+    expect(choice("Soft")).toBeChecked();
+    expect(choice("Modern")).toBeChecked();
     expect(screen.getByTestId("look-color-name")).toHaveTextContent("Aubergine");
     expect(screen.getByRole("img", { name: "Preview of the booking page" })).toHaveStyle({
       background: DEFAULT_THEME.colors.background,
@@ -404,11 +419,11 @@ describe("OnlineBookingCard", () => {
     const look = lookFor("#1f5c45");
     const darkLook = darkOf(look);
 
-    await user.click(pressed("Forest"));
-    await user.click(pressed("Round"));
-    await user.click(pressed("Classic"));
-    expect(pressed("Forest")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("Aubergine")).toHaveAttribute("aria-pressed", "false");
+    await user.click(choice("Forest"));
+    await user.click(choice("Round"));
+    await user.click(choice("Classic"));
+    expect(choice("Forest")).toBeChecked();
+    expect(choice("Aubergine")).not.toBeChecked();
     expect(preview()).toHaveStyle({ background: "#ffffff", borderRadius: "16px" });
     expect(preview().getAttribute("style")).toContain("serif");
     expect(part("book")).toHaveStyle({ background: "#1f5c45", color: "#ffffff" });
@@ -449,7 +464,7 @@ describe("OnlineBookingCard", () => {
     expect(screen.getByTestId("look-color-name")).toHaveTextContent(`Your own color · ${fitted}`);
     expect(screen.getByTestId("look-color-name")).toHaveTextContent("Made a little darker");
     expect(part("book")).toHaveStyle({ background: fitted, color: "#ffffff" });
-    for (const { name } of [{ name: "Aubergine" }, { name: "Forest" }]) expect(pressed(name)).toHaveAttribute("aria-pressed", "false");
+    for (const { name } of [{ name: "Aubergine" }, { name: "Forest" }]) expect(choice(name)).not.toBeChecked();
 
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
@@ -596,11 +611,11 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await waitFor(() => expect(pressed("Forest")).toHaveAttribute("aria-pressed", "true"));
-    expect(pressed("Friendly")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(choice("Forest")).toBeChecked());
+    expect(choice("Friendly")).toBeChecked();
     expect(screen.queryByTestId("look-by-hand")).not.toBeInTheDocument();
-    await user.click(pressed("Aubergine"));
-    await user.click(pressed("Modern"));
+    await user.click(choice("Aubergine"));
+    await user.click(choice("Modern"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
@@ -619,10 +634,10 @@ describe("OnlineBookingCard", () => {
     await waitFor(() => expect(preview()).toHaveStyle({ background: "#fafafa", borderRadius: "12px" }));
     expect(screen.getByTestId("look-by-hand")).toBeInTheDocument();
     expect(screen.getByTestId("look-color-name")).toHaveTextContent("Custom colors");
-    for (const name of ["Aubergine", "Wine", "Square", "Soft", "Round"]) expect(pressed(name)).toHaveAttribute("aria-pressed", "false");
+    for (const name of ["Aubergine", "Wine", "Square", "Soft", "Round"]) expect(choice(name)).not.toBeChecked();
     expect(screen.getByText("The page shows a logo from cdn.example.com.")).toBeInTheDocument();
 
-    await user.click(pressed("Wine"));
+    await user.click(choice("Wine"));
     expect(screen.queryByTestId("look-by-hand")).not.toBeInTheDocument();
     expect(preview()).toHaveStyle({ background: "#ffffff", borderRadius: "8px" });
     await user.click(screen.getByRole("button", { name: "Remove logo" }));
@@ -649,7 +664,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(pressed("Forest"));
+    await user.click(choice("Forest"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     const alert = await screen.findByText(/find the booking page hard to read\./);
@@ -671,7 +686,7 @@ describe("OnlineBookingCard", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(pressed("Forest"));
+    await user.click(choice("Forest"));
     await user.click(screen.getByRole("button", { name: "Save online booking" }));
 
     const alert = await screen.findByText(/hard to read in dark mode/);
@@ -755,11 +770,11 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await screen.findByLabelText("terrace");
-    expect(screen.getByLabelText("indoor")).not.toBeChecked();
-    expect(screen.getAllByLabelText("terrace")).toHaveLength(1);
-    await user.click(screen.getByLabelText("terrace"));
-    await user.click(screen.getByLabelText("indoor"));
+    await screen.findByRole("checkbox", { name: "terrace" });
+    expect(screen.getByRole("checkbox", { name: "indoor" })).not.toBeChecked();
+    expect(screen.getAllByRole("checkbox", { name: "terrace" })).toHaveLength(1);
+    await user.click(screen.getByRole("checkbox", { name: "terrace" }));
+    await user.click(screen.getByRole("checkbox", { name: "indoor" }));
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ publicZones: ["terrace", "indoor"] });
@@ -771,7 +786,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await user.click(await screen.findByLabelText("terrace"));
+    await user.click(await screen.findByRole("checkbox", { name: "terrace" }));
     await user.click(save());
     expect(await screen.findByText("Pick at least two areas, or none.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
@@ -783,10 +798,10 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    const terrace = await screen.findByLabelText("terrace");
+    const terrace = await screen.findByRole("checkbox", { name: "terrace" });
     await waitFor(() => expect(terrace).toBeChecked());
     await user.click(terrace);
-    await user.click(screen.getByLabelText("indoor"));
+    await user.click(screen.getByRole("checkbox", { name: "indoor" }));
     await user.click(save());
     await waitFor(() => expect(api.calls("PUT", PATH)).toHaveLength(1));
     expect(api.calls("PUT", PATH).at(0)?.body).toEqual({ publicZones: [] });
@@ -799,8 +814,8 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    await screen.findByLabelText("zone0");
-    for (const n of names) await user.click(screen.getByLabelText(n));
+    await screen.findByRole("checkbox", { name: "zone0" });
+    for (const n of names) await user.click(screen.getByRole("checkbox", { name: n }));
     await user.click(save());
     expect(await screen.findByText("Pick up to 10 areas.")).toBeInTheDocument();
     expect(api.calls("PUT", PATH)).toHaveLength(0);
@@ -812,7 +827,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     await loaded();
 
     expect(await screen.findByText(/give your tables at least two different areas/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("terrace")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "terrace" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Areas guests can choose" })).toBeDisabled();
   });
 
@@ -822,7 +837,7 @@ describe("OnlineBookingCard public zones and service names", () => {
     renderWithApp(<OnlineBookingCard venueId="v1" />);
     await loaded();
 
-    const garden = await screen.findByLabelText(/garden/);
+    const garden = await screen.findByRole("checkbox", { name: /garden/ });
     expect(garden).toBeChecked();
     expect(screen.getByText(/no tables/)).toBeInTheDocument();
     await user.click(garden);

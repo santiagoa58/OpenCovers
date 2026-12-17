@@ -202,13 +202,15 @@ describe("availability explanation reasons", () => {
   it("explains a slot whose free tables cannot seat the party", async () => {
     setClock(BEFORE_THE_DAY);
     await seedVenue("ex-tables");
+    // Tables are joined only within one area (ADR-0033), so with T1 and T3 taken nothing seats five.
     expect((await book("ex-tables", { time: "21:00", partySize: 6, tables: ["3"] })).status).toBe(200);
-    const body = await explain("ex-tables", "21:00", 7);
+    expect((await book("ex-tables", { time: "21:00", partySize: 2, tables: ["1"] })).status).toBe(200);
+    const body = await explain("ex-tables", "21:00", 5);
     expect(body.reasons).toEqual([
       {
         code: "no_suitable_table",
         message: expect.any(String),
-        details: { partySize: 7, tablesFree: 2, tablesTotal: 3, seatsFree: 6, largestFreeTable: 4 },
+        details: { partySize: 5, tablesFree: 1, tablesTotal: 3, seatsFree: 4, largestFreeTable: 4 },
       },
     ]);
     expect(body.nearest).toEqual(["19:00", "15:45", "15:30"]);
@@ -291,12 +293,13 @@ describe("availability explanation agrees with booking", () => {
     const venueId = "ex-nearest";
     await seedVenue(venueId);
     expect((await book(venueId, { time: "20:00", partySize: 6, tables: ["3"] })).status).toBe(200);
-    const body = await explain(venueId, "20:30", 7);
+    expect((await book(venueId, { time: "20:00", partySize: 2, tables: ["1"] })).status).toBe(200);
+    const body = await explain(venueId, "20:30", 5);
     expect(body.available).toBe(false);
     expect(body.nearest.length).toBe(3);
-    const listed = await availableTimes(venueId, 7);
+    const listed = await availableTimes(venueId, 5);
     for (const time of body.nearest) {
-      expect((await explain(venueId, time, 7)).available, time).toBe(true);
+      expect((await explain(venueId, time, 5)).available, time).toBe(true);
       expect(listed.has(time), time).toBe(true);
     }
   });
@@ -310,6 +313,7 @@ describe("availability explanation access and privacy", () => {
     const created = await book(venueId, {
       time: "21:00",
       partySize: 12,
+      tables: ["1", "2", "3"],
       guest: { name: "Zelda Quixote", contact: "Zelda.Private@Example.com" },
     });
     expect(created.status).toBe(200);

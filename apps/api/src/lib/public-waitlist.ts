@@ -180,21 +180,22 @@ async function assertCapsRoom(tx: DbTx, venue: PublicVenue["venue"], input: Wait
     eq(waitlist.status, "waiting"),
     gte(waitlist.date, today),
   );
-  const [mine] = await tx
+  const [counted] = await tx
     .select({
       all: count(),
       onDate: sql<number>`count(*) filter (where ${waitlist.date} = ${input.date})::int`,
     })
     .from(waitlist)
     .where(and(open, sql`lower(normalize(btrim(${waitlist.guestContact}), NFC)) = ${email}`));
-  if (mine!.all >= WAITLIST_CAPS.perContact || mine!.onDate >= WAITLIST_CAPS.perContactPerDate) {
+  const mine = counted ?? { all: 0, onDate: 0 };
+  if (mine.all >= WAITLIST_CAPS.perContact || mine.onDate >= WAITLIST_CAPS.perContactPerDate) {
     throw new JoinRefused("waitlist_unavailable");
   }
-  const [onDate] = await tx
+  const [heldOnDate] = await tx
     .select({ held: count() })
     .from(waitlist)
     .where(and(open, eq(waitlist.date, input.date)));
-  if (onDate!.held >= WAITLIST_CAPS.perDate) throw new JoinRefused("waitlist_unavailable");
+  if ((heldOnDate?.held ?? 0) >= WAITLIST_CAPS.perDate) throw new JoinRefused("waitlist_unavailable");
 }
 
 async function insertJoin(tx: DbTx, venueId: string, input: WaitlistJoin): Promise<string> {
@@ -261,6 +262,7 @@ export async function findWaitlistLink(
   const match = TOKEN.exec(token ?? "");
   if (!match) return null;
   const [, id, secret] = match;
+  if (id === undefined || secret === undefined) return null;
   const row = (
     await db
       .select({
@@ -273,10 +275,10 @@ export async function findWaitlistLink(
         live: sql<boolean>`${waitlistLinks.expiresAt} > now()`,
       })
       .from(waitlistLinks)
-      .where(eq(waitlistLinks.id, id!))
+      .where(eq(waitlistLinks.id, id))
       .limit(1)
   )[0];
-  const same = compare(digest(secret!), row ? Buffer.from(row.secretHash, "hex") : DUMMY_HASH);
+  const same = compare(digest(secret), row ? Buffer.from(row.secretHash, "hex") : DUMMY_HASH);
   if (!row || !same || !row.live) return null;
   const { secretHash: _hash, live: _live, ...link } = row;
   return link;
@@ -357,7 +359,6 @@ export function leaveUrl(origin: string, token: string, lang: string): string {
  * send leaves the entry and the answer as they are (C70).
  */
 export async function sendJoinEmail(
-  db: Db,
   { venue, settings }: PublicVenue,
   input: Pick<WaitlistJoin, "date" | "window" | "partySize" | "contact" | "locale">,
   token: string,

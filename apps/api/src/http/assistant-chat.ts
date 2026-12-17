@@ -10,9 +10,13 @@ import {
 } from "ai";
 import type { Context, Hono } from "hono";
 import { assistantMessageError, lastTurnHasFile, withTextFilesInline } from "../lib/assistant/attachments";
-import { layoutProposals } from "../lib/assistant/layout-tools";
+import { withFilesAsText } from "../lib/assistant/extract-text";
+import { layoutProposals } from "../lib/assistant/layout-proposals";
 import { assistantModel, assistantEnabled } from "../lib/assistant/model";
 import { assistantInstructions } from "../lib/assistant/prompt";
+import { reservationChanges } from "../lib/assistant/reservation-change-tool";
+import { describeScreen } from "../lib/assistant/screen";
+import { createToolEnv } from "../lib/assistant/tool-env";
 import { assistantToolApproval, assistantTools, offeredTools } from "../lib/assistant/tools";
 import { localDateTime } from "../lib/time";
 import { assistantChatSchema } from "./assistant-schemas";
@@ -45,9 +49,11 @@ type ChatRun = {
   choice: NonNullable<ReturnType<typeof chosenModel>>;
   tools: ReturnType<typeof assistantTools>;
   layouts: ReturnType<typeof layoutProposals>;
+  changes: ReturnType<typeof reservationChanges>;
   messages: UIMessage[];
   locale: "en" | "es";
   timeFormat: "12h" | "24h";
+  screen: string;
 };
 
 /** The chat of the in-app assistant: checks the request, then streams the model's answer. */
@@ -62,7 +68,9 @@ export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venue
 
   const api = venueApi(app, c, venueId, parsed.data.id ?? "");
   const layouts = layoutProposals({ api, timezone: venue.timezone });
-  const tools = assistantTools({ api, today: localDateTime(new Date(), venue.timezone).date, layouts });
+  const today = localDateTime(new Date(), venue.timezone).date;
+  const changes = reservationChanges({ api, today, approved: approvedCalls(parsed.data.messages) });
+  const tools = assistantTools({ api, today, layouts, changes });
   const validated = await safeValidateUIMessages<UIMessage>({ messages: parsed.data.messages, tools });
   if (!validated.success) return sendError(c, "invalid_request");
   const choice = chosenModel(parsed.data.model);
@@ -70,25 +78,34 @@ export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venue
   const messages = validated.data;
   const invalid = assistantMessageError(messages, choice.documents);
   if (invalid) return sendError(c, invalid);
-  return streamChat({ c, venue, choice, tools, layouts, messages, locale, timeFormat });
+  const screen = await describeScreen(parsed.data.screen, api, createToolEnv({ api, today }).tableCatalog);
+  return streamChat({ c, venue, choice, tools, layouts, changes, messages, locale, timeFormat, screen });
 }
 
 async function streamChat(run: ChatRun) {
-  const { c, venue, choice, tools, layouts, messages } = run;
-  const sent = withTextFilesInline(messages);
+  const { c, venue, choice, tools, layouts, changes, messages } = run;
+  // A photo, a PDF or a spreadsheet is read first, in one call each, and the assistant works on what it says (ADR-0034).
+  const sent = await withFilesAsText(withTextFilesInline(messages), {
+    model: assistantModel(choice.id),
+    providerOptions: fileOptions(messages),
+    abortSignal: c.req.raw.signal,
+    timezone: venue.timezone,
+  });
   const spent = turnSteps(messages);
   // Once a model call has ended well, the model has taken the conversation, files included.
   let taken = false;
 
   const result = streamText({
     model: assistantModel(choice.id),
-    instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, admin: venue.role === "admin", locale: run.locale, timeFormat: run.timeFormat }),
+    instructions: assistantInstructions({ venueName: venue.name, timezone: venue.timezone, admin: venue.role === "admin", locale: run.locale, timeFormat: run.timeFormat, screen: run.screen }),
     // A tool call cut short by Stop has no result, and a model rejects a history that holds one.
     messages: await convertToModelMessages(sent, { tools, ignoreIncompleteToolCalls: true }),
     tools,
     activeTools: offeredTools(tools, venue.role),
     // A change of the layouts that cannot be done runs at once, only to tell the model why: it never writes.
-    toolApproval: async ({ toolCall }) => ((await layouts.refuses(toolCall)) ? "not-applicable" : assistantToolApproval({ toolCall })),
+    // So does a change of reservations that cannot be made: the model hears why and the ways out, and nobody is asked.
+    toolApproval: async ({ toolCall }) =>
+      (await layouts.refuses(toolCall)) || (await changes.refuses(toolCall)) ? "not-applicable" : assistantToolApproval({ toolCall }),
     prepareStep: ({ stepNumber }) => ({ toolChoice: toolChoiceFor(stepNumber, spent) }),
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_ANSWER_TOKENS,
@@ -131,4 +148,17 @@ function streamFailure(error: unknown, fileMayBeRefused: boolean) {
 function turnSteps(messages: UIMessage[]): number {
   const last = messages.at(-1);
   return last?.role === "assistant" ? last.parts.filter((part) => part.type === "step-start").length : 0;
+}
+
+/** The tool calls the person approved in the conversation as it was sent. */
+function approvedCalls(messages: unknown[]): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    const parts = (message as { parts?: unknown }).parts;
+    for (const part of Array.isArray(parts) ? parts : []) {
+      const { toolCallId, approval } = part as { toolCallId?: unknown; approval?: { approved?: unknown } };
+      if (typeof toolCallId === "string" && approval?.approved === true) ids.add(toolCallId);
+    }
+  }
+  return ids;
 }

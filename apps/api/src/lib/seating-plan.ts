@@ -7,7 +7,7 @@ import type { ErrorCode } from "./errors";
 import { appendEvents } from "./events";
 import { claimKey } from "./idempotency";
 import { heldSeats, loadLayoutRoom, unavailableDetails } from "./layouts";
-import type { Origin } from "./origin";
+import { madeByStaff, type Origin } from "./origin";
 import { claimGuest, insertReservation } from "./reservation-create";
 import { ReservationError } from "./reservation-errors";
 import { serviceReasons, TIME, timeReasons } from "./reservation-rules";
@@ -37,6 +37,8 @@ const change = z.strictObject({
   tables: planTables.optional(),
   time: planTime.optional(),
   durationMinutes: planStay.optional(),
+  /** The area the party asks for from now on; `""` for none. */
+  zone: z.string().optional(),
 });
 const create = z.strictObject({
   clientId: planClientId,
@@ -150,6 +152,7 @@ interface Placing extends PlanRequest {
 
 interface Arrival {
   party: NewParty;
+  date: string;
   startsAt: Date;
   endsAt: Date;
   service: string;
@@ -162,6 +165,7 @@ interface Edit {
   startsAt: Date;
   endsAt: Date;
   service: string;
+  zone: string;
   version: number;
   /** The time or the party size changed: the guest is told. */
   told: boolean;
@@ -211,32 +215,36 @@ async function openVenue(tx: DbTx, request: PlanRequest): Promise<Placing> {
 }
 
 /** The service a party's time falls in, held to the rules an ordinary staff booking meets. */
-function serviceFor({ venue, serviceRows }: Placing, request: SlotRequest, startsAt: Date): string {
-  const { service, reasons } = timeReasons(venue, serviceRows, request, startsAt, Date.now());
+function serviceFor({ venue, serviceRows, by }: Placing, request: SlotRequest, startsAt: Date): string {
+  const staff = madeByStaff(by.origin);
+  const { service, reasons } = timeReasons(venue, serviceRows, request, startsAt, Date.now(), staff);
   reasons.push(...serviceReasons(service, request));
-  if (!service || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
-  return service.name;
+  if ((!service && !staff) || reasons.length) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
+  return service?.name ?? "";
 }
 
 async function planArrivals(p: Placing): Promise<Arrival[]> {
   const { venue, plan } = p;
+  const { date } = plan;
   const arrivals: Arrival[] = [];
   for (const party of p.creates) {
-    const startsAt = toTimestamp(plan.date!, party.time, venue.timezone);
+    // The plan's schema asks for a date whenever it creates a party.
+    if (date === undefined) throw new ReservationError("invalid_request");
+    const startsAt = toTimestamp(date, party.time, venue.timezone);
     const minutes = party.durationMinutes ?? turnMinutes(venue.turnTimes, party.partySize);
-    const request = { date: plan.date!, time: party.time, partySize: party.partySize, zone: party.zone ?? "", walkIn: false };
+    const request = { date, time: party.time, partySize: party.partySize, zone: party.zone ?? "", walkIn: false };
     const service = await forParty({ clientId: party.clientId }, () => serviceFor(p, request, startsAt));
-    arrivals.push({ party, startsAt, endsAt: new Date(startsAt.getTime() + minutes * 60_000), service });
+    arrivals.push({ party, date, startsAt, endsAt: new Date(startsAt.getTime() + minutes * 60_000), service });
   }
   return arrivals;
 }
 
 // Locks follow the order every other write takes them in: a guest, then a reservation, then the table planner. So
 // the new parties are written first, and get their tables once the tables of the moved ones are clear.
-async function writeArrivals({ tx, venue, plan, by }: Placing, arrivals: Arrival[]): Promise<void> {
-  for (const { party, startsAt, endsAt, service } of arrivals) {
+async function writeArrivals({ tx, venue, by }: Placing, arrivals: Arrival[]): Promise<void> {
+  for (const { party, date, startsAt, endsAt, service } of arrivals) {
     const input: CreateReservationInput = {
-      date: plan.date!,
+      date,
       time: party.time,
       partySize: party.partySize,
       zone: party.zone,
@@ -267,7 +275,8 @@ async function lockNamed({ tx, venueId, plan, changes, cancels }: Placing, ids: 
   if (current.length !== ids.length) throw new ReservationError("reservation_not_found");
   const rows = new Map(current.map((row) => [row.id, row]));
   for (const party of [...changes, ...cancels]) {
-    const row = rows.get(party.id)!;
+    const row = rows.get(party.id);
+    if (row === undefined) throw new ReservationError("reservation_not_found");
     if (row.version !== party.expectedVersion) throw new PartyRefused("reservation_changed", { id: party.id });
     if (!ACTIVE_STATUSES.includes(row.status)) throw new PartyRefused("invalid_transition", { id: party.id });
     if (plan.date !== undefined && row.date !== plan.date) throw new ReservationError("invalid_request");
@@ -282,35 +291,48 @@ async function heldTables({ tx, venueId }: Placing, ids: string[]): Promise<Map<
       .select({ id: tableAllocations.reservationId, tableId: tableAllocations.tableId })
       .from(tableAllocations)
       .where(and(eq(tableAllocations.venueId, venueId), inArray(tableAllocations.reservationId, ids)));
-    for (const { id, tableId } of allocations) held.get(id)!.push(tableId);
+    for (const { id, tableId } of allocations) held.get(id)?.push(tableId);
   }
   return held;
 }
+
+/** What it keeps is not held against it: a party that sits, or one that only got smaller or shorter (ADR-0032). */
+const keepsAll = (row: ReservationRow, timeChanged: boolean, partySize: number, endsAt: Date) =>
+  row.status === "seated" || (!timeChanged && partySize <= row.partySize && endsAt <= row.endsAt);
+
+/** The party asks for another area, or ends at another time. */
+const placeChanged = (row: ReservationRow, zone: string, endsAt: Date) => zone !== row.zone || endsAt.getTime() !== row.endsAt.getTime();
 
 async function editOf(p: Placing, c: SortedChange, row: ReservationRow, before: string[]): Promise<Edit> {
   const { venue } = p;
   const seats = c.tables ?? before;
   const partySize = c.partySize ?? row.partySize;
-  const timeChanged = c.time !== undefined && c.time !== formatTime(row.startsAt, venue.timezone);
-  const startsAt = timeChanged ? toTimestamp(row.date, c.time!, venue.timezone) : row.startsAt;
+  const time = c.time;
+  const timeChanged = time !== undefined && time !== formatTime(row.startsAt, venue.timezone);
+  const startsAt = timeChanged ? toTimestamp(row.date, time, venue.timezone) : row.startsAt;
   const stay = c.durationMinutes === undefined ? row.endsAt.getTime() - row.startsAt.getTime() : c.durationMinutes * 60_000;
   const endsAt = new Date(startsAt.getTime() + stay);
+  const zone = c.zone ?? row.zone;
   const service = timeChanged
-    ? await forParty({ id: c.id }, () => serviceFor(p, { date: row.date, time: c.time!, partySize, zone: row.zone, walkIn: false }, startsAt))
+    ? await forParty({ id: c.id }, () => serviceFor(p, { date: row.date, time, partySize, zone, walkIn: false }, startsAt))
     : row.service;
   const told = timeChanged || partySize !== row.partySize;
   const moved = before.join("\0") !== seats.join("\0");
-  const wrote = told || moved || endsAt.getTime() !== row.endsAt.getTime();
+  const wrote = told || moved || placeChanged(row, zone, endsAt);
   if (wrote && row.status === "seated" && seats.length === 0) throw new PartyRefused("table_required", { id: c.id });
-  return { id: c.id, tables: seats, partySize, startsAt, endsAt, service, version: row.version + 1, told, wrote,
-    // What it keeps is not held against it: a party that sits, or one that only got smaller or shorter (ADR-0032).
-    keeps: !moved && (row.status === "seated" || (!timeChanged && partySize <= row.partySize && endsAt <= row.endsAt)),
+  return { id: c.id, tables: seats, partySize, startsAt, endsAt, service, zone, version: row.version + 1, told, wrote,
+    keeps: !moved && keepsAll(row, timeChanged, partySize, endsAt),
   };
 }
 
 async function editsOf(p: Placing, rows: Map<string, ReservationRow>, held: Map<string, string[]>): Promise<Edit[]> {
   const edits: Edit[] = [];
-  for (const c of p.changes) edits.push(await editOf(p, c, rows.get(c.id)!, held.get(c.id)!.sort()));
+  for (const c of p.changes) {
+    const row = rows.get(c.id);
+    const before = held.get(c.id);
+    if (row === undefined || before === undefined) throw new ReservationError("reservation_not_found");
+    edits.push(await editOf(p, c, row, before.sort()));
+  }
   return edits;
 }
 
@@ -334,13 +356,14 @@ async function assertPlacedSeats(p: Placing, writes: Edit[], arrivals: Arrival[]
     ...writes,
     ...arrivals.map(({ party, startsAt, endsAt }) => ({ ...party, startsAt, endsAt, keeps: false })),
   ].filter((party) => party.tables.length > 0);
+  if (placed.length === 0) return;
   const from = new Date(Math.min(...placed.map((party) => party.startsAt.getTime())));
-  const layout = placed.length ? await loadLayoutRoom(p.tx, p.venueId, p.venue.timezone, from) : null;
+  const layout = await loadLayoutRoom(p.tx, p.venueId, p.venue.timezone, from);
   for (const party of placed) {
     const { tables: seats, startsAt, endsAt } = party;
-    const offered = party.keeps ? heldSeats(layout!, seats, startsAt, endsAt) : layout!.seatsDuring(seats, startsAt, endsAt);
+    const offered = party.keeps ? heldSeats(layout, seats, startsAt, endsAt) : layout.seatsDuring(seats, startsAt, endsAt);
     if (offered === null) {
-      throw new PartyRefused("table_unavailable", p.refOf(party), unavailableDetails(layout!, layout!.whyUnavailable(seats, startsAt, endsAt)));
+      throw new PartyRefused("table_unavailable", p.refOf(party), unavailableDetails(layout, layout.whyUnavailable(seats, startsAt, endsAt)));
     }
     if (offered < party.partySize) {
       throw new PartyRefused("party_size_too_large", p.refOf(party));
@@ -359,8 +382,8 @@ async function writePlan({ tx, venueId, cancels, cancelled }: Placing, writes: E
     await tx.update(reservations).set({ status: "cancelled", version }).where(eq(reservations.id, id));
     await tx.insert(tombstones).values({ reservationId: id, venueId, hash: await sha256Hex(id) }).onConflictDoNothing();
   }
-  for (const { id, partySize, startsAt, endsAt, service, version } of writes) {
-    await tx.update(reservations).set({ partySize, startsAt, endsAt, service, version }).where(eq(reservations.id, id));
+  for (const { id, partySize, startsAt, endsAt, service, zone, version } of writes) {
+    await tx.update(reservations).set({ partySize, startsAt, endsAt, service, zone, version }).where(eq(reservations.id, id));
   }
   const seated = [...writes, ...arrivals.map(({ party, startsAt, endsAt }) => ({ id: party.id, tables: party.tables, startsAt, endsAt }))];
   const allocations = seated.flatMap(({ id, tables: seats, startsAt, endsAt }) =>
@@ -369,8 +392,10 @@ async function writePlan({ tx, venueId, cancels, cancelled }: Placing, writes: E
   if (allocations.length) await tx.insert(tableAllocations).values(allocations);
 }
 
-// Last, with every party of the plan in its place, so the answer does not depend on the order they were written.
+// Last, with every party of the plan in its place, so the answer does not depend on the order they were written. A
+// signed-in member may save parties that still need a table, whatever the ceiling: the restaurant decides (ADR-0035).
 async function assertOverbookRoom(p: Placing, writes: Edit[], arrivals: Arrival[]): Promise<void> {
+  if (madeByStaff(p.by.origin)) return;
   const unseated = [
     ...writes.filter((edit) => edit.tables.length === 0),
     ...arrivals.filter(({ party }) => party.tables.length === 0).map(({ party, ...times }) => ({ ...times, id: party.id, partySize: party.partySize })),

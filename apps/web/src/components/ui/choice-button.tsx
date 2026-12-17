@@ -39,7 +39,7 @@ export function ChoiceButton({
       type="button"
       data-slot="choice-button"
       className={cn(
-        "flex w-full items-center text-left outline-none transition-[background-color,transform] hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
+        "flex w-full items-center text-left outline-none press press-soft hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
         LOOK[look],
         className,
       )}

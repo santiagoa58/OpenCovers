@@ -50,7 +50,14 @@ export function usePlanEdits(venueId: string, date: string, state: PlanState, ap
     patch(party, { tables, pinned: tables.length > 0 });
   }
 
-  return { change, patch, settle, move, statusRef };
+  /** A change after which the plan looks for tables again: the change and the tables it brings are one step to undo. */
+  const changeAndSeat = (make: (plan: Plan) => Plan, visits?: number) => {
+    const step = `seat:${crypto.randomUUID()}`;
+    change(make, step);
+    suggesting.suggestNext({ step, visits });
+  };
+
+  return { change, changeAndSeat, patch, settle, move, statusRef };
 }
 
 export type PlanEdits = ReturnType<typeof usePlanEdits>;

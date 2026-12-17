@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
+import type { FileUIPart } from "ai";
 import { dayKey, readDay } from "@/components/seating-plan/use-plan";
-import { readSuggestion } from "@/components/seating-plan/suggestion-dialog";
+import { applySuggestion, readSuggestion } from "@/components/seating-plan/read-suggestion";
 import { planWords } from "@/components/seating-plan/words";
 import { t } from "@/i18n";
 import { api, ApiError, type PlanAnswer, type SeatFirst } from "@/lib/api";
@@ -8,7 +9,6 @@ import { todayIso } from "@/lib/date";
 import type { GuestList } from "@/lib/guest-list";
 import {
   addParties,
-  applyEdits,
   changedRows,
   checkRequest,
   leftDay,
@@ -25,6 +25,7 @@ import { readUrlParam, setUrlParams, validDate } from "@/lib/url-state";
 import { NO_ENTRY, planKey, useSeatingStore } from "@/stores/seating-store";
 import { useUiStore } from "@/stores/ui-store";
 import { tableId } from "./changes";
+import { leftToDecide, UnknownParty, withRules, type RulesInput } from "./seating-rules-tool";
 
 /**
  * The assistant's hands on the seating plan. Each tool does what a button of the worksheet does, through the same
@@ -32,7 +33,7 @@ import { tableId } from "./changes";
  * not fit is always the engine's answer. Nothing here applies a plan, and no answer carries a guest's contact.
  */
 
-export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList"] as const;
+export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList", "setSeatingRules"] as const;
 export type PlanTool = (typeof PLAN_TOOLS)[number];
 export const isPlanTool = (name: string): name is PlanTool => (PLAN_TOOLS as readonly string[]).includes(name);
 
@@ -54,6 +55,8 @@ export interface PlanContext {
   queryClient: QueryClient;
   /** Whether the conversation that asked is over. A call that was still reading then changes nothing. */
   closed?: () => boolean;
+  /** The files of the person's latest message with files, and the model chosen: the list of `fromAttachments`. */
+  attachments?: () => { files: FileUIPart[]; model?: string };
 }
 type Context = PlanContext;
 
@@ -146,6 +149,7 @@ function partyList(rows: PlanRow[], tableName: TableName) {
     stayMinutes: row.stay,
     note: row.note || undefined,
     keptAtTable: row.pinned || undefined,
+    joinedFrom: row.members.length ? row.members.map((member) => member.name) : undefined,
     seated: row.seated || undefined,
     isNew: !row.stored || undefined,
     noLongerThisDay: row.elsewhere === "gone" || undefined,
@@ -156,6 +160,8 @@ function partyList(rows: PlanRow[], tableName: TableName) {
 /** What the plan holds and what is left to settle, as the engine sees it now. */
 async function stateOf({ venueId }: Context, date: string, day: Day, parties: boolean) {
   const { plan, seatFirst } = entryOf(venueId, date);
+  // The person's instructions, by the same party ids as the list.
+  const { rules } = plan;
   const rows = day.rowsOf(plan);
   const answer = await api.checkSeatingPlan(venueId, checkRequest(plan, rows, date, "check", seatFirst));
   const words = wordsFor(rows, day.tables);
@@ -170,6 +176,7 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
     guests: present.reduce((sum, row) => sum + row.partySize, 0),
     changes: changedRows(rows).length,
     seatFirst,
+    ...(rules ? { rules } : {}),
     toSettle: problems.length + meanwhile.length,
     changedMeanwhile: meanwhile,
     problems: problemList(problems, rows, words, tableName),
@@ -294,21 +301,52 @@ async function suggestPlan(context: Context, input: unknown): Promise<object> {
   if (context.closed?.()) throw new Refused("conversation_closed");
   // The person went on working meanwhile: this answer is about a plan that is no longer there.
   if (unlocked(venueId, date).plan !== asked.plan) throw new Refused("plan_changed_meanwhile");
-  const { moves, moved, seated, edits } = readSuggestion(answer, rows);
+  const read = readSuggestion(answer, rows);
+  const { moves, moved, seated } = read;
   if (first !== asked.seatFirst) store.setSeatFirst(key, first);
-  store.edit(key, (plan) => applyEdits(plan, rows, edits));
+  store.edit(key, (plan) => applySuggestion(plan, rows, read));
   const words = wordsFor(rows, day.tables);
   return {
     ...(await stateOf(context, date, day, false)),
     moved,
     newlySeated: seated,
     moves: moves.map(({ row, tables }) => ({ name: words.name(row.ref), time: row.time, from: words.at(row.tables), to: words.at(tables) })),
+    ...leftToDecide(read, words.name),
   };
 }
 
-function reportList({ venueId }: Context, input: unknown): object {
+/** Record the person's instructions on the plan, then find tables again with them. */
+async function setRulesPlan(context: Context, input: unknown): Promise<object> {
+  const { venueId } = context;
+  const date = planned(input);
+  const day = await dayOf(context, date);
+  unlocked(venueId, date);
+  try {
+    useSeatingStore.getState().edit(planKey(venueId, date), (plan) => withRules(plan, input as RulesInput, day.rowsOf(plan)));
+  } catch (error) {
+    if (error instanceof UnknownParty) throw new Refused("party_not_found", error.ref);
+    throw error;
+  }
+  return suggestPlan(context, { date });
+}
+
+/**
+ * The parties of the files the person attached, as the server read them: the chat already had them read, so this asks
+ * for what is kept and no model reads them again.
+ */
+async function attachedList({ venueId, attachments }: Context): Promise<GuestList> {
+  const attached = attachments?.();
+  if (!attached?.files.length) throw new Refused("no_parties_read");
+  return api.readGuestList(venueId, attached);
+}
+
+async function reportList(context: Context, input: unknown): Promise<object> {
+  const { venueId } = context;
   const store = useSeatingStore.getState();
-  const { forDate, ...list } = input as GuestList & { forDate?: string };
+  const { forDate, fromAttachments, rows, ...given } = input as Partial<GuestList> & { forDate?: string; fromAttachments?: boolean };
+  const read = fromAttachments && !rows?.length ? await attachedList(context) : null;
+  if (context.closed?.()) throw new Refused("conversation_closed");
+  const list: GuestList = { ...read, ...given, rows: read?.rows ?? rows ?? [] };
   const date = forDate ?? openDate() ?? list.date;
   if (!date) throw new Refused("which_day");
   if (list.rows.length === 0) throw new Refused("no_parties_read");
@@ -333,6 +371,8 @@ async function run(name: PlanTool, input: unknown, context: Context): Promise<ob
       return suggestPlan(context, input);
     case "reportGuestList":
       return reportList(context, input);
+    case "setSeatingRules":
+      return setRulesPlan(context, input);
   }
 }
 

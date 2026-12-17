@@ -8,10 +8,25 @@ import type { PlanState } from "./use-plan";
 import type { PlanWords } from "./words";
 
 /** The last look before the plan is real: how much changes, for whom, and which guests will hear about it. */
-export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanState; words: PlanWords; onApply: () => void; onClose: () => void }) {
+export function ReviewDialog({
+  state,
+  words,
+  left,
+  onApply,
+  onClose,
+}: {
+  state: PlanState;
+  words: PlanWords;
+  /** Parties with something to settle first. */
+  left: number;
+  onApply: () => void;
+  onClose: () => void;
+}) {
   const t = useT();
   const { changed, fresh } = state;
-  const problemCount = state.waiting + state.conflicts;
+  // A party that only waits for a table is saved without one; anything else is settled first.
+  const problemCount = left;
+  const without = state.rows.filter((row) => state.marks.get(row.ref) === "waiting" && row.tables.length === 0);
   const emails = mailedRows(changed, state.sendsEmail);
   const groups = [
     {
@@ -22,6 +37,7 @@ export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanSt
       key: `seating.review.${field}` as const,
       rows: changed.filter((row) => row.stored && row.changed.includes(field)),
     })),
+    { key: "seating.review.without" as const, rows: without },
   ].filter((group) => group.rows.length > 0);
   const namesOf = (rows: typeof changed) => rows.map((row) => words.name(row.ref)).join(", ");
   return (
@@ -52,8 +68,8 @@ export function ReviewDialog({ state, words, onApply, onClose }: { state: PlanSt
           <Button type="button" variant="outline" onClick={onClose}>
             {t("seating.review.back")}
           </Button>
-          <Button type="button" disabled={!fresh || problemCount > 0} onClick={onApply}>
-            {fresh ? t("seating.review") : t("seating.checking")}
+          <Button type="button" pending={!fresh} pendingLabel={t("seating.checking")} disabled={problemCount > 0} onClick={onApply}>
+            {t("seating.review")}
           </Button>
         </DialogFooter>
       </DialogContent>

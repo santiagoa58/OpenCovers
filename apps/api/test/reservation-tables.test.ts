@@ -5,6 +5,8 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { ReservationBody, ReservationListBody } from "./api-body";
+import { json } from "./json";
 
 const VENUE = "res-tables";
 const headers = { apikey: "res-tables-key", "content-type": "application/json" };
@@ -18,15 +20,16 @@ function post(path: string, body: unknown) {
   });
 }
 
-async function get(path: string) {
+/** A read of one reservation unless the caller names the list it reads. */
+async function get<T = ReservationBody>(path: string) {
   const res = await app.request(`/v1/venues/${VENUE}${path}`, { headers });
-  return res.json();
+  return json<T>(res);
 }
 
 async function create(extra: Record<string, unknown>) {
   const res = await post("/reservations", { date: "2026-11-12", time: "21:00", partySize: 2, ...extra });
   expect(res.status).toBe(200);
-  return res.json();
+  return json<ReservationBody>(res);
 }
 
 beforeAll(async () => {
@@ -61,7 +64,7 @@ describe("tables on every reservation read", () => {
     ] as const) {
       const res = await post(path, body);
       expect(res.status, JSON.stringify({ path, body })).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await json(res)).code).toBe("invalid_request");
     }
     const malformed = await app.request(`/v1/venues/${VENUE}/reservations`, {
       method: "POST",
@@ -69,7 +72,7 @@ describe("tables on every reservation read", () => {
       body: "{invalid",
     });
     expect(malformed.status).toBe(400);
-    expect((await malformed.json()).code).toBe("invalid_request");
+    expect((await json(malformed)).code).toBe("invalid_request");
   });
 
   it("returns explicit tables sorted ascending", async () => {
@@ -97,14 +100,14 @@ describe("tables on every reservation read", () => {
       tables: ["6"],
     });
     expect(res.status).toBe(200);
-    expect((await res.json()).tables).toEqual(["6"]);
+    expect((await json<ReservationBody>(res)).tables).toEqual(["6"]);
   });
 
   it("returns the new set after a modify of tables", async () => {
     const created = await create({ date: "2026-11-16", tables: ["7"] });
     const res = await post(`/reservations/${created.id}/modify`, { tables: ["9", "8"], partySize: 6 });
     expect(res.status).toBe(200);
-    expect((await res.json()).tables).toEqual(["8", "9"]);
+    expect((await json<ReservationBody>(res)).tables).toEqual(["8", "9"]);
     expect((await get(`/reservations/${created.id}`)).tables).toEqual(["8", "9"]);
   });
 
@@ -112,12 +115,12 @@ describe("tables on every reservation read", () => {
     const attended = await create({ date: "2026-11-17", tables: ["1"] });
     await post(`/reservations/${attended.id}/status`, { status: "seated" });
     const done = await post(`/reservations/${attended.id}/status`, { status: "attended" });
-    expect((await done.json()).tables).toEqual(["1"]);
+    expect((await json<ReservationBody>(done)).tables).toEqual(["1"]);
     expect((await get(`/reservations/${attended.id}`)).tables).toEqual(["1"]);
 
     const missed = await create({ date: "2026-11-17", tables: ["2"] });
     const res = await post(`/reservations/${missed.id}/status`, { status: "no_show" });
-    expect((await res.json()).tables).toEqual(["2"]);
+    expect((await json<ReservationBody>(res)).tables).toEqual(["2"]);
     expect((await get(`/reservations/${missed.id}`)).tables).toEqual(["2"]);
   });
 
@@ -125,15 +128,15 @@ describe("tables on every reservation read", () => {
     const created = await create({ date: "2026-11-19", time: "20:00", tables: ["11"] });
     expect(created.durationMinutes).toBe(120);
     expect((await get(`/reservations/${created.id}`)).durationMinutes).toBe(120);
-    const day = await get("/agenda?date=2026-11-19");
-    expect(day.reservations.find((r: { id: string }) => r.id === created.id)?.durationMinutes).toBe(120);
+    const day = await get<ReservationListBody>("/agenda?date=2026-11-19");
+    expect(day.reservations.find((r) => r.id === created.id)?.durationMinutes).toBe(120);
   });
 
   it("returns an empty list after cancel", async () => {
     const created = await create({ date: "2026-11-18", tables: ["3"] });
     const res = await post(`/reservations/${created.id}/cancel`, {});
     expect(res.status).toBe(200);
-    expect((await res.json()).tables).toEqual([]);
+    expect((await json<ReservationBody>(res)).tables).toEqual([]);
     expect((await get(`/reservations/${created.id}`)).tables).toEqual([]);
   });
 
@@ -150,10 +153,10 @@ describe("tables on every reservation read", () => {
     const pick = (rows: { id: string; tables: string[] }[]) =>
       new Map(rows.filter((r) => expected.has(r.id)).map((r) => [r.id, r.tables]));
 
-    expect(pick((await get("/agenda?date=2026-11-20")).reservations)).toEqual(expected);
-    expect(pick((await get("/reservations")).reservations)).toEqual(expected);
+    expect(pick((await get<ReservationListBody>("/agenda?date=2026-11-20")).reservations)).toEqual(expected);
+    expect(pick((await get<ReservationListBody>("/reservations")).reservations)).toEqual(expected);
     expect(
-      pick((await get("/reservations/search?dateStart=2026-11-20&dateEnd=2026-11-21")).reservations),
+      pick((await get<ReservationListBody>("/reservations/search?dateStart=2026-11-20&dateEnd=2026-11-21")).reservations),
     ).toEqual(expected);
   });
 });
@@ -179,7 +182,7 @@ describe("atomic seating plan", () => {
     await create({ date: "2026-11-24", tables: ["3"] });
     const res = await post("/seating-plan", { changes: [change(a, 3, ["2"]), change(b, 2, ["3"])] });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "slot_taken" });
+    expect(await json(res)).toMatchObject({ code: "slot_taken" });
     expect(await get(`/reservations/${a.id}`)).toMatchObject({ tables: ["1"], partySize: 2, version: a.version });
     expect(await get(`/reservations/${b.id}`)).toMatchObject({ tables: ["2"], version: b.version });
   });
@@ -195,7 +198,7 @@ describe("atomic seating plan", () => {
       [[change(a, 2, ["1"]), change(a, 3, ["2"])], "invalid_request"],
     ] as const) {
       const res = await post("/seating-plan", { changes: edits });
-      expect(await res.json()).toMatchObject({ code });
+      expect(await json(res)).toMatchObject({ code });
       expect(await get(`/reservations/${a.id}`)).toMatchObject({ tables: ["1"], partySize: 2, version: a.version });
     }
   });

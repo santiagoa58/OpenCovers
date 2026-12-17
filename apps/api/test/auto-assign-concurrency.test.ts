@@ -13,6 +13,8 @@ import { reservations, services, tableAllocations, tables, venues } from "../src
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { saturdayAhead } from "./dates";
+import { json } from "./json";
+import { must } from "./must";
 
 const DATE = saturdayAhead();
 const ROUNDS = 8;
@@ -41,44 +43,42 @@ async function makeVenue(tableCount: number) {
     body: JSON.stringify({ enabled: true }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { id, admin, bookingKey: (await res.json()).bookingKey as string };
+  return { id, admin, bookingKey: must((await json<{ bookingKey: string | null }>(res)).bookingKey) };
 }
 
 type Venue = Awaited<ReturnType<typeof makeVenue>>;
 type Outcome = { status: number; code?: string };
 
 async function outcome(res: Response): Promise<Outcome> {
-  const body = await res.json();
+  const body = await json(res);
   return { status: res.status, code: body.code };
 }
 
-function staffBook(v: Venue, n: number) {
-  return app
-    .request(`/v1/venues/${v.id}/reservations`, {
-      method: "POST",
-      headers: { apikey: v.admin, "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({ date: DATE, time: "20:00", partySize: 2, guest: { name: `Guest ${n}` } }),
-    })
-    .then(outcome);
+async function staffBook(v: Venue, n: number) {
+  const res = await app.request(`/v1/venues/${v.id}/reservations`, {
+    method: "POST",
+    headers: { apikey: v.admin, "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ date: DATE, time: "20:00", partySize: 2, guest: { name: `Guest ${n}` } }),
+  });
+  return outcome(res);
 }
 
 let contacts = 0;
-function publicBook(v: Venue) {
+async function publicBook(v: Venue) {
   const challenge = issueChallenge(config, v.bookingKey, Date.now() - 10_000);
-  return app
-    .request(`/v1/public/${v.bookingKey}/reservations`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({
-        date: DATE,
-        time: "20:00",
-        partySize: 2,
-        guest: { name: "Ana", contact: `aac${++contacts}@example.com` },
-        challenge,
-        solution: solve(challenge),
-      }),
-    })
-    .then(outcome);
+  const res = await app.request(`/v1/public/${v.bookingKey}/reservations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({
+      date: DATE,
+      time: "20:00",
+      partySize: 2,
+      guest: { name: "Ana", contact: `aac${++contacts}@example.com` },
+      challenge,
+      solution: solve(challenge),
+    }),
+  });
+  return outcome(res);
 }
 
 const channels = [

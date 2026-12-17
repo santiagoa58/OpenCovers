@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { seatingRulesTools } from "./seating-rules-tools";
 
 /**
  * The assistant's tools for the seating plan (ADR-0031). The plan is a draft on the person's device, so the staff app
@@ -33,7 +34,11 @@ export const guestListSchema = z.object({
         time: time.nullable().describe("Arrival, 24-hour HH:MM. Null when the line does not say it or it cannot be read"),
         tableNames: z.array(z.string().min(1).max(100)).max(20).optional().describe("The tables the line gives the party, as named there"),
         stayMinutes: stayMinutes.optional().describe("Only when the line says how long the party stays"),
-        note: z.string().max(500).optional().describe("What the line says for the staff, such as an allergy or an occasion"),
+        note: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("Every other word and number of the line besides the name, the guests, the time, the tables and the stay, word for word"),
         unsure: z
           .array(z.enum(["name", "guests", "time", "tableNames", "stayMinutes", "note"]))
           .optional()
@@ -42,14 +47,17 @@ export const guestListSchema = z.object({
     )
     .max(MAX_LIST_ROWS),
   date: date.optional().describe("The day the list itself states. Leave it out when it states none"),
-  skipped: z.array(z.string()).optional().describe("Lines that are not parties, as written"),
+  stayMinutes: stayMinutes
+    .optional()
+    .describe("How long every party stays, only when the list or the person says it for all of them, such as \"each party stays an hour\""),
+  skipped: z.array(z.string()).optional().describe("Every other line, as written: headings, totals, remarks"),
 });
 export type GuestList = z.infer<typeof guestListSchema>;
 
 export const planTools = {
   openSeatingPlan: tool({
     description:
-      "Open the seating plan of one day on the person's screen: a worksheet where parties can be moved and added freely and nothing is real until the person saves it. Answers with the state of the plan. Call it before the other plan tools unless the plan of that day is already open.",
+      "Open the seating plan of one day on the person's screen: a worksheet where parties can be moved and added freely and nothing is real until the person taps Save changes; you cannot save it, so never say its changes are made. The plan tools run at once, without a card. Answers with the state of the plan. Call it before the other plan tools unless the plan of that day is already open.",
     inputSchema: z.object({ date }),
   }),
   readSeatingPlan: tool({
@@ -58,7 +66,7 @@ export const planTools = {
   }),
   editSeatingPlan: tool({
     description:
-      "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. Answers with what still does not fit.",
+      "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. Change tables before times: a guest agreed to their time. Answers with what still does not fit, with the ways out.",
     inputSchema: z.object({
       date: planDay,
       add: z
@@ -104,11 +112,14 @@ export const planTools = {
   }),
   reportGuestList: tool({
     description:
-      "Hand over every party you read from a list. The app shows them to the person to check and correct, and only then adds them to the seating plan. Report what the list says: never fill in, guess or add a party it does not show.",
+      "Hand over a list of parties to add, from an attached file or typed in any form. The app shows them to the person to check and correct, and only then adds them to the seating plan. For the parties of the files the person attached, set fromAttachments and send no rows: the app takes them as they were read. For a typed list, send every party in rows, as the list says it: never fill in, guess or add a party.",
     inputSchema: guestListSchema.extend({
+      rows: guestListSchema.shape.rows.optional(),
+      fromAttachments: z.boolean().optional().describe("True: the parties are those read from the files of the person's latest message with files"),
       forDate: date.optional().describe("The day the person asked for in their own words. Leave it out when they named none"),
     }),
   }),
+  ...seatingRulesTools,
 };
 
 export const PLAN_TOOLS = Object.keys(planTools) as (keyof typeof planTools)[];
@@ -122,7 +133,7 @@ export const SCREENS = [
 /** Run by the staff app, like the plan's tools: it shows a screen and changes nothing. */
 export const openScreen = tool({
   description:
-    "Take the person to a screen of the app. Use it when they ask to see something, and for what can only be done by hand there. floor: the live floor plan. agenda: the reservations of a day. availability: free times. waitlist. team: members and invitations. The rest are parts of Settings. tables and services (opening hours): the lists. floor_layout: drawing the room. venue: closed dates and booking rules. appearance: colors, language and time format of this device. online: the booking page, its link and its look. email: emails to guests. profile: the public profile. outside: booking sites and AI agents. developers: API keys.",
+    "Take the person to a screen of the app. Use it when they ask to see something, and for what only they can do there: guests' phone numbers and emails, invitations, API keys, the email account, drawing the floor plan, colors and language. floor: the live floor plan. agenda: the reservations of a day. availability: free times. waitlist. team: members and invitations. The rest are parts of Settings. tables and services (opening hours): the lists. floor_layout: drawing the room. venue: closed dates and booking rules. appearance: colors, language and time format of this device. online: the booking page, its link and its look. email: emails to guests. profile: the public profile. outside: booking sites and AI agents. developers: API keys.",
   inputSchema: z.object({ screen: z.enum(SCREENS), date: date.optional().describe("The day to show, on the screens of a day") }),
 });
 

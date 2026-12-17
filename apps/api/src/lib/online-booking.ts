@@ -170,7 +170,7 @@ function parseHttpsUrl(value: unknown): URL | null {
 /** Privacy notices additionally require an explicit HTTPS authority, not a normalized relative-looking URL. */
 export function isPrivacyNoticeUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value.toLowerCase().startsWith("https://")) return false;
-  const authority = value.slice(8).split(/[/?#]/, 1)[0]!;
+  const authority = value.slice(8).split(/[/?#]/, 1)[0];
   return authority !== "" && !authority.includes("@") && parseHttpsUrl(value) !== null;
 }
 
@@ -363,6 +363,11 @@ async function store(tx: DbTx, venueId: string, s: OnlineBooking) {
     .onConflictDoUpdate({ target: venueOnlineBooking.venueId, set: values });
 }
 
+/** A new venue's booking language (off, no key yet): stored once, before any other setting exists. */
+export async function seedBookingLocale(tx: DbTx, venueId: string, locale: string) {
+  await store(tx, venueId, { ...defaults(), locale });
+}
+
 type ServiceDays = { name: string; days: number[] }[];
 
 /** Whether every zone names the zone of one of the venue's own tables. */
@@ -373,10 +378,11 @@ async function zonesExist(tx: DbTx, venueId: string, names: string[]): Promise<b
 
 /** Some service the settings offer runs on some weekday they offer. */
 function hasBookableService(merged: OnlineBooking, rows: ServiceDays): boolean {
+  const { weekdays } = merged;
   return rows.some(
     (r) =>
       (merged.services === null || merged.services.includes(r.name)) &&
-      (merged.weekdays === null || r.days.some((d) => merged.weekdays!.includes(d))),
+      (weekdays === null || r.days.some((d) => weekdays.includes(d))),
   );
 }
 

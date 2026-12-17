@@ -5,6 +5,9 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { events, idempotencyKeys, reservations, services, tables, venues, waitlist } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { WaitlistEntry } from "../src/lib/waitlist";
+import type { Reply, ReservationBody } from "./api-body";
+import { json } from "./json";
 
 const DATE = "2026-11-12";
 let venueCounter = 0;
@@ -34,8 +37,8 @@ function post(venueId: string, path: string, key: string | undefined, body?: unk
   });
 }
 
-async function snapshot(res: Response) {
-  return { status: res.status, body: await res.json() };
+async function snapshot<T = Record<never, never>>(res: Response): Promise<Reply<T>> {
+  return { status: res.status, body: await json<T>(res) };
 }
 
 const countOf = async (table: typeof reservations | typeof waitlist | typeof events, venueId: string) =>
@@ -62,7 +65,7 @@ beforeAll(async () => {
 async function book(venueId: string, key: string, body: Record<string, unknown> = {}) {
   const res = await post(venueId, "/reservations", key, { date: DATE, time: "21:00", partySize: 2, ...body });
   expect(res.status).toBe(200);
-  return (await res.json()).id as string;
+  return (await json<ReservationBody>(res)).id;
 }
 
 async function waitingEntry(venueId: string) {
@@ -163,7 +166,7 @@ describe("concurrent duplicates with one key", () => {
     const results = await Promise.all(
       Array.from({ length: 5 }, () => post(venueId, "/reservations", "race-create", { date: DATE, time: "21:00", partySize: 2 })),
     );
-    const bodies = await Promise.all(results.map(snapshot));
+    const bodies = await Promise.all(results.map((res) => snapshot<ReservationBody>(res)));
     expect(bodies.map((b) => b.status)).toEqual([200, 200, 200, 200, 200]);
     expect(new Set(bodies.map((b) => b.body.id)).size).toBe(1);
     expect(await countOf(reservations, venueId)).toBe(1);
@@ -180,7 +183,7 @@ describe("concurrent duplicates with one key", () => {
     const venueId = await seedVenue();
     const id = await waitingEntry(venueId);
     const bodies = await Promise.all(
-      Array.from({ length: 4 }, async () => snapshot(await post(venueId, `/waitlist/${id}/seat`, "race-seat"))),
+      Array.from({ length: 4 }, async () => snapshot<ReservationBody>(await post(venueId, `/waitlist/${id}/seat`, "race-seat"))),
     );
     expect(bodies.map((b) => b.status)).toEqual([200, 200, 200, 200]);
     expect(new Set(bodies.map((b) => b.body.id)).size).toBe(1);
@@ -222,7 +225,7 @@ describe("a key reused for a different request", () => {
     expect((await post(venueId, `/waitlist/${a}/cancel`, "reused")).status).toBe(200);
     const other = await post(venueId, `/waitlist/${b}/cancel`, "reused");
     expect(other.status).toBe(400);
-    expect((await other.json()).code).toBe("invalid_request");
+    expect((await json(other)).code).toBe("invalid_request");
     expect(await entryStatus(b)).toBe("waiting");
 
     expect((await addEntry(venueId, "add-key")).status).toBe(201);
@@ -245,10 +248,10 @@ describe("a key reused for a different request", () => {
 
   it("waitlist add, like create, replays the first entry when the body differs", async () => {
     const venueId = await seedVenue();
-    const first = await snapshot(await addEntry(venueId, "add-twice", { partySize: 2 }));
+    const first = await snapshot<{ entries: WaitlistEntry[] }>(await addEntry(venueId, "add-twice", { partySize: 2 }));
     const second = await snapshot(await addEntry(venueId, "add-twice", { partySize: 6 }));
     expect(second).toEqual(first);
-    expect(first.body.entries.map((e: { partySize: number }) => e.partySize)).toEqual([2]);
+    expect(first.body.entries.map((e) => e.partySize)).toEqual([2]);
   });
 });
 
@@ -268,8 +271,8 @@ describe("keys belong to one venue", () => {
   it("a key used in another venue never replays that venue's entry", async () => {
     const [here, there] = [await seedVenue(), await seedVenue()];
     await addEntry(here, "probe", { guest: { name: "Secret" } });
-    const res = await snapshot(await addEntry(there, "probe", { guest: { name: "Bea" } }));
-    expect(res.body.entries.map((e: { guestName: string }) => e.guestName)).toEqual(["Bea"]);
+    const res = await snapshot<{ entries: WaitlistEntry[] }>(await addEntry(there, "probe", { guest: { name: "Bea" } }));
+    expect(res.body.entries.map((e) => e.guestName)).toEqual(["Bea"]);
   });
 });
 
@@ -289,7 +292,7 @@ describe("a write that fails stores no key", () => {
     for (const table of ["1", "2", "3"]) {
       const res = await post(venueId, "/reservations/walk-in", `fill-${table}`, { partySize: 4, tables: [table] });
       expect(res.status).toBe(200);
-      walkIns.push((await res.json()).id);
+      walkIns.push((await json<ReservationBody>(res)).id);
     }
     const id = await waitingEntry(venueId);
     expect((await post(venueId, `/waitlist/${id}/seat`, "seat-later")).status).toBe(409);

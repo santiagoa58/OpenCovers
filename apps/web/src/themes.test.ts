@@ -77,6 +77,15 @@ const PAIRS: [string, string, number][] = [
 /** What a table is doing is a solid fill with white writing on it (amber, the late one, carries its own dark text). */
 const WHITE_ON = ["state-reserved", "state-seated", "state-over"];
 
+/** Every pair of a palette that is under its least contrast, named by theme, palette and pair. */
+function unreadableIn(theme: string, mode: string, colors: Record<string, string>): string[] {
+  const checks: [string, string, number][] = [...PAIRS.map(([text, surface, least]): [string, string, number] => [text, surface, least]), ...WHITE_ON.map((fill): [string, string, number] => ["white", fill, 4.5])];
+  return checks.flatMap(([text, surface, least]) => {
+    const ratio = contrast(text === "white" ? "#ffffff" : colors[text], colors[surface]);
+    return ratio >= least ? [] : [`${theme} ${mode}: ${text} on ${surface} is ${ratio.toFixed(2)}, needs ${least}`];
+  });
+}
+
 describe("colour themes", () => {
   it("has a rule in themes.css for every theme in the picker, and no other", () => {
     const named = new Set([...css.matchAll(/\[data-theme="([a-z]+)"\]/g)].map((match) => match[1]));
@@ -89,27 +98,22 @@ describe("colour themes", () => {
     expect(JSON.parse(listed ?? "[]")).toEqual([...APP_THEMES]);
   });
 
-  describe.each([...APP_THEMES])("%s", (theme) => {
-    it.each([
-      ["light", light],
-      ["dark", dark],
-    ] as const)("chooses every colour for the %s palette, so none is left over from another theme", (_mode, read) => {
-      expect(Object.keys(read(theme)).sort()).toEqual(SEEDS);
-    });
-
-    it("can write in white on its red in the light palette, where red is also a button", () => {
-      expect(contrast("#ffffff", light(theme).destructive)).toBeGreaterThanOrEqual(4.5);
-    });
-
-    it.each([
-      ["light", light],
-      ["dark", dark],
-    ] as const)("keeps text readable on its surface in the %s palette", (_mode, read) => {
-      const colors = read(theme);
-      for (const [text, surface, least] of PAIRS) {
-        expect(contrast(colors[text], colors[surface]), `${text} on ${surface}`).toBeGreaterThanOrEqual(least);
+  it("chooses every colour in both palettes of every theme, so none is left over from another theme", () => {
+    for (const theme of APP_THEMES) {
+      for (const [mode, read] of [["light", light], ["dark", dark]] as const) {
+        expect(Object.keys(read(theme)).sort(), `${theme} ${mode}`).toEqual(SEEDS);
       }
-      for (const fill of WHITE_ON) expect(contrast("#ffffff", colors[fill]), `white on ${fill}`).toBeGreaterThanOrEqual(4.5);
-    });
+    }
+  });
+
+  it("can write in white on every theme's red in the light palette, where red is also a button", () => {
+    for (const theme of APP_THEMES) {
+      expect(contrast("#ffffff", light(theme).destructive), theme).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps text readable on its surface in both palettes of every theme", () => {
+    const unreadable = [...APP_THEMES].flatMap((theme) => [...unreadableIn(theme, "light", light(theme)), ...unreadableIn(theme, "dark", dark(theme))]);
+    expect(unreadable).toEqual([]);
   });
 });

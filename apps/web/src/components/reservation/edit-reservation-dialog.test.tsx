@@ -165,16 +165,102 @@ describe("EditReservationDialog", () => {
     });
   });
 
-  it("shows the API error and keeps the dialog open", async () => {
+  it("shows a refusal the API gives in a race, and keeps the dialog open", async () => {
     const { onOpenChange, user } = setup({
-      [MODIFY]: { status: 409, body: { code: "version_conflict" } },
+      [MODIFY]: { status: 409, body: { code: "slot_taken" } },
     });
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    // The reason stays inside the dialog, next to Save, and says what to try: it is not a notice that goes away.
+    // The reason stays inside the dialog, next to Save: it is not a notice that goes away.
     const alert = await within(screen.getByRole("dialog")).findByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't update the reservation. Try again in a moment.");
+    expect(alert).toHaveTextContent("One of those tables is already taken at that time.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("says nothing was saved and to try again when OpenCovers fails", async () => {
+    const { onOpenChange, user } = setup({
+      [MODIFY]: { status: 500, body: { code: "transient" } },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alert).toHaveTextContent(/Try again/);
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("EditReservationDialog when the table will not do", () => {
+  afterEach(resetApiMocks);
+
+  const TABLES = [
+    { id: "t1", name: "Table 1", seats: 2, zone: "Main" },
+    { id: "t2", name: "Table 2", seats: 4, zone: "Main" },
+    { id: "t3", name: "Table 3", seats: 6, zone: "Main" },
+  ];
+  const HELD = { ...RESERVATION, tables: ["t1"] };
+
+  function seated(free: Record<string, boolean>, day = { dinner: [{ time: "19:00", available: true, type: "free" }, { time: "22:00", available: true, type: "free" }] }) {
+    const api = mockApi({
+      [MODIFY]: { body: HELD },
+      "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+      "GET /v1/venues/v1/tables/availability": {
+        body: { tables: TABLES.map(({ id }) => (free[id] ? { id, available: true } : { id, available: false, reservedBy: "other", reservedUntil: "23:00" })) },
+      },
+      "GET /v1/venues/v1/availability": { body: { availability: day } },
+    });
+    const onOpenChange = vi.fn();
+    renderWithApp(<EditReservationDialog venueId="v1" reservation={HELD} onOpenChange={onOpenChange} />);
+    return { api, onOpenChange, user: userEvent.setup() };
+  }
+
+  it("keeps the table and asks nothing while it is still free at the new time", async () => {
+    const { api, user } = seated({ t1: true, t2: true, t3: true });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Time" }), "21:00");
+    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/tables/availability")).toHaveLength(1));
+    expect(screen.queryByTestId("edit-table")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).not.toHaveProperty("tables");
+  });
+
+  it("picks a free table when the one it holds is taken at the new time, and saves the move with it", async () => {
+    const { api, user } = seated({ t1: false, t2: true, t3: true });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Time" }), "21:00");
+    const section = await screen.findByTestId("edit-table");
+    expect(section).toHaveTextContent("Table 1 is taken at 21:00. Picked for you: Table 2, free then.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).toMatchObject({ time: "21:00", tables: ["t2"] });
+  });
+
+  it("lets the host choose another free table instead", async () => {
+    const { api, user } = seated({ t1: false, t2: true, t3: true });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Time" }), "21:00");
+    await user.click(await screen.findByRole("button", { name: "Choose another table" }));
+    await user.click(screen.getByRole("button", { name: /^Table 3, / }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).toMatchObject({ tables: ["t3"] });
+  });
+
+  it("picks a bigger table when the party grows past the one it holds", async () => {
+    const { api, user } = seated({ t1: true, t2: true, t3: true });
+    await user.click(screen.getByRole("radio", { name: "4 guests" }));
+    expect(await screen.findByTestId("edit-table")).toHaveTextContent("Table 1 is too small for 4 guests. Picked for you: Table 2, free then.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0].body).toMatchObject({ partySize: 4, tables: ["t2"] });
+  });
+
+  it("offers the nearest free times when no table is free, and saves once one is taken", async () => {
+    const { user } = seated({ t1: false, t2: false, t3: false });
+    const time = screen.getByRole("combobox", { name: "Time" });
+    await user.selectOptions(time, "21:00");
+    expect(await screen.findByTestId("edit-table")).toHaveTextContent("No table is free for 2 guests at 21:00.");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: "Use 22:00" }));
+    expect(time).toHaveValue("22:00");
   });
 });

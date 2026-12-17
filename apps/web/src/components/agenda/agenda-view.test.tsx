@@ -282,7 +282,7 @@ describe("AgendaView table assignment", () => {
 
   const party4 = () => reservation({ partySize: 4, guest: { name: "Ana", consent: "unknown" } });
 
-  it("marks a booking without tables as Unassigned and names the tables of one that has them", async () => {
+  it("marks a booking without tables as needing one and names the tables of one that has them", async () => {
     setupTables([
       party4(),
       reservation({
@@ -293,7 +293,7 @@ describe("AgendaView table assignment", () => {
       }),
     ]);
 
-    expect(await screen.findByText("No table")).toBeInTheDocument();
+    expect(await screen.findByText("Needs a table")).toBeInTheDocument();
     expect(await screen.findByText("Table 2")).toBeInTheDocument();
   });
 
@@ -391,6 +391,8 @@ describe("AgendaView overview", () => {
     expect(count("All")).toHaveTextContent("2");
     expect(count("Arriving")).toHaveTextContent("2");
     expect(count("Needs table")).toHaveTextContent("1");
+    // A party without a table is work to do, told in amber like its row; red is kept for clashes.
+    expect(screen.getByRole("button", { name: /^Needs table/ })).toHaveAttribute("data-tone", "warning");
     expect(screen.getByTestId("agenda-summary")).toHaveTextContent("2 reservations · 6 guests");
   });
 

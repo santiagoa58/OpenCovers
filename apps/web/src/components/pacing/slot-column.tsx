@@ -28,16 +28,17 @@ export function SlotColumn({
       aria-label={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
       onClick={() => onSelectTime(slot.time)}
       className={cn(
-        "flex w-14 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-tint max-sm:w-[3.75rem]",
+        "flex w-14 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 press hover:bg-accent focus-visible:outline-2 focus-visible:outline-tint max-sm:w-[3.75rem]",
         selected && "bg-accent ring-2 ring-tint ring-inset",
       )}
       title={t("pacing.slotTitle", { time: displayTime(slot.time), covers: slot.covers, capacity: slot.capacity })}
     >
       <div className="flex h-10 w-full items-end overflow-hidden rounded-md bg-muted/70">
         {slot.covers > 0 && (
+          // Full height, pushed down out of the well by what is free: a change of day slides it, with no layout to redo.
           <div
-            className={cn("w-full rounded-md transition-[height]", style.bar)}
-            style={{ height: `${Math.max(ratio * 100, 6)}%` }}
+            className={cn("h-full w-full rounded-md transition-[translate] duration-gentle ease-move", style.bar)}
+            style={{ translate: `0 ${100 - Math.max(ratio * 100, 6)}%` }}
           />
         )}
       </div>

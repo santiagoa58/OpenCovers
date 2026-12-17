@@ -1,67 +1,27 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
-import { api, type VenueConfig } from "@/lib/api";
-import { errorMessage, isApiError } from "@/lib/error-message";
+import type { VenueConfig } from "@/lib/api";
 import { ConfigGate } from "./config-gate";
 import { SaveBar, SettingsCard, StatusPanel } from "./form-parts";
+import { useSaveConfig } from "./use-save-config";
 import { useSavedValue } from "./use-saved-value";
-
-const emailOf = (config: VenueConfig) => ({
-  notificationsEnabled: config.notificationsEnabled,
-  fromEmail: config.fromEmail,
-  resendConfigured: config.resendConfigured,
-});
-
-interface GuestEmailForm {
-  notificationsEnabled: boolean;
-  fromEmail: string;
-  resendApiKey: string;
-}
-
-function useSaveGuestEmail(venueId: string, form: GuestEmailForm, onSaved: () => void) {
-  const t = useT();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      api.setConfig(venueId, {
-        notificationsEnabled: form.notificationsEnabled,
-        fromEmail: form.fromEmail,
-        // The key is never shown back, so an empty field means "keep the one that is saved".
-        resendApiKey: form.resendApiKey !== "" ? form.resendApiKey : undefined,
-      }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(["config", venueId], saved);
-      onSaved();
-      toast.success(t("setup.email.saved"));
-    },
-    onError: (err) => {
-      toast.error(
-        isApiError(err, "forbidden")
-          ? t("setup.venue.forbidden")
-          : errorMessage(err, t("setup.venue.saveFailed")),
-      );
-    },
-  });
-}
 
 function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueConfig }) {
   const t = useT();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [fromEmail, setFromEmail] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
 
-  useSavedValue(emailOf(config), (saved) => {
-    setNotificationsEnabled(saved.notificationsEnabled);
-    setFromEmail(saved.fromEmail);
-    setResendApiKey("");
-  });
+  // The switch saves by itself, so turning it leaves what is being typed alone.
+  useSavedValue({ fromEmail: config.fromEmail }, (saved) => setFromEmail(saved.fromEmail));
 
-  const save = useSaveGuestEmail(venueId, { notificationsEnabled, fromEmail, resendApiKey }, () => setResendApiKey(""));
+  const save = useSaveConfig(venueId, t("setup.email.saved"), () => setResendApiKey(""));
+  // Turning the emails on or off is saved at once, alone: the switch never shows a state that is not saved.
+  const toggle = useSaveConfig(venueId, t("setup.email.saved"));
+  const notificationsEnabled =
+    (toggle.isPending ? toggle.variables?.notificationsEnabled : undefined) ?? config.notificationsEnabled;
 
   return (
     <>
@@ -71,7 +31,8 @@ function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueC
         description={t("setup.venue.confirmationsDescription")}
         live={config.notificationsEnabled}
         checked={notificationsEnabled}
-        onCheckedChange={setNotificationsEnabled}
+        onCheckedChange={(next) => toggle.mutate({ notificationsEnabled: next })}
+        disabled={toggle.isPending}
         onLabel={t("setup.status.on")}
       />
 
@@ -102,8 +63,15 @@ function GuestEmailFields({ venueId, config }: { venueId: string; config: VenueC
       </div>
 
       <SaveBar>
-        <Button onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? t("common.saving") : t("setup.email.save")}
+        <Button
+          onClick={() =>
+            // The key is never shown back, so an empty field means "keep the one that is saved".
+            save.mutate({ fromEmail, resendApiKey: resendApiKey !== "" ? resendApiKey : undefined })
+          }
+          pending={save.isPending}
+          pendingLabel={t("common.saving")}
+        >
+          {t("setup.email.save")}
         </Button>
       </SaveBar>
     </>

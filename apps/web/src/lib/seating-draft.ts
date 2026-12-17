@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PlanApply, PlanCheck, PlanFix, PlanPartyRef, Reservation, SeatFirst } from "@/lib/api";
+import type { PlanApply, PlanCheck, PlanFields, PlanFix, PlanPartyRef, Reservation, SeatFirst } from "@/lib/api";
 import { bookingMinutes } from "@/lib/planning-conflicts";
 
 /**
@@ -27,7 +27,7 @@ const editSchema = z.strictObject({
   pinned: z.literal(true).optional(),
 });
 
-const newPartySchema = z.strictObject({
+const memberSchema = z.strictObject({
   clientId: z.string().min(1).max(100),
   name: z.string().max(200),
   contact: z.string().max(320).optional(),
@@ -36,21 +36,54 @@ const newPartySchema = z.strictObject({
   partySize,
   /** Left out, the venue's usual stay for the party size. */
   stay: stay.optional(),
+});
+
+const newPartySchema = memberSchema.extend({
   tables,
   pinned: z.literal(true).optional(),
+  /**
+   * The parties joined into this one, as each was added (ADR-0035). They stay on the device until the plan is saved,
+   * so the person can take the party apart again; the reservation that is saved is one party.
+   */
+  members: z.array(memberSchema).min(2).optional(),
+});
+
+/**
+ * The person's seating instructions for the day (ADR-0035), by the parties' refs. They belong to the plan: Undo takes
+ * them back, and they go with it when it is saved or discarded.
+ */
+const rulesSchema = z.strictObject({
+  /** Parties of at most this many guests may share a table with each other: 1 is people coming alone. */
+  shareUpTo: z.union([z.number().int().min(1).max(1000), z.literal("any")]).optional(),
+  /** Parties that may share a table with each other, whatever their size. */
+  shareSets: z.array(z.array(z.string()).min(2)).optional(),
+  /** Pairs never at one table. */
+  keepApart: z.array(z.tuple([z.string(), z.string()])).optional(),
+  /** Parties of this many guests or more get tables first. Left out, the restaurant's usual 3. */
+  firstFrom: z.number().int().min(2).max(1000).optional(),
 });
 
 export const planSchema = z.strictObject({
   edits: z.record(z.string(), editSchema),
   added: z.array(newPartySchema),
+  rules: rulesSchema.optional(),
 });
+
+export type SeatingRules = z.infer<typeof rulesSchema>;
+/** Parties of this many guests or more get tables first, unless the person says otherwise: the owner's number. */
+export const FIRST_FROM = 3;
 
 export type PartyEdit = z.infer<typeof editSchema>;
 export type NewParty = z.infer<typeof newPartySchema>;
+/** One of the parties a joined party is made of. */
+export type Member = z.infer<typeof memberSchema>;
 export type Plan = z.infer<typeof planSchema>;
 
 export const EMPTY_PLAN: Plan = { edits: {}, added: [] };
-export const isEmptyPlan = (plan: Plan) => plan.added.length === 0 && Object.keys(plan.edits).length === 0;
+const hasRules = (rules: SeatingRules | undefined) =>
+  rules !== undefined &&
+  (rules.shareUpTo !== undefined || (rules.shareSets?.length ?? 0) > 0 || (rules.keepApart?.length ?? 0) > 0 || rules.firstFrom !== undefined);
+export const isEmptyPlan = (plan: Plan) => plan.added.length === 0 && Object.keys(plan.edits).length === 0 && !hasRules(plan.rules);
 
 /** What a person, a fix or a suggestion sets on a party. */
 export interface PartyPatch {
@@ -77,6 +110,8 @@ export interface PlanRow {
   tables: string[];
   pinned: boolean;
   seated: boolean;
+  /** The parties the plan joined into this one; empty for a party of its own (ADR-0035). */
+  members: Member[];
   /** Which of its fields the plan changes. Empty for a new party: all of it is new. */
   changed: ("tables" | "partySize" | "time" | "stay")[];
   /** Somebody else changed the reservation after the plan read it, or it is no longer on this day. */
@@ -132,6 +167,7 @@ function goneRow(id: string, plan: Plan, turnTimes: TurnTimes, left: Reservation
     tables: edit?.tables ?? [],
     pinned: false,
     seated: false,
+    members: [],
     changed: [],
     elsewhere: "gone",
   };
@@ -171,6 +207,7 @@ function storedRow(stored: Reservation, edit: PartyEdit | undefined, turnTimes: 
     ...now,
     pinned: edit?.pinned === true,
     seated: stored.status === "seated",
+    members: [],
     changed,
     elsewhere: elsewhereOf(stored, edit),
   };
@@ -190,6 +227,7 @@ function addedRow(party: NewParty, turnTimes: TurnTimes): PlanRow {
     tables: party.tables,
     pinned: party.pinned === true,
     seated: false,
+    members: party.members ?? [],
     changed: [],
     elsewhere: null,
   };
@@ -250,6 +288,14 @@ function patchStored(plan: Plan, row: PlanRow, stored: Reservation, patch: Party
   };
 }
 
+/** The plan with its instructions changed, as one step. Empty instructions leave the plan without any. */
+export function setRules(plan: Plan, change: (rules: SeatingRules) => SeatingRules): Plan {
+  const { shareSets, keepApart, ...others } = change(plan.rules ?? {});
+  const rules: SeatingRules = { ...others, ...(shareSets?.length ? { shareSets } : {}), ...(keepApart?.length ? { keepApart } : {}) };
+  const { rules: _old, ...rest } = plan;
+  return hasRules(rules) ? { ...rest, rules } : rest;
+}
+
 export const addParties = (plan: Plan, parties: NewParty[]): Plan => ({
   ...plan,
   added: [...plan.added, ...parties],
@@ -258,7 +304,7 @@ export const addParties = (plan: Plan, parties: NewParty[]): Plan => ({
 /** A party as it is stored; a new one leaves the plan. */
 export function resetParty(plan: Plan, ref: string): Plan {
   const { [ref]: _edit, ...edits } = plan.edits;
-  return { edits, added: plan.added.filter((party) => party.clientId !== ref) };
+  return { ...plan, edits, added: plan.added.filter((party) => party.clientId !== ref) };
 }
 
 /** Keep the plan's edits on top of what somebody else changed. */
@@ -294,12 +340,32 @@ export function applyEdits(plan: Plan, rows: PlanRow[], edits: PlanFix["edits"])
   }, plan);
 }
 
+/** The instructions as the engine reads them, about the parties still on the plan. */
+function rulesRequest(rules: SeatingRules | undefined, rows: PlanRow[]): NonNullable<PlanCheck["rules"]> {
+  const byRef = new Map(rows.filter((row) => row.elsewhere !== "gone").map((row) => [row.ref, row]));
+  const named = (refs: readonly string[]): PlanPartyRef[] =>
+    refs.flatMap((ref) => {
+      const row = byRef.get(ref);
+      if (!row) return [];
+      return [row.stored ? { id: ref } : { clientId: ref }];
+    });
+  const sets = (rules?.shareSets ?? []).map(named).filter((set) => set.length >= 2);
+  const pairs = (rules?.keepApart ?? []).map(named).flatMap((pair) => (pair.length === 2 ? [[pair[0], pair[1]] as [PlanPartyRef, PlanPartyRef]] : []));
+  return {
+    ...(rules?.shareUpTo !== undefined ? { shareUpTo: rules.shareUpTo } : {}),
+    ...(sets.length ? { shareSets: sets } : {}),
+    ...(pairs.length ? { keepApart: pairs } : {}),
+    firstFrom: rules?.firstFrom ?? FIRST_FROM,
+  };
+}
+
 /** What the engine is asked. No name, contact or note is sent: the check needs none of them. */
 export function checkRequest(plan: Plan, rows: PlanRow[], date: string, mode: PlanCheck["mode"], seatFirst: SeatFirst): PlanCheck {
   return {
     date,
     mode,
     seatFirst,
+    rules: rulesRequest(plan.rules, rows),
     parties: rows.flatMap((row): PlanCheck["parties"] => {
       // It takes no table of this day any more, and the person is asked to drop it.
       if (row.elsewhere === "gone") return [];
@@ -313,6 +379,8 @@ export function checkRequest(plan: Plan, rows: PlanRow[], date: string, mode: Pl
             durationMinutes: row.stay,
             tables: row.tables,
             ...pinned,
+            // Somebody who is written to keeps a reservation of their own: only the others may be joined (ADR-0035).
+            ...(row.contact ? { ownTable: true } : {}),
           },
         ];
       }
@@ -373,6 +441,17 @@ export function applyRequest(plan: Plan, rows: PlanRow[], date: string): PlanApp
   return { date, changes, create, cancel: [] };
 }
 
+/** The stored values of the fields the plan changed about a booked party. */
+function storedFields(row: PlanRow, stored: Reservation): PlanFields {
+  const was = (field: PlanRow["changed"][number]) => row.changed.includes(field);
+  return {
+    ...(was("tables") ? { tables: stored.tables ?? [] } : {}),
+    ...(was("partySize") ? { partySize: stored.partySize } : {}),
+    ...(was("time") ? { time: stored.time } : {}),
+    ...(was("stay") && stored.durationMinutes ? { durationMinutes: stored.durationMinutes } : {}),
+  };
+}
+
 /** The plan that takes `applied` back: everybody where they were, and the parties it created cancelled. */
 export function inverseRequest(
   rows: PlanRow[],
@@ -388,17 +467,7 @@ export function inverseRequest(
     changes: rows.flatMap((row) => {
       const version = versions.get(row.ref);
       if (!row.stored || version === undefined) return [];
-      const { stored } = row;
-      return [
-        {
-          id: stored.id,
-          expectedVersion: version,
-          ...(row.changed.includes("tables") ? { tables: stored.tables ?? [] } : {}),
-          ...(row.changed.includes("partySize") ? { partySize: stored.partySize } : {}),
-          ...(row.changed.includes("time") ? { time: stored.time } : {}),
-          ...(row.changed.includes("stay") && stored.durationMinutes ? { durationMinutes: stored.durationMinutes } : {}),
-        },
-      ];
+      return [{ id: row.stored.id, expectedVersion: version, ...storedFields(row, row.stored) }];
     }),
     create: [],
     cancel: applied.created.map(({ id, version }) => ({
@@ -439,3 +508,39 @@ export const clockOf = (minutes: number) => {
   const inDay = ((minutes % 1440) + 1440) % 1440;
   return `${String(Math.floor(inDay / 60)).padStart(2, "0")}:${String(inDay % 60).padStart(2, "0")}`;
 };
+
+/** Two parties may share a table, or must never sit at one: each pair once, and never both at the same time. */
+export type PairKind = "share" | "apart";
+
+const samePair = (pair: readonly string[], a: string, b: string) => pair.length === 2 && pair.includes(a) && pair.includes(b);
+
+/** The parties `ref` is paired with, of one kind. */
+export function pairedWith(rules: SeatingRules | undefined, ref: string, kind: PairKind): string[] {
+  const pairs: readonly (readonly string[])[] = (kind === "share" ? rules?.shareSets : rules?.keepApart) ?? [];
+  return pairs.filter((pair) => pair.includes(ref)).flatMap((pair) => pair.filter((other) => other !== ref));
+}
+
+/** Pair two parties. Saying they may share takes back keeping them apart, and the other way round. */
+export const pairParties = (plan: Plan, a: string, b: string, kind: PairKind): Plan =>
+  setRules(plan, (rules) => {
+    const shareSets = (rules.shareSets ?? []).filter((pair) => !samePair(pair, a, b));
+    const keepApart = (rules.keepApart ?? []).filter((pair) => !samePair(pair, a, b));
+    if (kind === "share") shareSets.push([a, b]);
+    else keepApart.push([a, b]);
+    return { ...rules, shareSets, keepApart };
+  });
+
+/** A set of parties that may share, without `a` and `b` together: `a` keeps every other one of the set. */
+const withoutPair = (set: string[], a: string, b: string): string[][] => {
+  if (!set.includes(a) || !set.includes(b)) return [set];
+  const rest = set.filter((ref) => ref !== a);
+  return [...(rest.length >= 2 ? [rest] : []), ...rest.filter((ref) => ref !== b).map((ref) => [a, ref])];
+};
+
+/** Take a pairing back. */
+export const unpairParties = (plan: Plan, a: string, b: string): Plan =>
+  setRules(plan, (rules) => ({
+    ...rules,
+    shareSets: (rules.shareSets ?? []).flatMap((set) => withoutPair(set, a, b)),
+    keepApart: (rules.keepApart ?? []).filter((pair) => !samePair(pair, a, b)),
+  }));

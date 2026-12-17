@@ -69,15 +69,15 @@ export function NewReservationDialog({
           <WhenSection booking={booking} venueId={venueId} freeTimesLink={freeTimesLink} onClose={() => onOpenChange(false)} />
           <TableSection booking={booking} />
           <GuestSection booking={booking} />
-          {draft.refusal && <RefusalAlert refusal={draft.refusal} labels={bookingFixLabels()} onFix={booking.fix} />}
+          {draft.refusal && <RefusalAlert refusal={draft.refusal} labels={bookingFixLabels(draft.refusal)} onFix={booking.fix} />}
 
           <StickyFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
             {/* Without any opening hours nothing can be booked: the note in "When" says so and how to add them. */}
-            <Button type="submit" disabled={isSubmitting || (facts.closedDay && booking.noHours)} className="sm:min-w-36">
-              {isSubmitting ? t("reservation.new.creating") : t("reservation.new.create")}
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("reservation.new.creating")} disabled={facts.closedDay && booking.noHours} className="sm:min-w-36">
+              {t("reservation.new.create")}
             </Button>
           </StickyFooter>
         </form>

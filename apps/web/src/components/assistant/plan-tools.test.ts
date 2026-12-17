@@ -131,7 +131,7 @@ describe("the assistant's seating plan tools", () => {
     const { call } = setup((check) => {
       asked.push(check);
       const moved = { id: "lee", time: "19:00", partySize: 4, durationMinutes: 120, tables: ["c"], moved: true, overbooking: null };
-      return check.mode === "suggest" ? { parties: [moved], suggestion: { complete: true } } : {};
+      return check.mode === "suggest" ? { parties: [moved], suggestion: {} } : {};
     });
     useSeatingStore.getState().setSeatFirst(KEY, "most_guests");
     expect(await call("suggestSeatingPlan", {})).toMatchObject({ ok: true, moved: 1, moves: [{ name: "Lee", from: "T1", to: "T3" }] });
@@ -146,7 +146,7 @@ describe("the assistant's seating plan tools", () => {
       if (check.mode === "suggest") {
         useSeatingStore.getState().edit(KEY, (now) => ({ ...now, edits: { lee: { version: 1, time: "21:00" } } }));
       }
-      return { suggestion: { complete: true } };
+      return { suggestion: {} };
     });
     expect(await call("suggestSeatingPlan", {})).toMatchObject({ ok: false, code: "plan_changed_meanwhile" });
   });
@@ -190,5 +190,18 @@ describe("the assistant's seating plan tools", () => {
     expect(window.location.search).toBe(`?plan=${later}`);
     window.history.replaceState(null, "", "/");
     expect(await call("reportGuestList", { rows })).toMatchObject({ ok: false, code: "which_day" });
+  });
+
+  it("shows the parties read from the person's latest files, asked for again so no model reads them twice", async () => {
+    const read = { rows: [{ asWritten: "Ito 3 19:30", name: "Ito", guests: 3, time: "19:30" }], skipped: ["Friday"] };
+    const api = mockApi({ "POST /v1/venues/v1/assistant/guest-list": { body: read } });
+    const queryClient = new QueryClient();
+    const files = [{ type: "file" as const, mediaType: "image/jpeg", url: "data:image/jpeg;base64,AA==" }];
+    const run = (attached: typeof files) =>
+      runPlanTool("reportGuestList", { fromAttachments: true }, { venueId: "v1", queryClient, attachments: () => ({ files: attached, model: "m" }) });
+    expect(await run([])).toMatchObject({ ok: false, code: "no_parties_read" });
+    expect(await run(files)).toMatchObject({ ok: true, date: DATE, shownToThePerson: 1 });
+    expect(api.requests.at(-1)?.body).toEqual({ files, model: "m" });
+    expect(useSeatingStore.getState().list).toEqual({ key: KEY, list: read });
   });
 });

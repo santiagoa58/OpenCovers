@@ -117,8 +117,8 @@ export function UseLayout({
         <Button type="button" variant="outline" disabled={actions.pending} onClick={onBack}>
           {t("layouts.use.back")}
         </Button>
-        <Button type="button" disabled={actions.pending || sameHours} onClick={() => void confirm()}>
-          {actions.pending ? t("common.saving") : label}
+        <Button type="button" pending={actions.pending} pendingLabel={t("common.saving")} disabled={sameHours} onClick={() => void confirm()}>
+          {label}
         </Button>
       </StickyFooter>
     </>

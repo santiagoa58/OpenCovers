@@ -7,7 +7,11 @@ import { services, venueOnlineBooking, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { publicAddress } from "../src/lib/public-booking";
+import type { PublicConfigBody } from "./api-body";
+import { json } from "./json";
+import { must } from "./must";
 
 // C64: the public address and the privacy notice URL.
 
@@ -50,7 +54,7 @@ async function makeVenue(venue: Partial<typeof venues.$inferInsert> = {}, settin
   await addKey(db, v.reader, `reader-${id}`, [id], "read");
   const res = await put(id, v.admin, { enabled: true, ...settings });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
-  return { ...v, key: (await res.json()).bookingKey };
+  return { ...v, key: must((await json<OnlineBooking>(res)).bookingKey, "bookingKey") };
 }
 
 const path = (venue: string) => `/v1/venues/${venue}/online-booking`;
@@ -61,8 +65,8 @@ const put = (venue: string, key: string, body: unknown) =>
     headers: { apikey: key, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-const stored = async (v: Venue) => (await (await get(v.id, v.admin)).json()).privacyNoticeUrl;
-const config = async (key: string) => (await app.request(`/v1/public/${key}`)).json();
+const stored = async (v: Venue) => (await json<OnlineBooking>(await get(v.id, v.admin))).privacyNoticeUrl;
+const config = async (key: string) => json<PublicConfigBody>(await app.request(`/v1/public/${key}`));
 
 describe("C64 public address", () => {
   it("is null while the public profile is off, whatever the profile holds", async () => {
@@ -130,20 +134,20 @@ describe("C64 privacy notice URL setting", () => {
     expect(await stored(v)).toBeNull();
     expect((await config(v.key)).privacyNoticeUrl).toBeNull();
     const bare = await db.insert(venues).values({ id: "pan-bare", name: "Bare" }).returning();
-    await addKey(db, "pan-bare-admin", "a", [bare[0]!.id], "admin");
-    expect((await (await get("pan-bare", "pan-bare-admin")).json()).privacyNoticeUrl).toBeNull();
+    await addKey(db, "pan-bare-admin", "a", [bare[0].id], "admin");
+    expect((await json<OnlineBooking>(await get("pan-bare", "pan-bare-admin"))).privacyNoticeUrl).toBeNull();
   });
 
   it("stores an https URL as sent, and GET and the public config read it back", async () => {
     const v = await makeVenue();
     const res = await put(v.id, v.admin, { privacyNoticeUrl: URL_A });
     expect(res.status).toBe(200);
-    expect((await res.json()).privacyNoticeUrl).toBe(URL_A);
+    expect((await json<OnlineBooking>(res)).privacyNoticeUrl).toBe(URL_A);
     expect(await stored(v)).toBe(URL_A);
     const answer = await config(v.key);
     expect(answer.privacyNoticeUrl).toBe(URL_A);
     expect(answer.minPartySize).toBe(1);
-    const max = "https://example.com/" + "a".repeat(2048 - "https://example.com/".length);
+    const max = `https://example.com/${"a".repeat(2048 - "https://example.com/".length)}`;
     expect(max).toHaveLength(2048);
     expect((await put(v.id, v.admin, { privacyNoticeUrl: max })).status).toBe(200);
     expect(await stored(v)).toBe(max);
@@ -162,7 +166,7 @@ describe("C64 privacy notice URL setting", () => {
     expect(await stored(v)).toBe(URL_A);
     const cleared = await put(v.id, v.admin, { privacyNoticeUrl: null });
     expect(cleared.status).toBe(200);
-    expect((await cleared.json()).privacyNoticeUrl).toBeNull();
+    expect((await json<OnlineBooking>(cleared)).privacyNoticeUrl).toBeNull();
     expect(await stored(v)).toBeNull();
     expect((await config(v.key)).privacyNoticeUrl).toBeNull();
   });
@@ -206,9 +210,9 @@ describe("C64 privacy notice URL setting", () => {
     for (const value of bad) {
       const res = await put(v.id, v.admin, { privacyNoticeUrl: value, locale: "en" });
       expect(res.status, JSON.stringify(value)).toBe(400);
-      expect((await res.json()).code, JSON.stringify(value)).toBe("invalid_request");
+      expect((await json(res)).code, JSON.stringify(value)).toBe("invalid_request");
     }
-    expect(await (await get(v.id, v.admin)).json()).toEqual(before);
+    expect(await json<OnlineBooking>(await get(v.id, v.admin))).toEqual(before);
   });
 
   it("is refused to read and write keys, which leaves the value unchanged", async () => {
@@ -216,9 +220,9 @@ describe("C64 privacy notice URL setting", () => {
     for (const key of [v.writer, v.reader]) {
       const res = await put(v.id, key, { privacyNoticeUrl: "https://evil.example.com/" });
       expect(res.status).toBe(403);
-      expect((await res.json()).code).toBe("forbidden");
+      expect((await json(res)).code).toBe("forbidden");
       const clear = await put(v.id, key, { privacyNoticeUrl: null });
-      expect((await clear.json()).code).toBe("forbidden");
+      expect((await json(clear)).code).toBe("forbidden");
     }
     expect(await stored(v)).toBe(URL_A);
   });
@@ -232,7 +236,7 @@ describe("C64 privacy notice URL setting", () => {
         asResponse: true,
       });
       const cookie = res.headers.get("set-cookie") as string;
-      await addMembership(db, (await res.json()).user.id, v.id, role);
+      await addMembership(db, (await json<{ user: { id: string } }>(res)).user.id, v.id, role);
       const write = await app.request(path(v.id), {
         method: "PUT",
         headers: { cookie, "content-type": "application/json" },
@@ -241,7 +245,7 @@ describe("C64 privacy notice URL setting", () => {
       if (role === "admin") expect(write.status).toBe(200);
       else {
         expect(write.status).toBe(403);
-        expect((await write.json()).code).toBe("forbidden");
+        expect((await json(write)).code).toBe("forbidden");
         expect(await stored(v)).toBe(URL_A);
       }
     }
@@ -253,8 +257,8 @@ describe("C64 privacy notice URL setting", () => {
     const b = await makeVenue({}, { privacyNoticeUrl: URL_A });
     const res = await put(b.id, a.admin, { privacyNoticeUrl: "https://evil.example.com/" });
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("venue_not_found");
-    expect((await (await get(b.id, a.admin)).json()).code).toBe("venue_not_found");
+    expect((await json(res)).code).toBe("venue_not_found");
+    expect((await json(await get(b.id, a.admin))).code).toBe("venue_not_found");
     expect(await stored(b)).toBe(URL_A);
   });
 

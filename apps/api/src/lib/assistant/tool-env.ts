@@ -1,5 +1,5 @@
 import { list, record, reservationView, tableView, type TableView } from "./views";
-import { fail } from "./tool-support";
+import { refusedBooking } from "./refused-booking";
 import type { VenueAnswer, VenueApi } from "./venue-api";
 
 /** What the tools share within one request: the venue's API, today, and the lookups they all use. */
@@ -20,7 +20,7 @@ export function createToolEnv({ api, today }: { api: VenueApi; today: string }) 
   }
 
   async function reservationAnswer(answer: VenueAnswer) {
-    if (!answer.ok) return fail(answer.code);
+    if (!answer.ok) return refusedBooking(answer, await tableCatalog());
     return { ok: true as const, reservation: reservationView(answer.data, await tableCatalog()) };
   }
 

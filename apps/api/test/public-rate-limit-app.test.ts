@@ -4,8 +4,12 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, selfServiceLinks, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import type { OnlineBooking } from "../src/lib/online-booking";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
+import type { ReservationBody } from "./api-body";
 import { saturdayAhead } from "./dates";
+import { json } from "./json";
+import { must } from "./must";
 
 const SATURDAY = saturdayAhead();
 
@@ -51,12 +55,12 @@ beforeAll(async () => {
       headers: { apikey: `${id}-admin`, "content-type": "application/json", "x-forwarded-for": "198.51.100.1" },
       body: JSON.stringify({ enabled: true }),
     });
-    keys[id] = (await res.json()).bookingKey;
+    keys[id] = must((await json<OnlineBooking>(res)).bookingKey, "booking key");
   }
 });
 
 function create(venue: string, ip: string) {
-  const challenge = issueChallenge(challenges, keys[venue]!, Date.now() - 10_000);
+  const challenge = issueChallenge(challenges, keys[venue], Date.now() - 10_000);
   return app.request(`/v1/public/${keys[venue]}/reservations`, {
     method: "POST",
     headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), "x-forwarded-for": ip },
@@ -72,7 +76,7 @@ function create(venue: string, ip: string) {
 }
 
 const booked = async (venue: string) =>
-  (await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venue)))[0]!.n;
+  (await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venue)))[0].n;
 
 describe("C52 public limits in the app", () => {
   it("refuses with 429, Retry-After and no-store, and a refused create books nothing", async () => {
@@ -81,7 +85,7 @@ describe("C52 public limits in the app", () => {
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(refused.headers.get("cache-control")).toBe("no-store");
-    expect((await refused.json()).code).toBe("rate_limited");
+    expect((await json(refused)).code).toBe("rate_limited");
     expect(await booked("rl-a")).toBe(1);
   });
 
@@ -160,12 +164,12 @@ describe("C52 self_service limit in the app", () => {
       headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({ date: SATURDAY, time: "22:00", partySize: 2, guest: { name: "Eva", contact: `${ip}@example.com` } }),
     });
-    const { id } = await made.json();
+    const { id } = await json<ReservationBody>(made);
     const issued = await app.request(`/v1/venues/rl-b/reservations/${id}/self-service-link`, {
       method: "POST",
       headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
     });
-    return { id, token: (await issued.json()).selfServiceToken };
+    return { id, token: must((await json<{ selfServiceToken: string | null }>(issued)).selfServiceToken, "self-service token") };
   }
 
   const guest = (path: string, ip: string, token: string, method = "GET", payload?: unknown) =>
@@ -184,7 +188,7 @@ describe("C52 self_service limit in the app", () => {
     expect((await create("rl-b", "203.0.113.150")).status).toBe(200);
     const waiting = async () => (await db.execute(sql`select count(*)::int as n from waitlist`)).rows;
     const before = await waiting();
-    const challenge = issueChallenge(challenges, keys["rl-b"]!, Date.now() - 10_000);
+    const challenge = issueChallenge(challenges, keys["rl-b"], Date.now() - 10_000);
     const res = await app.request(`/v1/public/${keys["rl-b"]}/waitlist`, {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID(), "x-forwarded-for": "203.0.113.150" },
