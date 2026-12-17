@@ -41,7 +41,8 @@ describe("removing a table that still has reservations", () => {
     const user = userEvent.setup();
     const api = setup(inUse(3, "2026-12-19"));
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
 
     const dialog = await screen.findByRole("dialog");
@@ -61,14 +62,15 @@ describe("removing a table that still has reservations", () => {
     expect(within(dialog).queryByText(/You can undo this right after/)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Keep table" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Remove Mesa 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More for Mesa 1" })).toBeInTheDocument();
   });
 
   it("words one reservation in the singular", async () => {
     const user = userEvent.setup();
     setup(inUse(1, "2026-12-16"));
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This table has 1 reservation, on Wednesday, December 16. Move it to another table first.",
@@ -80,7 +82,8 @@ describe("removing a table that still has reservations", () => {
     const user = userEvent.setup();
     setup(inUse(3, "2026-12-19"));
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Quitar Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "Más opciones de Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Quitar" }));
     await user.click(await screen.findByRole("button", { name: "Quitar mesa" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Esta mesa tiene 3 reservas, la próxima el sábado, 19 de diciembre. Cámbialas antes a otra mesa.",
@@ -94,13 +97,15 @@ describe("removing a table that still has reservations", () => {
     let held = true;
     const api = setup(() => (held ? inUse(2, "2026-12-19") : { body: { tables: [TABLES.tables[1]] } }));
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
     await user.click(await screen.findByRole("button", { name: "Keep table" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     // Another table's dialog carries nothing of the refusal.
-    await user.click(screen.getByRole("button", { name: "Remove Mesa 2" }));
+    await user.click(screen.getByRole("button", { name: "More for Mesa 2" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     const other = await screen.findByRole("dialog");
     expect(within(other).queryByRole("alert")).not.toBeInTheDocument();
     expect(within(other).getByText(/You can undo this right after/)).toBeInTheDocument();
@@ -109,7 +114,8 @@ describe("removing a table that still has reservations", () => {
 
     // Staff moved the reservations: the same table now goes, and Undo puts it back as it was.
     held = false;
-    await user.click(screen.getByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(screen.getByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(within(await screen.findByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove table" }));
     expect(await screen.findByText("Mesa 1 removed")).toBeInTheDocument();
@@ -124,7 +130,8 @@ describe("removing a table that still has reservations", () => {
     const user = userEvent.setup();
     setup({ status: 409, body: { code: "table_in_use", message: "table_in_use", retryable: false } });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This table still has reservations. Move them to another table first.");
   });
@@ -133,7 +140,8 @@ describe("removing a table that still has reservations", () => {
     const user = userEvent.setup();
     setup({ status: 500, body: { code: "something_new", message: "something_new", retryable: false } });
     renderWithApp(<SetupView venueId="v1" role="admin" />);
-    await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    await user.click(await screen.findByRole("button", { name: "More for Mesa 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     await user.click(await screen.findByRole("button", { name: "Remove table" }));
     expect(await screen.findByText(/Couldn't remove it\./)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

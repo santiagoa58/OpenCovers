@@ -55,21 +55,13 @@ describe("the Plan entry", () => {
     expect(screen.queryByRole("link", { name: "Plan" })).not.toBeInTheDocument();
   });
 
-  it("sits in the bottom bar after the +, which stands in the middle, and is lit on its screen", async () => {
-    const onSelect = vi.fn();
-    renderWithApp(<BottomNav active="plan" onSelect={onSelect} onAdd={() => {}} onMore={() => {}} />);
+  it("is behind More on the bottom bar, which holds the screens of a service around the + in the middle", () => {
+    renderWithApp(<BottomNav active="plan" onSelect={() => {}} onAdd={() => {}} onMore={() => {}} />);
     const labels = entriesOf("bottom-nav").map((entry) => entry.getAttribute("aria-label") ?? entry.textContent);
-    expect(labels).toEqual(["Floor", "Agenda", "Add a reservation or a walk-in", "Plan", "More"]);
-    expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
-    await userEvent.click(screen.getByRole("link", { name: "Plan" }));
-    expect(onSelect).toHaveBeenCalledWith("plan");
-  });
-
-  it("is not in the bottom bar of someone who can only read", () => {
-    renderWithApp(<BottomNav active="floor" onSelect={() => {}} planning={false} onMore={() => {}} />);
+    expect(labels).toEqual(["Floor", "Agenda", "Add a reservation or a walk-in", "Waitlist", "More"]);
     expect(screen.queryByRole("link", { name: "Plan" })).not.toBeInTheDocument();
-    expect(entriesOf("bottom-nav")).toHaveLength(4);
+    // More is lit for a screen that lives in its menu.
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page");
   });
 });
 
