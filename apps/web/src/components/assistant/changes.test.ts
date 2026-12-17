@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { todayIso } from "@/lib/date";
 import { useUiStore } from "@/stores/ui-store";
-import { addedTables, canUndo, changeTitle, modifyRows, shortDate, type ToolCall } from "./changes";
+import { addedTables, canUndo, changeKind, changeTitle, isRemoval, modifyRows, shortDate, type ToolCall } from "./changes";
 import { setupChange } from "./setup-changes";
 
 const call = (name: string, input: object): ToolCall => ({
@@ -98,5 +98,17 @@ describe("adding several tables at once", () => {
     expect(addedTables(done).map((row) => row.id)).toEqual(["a1", "a2"]);
     expect(canUndo(done, undefined)).toBe(true);
     expect(canUndo({ ...done, output: { ok: true, added: [], alreadyThere: [{ id: "t1" }] } }, undefined)).toBe(false);
+  });
+});
+
+describe("a change made through the app's general tool", () => {
+  it("is a change, or a removal for DELETE, and never has an Undo", () => {
+    const change = call("changeApp", { method: "PATCH", path: "/tables/t1", body: { seats: 6 }, summary: "Seat six at T1." });
+    const removal = call("changeApp", { method: "DELETE", path: "/blocklist/b1", summary: "Unblock." });
+    expect(changeKind(change)).toBe("appChange");
+    expect(changeKind(removal)).toBe("appRemove");
+    expect(isRemoval(changeKind(removal))).toBe(true);
+    expect(changeTitle(change)).toBe(t("assistant.change.appChange"));
+    expect(canUndo({ ...change, state: "output-available", output: { ok: true, before: {} } }, undefined)).toBe(false);
   });
 });

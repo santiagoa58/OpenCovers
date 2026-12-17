@@ -4,6 +4,7 @@ import { FieldMessage } from "@/components/form-parts";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
 import { errorMessage } from "@/lib/error-message";
+import { AppChangeDetails } from "./app-change-details";
 import { Details } from "./change-details";
 import { KIND_ICON } from "./change-card-words";
 import { changeTitle, isFinal, isLayout, isRemoval, isSetup, type ChangeKind, type ToolCall } from "./changes";
@@ -28,6 +29,7 @@ function loadFailedKey(call: ToolCall, onWaitlist: boolean): MessageKey {
 /** The details of what would change, once they are known. */
 function Body({ call, state }: { call: ToolCall; state: PreviewState }) {
   if (isSetup(call)) return <SetupDetails call={call} change={state.setup} />;
+  if (call.name === "changeApp") return <AppChangeDetails call={call} />;
   if (isLayout(call)) return state.layout.data?.ok ? <LayoutDetails outcome={state.layout.data} tables={state.tables} /> : null;
   if (call.name === "changeManyReservations") return <ManyDetails call={call} many={state.many} />;
   if (call.name === "changeReservations") return state.places.data?.ok ? <PlacesDetails proposal={state.places.data} /> : null;

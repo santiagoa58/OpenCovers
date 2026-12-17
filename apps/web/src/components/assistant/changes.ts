@@ -27,6 +27,7 @@ export const WRITE_TOOLS = [
   "updatePublicProfile",
   "changeMemberRole",
   "removeMember",
+  "changeApp",
   "switchLayout",
   "saveLayout",
   "removeLayout",
@@ -173,6 +174,8 @@ export type ChangeKind =
   | "layoutEnd"
   | "layoutDrop"
   | "layoutUndo"
+  | "appChange"
+  | "appRemove"
   | "unknown";
 
 const MANY: Record<string, ChangeKind> = {
@@ -219,7 +222,8 @@ const FINAL: ChangeKind[] = ["cancel", "cancelMany", "waitlistRemove", "memberRe
 export const isFinal = (kind: ChangeKind): boolean => FINAL.includes(kind);
 
 /** The changes that take something away, shown in red. */
-export const isRemoval = (kind: ChangeKind): boolean => isFinal(kind) || kind === "hoursRemove" || kind === "tableRemove" || kind === "layoutRemove";
+export const isRemoval = (kind: ChangeKind): boolean =>
+  isFinal(kind) || kind === "hoursRemove" || kind === "tableRemove" || kind === "layoutRemove" || kind === "appRemove";
 
 /** The reservations a bulk change is about, once each. */
 export const reservationIdsOf = (call: ToolCall): string[] => [...new Set(names(call.input.reservationIds) ?? [])];
@@ -265,6 +269,8 @@ export function changeKind(call: ToolCall): ChangeKind {
       return "layoutRemove";
     case "takeBackLayout":
       return TAKE_BACK[String(call.input.what)] ?? "unknown";
+    case "changeApp":
+      return call.input.method === "DELETE" ? "appRemove" : "appChange";
     default:
       return SETUP[call.name] ?? "unknown";
   }
@@ -306,6 +312,8 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   layoutEnd: "assistant.change.layoutEnd",
   layoutDrop: "assistant.change.layoutDrop",
   layoutUndo: "assistant.change.layoutUndo",
+  appChange: "assistant.change.appChange",
+  appRemove: "assistant.change.appRemove",
   unknown: "assistant.change.unknown",
 };
 
@@ -460,7 +468,9 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
       return call.input.action !== "cancel" && changedCount(call) > 0 && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
     case "changeReservations":
       return wayBack(call) !== null;
+    // A change made through the app's general tool has no general way back.
     case "removeMember":
+    case "changeApp":
       return false;
     case "addTables":
       return addedTables(call).length > 0;
