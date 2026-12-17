@@ -8,6 +8,7 @@ import { planGroups, problemsByParty } from "./plan-groups";
 import type { PlanMark } from "./plan-problems";
 import { useApplyPlan, usePlan } from "./use-plan";
 import { usePlanEdits } from "./use-plan-edits";
+import { usePlanMoment } from "./use-plan-moment";
 import { usePlanView, type PlanView } from "./use-plan-view";
 import { useSuggesting, type Suggesting } from "./use-suggesting";
 import { planWords } from "./words";
@@ -72,10 +73,12 @@ export function usePlanScreen(venueId: string, date: string) {
   const showNext = useShowNext(rows, toSettle, view);
   // A plan whose answer never came is settled first: another edit would be an edit of nobody knows what.
   const locked = entry.sent !== null;
+  const groups = planGroups(rows, services.data?.services ?? [], date, view.service);
+  const moment = usePlanMoment(venueId, groups.inView, state.tables, view);
   return {
-    ...{ venueId, date, state, applying, view, suggesting, edits, told, toSettle, showNext, locked },
+    ...{ venueId, date, state, applying, view, suggesting, edits, told, toSettle, showNext, locked, moment },
     words: planWords(rows, state.tables, t, displayTime),
-    ...planGroups(rows, services.data?.services ?? [], date, view.service),
+    ...groups,
     unknown: locked && !applying.sending,
     /**
      * Parties with something to settle before the plan can be saved: each counts once, however many problems it has.
