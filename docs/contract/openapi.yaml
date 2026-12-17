@@ -3983,7 +3983,7 @@ components:
               until: { type: string, nullable: true, description: "`table_unavailable`: the time the floor layout ends, or null when nobody has said or it is not that day." }
               fixes:
                 type: array
-                description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time."
+                description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time. Another time is never one that has already passed."
                 items:
                   type: object
                   required: [kind, edits]
