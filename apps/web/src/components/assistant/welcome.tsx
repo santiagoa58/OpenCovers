@@ -12,7 +12,7 @@ export function Welcome({ onPick, disabled }: { onPick: (text: string) => void; 
   const suggestions: MessageKey[] = [...SUGGESTIONS, role === "admin" ? "assistant.suggestion.close" : "assistant.suggestion.move"];
   return (
     <div className="flex flex-1 flex-col justify-center gap-5 py-6">
-      <div className="space-y-2 text-center">
+      <div className="animate-enter space-y-2 text-center">
         <span aria-hidden="true" className="mx-auto flex size-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
           <SparklesIcon className="size-5" />
         </span>
@@ -20,8 +20,9 @@ export function Welcome({ onPick, disabled }: { onPick: (text: string) => void; 
         <p className="mx-auto max-w-[19rem] text-sm text-muted-foreground">{t("assistant.empty.description")}</p>
       </div>
       <ul className="space-y-2">
-        {suggestions.map((key) => (
-          <li key={key}>
+        {suggestions.map((key, index) => (
+          // One after the other, so the list reads as offered and not as dropped in.
+          <li key={key} className="animate-enter" style={{ animationDelay: `${(index + 1) * 60}ms` }}>
             <button
               type="button"
               disabled={disabled}

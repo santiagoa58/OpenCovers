@@ -5,7 +5,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useT, type MessageKey } from "@/i18n";
 import type { AssistantCatalogModel } from "@/lib/assistant-api";
 
-// One line on what each offered model is for. A model the app has no line for is shown by its name alone.
+// A word on what each offered model is for, beside its name in the list. A model the app has no line for is shown by its name alone.
 const HINTS: Record<string, MessageKey> = {
   "openai/gpt-6.1-terra": "assistant.model.hint.balanced",
   "openai/gpt-6-luna": "assistant.model.hint.quick",
@@ -25,24 +25,24 @@ export function AssistantModelPicker({ models, model, disabled, failed, needsDoc
 }) {
   const t = useT();
   const id = useId();
-  // The first of the list is the one the app recommends: left as it is, there is nothing to explain, and the chat keeps the room.
-  const hint = model && model.id !== models[0]?.id ? HINTS[model.id] : undefined;
   if (failed) return (
-    <div role="status" className={cn("flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs", className)}>
-      <span>{t("assistant.model.failed")}</span>
-      <Button type="button" size="sm" variant="ghost" onClick={onRetry}>{t("common.tryAgain")}</Button>
+    <div role="status" className={cn("flex min-w-0 items-center gap-1 text-xs text-muted-foreground", className)}>
+      <span className="min-w-0 truncate">{t("assistant.model.failed")}</span>
+      <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={onRetry}>{t("common.tryAgain")}</Button>
     </div>
   );
+  // In the message box, where a chat keeps it: a quiet pill that names the model, and the system's own list on a tap.
   return (
-    <div className={cn("border-b px-3 py-1.5 text-xs", className)}>
-      <div className="flex items-center gap-2">
-        <label htmlFor={id} className="shrink-0 font-medium">{t("assistant.model.label")}</label>
-        <NativeSelect id={id} size="sm" className="flex-1" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
-          {!model && <option value="">{t(models.length ? "assistant.model.documentNeeded" : "assistant.model.none")}</option>}
-          {models.map((entry) => <option key={entry.id} value={entry.id} disabled={needsDocuments && !entry.documents}>{entry.name}</option>)}
-        </NativeSelect>
-      </div>
-      {hint && <p className="mt-1 text-right text-muted-foreground">{t(hint)}</p>}
+    <div className={cn("flex h-9 max-w-full min-w-0 items-center rounded-full text-muted-foreground transition-colors hover:bg-accent has-[select:focus-visible]:ring-[3px] has-[select:focus-visible]:ring-ring/50 has-[select:disabled]:opacity-50", className)}>
+      <label htmlFor={id} className="sr-only">{t("assistant.model.label")}</label>
+      <NativeSelect id={id} size="sm" variant="bare" value={model?.id ?? ""} disabled={disabled || models.length === 0} onChange={(event) => onChange(event.target.value)}>
+        {!model && <option value="">{t(models.length ? "assistant.model.documentNeeded" : "assistant.model.none")}</option>}
+        {models.map((entry) => {
+          // The one in use shows by its name alone, so the pill stays short; the word helps when choosing another.
+          const hint = entry.id === model?.id ? undefined : HINTS[entry.id];
+          return <option key={entry.id} value={entry.id} disabled={needsDocuments && !entry.documents}>{hint ? `${entry.name} · ${t(hint)}` : entry.name}</option>;
+        })}
+      </NativeSelect>
     </div>
   );
 }

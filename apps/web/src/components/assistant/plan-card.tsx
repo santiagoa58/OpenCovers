@@ -27,7 +27,7 @@ export function PlanCard({ date }: { date: string }) {
     if (!beside) setCollapsed(true);
   };
   return (
-    <div data-testid="plan-card" className="flex items-center gap-3 rounded-xl border bg-card p-3">
+    <div data-testid="plan-card" className="flex items-center gap-3 rounded-xl border bg-card p-3 group-[]/fresh:animate-enter">
       <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
         <ClipboardListIcon className="size-4" />
       </span>

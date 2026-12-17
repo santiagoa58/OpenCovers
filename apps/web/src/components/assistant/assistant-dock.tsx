@@ -112,9 +112,7 @@ function ModelControls({
   const arrival = useArrival(catalog.isPending);
   if (catalog.isPending) {
     return (
-      <div className="border-b px-3 py-2">
-        <Skeleton className="h-10 sm:h-8" />
-      </div>
+      <Skeleton className="h-9 w-32 rounded-full" />
     );
   }
   return (
