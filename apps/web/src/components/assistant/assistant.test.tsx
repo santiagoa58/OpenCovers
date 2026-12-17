@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setUndoWindow } from "@/lib/deferred";
 import { signOut } from "@/lib/forget";
 import { toast } from "@/lib/toast";
+import { useChatsStore } from "@/stores/assistant-chats-store";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
@@ -174,6 +175,12 @@ async function ask(question: string) {
   return user;
 }
 
+/** The conversations are kept in the browser: none may outlive its test, and a later visit starts without one. */
+function forgetChats() {
+  localStorage.clear();
+  useChatsStore.setState({ chats: {}, open: {}, unsaved: false });
+}
+
 beforeEach(() => {
   useUiStore.setState({ venueId: VENUE, timeFormat: "24h" });
   useAssistantStore.setState({ open: true, model: undefined });
@@ -181,7 +188,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetApiMocks();
-  useAssistantStore.setState({ open: false, model: undefined });
+  useAssistantStore.setState({ open: false, collapsed: false, model: undefined });
+  forgetChats();
 });
 
 describe("the assistant panel", () => {
@@ -674,7 +682,7 @@ describe("a file for the assistant", () => {
     const chips = within(await screen.findByRole("list", { name: "Attachments" })).getAllByRole("listitem");
     expect(chips.map((chip) => chip.textContent)).toEqual(["Bookings May.CSV", "bookings.xlsx", "menu.pdf"]);
     // What leaves the device is said where the files are, before they are sent.
-    expect(screen.getByText("Files go to the assistant's provider as they are. Leave out guests' phone numbers and emails.")).toBeInTheDocument();
+    expect(screen.getByText("Files go to the AI service that runs the assistant as they are. Leave out guests' phone numbers and emails.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(chats()).toHaveLength(1));
@@ -1179,7 +1187,7 @@ describe("a change of the floor layouts", () => {
     expect(screen.queryByRole("button", { name: "Find tables" })).not.toBeInTheDocument();
   });
 
-  it("opens the seating plan of the first day that needs one, and on a phone gets out of its way", async () => {
+  it("opens the seating plan of the first day that needs one, and on a phone puts the chat away as a bar", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     mockServer({
       routes: { [PREVIEW]: proposed, "GET /layouts": view },
@@ -1192,7 +1200,8 @@ describe("a change of the floor layouts", () => {
     await user.click(apply);
     await user.click(await screen.findByRole("button", { name: "Find tables" }));
     expect(new URLSearchParams(window.location.search).get("plan")).toBe("2030-06-01");
-    expect(useAssistantStore.getState().open).toBe(false);
+    // Put away, not closed: the chat goes on and its button brings it back.
+    expect(useAssistantStore.getState()).toMatchObject({ open: true, collapsed: true });
   });
 
   it("cannot be applied once someone else changed the layouts, and says who and what to do", async () => {
@@ -1221,6 +1230,7 @@ describe("a change of the floor layouts", () => {
     await press();
     expect(await screen.findByText("Luis changed the layouts in the meantime, so nothing was applied. Check what's there now, then ask again.")).toBeInTheDocument();
     first.unmount();
+    forgetChats();
 
     mockServer({
       routes: { [PREVIEW]: proposed, "GET /layouts": view, "POST /layouts/undo": conflict("Luis") },
@@ -1329,6 +1339,47 @@ describe("a tool that runs here", () => {
     expect(goTo).toHaveBeenCalledWith("agenda", undefined);
     expect(window.location.search).toBe("?date=2030-05-10");
     expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
+  });
+
+  it("opens the list of days to plan, or the plan of one day when a date comes with it", async () => {
+    const server = mockServer({ answers: [call("openScreen", { screen: "plan" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "write" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("show me the plans");
+    expect(await screen.findByText("Opened Plan")).toBeInTheDocument();
+    expect(goTo).toHaveBeenCalledWith("plan", undefined);
+    expect(window.location.search).toBe("");
+    expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ output: { ok: true } });
+  });
+
+  it("opens the plan of the day the assistant names, over the list", async () => {
+    mockServer({ answers: [call("openScreen", { screen: "plan", date: "2030-05-10" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "write" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("plan the tenth of May");
+    expect(await screen.findByText("Opened Plan")).toBeInTheDocument();
+    expect(window.location.search).toBe("?plan=2030-05-10");
+  });
+
+  it("does not open the plans for someone who can only read", async () => {
+    mockServer({ answers: [call("openScreen", { screen: "plan" }), GOES_ON] });
+    const goTo = vi.fn();
+    renderWithApp(
+      <NavigationProvider value={{ goTo, role: "read" }}>
+        <AssistantDock />
+      </NavigationProvider>,
+    );
+    await ask("show me the plans");
+    expect(await screen.findByText("Couldn't open that screen")).toBeInTheDocument();
+    expect(goTo).not.toHaveBeenCalled();
   });
 
   it("does not open the team for someone who may not see it", async () => {

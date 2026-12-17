@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import { changePhase, changesOf, OUTCOME_UNKNOWN, type ToolCall } from "./changes";
-import { MOVED_ON, rewriteCalls } from "./chat-turns";
+import { changePhase, changesOf, type ToolCall } from "./changes";
 import type { AssistantSubmission } from "./assistant-draft";
+import { settleUndecided } from "./unfinished-calls";
 import type { AssistantChat, LatestChat } from "./use-assistant-chat";
-
-/** What a change left undecided becomes when the person writes instead: one they approved is not called dismissed. */
-function settleUndecided(current: AssistantChat["messages"]): AssistantChat["messages"] {
-  return rewriteCalls(current, (part) => {
-    if (part.state === "approval-responded" && part.approval.approved) return { ...part, state: "output-error", errorText: OUTCOME_UNKNOWN };
-    return part.state === "approval-requested" || part.state === "approval-responded"
-      ? { ...part, state: "output-denied", approval: { ...part.approval, approved: false, reason: MOVED_ON } }
-      : null;
-  });
-}
 
 interface Waiting {
   /** Whether something is on its way, or waits for the person, or for its window to close. */

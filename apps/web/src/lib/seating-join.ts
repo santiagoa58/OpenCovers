@@ -21,7 +21,7 @@ function joinedText(parts: string[], max: number): string {
 /** A new party as one of the members of a joined one. */
 function memberOf(party: NewParty): Member[] {
   if (party.members) return party.members;
-  const { tables: _tables, pinned: _pinned, members: _members, ...member } = party;
+  const { tables: _tables, pinned: _pinned, members: _members, byHand: _byHand, ...member } = party;
   return [member];
 }
 
@@ -55,10 +55,11 @@ function joinedParty(clientId: string, parties: NewParty[], tables: string[]): N
 }
 
 /** Join the parties of `refs` into one at `tables`, as one step. Anything else than new parties of one time is left as it is. */
-export function joinParties(plan: Plan, refs: string[], tables: string[]): Plan {
+export function joinParties(plan: Plan, refs: string[], tables: string[], byHand = false): Plan {
   const parties = plan.added.filter((party) => refs.includes(party.clientId));
   if (parties.length < 2 || new Set(parties.map((party) => party.time)).size > 1) return plan;
-  const joined = joinedParty(joinedRef(refs), parties, tables);
+  const kept = byHand || parties.some((party) => party.byHand);
+  const joined: NewParty = { ...joinedParty(joinedRef(refs), parties, tables), ...(kept ? { byHand: true } : {}) };
   const at = plan.added.findIndex((party) => refs.includes(party.clientId));
   const rest = plan.added.filter((party) => !refs.includes(party.clientId));
   return { ...plan, added: [...rest.slice(0, at), joined, ...rest.slice(at)] };
@@ -71,6 +72,13 @@ export function separateParty(plan: Plan, ref: string): Plan {
   const own = party.members.map((member): NewParty => ({ ...member, tables: [] }));
   return { ...plan, added: plan.added.flatMap((one) => (one.clientId === ref ? own : [one])) };
 }
+
+/**
+ * Every party the plan joined to share a table, back as its members without a table: the seating rules changed, so who
+ * shares is worked out again. What the person joined themselves stays together.
+ */
+export const separateShared = (plan: Plan): Plan =>
+  plan.added.filter((party) => party.members && !party.byHand).reduce((next, party) => separateParty(next, party.clientId), plan);
 
 /** A party that may be joined at all: a new one nobody writes to, since a joined party has no one address. */
 const joinable = (row: PlanRow) => !row.stored && row.contact === "";

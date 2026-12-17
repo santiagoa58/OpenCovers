@@ -91,13 +91,13 @@ it("seats the list at once, and keeps a table in the room from the plan without 
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await user.click(screen.getByRole("button", { name: "Read the list" }));
-  const check = within(await screen.findByRole("dialog", { name: "Check the list" }));
+  const check = within(await screen.findByRole("dialog", { name: /^Check the list for / }));
   await user.click(check.getByRole("button", { name: "Add 2 parties to the plan" }));
 
   // The tables are given at once, and what is left is said in one line with the ways out.
   const done = await screen.findByText("1 party has no table yet");
   const line = within(done.closest("[role=status], [role=alert], div") as HTMLElement);
-  expect(screen.getByText("1 party got a table of its own. Nobody's time or visit changed.")).toBeInTheDocument();
+  expect(screen.getByText("1 party got a table. Nobody's time or visit changed.")).toBeInTheDocument();
   expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved");
 
   await user.click(line.getByRole("button", { name: "Add tables" }));
@@ -119,7 +119,7 @@ it("offers the ways out again when tables are asked for later and nobody more ca
   await first.user.click(await screen.findByRole("button", { name: "Add a list" }));
   await first.user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await first.user.click(screen.getByRole("button", { name: "Read the list" }));
-  await first.user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await first.user.click(within(await screen.findByRole("dialog", { name: /^Check the list for / })).getByRole("button", { name: "Add 2 parties to the plan" }));
   await screen.findByText("1 party has no table yet");
   // The plan is opened again later: the line about the list is gone, the unsaved work is not.
   cleanup();
@@ -139,7 +139,7 @@ it("takes back a list and the tables it was given in one Undo", async () => {
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await user.click(screen.getByRole("button", { name: "Read the list" }));
-  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(within(await screen.findByRole("dialog", { name: /^Check the list for / })).getByRole("button", { name: "Add 2 parties to the plan" }));
   await screen.findByText("1 party has no table yet");
   await user.click(screen.getByRole("button", { name: "Undo" }));
   expect(screen.getByTestId("plan-status")).toHaveTextContent("No changes");
@@ -151,7 +151,7 @@ it("says the parties got their tables with the shorter visits, not that no visit
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await user.click(screen.getByRole("button", { name: "Read the list" }));
-  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(within(await screen.findByRole("dialog", { name: /^Check the list for / })).getByRole("button", { name: "Add 2 parties to the plan" }));
   await user.click(await screen.findByRole("button", { name: "Use 1 h visits" }));
 
   expect(await screen.findByText("Every party has a table")).toBeInTheDocument();
@@ -169,7 +169,7 @@ async function openTableForm() {
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await user.click(screen.getByRole("button", { name: "Read the list" }));
-  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(within(await screen.findByRole("dialog", { name: /^Check the list for / })).getByRole("button", { name: "Add 2 parties to the plan" }));
   await user.click(await screen.findByRole("button", { name: "Add tables" }));
   return { api, user, form: within(await screen.findByRole("dialog", { name: "Add table" })) };
 }
@@ -206,7 +206,7 @@ it("reopens a table the layout closes, only on that day by default, and seats th
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await user.click(screen.getByRole("button", { name: "Read the list" }));
-  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(within(await screen.findByRole("dialog", { name: /^Check the list for / })).getByRole("button", { name: "Add 2 parties to the plan" }));
   await user.click(await screen.findByRole("button", { name: "Change a table" }));
   const form = within(await screen.findByRole("dialog", { name: "Change a table" }));
   // The table the layout closes comes first, and the day is the choice.
@@ -225,7 +225,7 @@ it("can open the table in the layout for good, when a kept layout closes it", as
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
   await user.click(screen.getByRole("button", { name: "Read the list" }));
-  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(within(await screen.findByRole("dialog", { name: /^Check the list for / })).getByRole("button", { name: "Add 2 parties to the plan" }));
   await user.click(await screen.findByRole("button", { name: "Change a table" }));
   const form = within(await screen.findByRole("dialog", { name: "Change a table" }));
   await user.click(form.getByRole("radio", { name: "Keep it open" }));

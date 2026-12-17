@@ -3,6 +3,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
+import { longDate } from "@/lib/date";
 import { mailedRows } from "@/lib/seating-draft";
 import type { PlanState } from "./use-plan";
 import type { PlanWords } from "./words";
@@ -11,11 +12,13 @@ import type { PlanWords } from "./words";
 export function ReviewDialog({
   state,
   words,
+  date,
   left,
   onApply,
   onClose,
 }: {
   state: PlanState;
+  date: string;
   words: PlanWords;
   /** Parties with something to settle first. */
   left: number;
@@ -39,12 +42,17 @@ export function ReviewDialog({
     })),
     { key: "seating.review.without" as const, rows: without },
   ].filter((group) => group.rows.length > 0);
+  const created = changed.filter((row) => !row.stored).length;
   const namesOf = (rows: typeof changed) => rows.map((row) => words.name(row.ref)).join(", ");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{t("seating.review.title", { count: changed.length })}</DialogTitle>
+          <DialogTitle className="pr-6">
+            {created > 0
+              ? t("seating.review.bookTitle", { count: created, date: longDate(date) })
+              : t("seating.review.title", { count: changed.length, date: longDate(date) })}
+          </DialogTitle>
         </DialogHeader>
         <dl className="divide-y rounded-xl border text-sm">
           {groups.map(({ key, rows }) => (
@@ -69,7 +77,7 @@ export function ReviewDialog({
             {t("seating.review.back")}
           </Button>
           <Button type="button" pending={!fresh} pendingLabel={t("seating.checking")} disabled={problemCount > 0} onClick={onApply}>
-            {t("seating.review")}
+            {created > 0 ? t("seating.book", { count: created }) : t("seating.review")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,29 +1,37 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { SparklesIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { SparklesIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { Dialog } from "radix-ui";
-import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { DURATION, EASE } from "@/lib/motion";
+import { PanelActions, type PanelActionsProps } from "./assistant-panel-actions";
 import { ASSISTANT_PANEL_ID, ASSISTANT_TOGGLE_ID } from "./panel-ids";
 import { useBeside } from "./use-beside";
 
 /**
  * The frame of the assistant. On a wide screen it is a column on the right that leaves the floor plan and the agenda
- * in view and in use (it is not a dialog); on a phone it is a full-height sheet.
+ * in view and in use (it is not a dialog); on a phone it is a full-height sheet that is put away whole, leaving the screen free.
  */
 export function AssistantPanel({
   open,
+  collapsed,
   onClose,
+  onCollapse,
   onNewChat,
+  earlier,
   children,
 }: {
   /** Closed, it leaves the way it came: the sheet slides down or out, the column slides back to the right. */
   open: boolean;
+  /** Where it covers the screen it is put away instead of closed, so the chat goes on. A column beside the screen is never. */
+  collapsed: boolean;
   onClose: () => void;
+  onCollapse: () => void;
   /** Absent while there is nothing to start over from. */
   onNewChat?: () => void;
+  /** Absent while there are no earlier chats. */
+  earlier?: PanelActionsProps["earlier"];
   children: ReactNode;
 }) {
   const t = useT();
@@ -46,31 +54,12 @@ export function AssistantPanel({
     if (event.key === "Escape" && !event.defaultPrevented) close();
   };
 
-  const actions = (
-    <div className="flex items-center gap-1">
-      {onNewChat && (
-        <Button variant="ghost" size="sm" onClick={onNewChat}>
-          <SquarePenIcon aria-hidden="true" />
-          {t("assistant.newChat")}
-        </Button>
-      )}
-      {beside ? (
-        <Button ref={closeButton} variant="ghost" size="icon-sm" aria-label={t("assistant.close")} onClick={close}>
-          <XIcon className="size-5" />
-        </Button>
-      ) : (
-        <Dialog.Close asChild>
-          <Button variant="ghost" size="icon" aria-label={t("assistant.close")}>
-            <XIcon className="size-5" />
-          </Button>
-        </Dialog.Close>
-      )}
-    </div>
-  );
+  const actions = <PanelActions beside={beside} onNewChat={onNewChat} earlier={earlier} onClose={close} closeButton={closeButton} />;
 
   if (!beside) {
     return (
-      <AssistantSheet open={open} onClose={onClose} title={t("assistant.title")} actions={actions}>
+      // Closing the sheet puts the chat away and covers nothing: it goes on, and the button in the top bar brings it back.
+      <AssistantSheet open={open && !collapsed} onClose={onCollapse} title={t("assistant.title")} actions={actions}>
         {children}
       </AssistantSheet>
     );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { ServerBanner } from "@/components/server-banner";
 import { useT } from "@/i18n";
+import type { Role } from "@/lib/api";
 import { todayIso } from "@/lib/date";
 import { useUrlParam, validDate } from "@/lib/url-state";
 import { LazyAssistantDock } from "./assistant/assistant-lazy";
@@ -12,11 +13,12 @@ import { QuickAdd } from "./layout/quick-add";
 import { BesideSidebar, MobileNav, Sidebar } from "./layout/app-sidebar";
 import { viewLabel, type ViewId } from "./layout/nav-items";
 import { Topbar } from "./layout/topbar";
+import { SavedPlanDialog } from "./seating-plan/saved-plan-dialog";
 import { UndoPlanDialog } from "./seating-plan/undo-plan-dialog";
 import { startAtTop, useDashboardNavigation } from "./use-dashboard-navigation";
 import { useOpenVenue } from "./use-open-venue";
 
-const VIEWS: ViewId[] = ["floor", "agenda", "availability", "waitlist", "setup", "team"];
+const VIEWS: ViewId[] = ["floor", "agenda", "plan", "availability", "waitlist", "setup", "team"];
 
 export function Dashboard() {
   const t = useT();
@@ -35,7 +37,9 @@ export function Dashboard() {
   useEffect(() => {
     if (planDate) startAtTop();
   }, [planDate]);
-  const active: ViewId = requestedView === "team" && role && role !== "admin" ? "floor" : requestedView;
+  const active: ViewId = redirected(requestedView, role);
+  // A day's plan is open over whatever screen it was opened from: the menu marks Plan, where its days are listed.
+  const shown: ViewId = planDate ? "plan" : active;
   const navigation = useDashboardNavigation(active, sectionParam, role);
   useDocumentTitle(planDate ? t("seating.title") : viewLabel(active), open.venue?.name);
 
@@ -46,7 +50,7 @@ export function Dashboard() {
       {/* Clipped sideways: while the sidebar narrows, the screen slides in from where it stood and is not scrolled to. */}
       <div className="flex min-h-dvh overflow-x-clip">
         <SkipLink onSkip={() => mainRef.current?.focus()} />
-        <Sidebar active={active} onSelect={(view) => navigation.goTo(view)} role={role} />
+        <Sidebar active={shown} onSelect={(view) => navigation.goTo(view)} role={role} />
         <MobileNav
           open={navOpen}
           onOpenChange={setNavOpen}
@@ -68,17 +72,26 @@ export function Dashboard() {
           </main>
         </BesideSidebar>
         <BottomNav
-          active={active}
+          active={shown}
           onSelect={(view) => navigation.goTo(view)}
           onAdd={openVenueId && role && role !== "read" ? () => setAdding(true) : undefined}
+          planning={role !== "read"}
           onMore={() => setNavOpen(true)}
         />
         {openVenueId && <QuickAdd venueId={openVenueId} timezone={timezone} open={adding} onOpenChange={setAdding} />}
+        <SavedPlanDialog />
         <UndoPlanDialog />
         <LazyAssistantDock />
       </div>
     </NavigationProvider>
   );
+}
+
+/** The screen a person may open: the team is for admins, and a seating plan for anyone who can change it. */
+function redirected(view: ViewId, role: Role | undefined): ViewId {
+  if (view === "team" && role && role !== "admin") return "floor";
+  if (view === "plan" && role === "read") return "floor";
+  return view;
 }
 
 /** The screen and the restaurant in the title of the page, in the language picked, back to the plain name on the way out. */

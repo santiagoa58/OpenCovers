@@ -88,6 +88,8 @@ export interface TableCallbacks {
   onOpen?: (tableId: string) => void;
   onQuickStatus?: (tableId: string, status: "seated" | "attended") => void;
   onPick?: (tableId: string) => void;
+  /** A tap, click or Enter on any table while the plan is looked at, which then does only this. */
+  onTap?: (tableId: string) => void;
 }
 
 function tableCard(id: string, { venueId, onMoveRequest, onOpen, onQuickStatus }: TableCallbacks): TableCard {
@@ -108,6 +110,7 @@ function tableActions(table: CanvasTable, ctx: NodeContext, calls: TableCallback
     pick: () => calls.onPick?.(table.id),
     seat: () => calls.onSeat?.(table.id),
     move: (reservationId) => calls.onMove?.(reservationId, table.id),
+    tap: calls.onTap ? () => calls.onTap?.(table.id) : undefined,
   };
 }
 

@@ -22,7 +22,7 @@ import {
 } from "@/lib/seating-draft";
 import { formatClockTime } from "@/lib/time-format";
 import { readUrlParam, setUrlParams, validDate } from "@/lib/url-state";
-import { NO_ENTRY, planKey, useSeatingStore } from "@/stores/seating-store";
+import { type AddedList, NO_ENTRY, planKey, useSeatingStore } from "@/stores/seating-store";
 import { useUiStore } from "@/stores/ui-store";
 import { tableId } from "./changes";
 import { leftToDecide, UnknownParty, withRules, type RulesInput } from "./seating-rules-tool";
@@ -33,7 +33,7 @@ import { leftToDecide, UnknownParty, withRules, type RulesInput } from "./seatin
  * not fit is always the engine's answer. Nothing here applies a plan, and no answer carries a guest's contact.
  */
 
-export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList", "setSeatingRules"] as const;
+export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList", "discardSeatingPlan", "setSeatingRules"] as const;
 export type PlanTool = (typeof PLAN_TOOLS)[number];
 export const isPlanTool = (name: string): name is PlanTool => (PLAN_TOOLS as readonly string[]).includes(name);
 
@@ -57,6 +57,9 @@ export interface PlanContext {
   closed?: () => boolean;
   /** The files of the person's latest message with files, and the model chosen: the list of `fromAttachments`. */
   attachments?: () => { files: FileUIPart[]; model?: string };
+  /** The person has something to do on the screen, which the chat covers on a phone; and they are done with it. */
+  leaveChat?: () => void;
+  returnToChat?: () => void;
 }
 type Context = PlanContext;
 
@@ -287,7 +290,7 @@ async function editPlan(context: Context, input: unknown): Promise<object> {
   return stateOf(context, date, day, false);
 }
 
-async function suggestPlan(context: Context, input: unknown): Promise<object> {
+async function suggestPlan(context: Context, input: unknown, step?: string): Promise<object> {
   const { venueId } = context;
   const store = useSeatingStore.getState();
   const date = planned(input);
@@ -304,7 +307,7 @@ async function suggestPlan(context: Context, input: unknown): Promise<object> {
   const read = readSuggestion(answer, rows);
   const { moves, moved, seated } = read;
   if (first !== asked.seatFirst) store.setSeatFirst(key, first);
-  store.edit(key, (plan) => applySuggestion(plan, rows, read));
+  store.edit(key, (plan) => applySuggestion(plan, rows, read), step);
   const words = wordsFor(rows, day.tables);
   return {
     ...(await stateOf(context, date, day, false)),
@@ -355,8 +358,36 @@ async function reportList(context: Context, input: unknown): Promise<object> {
   if (open && store.list?.key === planKey(venueId, open)) throw new Refused("a_list_is_being_checked");
   unlocked(venueId, date);
   openable(date);
-  store.showList({ key: planKey(venueId, date), list });
-  return { ok: true, date, shownToThePerson: list.rows.length, addedToThePlan: 0 };
+  // The person checks the list on the screen. The chat waits for them, and then says where the plan stands.
+  const added = await new Promise<AddedList | null>((answer) => {
+    store.showList({ key: planKey(venueId, date), list, answer });
+    context.leaveChat?.();
+  });
+  if (context.closed?.()) throw new Refused("conversation_closed");
+  context.returnToChat?.();
+  if (!added) throw new Refused("the_person_closed_the_list_and_added_none");
+  // They may have moved the list to the day it states.
+  const day = openDate() ?? date;
+  try {
+    return { ...(await suggestPlan(context, { date: day }, added.step)), addedToThePlan: added.count };
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return { ok: true, date: day, addedToThePlan: added.count, tablesNotLookedFor: error.code };
+  }
+}
+
+/** Throw away what this device keeps unsaved for a range of days of this restaurant; with no ends, for every day. */
+function discardPlan({ venueId }: Context, input: unknown): object {
+  const { dateFrom, dateTo } = input as { dateFrom?: string; dateTo?: string };
+  const store = useSeatingStore.getState();
+  const ofVenue = planKey(venueId, "");
+  // ISO dates compare as text.
+  const days = Object.keys(store.entries)
+    .filter((key) => key.startsWith(ofVenue))
+    .map((key) => key.slice(ofVenue.length))
+    .filter((day) => (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo));
+  for (const day of days) store.discard(planKey(venueId, day));
+  return { ok: true, discarded: days.sort() };
 }
 
 async function run(name: PlanTool, input: unknown, context: Context): Promise<object> {
@@ -371,6 +402,8 @@ async function run(name: PlanTool, input: unknown, context: Context): Promise<ob
       return suggestPlan(context, input);
     case "reportGuestList":
       return reportList(context, input);
+    case "discardSeatingPlan":
+      return discardPlan(context, input);
     case "setSeatingRules":
       return setRulesPlan(context, input);
   }

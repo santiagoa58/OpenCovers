@@ -12,6 +12,7 @@ import layout from "./layout";
 import layouts from "./layouts";
 import onlinebooking from "./onlinebooking";
 import pacing from "./pacing";
+import plans from "./plans";
 import preshift from "./preshift";
 import publicprofile from "./publicprofile";
 import reservation from "./reservation";
@@ -38,6 +39,7 @@ export const AREAS = {
   layouts,
   onlinebooking,
   pacing,
+  plans,
   preshift,
   publicprofile,
   reservation,
@@ -63,6 +65,7 @@ const en = {
   ...layouts.en,
   ...onlinebooking.en,
   ...pacing.en,
+  ...plans.en,
   ...preshift.en,
   ...publicprofile.en,
   ...reservation.en,
@@ -90,6 +93,7 @@ const es: Record<MessageKey, Message> = {
   ...layouts.es,
   ...onlinebooking.es,
   ...pacing.es,
+  ...plans.es,
   ...preshift.es,
   ...publicprofile.es,
   ...reservation.es,

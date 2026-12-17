@@ -8,6 +8,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useT, type Translate } from "@/i18n";
 import { listText } from "@/lib/list-text";
 import { FIRST_FROM, setRules, unpairParties, type SeatingRules } from "@/lib/seating-draft";
+import { separateShared } from "@/lib/seating-join";
 import type { PlanScreen } from "./use-plan-screen";
 
 /** Who may share a table: nobody, people coming alone, parties of two, anyone, and a size the assistant was told. */
@@ -68,7 +69,7 @@ function PairList({ screen }: { screen: PlanScreen }) {
           key={`share:${set.join()}`}
           text={t("seating.rules.shared", { names: names(set) })}
           disabled={locked}
-          onRemove={() => edits.changeAndSeat((plan) => setRules(plan, (now) => ({ ...now, shareSets: (now.shareSets ?? []).filter((_, i) => i !== index) })))}
+          onRemove={() => edits.changeAndSeat((plan) => setRules(separateShared(plan), (now) => ({ ...now, shareSets: (now.shareSets ?? []).filter((_, i) => i !== index) })))}
         />
       ))}
       {apart.map(([a, b]) => (
@@ -94,8 +95,9 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
   const first = rules?.firstFrom ?? FIRST_FROM;
   const firsts = FIRST_CHOICES.includes(first) ? FIRST_CHOICES : [...FIRST_CHOICES, first].sort((a, b) => a - b);
   const setShare = (value: string) =>
+    // Who shares is worked out again from the parties as they were added.
     edits.changeAndSeat((plan) =>
-      setRules(plan, ({ shareUpTo: _old, ...others }) => (value === "" ? others : { ...others, shareUpTo: value === "any" ? "any" : Number(value) })),
+      setRules(separateShared(plan), ({ shareUpTo: _old, ...others }) => (value === "" ? others : { ...others, shareUpTo: value === "any" ? "any" : Number(value) })),
     );
   const setFirst = (value: number) =>
     edits.changeAndSeat((plan) => setRules(plan, ({ firstFrom: _old, ...others }) => (value === FIRST_FROM ? others : { ...others, firstFrom: value })));

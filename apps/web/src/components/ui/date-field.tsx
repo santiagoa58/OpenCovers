@@ -1,8 +1,18 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { CalendarIcon } from "lucide-react";
 import { cn } from "cn";
 import { useT } from "@/i18n";
 import { dayWord, readableDate } from "./date-words";
+import { MonthCalendar } from "./month-calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+
+/** The days of a calendar to mark, and the way to hear which month it shows. */
+export interface ReservedDays {
+  /** The days that have reservations, in the month shown. */
+  days: ReadonlySet<string>;
+  /** The month on show ("2026-12"), so the days of that month can be read. */
+  onMonth: (month: string) => void;
+}
 
 /**
  * A date as people say it, on top of the browser's own date input. The native input covers the whole control, so
@@ -14,6 +24,7 @@ export function DateField({
   onChange,
   label,
   disabled = false,
+  reserved,
   className,
 }: {
   id?: string;
@@ -22,10 +33,13 @@ export function DateField({
   /** The accessible name of the field. */
   label: string;
   disabled?: boolean;
+  /** With these, a tap opens a calendar that marks the days with reservations, in place of the browser's own. */
+  reserved?: ReservedDays;
   className?: string;
 }) {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
   const words = { today: t("common.today"), tomorrow: t("common.tomorrow"), yesterday: t("common.yesterday") };
   const text = readableDate(value, words);
   // In a narrow control (a small phone, or large text) "Today" alone is whole; "Today · T…" is not.
@@ -48,24 +62,49 @@ export function DateField({
           {word}
         </span>
       )}
-      <input
-        ref={input}
-        id={id}
-        type="date"
-        value={value}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(event) => event.target.value && onChange(event.target.value)}
-        onClick={() => {
-          // Desktop browsers open the calendar only from their small icon; the whole control should open it.
-          try {
-            input.current?.showPicker?.();
-          } catch {
-            // Not allowed outside a user gesture, or not supported: the input still works by keyboard.
-          }
-        }}
-        className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-      />
+      {reserved ? (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              id={id}
+              disabled={disabled}
+              aria-label={label}
+              className="absolute inset-0 size-full cursor-pointer rounded-md opacity-0 disabled:cursor-not-allowed"
+            />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[19rem] max-w-[calc(100vw-1rem)]">
+            <MonthCalendar
+              value={value}
+              marked={reserved.days}
+              onMonth={reserved.onMonth}
+              onSelect={(next) => {
+                onChange(next);
+                setOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <input
+          ref={input}
+          id={id}
+          type="date"
+          value={value}
+          disabled={disabled}
+          aria-label={label}
+          onChange={(event) => event.target.value && onChange(event.target.value)}
+          onClick={() => {
+            // Desktop browsers open the calendar only from their small icon; the whole control should open it.
+            try {
+              input.current?.showPicker?.();
+            } catch {
+              // Not allowed outside a user gesture, or not supported: the input still works by keyboard.
+            }
+          }}
+          className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        />
+      )}
     </div>
   );
 }

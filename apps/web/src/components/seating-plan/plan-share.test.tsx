@@ -152,11 +152,13 @@ describe("seating rules in the plan", () => {
     await screen.findByTestId("plan-status");
     act(() => useSeatingStore.getState().edit(KEY, (draft) => ({ ...draft, edits: { lee: { version: 1, tables: ["T3"] } } })));
     await waitFor(() => expect(status()).toHaveTextContent("3 parties will be saved without a table"), { timeout: 3000 });
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
-    const review = within(await screen.findByRole("dialog"));
+    // The button says what saving does: the three new parties become reservations.
+    await user.click(screen.getByRole("button", { name: "Book 3 reservations" }));
+    const review = within(await screen.findByRole("dialog", { name: /^Book 3 reservations for / }));
     expect(review.getByText("3 parties saved without a table")).toBeInTheDocument();
-    await user.click(review.getByRole("button", { name: "Save changes" }));
+    await user.click(review.getByRole("button", { name: "Book 3 reservations" }));
     await waitFor(() => expect(applied).toHaveLength(1));
     expect(applied[0]?.changes).toEqual([{ id: "lee", expectedVersion: 1, tables: ["T3"] }]);
+    await waitFor(() => expect(useSeatingStore.getState().saved).toMatchObject({ booked: 3, changed: 1, without: 3 }));
   });
 });

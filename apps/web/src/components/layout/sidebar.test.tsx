@@ -39,6 +39,37 @@ describe("Sidebar", () => {
   });
 });
 
+describe("the Plan entry", () => {
+  it("is in the sidebar right after Agenda", () => {
+    renderWithApp(<Sidebar active="floor" onSelect={() => {}} role="write" />);
+    const names = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(names.indexOf("Plan")).toBe(names.indexOf("Agenda") + 1);
+    expect(viewLabel("plan")).toBe("Plan");
+  });
+
+  it("is left out for someone who can only read", () => {
+    renderWithApp(<Sidebar active="floor" onSelect={() => {}} role="read" />);
+    expect(screen.queryByRole("button", { name: "Plan" })).not.toBeInTheDocument();
+  });
+
+  it("sits in the bottom bar between the + and the waitlist, and is lit on its screen", async () => {
+    const onSelect = vi.fn();
+    renderWithApp(<BottomNav active="plan" onSelect={onSelect} onAdd={() => {}} onMore={() => {}} />);
+    const labels = screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+    expect(labels).toEqual(["Floor", "Agenda", "Add a reservation or a walk-in", "Plan", "Waitlist", "More"]);
+    expect(screen.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
+    await userEvent.click(screen.getByRole("button", { name: "Plan" }));
+    expect(onSelect).toHaveBeenCalledWith("plan");
+  });
+
+  it("is not in the bottom bar of someone who can only read", () => {
+    renderWithApp(<BottomNav active="floor" onSelect={() => {}} planning={false} onMore={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Plan" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(4);
+  });
+});
+
 describe("BottomNav", () => {
   it("lights More for a screen kept in its menu", () => {
     renderWithApp(<BottomNav active="setup" onSelect={() => {}} onAdd={() => {}} onMore={() => {}} />);

@@ -71,8 +71,11 @@ export interface FloorMoment {
   time: string;
   /** No time in the address and the venue's own day: the room as it is now, following the clock. */
   live: boolean;
+  /** The time is in the address: somebody picked it, so nothing replaces it. */
+  pinned: boolean;
   /** The venue's date today. */
   today: string;
+  /** Another day: the time picked for the one before does not go along, the new day starts from its own. */
   setDate: (date: string) => void;
   /** Pins a time: the floor becomes a planning snapshot. Never added to Back history. */
   setTime: (time: string) => void;
@@ -94,9 +97,10 @@ export function useFloorMoment(timezone?: string): FloorMoment {
     date,
     time: pinned ? timeParam : clock.time,
     live: !pinned && date === clock.date,
+    pinned,
     today: clock.date,
     setDate: (next) => {
-      if (validDate(next)) setUrlParams({ date: next });
+      if (validDate(next)) setUrlParams({ date: next, time: null });
     },
     setTime: (next) => {
       if (validTime(next)) setUrlParams({ time: next }, "replace");

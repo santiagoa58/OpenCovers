@@ -33,7 +33,7 @@ describe("bestFit", () => {
 });
 
 describe("tapTable", () => {
-  it("switches to the tapped table when the chosen one already seats the party", () => {
+  it("switches to the tapped table when it seats the party", () => {
     expect(tapTable(TABLES, [], "t1", 2)).toEqual(["t1"]);
     expect(tapTable(TABLES, ["t1"], "t2", 2)).toEqual(["t2"]);
     // However many taps, a party of two holds one table.
@@ -41,26 +41,18 @@ describe("tapTable", () => {
     expect(taps).toEqual(["p2"]);
   });
 
-  it("joins tables only while the chosen ones are too small", () => {
-    // Eight guests: 4 seats, then 4 + 4, and from there a tap switches instead of adding.
-    expect(tapTable(TABLES, ["p1"], "p2", 8)).toEqual(["p1", "p2"]);
-    expect(tapTable(TABLES, ["p1", "p2"], "t3", 8)).toEqual(["p1", "t3"]);
+  it("adds every smaller table that is tapped, and takes none away", () => {
+    // Twelve guests: no table seats them alone, so each tap adds, also past the seats they need.
+    const taps = ["p1", "p2", "t2", "t1", "t3"].reduce((chosen, id) => tapTable(TABLES, chosen, id, 12), [] as string[]);
+    expect(taps).toEqual(["p1", "p2", "t2", "t1", "t3"]);
+    // Eight guests on P1 + P2 (4 + 4): T2 (4) does not seat them alone, so it joins the others.
+    expect(tapTable(TABLES, ["p1", "p2"], "t2", 8)).toEqual(["p1", "p2", "t2"]);
   });
 
-  it("swaps the last joined table, and adds again when the swap leaves the party short", () => {
-    // Twelve guests on T3 (6) + T2 (4) + T1 (2). Swapping T1 for P1 (4) still seats them.
-    expect(tapTable(TABLES, ["t3", "t2", "t1"], "p1", 12)).toEqual(["t3", "t2", "p1"]);
-    // Ten guests on T3 (6) + T2 (4). Swapping T2 for T1 (2) seats only eight, so the next tap joins a table again.
-    const swapped = tapTable(TABLES, ["t3", "t2"], "t1", 10);
-    expect(swapped).toEqual(["t3", "t1"]);
-    expect(tapTable(TABLES, swapped, "p1", 12)).toEqual(["t3", "t1", "p1"]);
-  });
-
-  it("lets go of an earlier table that a bigger one makes unnecessary", () => {
-    // Six guests: T1 (2) is too small, and T3 (6) seats them alone.
+  it("switches to a table that seats the party alone, whatever was chosen", () => {
+    // Six guests: T3 (6) seats them, so it takes the place of T1 (2) and of T1 + T2.
     expect(tapTable(TABLES, ["t1"], "t3", 6)).toEqual(["t3"]);
-    // Eight guests on T1 (2) + T2 (4), then T3 (6): T2 + T3 seat them, T1 is no longer needed.
-    expect(tapTable(TABLES, ["t1", "t2"], "t3", 8)).toEqual(["t2", "t3"]);
+    expect(tapTable(TABLES, ["t1", "t2"], "t3", 6)).toEqual(["t3"]);
   });
 
   it("drops a chosen table that is tapped again", () => {
@@ -155,10 +147,10 @@ describe("TablePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith(["t2", "p1"]);
   });
 
-  it("swaps the last of the joined tables for the tapped one", async () => {
+  it("adds the tapped table to the joined ones, and takes none away", async () => {
     const { onChange, user } = setup({ selected: ["t2", "p1"], partySize: 8 });
     await user.click(screen.getByRole("button", { name: /^P2,/ }));
-    expect(onChange).toHaveBeenLastCalledWith(["t2", "p2"]);
+    expect(onChange).toHaveBeenLastCalledWith(["t2", "p1", "p2"]);
   });
 
   it("says when a party holds more tables than it needs and keeps only those in one tap", async () => {

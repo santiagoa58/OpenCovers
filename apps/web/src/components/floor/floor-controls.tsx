@@ -96,7 +96,7 @@ export function FloorFilterBar({ venueId, moment, floor }: { venueId: string; mo
   const services = useServices(venueId).data?.services;
   return (
     <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="floor-filter-bar">
-      <DayNav date={date} onChange={moment.setDate} showToday={false} />
+      <DayNav date={date} onChange={moment.setDate} showToday={false} venueId={venueId} />
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <TimeField label={t("floor.mapTime")} value={time} onChange={moment.setTime} step={15} hours={hoursOn(services, date)} className="w-auto shrink-0 bg-background" />
         {live ? (

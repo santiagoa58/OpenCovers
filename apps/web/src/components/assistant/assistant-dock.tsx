@@ -4,17 +4,18 @@ import { useArrival } from "@/components/ui/use-arrival";
 import { useVenues } from "@/hooks/use-venues";
 import type { Venue } from "@/lib/api";
 import { venueNow } from "@/lib/date";
+import { newChatId, useChatsStore } from "@/stores/assistant-chats-store";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
-import { AssistantBody } from "./assistant-body";
 import { useAssistantDraft } from "./assistant-draft";
 import { AssistantModelPicker } from "./assistant-model-picker";
-import { AssistantPanel } from "./assistant-panel";
 import { AssistantThread } from "./assistant-thread";
+import { ConversationFrame } from "./conversation-frame";
 import { AssistantSessionContext, type AssistantSession } from "./session";
 import { useAssistantCatalog, useModelChoice } from "./use-assistant-catalog";
 import { useAssistantChat, useChatRefs, useLatestChat } from "./use-assistant-chat";
 import { useCardMemory } from "./use-card-memory";
+import { useKeepChat } from "./use-keep-chat";
 import { useHeldChanges } from "./use-held-changes";
 import { useSending } from "./use-sending";
 import { useTurn } from "./use-turn";
@@ -22,25 +23,31 @@ import { useUnreadFiles } from "./use-unread-files";
 
 /**
  * The assistant of the venue in use, for a member who may change reservations. It stays mounted while the panel is
- * closed, so closing the panel keeps the conversation; another venue, or "New chat", starts an empty one. The
- * conversation lives in memory only.
+ * closed, so closing the panel keeps the conversation. The conversation is kept in this browser as well: after a
+ * reload it is the one that was open, and "New chat" starts another one and leaves the earlier ones in the list.
  */
 export function AssistantDock() {
   const venueId = useUiStore((state) => state.venueId);
   const venue = useVenues().data?.venues.find((item) => item.id === venueId);
-  const [chat, setChat] = useState(0);
+  // Until the restaurant has a conversation of its own, an empty one with a name of its own.
+  const [fresh] = useState(newChatId);
+  const kept = useChatsStore((state) => (venueId ? state.open[venueId] : undefined)) ?? fresh;
   if (!venue || venue.role === "read") return null;
-  return <Conversation key={`${venue.id}:${chat}`} venue={venue} onNewChat={() => setChat((number) => number + 1)} />;
+  return <Conversation key={`${venue.id}:${kept}`} venue={venue} chatId={kept} />;
 }
 
-function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => void }) {
+function Conversation({ venue, chatId }: { venue: Venue; chatId: string }) {
   const open = useAssistantStore((state) => state.open);
   const setOpen = useAssistantStore((state) => state.setOpen);
+  const setCollapsed = useAssistantStore((state) => state.setCollapsed);
   const venueId = venue.id;
+  const [initial] = useState(() => useChatsStore.getState().chats[chatId]?.messages ?? []);
   const draft = useAssistantDraft();
   const refs = useChatRefs();
-  const chat = useAssistantChat(venueId, refs, () => setOpen(false));
+  // Where the panel covers the screen, a tool that shows something there puts it away as a bar, and brings it back.
+  const chat = useAssistantChat(venueId, { id: chatId, messages: initial }, refs, (show) => (show ? setOpen(true) : setCollapsed(true)));
   const { messages, status, error, setMessages } = chat;
+  useKeepChat(venueId, chatId, messages, status);
   const { assistantStatus, catalog, maxAttachmentBytes } = useAssistantCatalog(venueId, open);
   const { models, model, needsDocuments, setSelectedModel } = useModelChoice(catalog, messages, draft.attachments);
   refs.requestSettings.current = { model: model?.id, maxAttachmentBytes };
@@ -59,29 +66,26 @@ function Conversation({ venue, onNewChat }: { venue: Venue; onNewChat: () => voi
     [venueId, venue.role, today, before, remember, ready, reportReady, decide, held, sentHere, release, markUndone, retry, working, undecided],
   );
 
-  // The panel is given `open` rather than left out when closed, so it can slide away instead of vanishing.
   return (
     <AssistantSessionContext.Provider value={session}>
-      <AssistantPanel open={open} onClose={() => setOpen(false)} onNewChat={messages.length > 0 ? onNewChat : undefined}>
-        <AssistantBody status={assistantStatus}>
-          <AssistantThread
-            messages={messages}
-            status={working && status === "ready" ? "streaming" : status}
-            error={error}
-            unreadFiles={unreadFiles}
-            outbox={outbox}
-            draft={draft}
-            controls={
-              <ModelControls catalog={catalog} models={models} model={model} disabled={!idle || outbox !== null} needsDocuments={needsDocuments} onChange={setSelectedModel} />
-            }
-            maxBytes={model && !catalog.isError ? maxAttachmentBytes : 0}
-            documents={model?.documents ?? false}
-            onSend={send}
-            onStop={stopAll}
-            onRetry={retry}
-          />
-        </AssistantBody>
-      </AssistantPanel>
+      <ConversationFrame venueId={venueId} chatId={chatId} status={assistantStatus} working={working} waiting={undecided} started={messages.length > 0}>
+        <AssistantThread
+          messages={messages}
+          status={working && status === "ready" ? "streaming" : status}
+          error={error}
+          unreadFiles={unreadFiles}
+          outbox={outbox}
+          draft={draft}
+          controls={
+            <ModelControls catalog={catalog} models={models} model={model} disabled={!idle || outbox !== null} needsDocuments={needsDocuments} onChange={setSelectedModel} />
+          }
+          maxBytes={model && !catalog.isError ? maxAttachmentBytes : 0}
+          documents={model?.documents ?? false}
+          onSend={send}
+          onStop={stopAll}
+          onRetry={retry}
+        />
+      </ConversationFrame>
     </AssistantSessionContext.Provider>
   );
 }

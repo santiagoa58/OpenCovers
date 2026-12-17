@@ -968,7 +968,7 @@ describe("finding reservations without being told where", () => {
     const turn = await chat(owner, venueId, [userMessage("look")]);
     return toolParts(turn.assistant)[0]?.output as {
       ok: boolean; count: number; guests: number; truncated?: boolean; perDay: Record<string, { count: number; guests: number }>;
-      reservations: { guestName: string; service: string; hoursRemoved?: boolean }[];
+      reservations: { guestName: string; service: string; hoursRemoved?: boolean; madeOn?: string }[];
     };
   };
   const namesOf = (result: { reservations: { guestName: string }[] }) => result.reservations.map((row) => row.guestName);
@@ -1013,6 +1013,15 @@ describe("finding reservations without being told where", () => {
     expect(namesOf(await find({ minPartySize: 3, toTime: "16:00" }))).toEqual(["Lunch Two"]);
     expect(namesOf(await find({ tables: ["T1", "T5"], dateTo: DATE }))).toEqual(["Lunch One"]);
     expect(namesOf(await find({ withoutTable: true }))).toEqual([]);
+  });
+
+  it("narrows by the day a reservation was made, whatever day it is for", async () => {
+    const all = await find({});
+    const made = localDateTime(new Date(), "Europe/Madrid").date;
+    expect(all.reservations.every((row) => row.madeOn === made)).toBe(true);
+    expect(namesOf(await find({ madeFrom: made, madeTo: made }))).toEqual(namesOf(all));
+    expect(namesOf(await find({ madeTo: addDays(made, -1) }))).toEqual([]);
+    expect(namesOf(await find({ madeFrom: addDays(made, 1) }))).toEqual([]);
   });
 });
 

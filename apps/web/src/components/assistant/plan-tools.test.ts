@@ -1,7 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanAnswer, PlanCheck } from "@/lib/api";
 import { shiftIso, todayIso } from "@/lib/date";
+import { addParties } from "@/lib/seating-draft";
 import { planKey, useSeatingStore } from "@/stores/seating-store";
 import { mockApi, resetApiMocks } from "@/test/mock-api";
 import { runPlanTool, type PlanTool } from "./plan-tools";
@@ -53,6 +54,18 @@ describe("the assistant's seating plan tools", () => {
     useSeatingStore.getState().forget();
     window.history.replaceState(null, "", "/");
     resetApiMocks();
+  });
+
+  it("throws away the unsaved changes of the days asked for, or of every day, and of no other restaurant", async () => {
+    const { call } = setup();
+    const later = shiftIso(DATE, 3);
+    const change = (plan: Parameters<typeof addParties>[0]) => addParties(plan, [{ clientId: "n1", name: "Sato", time: "19:00", partySize: 2, tables: [] }]);
+    for (const key of [KEY, planKey("v1", later), planKey("v2", DATE)]) useSeatingStore.getState().edit(key, change);
+
+    expect(await call("discardSeatingPlan", { date: undefined, dateTo: DATE })).toEqual({ ok: true, discarded: [DATE] });
+    expect(Object.keys(useSeatingStore.getState().entries).sort()).toEqual([planKey("v1", later), planKey("v2", DATE)].sort());
+    expect(await call("discardSeatingPlan", { date: undefined })).toEqual({ ok: true, discarded: [later] });
+    expect(Object.keys(useSeatingStore.getState().entries)).toEqual([planKey("v2", DATE)]);
   });
 
   it("opens the day on screen, and not one that is over", async () => {
@@ -175,21 +188,52 @@ describe("the assistant's seating plan tools", () => {
     }
   });
 
-  it("shows a list it read for checking, on the day asked for, and adds nothing itself", async () => {
+  const shownList = () => useSeatingStore.getState().list;
+
+  it("shows a list it read for checking, on the day asked for, and waits for the person", async () => {
     const { call } = setup();
     const rows = [{ asWritten: "Sato x2 20h", name: "Sato", guests: 2, time: "20:00" }];
     const later = shiftIso(DATE, 1);
-    expect(await call("reportGuestList", { rows, date: later })).toMatchObject({ ok: true, date: DATE, shownToThePerson: 1, addedToThePlan: 0 });
-    expect(useSeatingStore.getState().list).toEqual({ key: KEY, list: { rows, date: later } });
+    const left: string[] = [];
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const chat = { venueId: "v1", queryClient, leaveChat: () => left.push("left"), returnToChat: () => left.push("back") };
+    const first = runPlanTool("reportGuestList", { rows, date: later }, chat);
+    await vi.waitFor(() => expect(shownList()).toMatchObject({ key: KEY, list: { rows, date: later } }));
+    expect(left).toEqual(["left"]);
     expect(plan()).toBeUndefined();
     // The person is still checking the first one: another list would take its place unseen.
     expect(await call("reportGuestList", { rows, forDate: later })).toMatchObject({ ok: false, code: "a_list_is_being_checked" });
     expect(window.location.search).toBe(`?plan=${DATE}`);
+    // They close it with nothing added: the chat is back and the assistant hears so.
     useSeatingStore.getState().showList(null);
-    await call("reportGuestList", { rows, forDate: later });
-    expect(window.location.search).toBe(`?plan=${later}`);
+    expect(await first).toMatchObject({ ok: false, code: "the_person_closed_the_list_and_added_none" });
+    expect(left).toEqual(["left", "back"]);
+    const moved = call("reportGuestList", { rows, forDate: later });
+    await vi.waitFor(() => expect(window.location.search).toBe(`?plan=${later}`));
+    useSeatingStore.getState().showList(null);
+    await moved;
     window.history.replaceState(null, "", "/");
     expect(await call("reportGuestList", { rows })).toMatchObject({ ok: false, code: "which_day" });
+  });
+
+  it("finds tables once the person has added the list, as one step, and says where the plan stands", async () => {
+    const asked: PlanCheck[] = [];
+    const { call } = setup((check) => {
+      asked.push(check);
+      return check.mode === "suggest" ? { suggestion: {} } : {};
+    });
+    const rows = [{ asWritten: "Sato x2 20h", name: "Sato", guests: 2, time: "20:00" }];
+    const answer = call("reportGuestList", { rows });
+    await vi.waitFor(() => expect(shownList()).not.toBeNull());
+    // The person adds the party, as the check step does.
+    const sato = { clientId: "n1", name: "Sato", time: "20:00", partySize: 2, tables: [] };
+    useSeatingStore.getState().edit(KEY, (now) => addParties(now, [sato]), "seat:1");
+    shownList()?.answer?.({ count: 1, step: "seat:1" });
+    useSeatingStore.getState().showList(null);
+    expect(await answer).toMatchObject({ ok: true, date: DATE, addedToThePlan: 1, parties: 3 });
+    expect(asked.some((check) => check.mode === "suggest")).toBe(true);
+    // The list and its tables are one thing to undo.
+    expect(useSeatingStore.getState().entries[KEY]?.past).toHaveLength(1);
   });
 
   it("shows the parties read from the person's latest files, asked for again so no model reads them twice", async () => {
@@ -200,8 +244,10 @@ describe("the assistant's seating plan tools", () => {
     const run = (attached: typeof files) =>
       runPlanTool("reportGuestList", { fromAttachments: true }, { venueId: "v1", queryClient, attachments: () => ({ files: attached, model: "m" }) });
     expect(await run([])).toMatchObject({ ok: false, code: "no_parties_read" });
-    expect(await run(files)).toMatchObject({ ok: true, date: DATE, shownToThePerson: 1 });
+    const shown = run(files);
+    await vi.waitFor(() => expect(shownList()).toMatchObject({ key: KEY, list: read }));
     expect(api.requests.at(-1)?.body).toEqual({ files, model: "m" });
-    expect(useSeatingStore.getState().list).toEqual({ key: KEY, list: read });
+    useSeatingStore.getState().showList(null);
+    await shown;
   });
 });

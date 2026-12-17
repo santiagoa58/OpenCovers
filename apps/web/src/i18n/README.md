@@ -79,6 +79,9 @@ Read this before writing a text, and look at how a screen of the same kind says 
 - **Saving is called saving.** Work that is not kept yet is "{count} changes not saved". The button is "Save changes"
   (or "Save" and the thing), the screen says "Nothing is saved until you tap Save changes", and the way back is
   "Discard changes". "Apply" belongs only to the cards of the assistant.
+- **A save that does something in the world says what.** When saving makes reservations, the button counts them
+  ("Book 6 reservations"), the question before it names the day, and afterwards a message that stays says what was
+  done, for which day, and where to see it. A passing "Saved" is not enough for that.
 - **A button says what happens**, in a verb and its object. The button that saves stays in sight; when it cannot be used
   yet, the screen says what is missing.
 - **A failure says what happened and what to do next**: "Couldn't save the floor plan. Try again in a moment." Say

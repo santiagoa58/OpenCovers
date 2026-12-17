@@ -168,6 +168,35 @@ describe("Dashboard accessibility", () => {
     expect(screen.queryByRole("button", { name: "Free times" })).not.toBeInTheDocument();
     for (const item of screen.getAllByRole("button")) expect(item).not.toHaveAttribute("aria-current");
   });
+
+  it("opens the days to plan from Plan, and the plan of a day over them, which Close goes back to", async () => {
+    mockApi({
+      "GET /v1/venues": { body: VENUES },
+      "GET /v1/venues/v1/reservations/search": { body: { reservations: [] } },
+    });
+    const user = userEvent.setup();
+    renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    await screen.findByText("FloorView");
+    await user.click(screen.getAllByRole("button", { name: "Plan" })[0]);
+    expect(await screen.findByRole("heading", { name: "Seating plans" })).toBeInTheDocument();
+    expect(window.location.search).toBe("?view=plan");
+    await waitFor(() => expect(document.title).toBe("Plan · La Taberna · OpenCovers"));
+    for (const item of screen.getAllByRole("button", { name: "Plan" })) expect(item).toHaveAttribute("aria-current", "page");
+
+    await user.click(screen.getByRole("button", { name: "Plan this day" }));
+    expect(await screen.findByTestId("seating-plan")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Seating plans" })).toBeInTheDocument();
+    expect(window.location.search).toBe("?view=plan");
+  });
+
+  it("does not offer Plan to someone who can only read, and shows the floor for its address", async () => {
+    mockApi({ "GET /v1/venues": { body: { venues: [{ ...VENUES.venues[0], role: "read" }] } } });
+    window.history.replaceState(null, "", "/?view=plan");
+    renderWithApp(<ThemeProvider><Dashboard /></ThemeProvider>);
+    expect(await screen.findByText("FloorView")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Plan" })).not.toBeInTheDocument();
+  });
 });
 
 describe("Dashboard and the restaurant that is open", () => {

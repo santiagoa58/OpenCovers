@@ -86,7 +86,7 @@ export function pickerState(input: PickerInput, t: Translate, displayTime: (time
   // The suggestion is help for a choice that is still open: once the chosen tables seat the party it would only be noise.
   const open = selected.length === 0 || tooSmall || blocked.length > 0;
   const suggestion = open && !disabled && !checking ? bestFit(choices, partySize, new Set(taken.keys())) : [];
-  // More tables than the party needs: only a reservation made before this rule, or by another client, has them.
+  // More tables than the party needs: said, with one tap to keep only those, and never taken away for the person.
   const needed = trimTables(choices, selected, partySize);
   const surplus = blocked.length === 0 && !tooSmall && needed.length < selected.length;
   const seats = t("common.seats", { count: seatsOf(choices, selected) });

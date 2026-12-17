@@ -4502,6 +4502,11 @@ components:
           format: date-time
           nullable: true
           description: When the reconfirmation last changed. Null while `reconfirmation` is `none`.
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: When the reservation was made.
         guestLocale:
           type: string
           nullable: true

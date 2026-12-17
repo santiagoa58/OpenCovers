@@ -127,7 +127,7 @@ export function CheckListDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-4 sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{t("seating.list.check")}</DialogTitle>
+          <DialogTitle>{t("seating.list.check", { date: longDate(date) })}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {otherDay && <OtherDayAlert otherDay={otherDay} date={date} onChangeDay={onChangeDay} />}

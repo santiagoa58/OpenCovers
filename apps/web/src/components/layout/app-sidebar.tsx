@@ -29,7 +29,7 @@ function NavList({
   const group = useId();
   return (
     <nav aria-label={t("layout.nav.main")} className="isolate flex-1 space-y-1 overflow-x-hidden overflow-y-auto p-3">
-      {NAV.filter((item) => !item.adminOnly || role === "admin").map((item) => {
+      {NAV.filter((item) => (!item.adminOnly || role === "admin") && !(item.hiddenForRead && role === "read")).map((item) => {
         const isActive = active === item.id;
         return (
           <button

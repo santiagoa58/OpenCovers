@@ -21,6 +21,8 @@ export interface TableActions {
   seat?: () => void;
   /** A reservation dropped on this table. */
   move?: (reservationId: string) => void;
+  /** Any tap on the table, in place of picking or seating. */
+  tap?: () => void;
 }
 
 /** The reservation card on a table a party holds, and what it offers. */
@@ -40,6 +42,15 @@ function dataTone(facts: TableFacts, plan: PlanState): string | undefined {
 /** Enter or Space on a table: arrange it with the arrows, or pick or seat it. */
 function keyHandler(facts: TableFacts, plan: PlanState, act: TableActions) {
   if (plan.arranging) return act.step;
+  const { tap } = act;
+  if (tap) {
+    return (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        tap();
+      }
+    };
+  }
   if (!facts.seatable && !plan.picking) return undefined;
   return (e: React.KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -71,7 +82,8 @@ function tableEvents(table: CanvasTable, facts: TableFacts, plan: PlanState, act
       if (reservationId) act.move?.(reservationId);
     },
     onClick: () => {
-      if (plan.picking) act.pick?.();
+      if (act.tap) act.tap();
+      else if (plan.picking) act.pick?.();
       else if (facts.seatable) act.seat?.();
     },
   };

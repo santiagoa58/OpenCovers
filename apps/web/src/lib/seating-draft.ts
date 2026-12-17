@@ -46,6 +46,8 @@ const newPartySchema = memberSchema.extend({
    * so the person can take the party apart again; the reservation that is saved is one party.
    */
   members: z.array(memberSchema).min(2).optional(),
+  /** The person joined these parties themselves, so a change of the seating rules leaves them together. */
+  byHand: z.literal(true).optional(),
 });
 
 /**

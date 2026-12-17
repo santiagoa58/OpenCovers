@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport, type FileUIPart, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport, type FileUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
 import { useNavigation } from "@/components/layout/navigation";
 import { assistantChatPath } from "@/lib/assistant-api";
 import { useUiStore } from "@/stores/ui-store";
@@ -66,8 +66,11 @@ function latestFiles(messages: AssistantChat["messages"]): FileUIPart[] {
   return [];
 }
 
-/** The conversation with the assistant, and the tools of it that run on this device. */
-export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: () => void): AssistantChat {
+/**
+ * The conversation with the assistant, and the tools of it that run on this device. `kept` is the conversation as it was
+ * left, and goes on from there. Nothing is sent for it: what it was waiting for was ended when it was kept.
+ */
+export function useAssistantChat(venueId: string, kept: { id: string; messages: UIMessage[] }, refs: ChatRefs, showPanel: (open: boolean) => void): AssistantChat {
   const queryClient = useQueryClient();
   const beside = useBeside();
   const besideRef = useRef(beside);
@@ -97,6 +100,8 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
   const messages = useRef<AssistantChat["messages"]>([]);
   const attachments = () => ({ files: latestFiles(messages.current), model: requestSettings.current.model });
   const chat = useChat({
+    id: kept.id,
+    messages: kept.messages,
     transport,
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
     // The same goes for what was done here: the answer goes on once each has its result.
@@ -106,10 +111,13 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
       if (!isAppTool(name)) return;
       const closed = () => gone.current || stopped.current.has(toolCallId);
       // Not waited for: the answer may be given only after the stream that asked has gone on.
-      void runAppTool(name, input, { venueId, queryClient, closed, attachments }, navigation.current).then((output) => {
+      // The panel covers the screen where it is not beside it: it steps aside while the person has something to do
+      // there, and comes back with the answer.
+      const leaveChat = () => !besideRef.current && showPanel(false);
+      const returnToChat = () => !besideRef.current && showPanel(true);
+      void runAppTool(name, input, { venueId, queryClient, closed, attachments, leaveChat, returnToChat }, navigation.current).then((output) => {
         if (closed()) return;
-        // The panel covers the screen where it is not beside it.
-        if (showsScreen(name, output) && !besideRef.current) closePanel();
+        if (showsScreen(name, output)) leaveChat();
         return answer.current?.({ tool: name, toolCallId, output });
       });
     },
