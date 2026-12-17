@@ -19,7 +19,7 @@ import { FieldMessage, FormSection, StickyFooter } from "@/components/form-parts
 import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservation/refusal";
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { StaffNoteField } from "@/components/reservation/staff-note-field";
-import { bestFit, seatsOf, TablePicker, trimTables } from "@/components/reservation/table-picker";
+import { TablePicker } from "@/components/reservation/table-picker";
 import { nearestFree, nextFreeFrom, slotAt, timeOptions } from "@/components/reservation/time-options";
 import { useAvailability } from "@/hooks/use-availability";
 import { useTables } from "@/hooks/use-tables";
@@ -28,6 +28,8 @@ import { longDate } from "@/lib/date";
 import { bookingMinutes } from "@/lib/planning-conflicts";
 import { type Translate, useT } from "@/i18n";
 import { api, COMMENTARY_MAX } from "@/lib/api";
+import { unavailableText } from "@/lib/error-message";
+import { bestFit, seatsOf, tableChoices, trimTables, unavailableChosen } from "@/lib/table-choices";
 import { useTimeDisplay } from "@/lib/time-format";
 
 interface FormValues {
@@ -45,6 +47,8 @@ interface NewReservationDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Preselected when opening from a specific Floor plan table. */
   initialTableId?: string;
+  /** The same for a table that is joined with others: all of them. */
+  initialTableIds?: string[];
   /** Offer the way to every free time of the day. Off on that screen itself. */
   freeTimesLink?: boolean;
 }
@@ -74,6 +78,7 @@ export function NewReservationDialog({
   open,
   onOpenChange,
   initialTableId,
+  initialTableIds = initialTableId ? [initialTableId] : [],
   freeTimesLink = true,
 }: NewReservationDialogProps) {
   const t = useT();
@@ -118,10 +123,14 @@ export function NewReservationDialog({
   });
   const statuses = new Map((tableAvailability.data?.tables ?? []).map((table) => [table.id, table]));
   const takenIds = new Set((tableAvailability.data?.tables ?? []).filter((table) => !table.available).map((table) => table.id));
-  const unavailableSelected = choosing && selected.some((id) => Boolean(tableAvailability.data) && statuses.get(id)?.available !== true);
+  // What can be chosen then: the floor layout on at that time may close tables or join them.
+  const choices = tableChoices(tables, tableAvailability.data?.tables, selected);
+  const blocked = choosing ? unavailableChosen(choices, selected) : [];
+  const takenSelected =
+    choosing && selected.some((id) => Boolean(tableAvailability.data) && statuses.get(id)?.available !== true && !blocked.some((table) => table.id === id));
   const duration = bookingMinutes(config?.turnTimes, validParty ? partySize : 1);
-  const tooSmall = choosing && selected.length > 0 && validParty && partySize > seatsOf(tables, selected);
-  const noTableFits = validParty && Boolean(tableAvailability.data) && tables.length > 0 && bestFit(tables, partySize, takenIds).length === 0;
+  const tooSmall = choosing && selected.length > 0 && validParty && partySize > seatsOf(choices, selected);
+  const noTableFits = validParty && Boolean(tableAvailability.data) && tables.length > 0 && bestFit(choices, partySize, takenIds).length === 0;
 
   const slot = slotAt(slots, time);
   const closedDay = Boolean(slots) && Object.values(slots ?? {}).every((list) => list.length === 0);
@@ -130,14 +139,14 @@ export function NewReservationDialog({
 
   // The form starts over each time it opens, from what it was opened with. Only opening does that: the live floor's
   // clock moves on while a host is typing, and a new minute must not wipe the booking they are taking.
-  const openedWith = useRef({ initialPartySize, initialTableId, initialDate, initialTime });
-  openedWith.current = { initialPartySize, initialTableId, initialDate, initialTime };
+  const openedWith = useRef({ initialPartySize, initialTableIds, initialDate, initialTime });
+  openedWith.current = { initialPartySize, initialTableIds, initialDate, initialTime };
   useEffect(() => {
     if (!open) return;
     const start = openedWith.current;
     reset({ name: "", contact: "", commentary: "" });
-    setSelected(start.initialTableId ? [start.initialTableId] : []);
-    setChoosing(Boolean(start.initialTableId));
+    setSelected(start.initialTableIds);
+    setChoosing(start.initialTableIds.length > 0);
     setPartySize(start.initialPartySize);
     setNoteOpen(false);
     setTried(false);
@@ -173,17 +182,24 @@ export function NewReservationDialog({
     if (selected.length === 0) {
       return { title: t("reservation.refused.noTable"), reason: t("reservation.refused.noTableReason", { guests: guestsOf(partySize) }), fixes: ["table", "auto"] };
     }
+    if (blocked.length > 0) {
+      return {
+        title: t("reservation.refused.tableUnavailable"),
+        reason: unavailableText(blocked.map((table) => ({ ...table, until: table.until && displayTime(table.until) }))),
+        fixes: ["table", "auto"],
+      };
+    }
     if (tooSmall) {
       return {
         title: t("reservation.refused.tooSmall"),
-        reason: t("reservation.picker.short", { tables: nameOf(selected), seats: t("common.seats", { count: seatsOf(tables, selected) }), guests: guestsOf(partySize) }),
+        reason: t("reservation.picker.short", { tables: nameOf(selected), seats: t("common.seats", { count: seatsOf(choices, selected) }), guests: guestsOf(partySize) }),
         fixes: ["table", "auto"],
       };
     }
     if (tableAvailability.isPending || tableAvailability.isError) {
       return { title: t("reservation.refused.unchecked"), reason: t("reservation.refused.uncheckedReason"), fixes: ["auto"] };
     }
-    return unavailableSelected ? takenRefusal() : null;
+    return takenSelected ? takenRefusal() : null;
   }
 
   async function onSubmit(values: FormValues) {
@@ -217,6 +233,7 @@ export function NewReservationDialog({
       const isConflict = isApiError(err, "slot_taken") || isApiError(err, "no_suitable_table");
       if (!isConflict) {
         setRefusal(refusalOf(err, t("reservation.refused.notBooked")));
+        if (isApiError(err, "table_unavailable")) void tableAvailability.refetch();
         return;
       }
       setRefusal(
@@ -358,7 +375,7 @@ export function NewReservationDialog({
                   setRefusal(null);
                   setPartySize(next);
                   // A smaller party lets go of the tables it no longer needs; the first ones chosen stay.
-                  setSelected((chosen) => trimTables(tables, chosen, next));
+                  setSelected((chosen) => trimTables(choices, chosen, next));
                 }}
               />
               {partyError && <FieldMessage>{partyError}</FieldMessage>}
@@ -408,7 +425,7 @@ export function NewReservationDialog({
                   checking={validParty && tableAvailability.isPending}
                 />
                 {tried && selected.length === 0 && <FieldMessage>{t("reservation.selectTable")}</FieldMessage>}
-                {unavailableSelected && <FieldMessage>{t("reservation.tableAvailability.conflict", { minutes: duration })}</FieldMessage>}
+                {takenSelected && <FieldMessage>{t("reservation.tableAvailability.conflict", { minutes: duration })}</FieldMessage>}
               </div>
             ) : (
               <div

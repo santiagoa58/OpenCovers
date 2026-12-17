@@ -36,11 +36,15 @@ import { MoveDialog } from "@/components/floor/move-dialog";
 import { PlanSeatingButton, UnfinishedPlanBanner } from "@/components/seating-plan/plan-entry";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useFloor } from "@/hooks/use-floor";
+import { LayoutBar } from "@/components/layouts/layout-bar";
+import { NeedTableNotice } from "@/components/layouts/need-table";
 import { useFloorItems } from "@/hooks/use-floor-items";
+import { useLayouts } from "@/hooks/use-layouts";
 import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { api, type FloorTable, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
+import { seatsWith, tablesWith } from "@/lib/layouts";
 import { useFloorMoment } from "@/lib/url-state";
 import { cn } from "cn";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -79,6 +83,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
   const { data, isPending, isError, error, isRefetching, refetch } = useFloor(venueId, date, time, live);
   const { data: itemsData } = useFloorItems(venueId);
+  const shownAt = live ? undefined : { date, time };
+  const layouts = useLayouts(venueId, shownAt);
   const agenda = useAgenda(venueId, date);
   // A table free at this instant can still be too short a gap for a full booking before the next party.
   const bookingAvailability = useQuery({
@@ -125,7 +131,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   async function moveTo(reservationId: string, targetTableId: string, from: string[]) {
     setMoveList(false);
     setMoving(null);
-    await actions.setTables({ id: reservationId, status: "booked", tables: from }, [targetTableId]);
+    const target = tables.find((table) => table.id === targetTableId);
+    await actions.setTables({ id: reservationId, status: "booked", tables: from }, target ? tablesWith(target) : [targetTableId]);
   }
 
   function onTable(tableId: string) {
@@ -147,9 +154,10 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
   async function seatHere(reservation: Reservation, table: FloorTable) {
     setFreeTable(null);
     const held = reservation.tables ?? [];
-    const moved = held.length === 1 && held[0] === table.id;
-    if (!moved && !(await actions.setTables(reservation, [table.id], { quiet: true }))) return;
-    await actions.setStatus({ ...reservation, tables: [table.id] }, "seated");
+    const wanted = tablesWith(table);
+    const there = held.length === wanted.length && wanted.every((id) => held.includes(id));
+    if (!there && !(await actions.setTables(reservation, wanted, { quiet: true }))) return;
+    await actions.setStatus({ ...reservation, tables: wanted }, "seated");
   }
 
   return (
@@ -243,10 +251,12 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
               {t("floor.snapshotHint")}
             </p>
           )}
+          {layouts.data && <LayoutBar venueId={venueId} view={layouts.data} at={shownAt} />}
         </div>
       </div>
 
       <div className="space-y-3 empty:hidden print:hidden">
+        {layouts.data && <NeedTableNotice days={layouts.data.needTable} date={date} />}
         <UnfinishedPlanBanner venueId={venueId} date={date} />
         <PlanningConflictsBanner venueId={venueId} date={date} />
       </div>
@@ -410,6 +420,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
 
       <FreeTableDialog
         table={freeTable}
+        tables={tables}
         arriving={arriving}
         tableNames={tableNames}
         pending={actions.pending}
@@ -438,8 +449,8 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         venueId={venueId}
         date={date}
         time={time}
-        partySize={Math.min(bookingTable?.seats ?? 2, 2)}
-        initialTableId={bookingTable?.id}
+        partySize={Math.min(bookingTable ? seatsWith(bookingTable) : 2, 2)}
+        initialTableIds={bookingTable ? tablesWith(bookingTable) : undefined}
         open={bookingOpen}
         onOpenChange={(open) => {
           setBookingOpen(open);
@@ -452,6 +463,7 @@ export function FloorView({ venueId, timezone }: { venueId: string; timezone?: s
         onOpenChange={(open) => setWalkIn((prev) => ({ open, table: open ? prev.table : null }))}
         tableId={walkIn.table?.id}
         tableName={walkIn.table?.name}
+        joined={walkIn.table?.joined}
       />
     </div>
   );

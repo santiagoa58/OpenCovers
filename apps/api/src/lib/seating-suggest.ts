@@ -4,8 +4,11 @@ export const SEAT_FIRST = ["biggest_groups", "most_guests", "most_parties"] as c
 /** Who gets a table when not everyone fits. */
 export type SeatFirst = (typeof SEAT_FIRST)[number];
 
+/** Something a party can be given as one table: a table, or a join of the floor layout (ADR-0032). */
 export interface SuggestTable {
   id: string;
+  /** The tables of a join. Left out for a single table, which is its own only member. */
+  members?: string[];
   name: string;
   seats: number;
   zone: string;
@@ -18,6 +21,8 @@ export interface SuggestParty {
   end: number;
   size: number;
   zone: string;
+  /** The ids, among the tables of the suggestion, that the layout offers for its visit. Left out when it offers them all. */
+  units?: string[];
   /** Its tables in the plan as sent. */
   tables: string[];
   /** Seated or pinned: it stays where it is. */
@@ -86,11 +91,14 @@ export function suggestTables(
 ): Suggestion {
   const room = [...tables].sort(compareTables);
   const indexOf = new Map(room.map((table, i) => [table.id, i]));
-  const held: { start: number; end: number }[][] = room.map(() => []);
-  for (const hold of taken) held[indexOf.get(hold.tableId) ?? -1]?.push(hold);
-  for (const party of parties) {
-    if (party.fixed) for (const id of party.tables) held[indexOf.get(id) ?? -1]?.push(party);
-  }
+  const members = room.map((table) => table.members ?? [table.id]);
+  /** Two units that share a table cannot both be taken: a table and the join it is part of at another time. */
+  const linked = members.map((ids, t) => members.flatMap((others, u) => (u !== t && others.some((id) => ids.includes(id)) ? [u] : [])));
+  const takes = (set: readonly number[], t: number) => set.some((u) => u === t || linked[t].includes(u));
+  const held = new Map<string, { start: number; end: number }[]>();
+  const hold = (id: string, span: { start: number; end: number }) => held.set(id, [...(held.get(id) ?? []), span]);
+  for (const other of taken) hold(other.tableId, other);
+  for (const party of parties) if (party.fixed) for (const id of party.tables) hold(id, party);
 
   const order = (a: SuggestParty, b: SuggestParty) => a.start - b.start || (a.ref < b.ref ? -1 : 1);
   const movable = parties.filter((party) => !party.fixed).sort(order);
@@ -106,7 +114,8 @@ export function suggestTables(
   const costOf = (party: SuggestParty, set: readonly number[] | null): Cost => {
     if (!set) return unseatedCost(party.size);
     const cost = [...zero];
-    const stays = set.length === party.tables.length && set.every((t) => party.tables.includes(room[t].id));
+    const ids = set.flatMap((t) => members[t]);
+    const stays = ids.length === party.tables.length && ids.every((id) => party.tables.includes(id));
     cost[cost.length - 3] = stays ? 0 : 1;
     cost[cost.length - 2] = set.length - 1;
     cost[cost.length - 1] = seatsOf(set) - party.size;
@@ -116,11 +125,13 @@ export function suggestTables(
     pickTables(from.map((t) => room[t]), party.size)?.map((id) => indexOf.get(id)!) ?? null;
 
   const items: Item[] = movable.map((party) => {
-    const clear = (t: number) => !held[t].some((hold) => overlaps(hold, party));
-    const open = room.flatMap((table, t) => ((party.zone === "" || table.zone === party.zone) && clear(t) ? [t] : []));
-    const named = party.tables.map((id) => indexOf.get(id) ?? -1);
+    const clear = (t: number) => members[t].every((id) => !held.get(id)?.some((span) => overlaps(span, party)));
+    const offered = party.units ? party.units.map((id) => indexOf.get(id)!).sort((a, b) => a - b) : room.map((_, t) => t);
+    const open = offered.filter((t) => (party.zone === "" || room[t].zone === party.zone) && clear(t));
+    const named = offered.filter((t) => members[t].every((id) => party.tables.includes(id)));
+    const whole = named.flatMap((t) => members[t]).length === party.tables.length;
     // A person may have seated a party outside its zone. That is their decision, so it counts as a valid table.
-    const adequate = named.length > 0 && named.every((t) => t >= 0 && clear(t)) && seatsOf(named) >= party.size;
+    const adequate = named.length > 0 && whole && named.every(clear) && seatsOf(named) >= party.size;
     return { party, open, sent: adequate ? named : null, keepsTable: false, conflicts: [], cheapest: zero };
   });
   for (const [i, item] of items.entries()) {
@@ -157,9 +168,9 @@ export function suggestTables(
       return true;
     };
     const free = (i: number, t: number) =>
-      !items[i].conflicts.some((j) => decided[j] && placed[j]?.includes(t));
+      !items[i].conflicts.some((j) => decided[j] && placed[j] && takes(placed[j], t));
     const displacedBy = (i: number, set: readonly number[]) =>
-      items[i].conflicts.filter((j) => !decided[j] && !queued[j] && placed[j]?.some((t) => set.includes(t)));
+      items[i].conflicts.filter((j) => !decided[j] && !queued[j] && placed[j]?.some((t) => takes(set, t)));
 
     /** `bound` is what the decided parties cost plus the least the others can cost. */
     function visit(queue: number[], bound: Cost, moved: number) {
@@ -273,6 +284,6 @@ export function suggestTables(
 
   const result = new Map<string, string[]>();
   for (const party of parties) if (party.fixed) result.set(party.ref, [...party.tables]);
-  for (const [i, item] of items.entries()) result.set(item.party.ref, (answer[i] ?? []).map((t) => room[t].id).sort());
+  for (const [i, item] of items.entries()) result.set(item.party.ref, (answer[i] ?? []).flatMap((t) => members[t]).sort());
   return { tables: result, complete: whole.complete };
 }

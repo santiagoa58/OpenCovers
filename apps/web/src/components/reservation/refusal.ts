@@ -1,6 +1,6 @@
 import { t } from "@/i18n";
 import { ApiError } from "@/lib/api";
-import { apiErrorText } from "@/lib/error-message";
+import { apiErrorText, tableUnavailableText } from "@/lib/error-message";
 
 /** What the person can do about a booking that was not made; each one is a button of the form's alert. */
 export type RefusalFix = "table" | "auto" | "pickTables" | "time" | "date" | "party" | "anyTable" | "waitlist";
@@ -28,6 +28,8 @@ const KNOWN: Record<string, { title: () => string; fix: RefusalFix }> = {
  * says that nothing was saved, so nobody wonders whether the booking went through.
  */
 export function refusalOf(err: unknown, title: string): Refusal {
+  const unavailable = tableUnavailableText(err);
+  if (unavailable) return { title: t("reservation.refused.tableUnavailable"), reason: unavailable, fixes: ["table", "auto"] };
   if (err instanceof ApiError && err.status !== 429) {
     const known = KNOWN[err.code];
     const text = apiErrorText(err.code);

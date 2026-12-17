@@ -95,6 +95,8 @@ export function EditReservationDialog({
         queryClient.invalidateQueries({ queryKey: ["availability", venueId] }),
         queryClient.invalidateQueries({ queryKey: ["pacing", venueId] }),
         queryClient.invalidateQueries({ queryKey: ["reservation", venueId, reservation.id] }),
+        queryClient.invalidateQueries({ queryKey: ["table-availability", venueId] }),
+        queryClient.invalidateQueries({ queryKey: ["layouts", venueId] }),
       ]);
       announceEdited(reservation, t("reservation.edit.done"));
       onOpenChange(false);

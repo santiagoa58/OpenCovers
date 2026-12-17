@@ -3,7 +3,7 @@
 export function isValidTimeZone(timezone: unknown): timezone is string {
   if (typeof timezone !== "string") return false;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    momentIn(timezone);
     return true;
   } catch {
     return false;
@@ -32,9 +32,35 @@ export function toTimestamp(date: string, time: string, timezone = "UTC"): Date 
   const tz = normalizeTimeZone(timezone);
   const asUTC = Date.parse(`${date}T${time}:00Z`);
   if (tz === "UTC") return new Date(asUTC);
-  const offsetMinutes = getOffsetMinutes(asUTC, tz);
-  return new Date(asUTC - offsetMinutes * 60000);
+  // The offset is the one at the moment itself, which near a clock change is not the one at the same time in UTC.
+  const first = getOffsetMinutes(asUTC, tz);
+  const guess = asUTC - first * 60000;
+  const second = getOffsetMinutes(guess, tz);
+  if (second === first) return new Date(guess);
+  const other = asUTC - second * 60000;
+  // A time that the clocks skip counts as the same stretch after the change.
+  return new Date(getOffsetMinutes(other, tz) === second ? other : Math.max(guess, other));
 }
+
+/** Making a formatter is slow and a day of free times needs thousands, so each zone keeps its own. */
+function perZone(make: (timeZone: string) => Intl.DateTimeFormat): (timezone: string) => Intl.DateTimeFormat {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return (timezone) => {
+    const known = made.get(timezone);
+    if (known) return known;
+    const formatter = make(timezone);
+    made.set(timezone, formatter);
+    return formatter;
+  };
+}
+const clockIn = perZone((timeZone) => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }));
+const dateIn = perZone((timeZone) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }));
+const momentIn = perZone(
+  (timeZone) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+    }),
+);
 
 export function toMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
@@ -42,12 +68,7 @@ export function toMinutes(time: string): number {
 }
 
 export function formatTime(instant: Date, timezone = "UTC"): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: normalizeTimeZone(timezone),
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(instant);
+  const parts = clockIn(normalizeTimeZone(timezone)).formatToParts(instant);
   const h = parts.find((p) => p.type === "hour")?.value ?? "00";
   const m = parts.find((p) => p.type === "minute")?.value ?? "00";
   return `${h}:${m}`;
@@ -82,13 +103,7 @@ export function nowInTimezone(timezone = "UTC"): { date: string; time: string } 
 
 export function localDateTime(instant: Date, timezone = "UTC"): { date: string; time: string } {
   const tz = normalizeTimeZone(timezone);
-  const date = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
-  return { date, time: formatTime(instant, tz) };
+  return { date: dateIn(tz).format(instant), time: formatTime(instant, tz) };
 }
 
 export function addDays(date: string, days: number): string {
@@ -116,18 +131,8 @@ export function generateSlots(
 }
 
 function getOffsetMinutes(instantMs: number, timezone: string): number {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
   const values: Record<string, string> = {};
-  for (const part of formatter.formatToParts(new Date(instantMs))) {
+  for (const part of momentIn(timezone).formatToParts(new Date(instantMs))) {
     values[part.type] = part.value;
   }
   const wallClockUTC = Date.UTC(

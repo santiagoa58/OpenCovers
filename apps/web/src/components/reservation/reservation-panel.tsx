@@ -21,7 +21,7 @@ import { EditReservationDialog } from "@/components/reservation/edit-reservation
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
 import { FormSection, Seats } from "@/components/form-parts";
-import { seatsOf, TablePicker } from "@/components/reservation/table-picker";
+import { TablePicker } from "@/components/reservation/table-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +30,7 @@ import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
+import { seatsOf, tableChoices, unavailableChosen } from "@/lib/table-choices";
 import { useTimeDisplay } from "@/lib/time-format";
 
 const sameTables = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
@@ -136,20 +137,25 @@ function PanelContent({
   });
 
   const dirty = !sameTables(selected, saved);
-  const tooSmall = selected.length > 0 && r.partySize > seatsOf(tables, selected);
+  const keeps = r.status === "seated" ? saved : [];
+  const choices = tableChoices(tables, availability.data?.tables, selected, keeps);
+  const tooSmall = selected.length > 0 && r.partySize > seatsOf(choices, selected);
+  // A party can always sit at the tables it already has. New ones have to be there at that time.
+  const blocked = dirty && unavailableChosen(choices, selected, keeps).length > 0;
+  const ready = selected.length > 0 && !tooSmall && !blocked;
   const names = (ids: string[]) => ids.map((id) => tables.find((table) => table.id === id)?.name ?? id).join(", ");
   const target = { id: r.id, status: r.status, guest: r.guest, tables: saved };
 
   const failAt = (at: "actions" | "tables") => (message: string) => setFailure({ at, message });
 
   async function saveTables() {
-    if (!dirty || selected.length === 0 || tooSmall) return;
+    if (!dirty || !ready) return;
     setFailure(null);
     await actions.setTables(target, selected, { onError: failAt("tables") });
   }
 
   async function seat() {
-    if (selected.length === 0 || tooSmall) return;
+    if (!ready) return;
     setFailure(null);
     if (dirty && !(await actions.setTables(target, selected, { quiet: true, onError: failAt("actions") }))) return;
     if (await actions.setStatus({ ...target, tables: selected }, "seated", { onError: failAt("actions") })) onClose();
@@ -206,7 +212,7 @@ function PanelContent({
                 <Button
                   size="lg"
                   className="h-12 w-full text-base"
-                  disabled={actions.pending || selected.length === 0 || tooSmall}
+                  disabled={actions.pending || !ready}
                   onClick={() => void seat()}
                 >
                   <ArmchairIcon className="size-5" />
@@ -285,13 +291,14 @@ function PanelContent({
                 partySize={r.partySize}
                 availability={availability.data?.tables}
                 ownTables={saved}
+                keeps={keeps}
                 labelledBy={tablesLabel}
                 disabled={actions.pending}
               />
               {failure?.at === "tables" && <InlineAlert reveal>{failure.message}</InlineAlert>}
               {dirty && (
                 <div className="flex flex-wrap gap-2 rounded-xl border border-tint/30 bg-accent/60 p-2">
-                  <Button variant="outline" className="flex-1 border-tint/40 bg-card font-semibold" disabled={actions.pending || selected.length === 0 || tooSmall} onClick={() => void saveTables()}>
+                  <Button variant="outline" className="flex-1 border-tint/40 bg-card font-semibold" disabled={actions.pending || !ready} onClick={() => void saveTables()}>
                     {actions.pending ? t("common.saving") : t("reservation.assign.save")}
                   </Button>
                   <Button variant="ghost" disabled={actions.pending} onClick={() => choose(saved)}>

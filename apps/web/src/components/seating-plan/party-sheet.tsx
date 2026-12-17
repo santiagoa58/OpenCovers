@@ -113,6 +113,7 @@ function PartyFields({
         >
           {/* A table somebody chose by hand is kept: Suggest tables works around it until the switch is turned off. */}
           <PlanTablePicker
+            venueId={venueId}
             row={row}
             rows={state.rows}
             nearby={state.nearby}

@@ -54,7 +54,7 @@ export function AddWaitlistDialog({
   const t = useT();
   const queryClient = useQueryClient();
   const tables = useTables(open ? venueId : null).data?.tables ?? [];
-  const zones = [...new Set(tables.map((table) => table.zone).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const zones = [...new Set(tables.filter((table) => !table.layoutOnly).map((table) => table.zone).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const [partySize, setPartySize] = useState(2);
   const [zone, setZone] = useState("");
   const [name, setName] = useState("");

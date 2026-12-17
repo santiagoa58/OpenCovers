@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/api";
+import { NavigationProvider } from "@/components/layout/navigation";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { AgendaView } from "./agenda-view";
 
@@ -450,5 +451,33 @@ describe("AgendaView overview", () => {
     await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda").length).toBeGreaterThan(1));
     await user.click(screen.getByRole("button", { name: "Today" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument());
+  });
+
+  describe("a party whose table the floor layout does not offer", () => {
+    const party = reservation({ tables: ["t1"] });
+    const routes = {
+      [TABLES_ROUTE]: { body: { tables: TABLES } },
+      "GET /v1/venues/v1/layouts": { body: {
+        layouts: [], schedules: [], extraTables: [], choices: [],
+        needTable: [{ date: party.date, parties: [{ id: "r1", time: "20:30", guestName: "Jane Doe", partySize: 2, tables: ["t1"] }] }],
+      } },
+    };
+
+    it("says so on its row and opens the tables from there", async () => {
+      const { user } = setup(party, routes);
+      await user.click(await screen.findByRole("button", { name: "Needs a new table. Change the tables of Jane Doe" }));
+      expect(await screen.findByRole("dialog")).toHaveTextContent("Jane Doe");
+    });
+
+    it("only says so to someone who cannot change it", async () => {
+      mockApi({ [AGENDA]: { body: { reservations: [party] } }, ...routes });
+      renderWithApp(
+        <NavigationProvider value={{ role: "read", goTo: () => {} }}>
+          <AgendaView venueId="v1" />
+        </NavigationProvider>,
+      );
+      expect(await screen.findByText("Needs a new table")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Needs a new table\./ })).not.toBeInTheDocument();
+    });
   });
 });

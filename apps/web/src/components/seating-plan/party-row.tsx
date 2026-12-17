@@ -7,7 +7,7 @@ import { TakesFocus } from "@/components/takes-focus";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
-import type { PlanRow } from "@/lib/seating-draft";
+import { refOf, type PlanRow } from "@/lib/seating-draft";
 import { useTimeDisplay } from "@/lib/time-format";
 import { isWaiting, type PlanMark } from "./use-plan";
 import { stayText, type PlanWords } from "./words";
@@ -164,10 +164,10 @@ export function PartyRow({
 const WAY = "h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8";
 
 /** What is wrong, when the row does not already say it, and what can be done about it. */
-function Told({ text, conflict = false, children }: { text: string | null; conflict?: boolean; children: React.ReactNode }) {
+function Told({ text, conflict = false, waiting = false, children }: { text: string | null; conflict?: boolean; waiting?: boolean; children: React.ReactNode }) {
   return (
     <div className={cn("space-y-2 px-4 pb-3 sm:pl-[5.5rem]", conflict && "bg-danger-soft/50")}>
-      {text && <p className={cn("text-sm", conflict ? "font-medium text-destructive" : "text-muted-foreground")}>{text}</p>}
+      {text && <p className={cn("text-sm", conflict ? "font-medium text-destructive" : waiting ? "font-medium text-warning" : "text-muted-foreground")}>{text}</p>}
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
   );
@@ -195,20 +195,27 @@ function WaysOut({
   // Another time, or another party, changes nothing when the booking itself is not possible: the reason says it all.
   const noWay = problem.kind !== "not_bookable";
   const addTable = problem.kind === "not_enough_seats" ? onAddTable : undefined;
-  const way = (fix: PlanFix, first = false) => (
-    <Button
-      key={JSON.stringify(fix)}
-      size="sm"
-      variant={first ? "secondary" : "outline"}
-      className={WAY}
-      disabled={disabled}
-      onClick={() => onFix(fix)}
-    >
-      {words.fix(fix, row.ref)}
-    </Button>
-  );
+  const way = (fix: PlanFix, first = false) => {
+    const asked = words.askedFor(row.ref, fix.edits.find((edit) => refOf(edit) === row.ref)?.tables ?? []);
+    return (
+      <Button
+        key={JSON.stringify(fix)}
+        size="sm"
+        variant={first ? "secondary" : "outline"}
+        className={WAY}
+        disabled={disabled}
+        onClick={() => onFix(fix)}
+      >
+        <span>
+          {words.fix(fix, row.ref)}
+          {asked && " "}
+          {asked && <span className="font-normal text-muted-foreground">({asked})</span>}
+        </span>
+      </Button>
+    );
+  };
   return (
-    <Told text={words.problem(problem)} conflict={!isWaiting(problem)}>
+    <Told text={words.problem(problem)} conflict={!isWaiting(problem)} waiting={problem.kind === "table_unavailable"}>
       {best ? way(best, true) : noWay && !addTable && <span className="text-sm text-muted-foreground">{t("seating.fix.none")}</span>}
       {others.length > 0 && !open && (
         <Button size="sm" variant="ghost" className={WAY} aria-expanded={false} onClick={() => setOpen(true)}>

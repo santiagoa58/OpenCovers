@@ -2,7 +2,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } fro
 import { ClockAlertIcon, MaximizeIcon, MinimizeIcon, RotateCwIcon, UsersIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { useT, type MessageKey } from "@/i18n";
+import { useT, type MessageKey, type Translate } from "@/i18n";
 import { useTimeDisplay } from "@/lib/time-format";
 import { useTextScale } from "@/lib/text-scale";
 import { useUiStore } from "@/stores/ui-store";
@@ -39,7 +39,14 @@ export interface CanvasTable {
   late?: boolean;
   /** The next party due at this table. */
   next?: { time: string; guestName: string; partySize: number };
+  /** The floor layout closes it: it is drawn, so the room keeps its shape, and nothing can be put there. */
+  closed?: boolean;
+  /** It is one table with others in the floor layout, with these seats. */
+  joined?: { tables: string[]; seats: number };
 }
+
+/** Free to give to a party now. */
+const open = (table: CanvasTable) => !table.occupied && !table.closed;
 
 /** How a table is painted. The label on the table and its accessible name say the same in words. */
 export type TableTone = "free" | "reserved" | "late" | "seated" | "overdue";
@@ -107,6 +114,15 @@ const TONE_LABEL: Record<Exclude<TableTone, "free">, MessageKey> = {
   seated: "floor.table.seatedLabel",
   overdue: "floor.table.overdueLabel",
 };
+
+/** A table as a floor layout leaves it: closed, joined with others, or as it is. */
+function layoutLabel(table: CanvasTable, names: Record<string, string>, t: Translate): string {
+  const seats = t("common.seats", { count: table.seats });
+  if (table.closed) return t("layouts.edit.tableClosed", { name: table.name, seats });
+  if (!table.joined) return t("layouts.edit.tableLabel", { name: table.name, seats });
+  const others = table.joined.tables.filter((id) => id !== table.id).map((id) => names[id] ?? "");
+  return t("layouts.edit.tableJoined", { name: table.name, others: others.join(" + ") });
+}
 
 /** A clock time small enough for a table top: 20:30, or 8:30 where the app shows twelve-hour times. */
 function useCompactTime(): (time: string) => string {
@@ -210,6 +226,9 @@ export function FloorCanvas({
   onTableUpdate,
   onItemUpdate,
   onDeleteItem,
+  itemsFixed = false,
+  onPick,
+  picked = [],
 }: {
   tables: CanvasTable[];
   items?: CanvasItem[];
@@ -248,10 +267,16 @@ export function FloorCanvas({
     keys?: boolean,
   ) => void;
   onDeleteItem?: (itemId: string) => void;
+  /** Only tables are arranged: walls, the bar and the like are part of the picture. */
+  itemsFixed?: boolean;
+  /** A tap on a table of a locked editor's plan, which makes each table a button. `picked` are the ones chosen so far. */
+  onPick?: (tableId: string) => void;
+  picked?: string[];
 }) {
   const tr = useT();
   // Arranged: tables and pieces can be dragged, turned and stepped with the keys. Otherwise the plan is a picture.
   const arranging = mode === "edit" && !locked;
+  const picking = mode === "edit" && locked && onPick !== undefined;
   const hintId = useId();
   const displayTime = useTimeDisplay();
   const compactTime = useCompactTime();
@@ -529,6 +554,7 @@ export function FloorCanvas({
           </span>
         )}
         {items.map((item) => {
+          const movable = arranging && !itemsFixed;
           const pos = posOf("item", item.id, item.posX, item.posY);
           const size = sizeOf(item.id, item.width, item.height);
           const rotation = item.rotation ?? 0;
@@ -544,23 +570,23 @@ export function FloorCanvas({
               key={item.id}
               data-node={key}
               data-held={held === key ? "" : undefined}
-              data-selected={arranging && selected === key ? "" : undefined}
+              data-selected={movable && selected === key ? "" : undefined}
               style={{ left: pos.x - cropX, top: pos.y - cropY, width: size.w, height: size.h }}
               className={cn(
                 "absolute select-none rounded-sm outline-none",
-                arranging && [
+                movable && [
                   "cursor-move touch-none transition-[scale,filter] duration-150 motion-reduce:transition-none",
                   "focus-visible:ring-[3px] focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-floor",
                   selected === key && "z-[5] ring-2 ring-tint ring-offset-2 ring-offset-floor",
                   held === key && HELD,
                 ],
               )}
-              {...(arranging
+              {...(movable
                 ? { role: "group", tabIndex: 0, "aria-label": name, "aria-describedby": hintId }
                 : {})}
-              onFocus={arranging ? (e) => e.target === e.currentTarget && select(key) : undefined}
+              onFocus={movable ? (e) => e.target === e.currentTarget && select(key) : undefined}
               onKeyDown={(e) => step(e, "item", item.id, item.posX, item.posY)}
-              onPointerDown={(e) => startDrag(e, "item", item.id, item.posX, item.posY)}
+              onPointerDown={(e) => movable && startDrag(e, "item", item.id, item.posX, item.posY)}
               onPointerMove={onPointerMove}
               onPointerUp={() => endDrag(true)}
               onPointerCancel={() => endDrag(false)}
@@ -569,11 +595,11 @@ export function FloorCanvas({
               <div
                 className="absolute inset-0"
                 style={{ transform: `rotate(${rotation}deg)` }}
-                {...(mode === "edit" && !arranging ? { role: "img", "aria-label": name } : {})}
+                {...(mode === "edit" && !movable ? { role: "img", "aria-label": name } : {})}
               >
                 <FloorItemShape type={item.type} />
               </div>
-              {arranging && selected === key && (
+              {movable && selected === key && (
                 <>
                   <button
                     type="button"
@@ -608,6 +634,22 @@ export function FloorCanvas({
           );
         })}
 
+        {/* Joined tables stand on one band, so they read as one table from across the room. */}
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+          {tables.map((t) => {
+            if (!t.joined || t.joined.tables[0] !== t.id) return null;
+            const points = t.joined.tables.flatMap((id) => {
+              const member = tables.find((other) => other.id === id);
+              if (!member) return [];
+              const pos = posOf("table", id, member.posX, member.posY);
+              return [`${pos.x - cropX + NODE / 2},${pos.y - cropY + NODE / 2}`];
+            });
+            return (
+              <polyline key={t.id} data-testid="floor-join" points={points.join(" ")} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={26} className="stroke-tint/45" />
+            );
+          })}
+        </svg>
+
         {tables.map((t) => {
           const pos = posOf("table", t.id, t.posX, t.posY);
           const shape = shapeOf(t.shape);
@@ -618,12 +660,13 @@ export function FloorCanvas({
           const nameLines = shallow ? 1 : 2;
           const room = textRoom(shape, size, rotation, 2);
           const movableInView = mode === "view" && t.occupied;
-          const seatable = mode === "view" && !t.occupied;
+          const seatable = mode === "view" && open(t);
+          const closedHere = Boolean(t.closed) && !t.occupied;
           const tone = toneOf(t);
           const pointedOut = highlight?.includes(t.id) ?? false;
           const shownTime = t.state === "seated" ? t.until : t.time;
           const key = nodeKey("table", t.id);
-          const picked = arranging && selected === key;
+          const chosen = (arranging && selected === key) || picked.includes(t.id);
           return (
             <FloorTableCard
               key={t.id}
@@ -639,25 +682,30 @@ export function FloorCanvas({
             <div
               data-node={key}
               data-held={held === key ? "" : undefined}
-              data-selected={picked ? "" : undefined}
+              data-selected={chosen ? "" : undefined}
               style={{ left: pos.x - cropX, top: pos.y - cropY, width: NODE, height: NODE }}
               className={cn(
                 "group absolute select-none outline-none",
                 arranging
                   ? "cursor-move touch-none transition-[opacity,scale,filter] duration-150 motion-reduce:transition-none"
                   : "transition-opacity",
-                mode === "view" && "cursor-pointer",
+                ((mode === "view" && !closedHere) || picking) && "cursor-pointer",
                 held === key && HELD,
                 moving && t.occupied && "pointer-events-none opacity-40",
               )}
-              data-tone={mode === "view" ? tone : undefined}
-              role={seatable || movableInView ? "button" : arranging ? "group" : undefined}
-              tabIndex={seatable || movableInView || arranging ? 0 : undefined}
+              data-tone={mode === "view" ? (closedHere ? "closed" : tone) : undefined}
+              role={seatable || movableInView || picking ? "button" : arranging ? "group" : closedHere ? "img" : undefined}
+              tabIndex={seatable || movableInView || arranging || picking ? 0 : undefined}
+              aria-pressed={picking ? chosen : undefined}
               aria-describedby={arranging ? hintId : undefined}
               onFocus={arranging ? (e) => e.target === e.currentTarget && select(key) : undefined}
               // A free table is named by its own text, so the name always contains what is drawn on it.
               aria-label={
-                seatable
+                picking || closedHere
+                  ? layoutLabel(t, tableNames, tr)
+                  : seatable && t.joined
+                  ? tr("floor.table.joinedLabel", { names: t.joined.tables.map((id) => tableNames[id] ?? "").join(" + "), seats: tr("common.seats", { count: t.joined.seats }) })
+                  : seatable
                   ? t.bookable === false
                     ? t.next
                       ? tr("floor.table.freeUntilLabel", { name: t.name, seats: tr("common.seats", { count: t.seats }), time: displayTime(t.next.time) })
@@ -677,11 +725,12 @@ export function FloorCanvas({
               onKeyDown={
                 arranging
                   ? (e) => step(e, "table", t.id, t.posX, t.posY)
-                  : seatable
+                  : seatable || picking
                   ? (e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        onSeat?.(t.id);
+                        if (picking) onPick?.(t.id);
+                        else onSeat?.(t.id);
                       }
                     }
                   : undefined
@@ -700,22 +749,23 @@ export function FloorCanvas({
               onPointerUp={() => endDrag(true)}
               onPointerCancel={() => endDrag(false)}
               onDragOver={(e) => {
-                if (mode === "view" && !t.occupied) e.preventDefault();
+                if (seatable) e.preventDefault();
               }}
               onDrop={(e) => {
-                if (mode === "view" && !t.occupied) {
+                if (seatable) {
                   e.preventDefault();
                   const reservationId = e.dataTransfer.getData("text/plain");
                   if (reservationId) onMove?.(reservationId, t.id);
                 }
               }}
               onClick={() => {
-                if (mode === "view" && !t.occupied) onSeat?.(t.id);
+                if (picking) onPick?.(t.id);
+                else if (seatable) onSeat?.(t.id);
               }}
               data-highlighted={pointedOut ? "" : undefined}
             >
-              <div className="absolute inset-0" style={{ transform: `rotate(${rotation}deg)` }}>
-                {chairPositions(shape, t.seats, size).map((c) => (
+              <div className={cn("absolute inset-0", closedHere && "opacity-45")} style={{ transform: `rotate(${rotation}deg)` }}>
+                {!closedHere && chairPositions(shape, t.seats, size).map((c) => (
                   <div
                     key={`${c.x}:${c.y}`}
                     className={cn(
@@ -734,11 +784,11 @@ export function FloorCanvas({
                     "absolute flex flex-col items-center justify-center border-2 text-center transition-colors group-focus-visible:ring-[3px] group-focus-visible:ring-foreground group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background",
                     "shadow-[0_1px_3px_rgb(0_0_0/0.16)]",
                     shape === "round" ? "rounded-full" : shape === "oval" ? "rounded-[50%]" : "rounded-lg",
-                    TONE_TOP[mode === "view" ? tone : "free"],
-                    mode === "view" && "group-hover:ring-2 group-hover:ring-tint/50",
+                    closedHere ? "border-dashed border-foreground/60 bg-muted text-foreground" : TONE_TOP[mode === "view" ? tone : "free"],
+                    ((mode === "view" && !closedHere) || picking) && "group-hover:ring-2 group-hover:ring-tint/50",
                     seatable && "group-hover:border-tint",
                     moving && seatable && "border-tint ring-2 ring-tint/60 motion-safe:animate-pulse",
-                    (pointedOut || picked) && "ring-[3px] ring-tint ring-offset-2 ring-offset-floor",
+                    (pointedOut || chosen) && "ring-[3px] ring-tint ring-offset-2 ring-offset-floor",
                   )}
                   style={{
                     left: NODE / 2 - size.w / 2,
@@ -792,7 +842,7 @@ export function FloorCanvas({
                   <ClockAlertIcon className="size-3" strokeWidth={2.5} />
                 </span>
               )}
-              {mode === "view" && (t.occupied || (t.next && t.bookable === false)) && (
+              {mode === "view" && (t.occupied || (t.next && t.bookable === false && !t.closed && !t.joined)) && (
                 // Who holds the table and until when, in words, under the table where there is room to read it.
                 <span
                   data-testid="floor-name-tag"
@@ -812,7 +862,16 @@ export function FloorCanvas({
                   </span>
                 </span>
               )}
-              {picked && (
+              {(closedHere || (t.joined?.tables[0] === t.id && !t.occupied)) && (
+                // Said in words under the table, because a faded table and a band alone are easy to miss.
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1/2 top-full z-[2] -mt-2.5 -translate-x-1/2 rounded-lg border bg-card px-2 py-0.5 text-[10px] leading-tight font-medium whitespace-nowrap text-muted-foreground shadow-sm"
+                >
+                  {closedHere ? tr("layouts.edit.closed") : tr("layouts.edit.joinedTag", { count: t.joined?.seats ?? 0 })}
+                </span>
+              )}
+              {arranging && chosen && (
                 <button
                   type="button"
                   aria-label={tr("floor.arrange.rotateNamed", { name: t.name })}

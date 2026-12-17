@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Table } from "@/lib/api";
-import { bestFit, tapTable, TablePicker, trimTables } from "./table-picker";
+import { bestFit, tapTable, trimTables } from "@/lib/table-choices";
+import { TablePicker } from "./table-picker";
 
 const table = (id: string, seats: number, zone = "main"): Table => ({ id, name: id.toUpperCase(), seats, zone, shape: "round", posX: 0, posY: 0, rotation: 0 });
 const TABLES = [table("t1", 2), table("t2", 4), table("t3", 6), table("p1", 4, "patio"), table("p2", 4, "patio")];
@@ -174,5 +175,83 @@ describe("TablePicker", () => {
     setup({ selected: ["t1", "t2"], partySize: 2, disabled: true });
     expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("More tables than needed for 2 guests");
     expect(screen.queryByRole("button", { name: /^Keep / })).not.toBeInTheDocument();
+  });
+
+  describe("with a floor layout on at that time", () => {
+    const joined = { tables: ["t1", "t2"], seats: 8 };
+    const availability: Parameters<typeof TablePicker>[0]["availability"] = [
+      { id: "t1", available: true, joined },
+      { id: "t2", available: true, joined },
+      { id: "t3", available: false, unavailable: { reason: "closed", until: "23:30" } },
+      { id: "p1", available: true },
+      { id: "p2", available: true },
+    ];
+
+    it("shows joined tables as one choice with the seats they have together, taken and dropped together", async () => {
+      const { onChange, user } = setup({ availability, partySize: 7 });
+      expect(screen.queryByRole("button", { name: /^T2,/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "T1 + T2, 8 seats, Free" }));
+      expect(onChange).toHaveBeenLastCalledWith(["t1", "t2"]);
+      // One join seats them, although its seats are more than its tables have apart.
+      expect(screen.getByRole("button", { name: "Best fit: T1 + T2" })).toBeInTheDocument();
+    });
+
+    it("is not free to a party that holds one part while somebody else holds the other", () => {
+      const held = [
+        { id: "t1", available: false, reservedUntil: "21:00", joined },
+        { id: "t2", available: false, reservedUntil: "22:00", joined },
+      ];
+      setup({ availability: held, ownTables: ["t1"] });
+      expect(screen.getByRole("button", { name: "T1 + T2, 8 seats, Taken until 22:00" })).toBeInTheDocument();
+    });
+
+    it("is free to a party that holds one part while nobody holds the other", () => {
+      const held = [
+        { id: "t1", available: false, reservedUntil: "21:00", joined },
+        { id: "t2", available: false, joined },
+      ];
+      setup({ availability: held, ownTables: ["t1"] });
+      expect(screen.getByRole("button", { name: "T1 + T2, 8 seats, Free" })).toBeInTheDocument();
+    });
+
+    it("drops a chosen join in one tap and does not call it more tables than needed", async () => {
+      const { onChange, user } = setup({ availability, selected: ["t1", "t2"], partySize: 2 });
+      expect(screen.queryByTestId("table-picker-summary")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "T1 + T2, 8 seats, Selected" }));
+      expect(onChange).toHaveBeenLastCalledWith([]);
+    });
+
+    it("never lets a closed table be picked, and says until when", () => {
+      setup({ availability });
+      expect(screen.getByRole("button", { name: "T3, 6 seats, Closed until 23:30" })).toBeDisabled();
+    });
+
+    it("says why a chosen closed table cannot stay, and only drops it", async () => {
+      const { onChange, user } = setup({ availability, selected: ["t3"], partySize: 2 });
+      expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("T3 is closed until 23:30.");
+      await user.click(screen.getByRole("button", { name: /^T3,/ }));
+      expect(onChange).toHaveBeenLastCalledWith([]);
+      // A free table takes the place of the closed one.
+      await user.click(screen.getByRole("button", { name: /^P1,/ }));
+      expect(onChange).toHaveBeenLastCalledWith(["p1"]);
+    });
+
+    it("says so when the party has only a part of a join", () => {
+      setup({ availability, selected: ["t1"], ownTables: ["t1"], partySize: 2 });
+      expect(screen.getByTestId("table-picker-summary")).toHaveTextContent("T1 is joined with T2 at that time.");
+    });
+
+    it("leaves a party that already sits at its closed table", () => {
+      setup({ availability, selected: ["t3"], keeps: ["t3"], ownTables: ["t3"], partySize: 2 });
+      expect(screen.queryByTestId("table-picker-summary")).not.toBeInTheDocument();
+    });
+
+    it("offers an extra table only while it is in the room", () => {
+      const tables = [...TABLES, { ...table("x1", 6), layoutOnly: true as const }];
+      const { rerender } = render(<TablePicker tables={tables} selected={[]} onChange={() => {}} partySize={2} availability={availability} />);
+      expect(screen.queryByRole("button", { name: /^X1,/ })).not.toBeInTheDocument();
+      rerender(<TablePicker tables={tables} selected={[]} onChange={() => {}} partySize={2} availability={[...availability, { id: "x1", available: true }]} />);
+      expect(screen.getByRole("button", { name: "X1, 6 seats, Free" })).toBeEnabled();
+    });
   });
 });

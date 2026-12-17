@@ -61,7 +61,7 @@ export function TableFormDialog({
   const queryClient = useQueryClient();
   const editing = Boolean(initial);
 
-  const existing = useTables(open && !editing ? venueId : null).data?.tables ?? [];
+  const existing = useTables(open ? venueId : null).data?.tables ?? [];
 
   const {
     register,
@@ -96,7 +96,7 @@ export function TableFormDialog({
       });
       // A new table gets a free place on the plan, so several added in a row are not one pile in the corner.
       if (!editing) {
-        const others = (saved.tables ?? existing).filter((table) => table.id !== id);
+        const others = (saved.tables ?? existing).filter((table) => table.id !== id && !table.layoutOnly);
         const cell = freeTableCell(others);
         await api.updateTableLayout(venueId, id, { x: cell.x, y: cell.y, rotation: 0 }).catch(() => undefined);
       }
@@ -129,6 +129,10 @@ export function TableFormDialog({
               placeholder={t("setup.table.namePlaceholder")}
               {...register("name", {
                 required: t("setup.form.nameRequired"),
+                // An extra table of a floor layout is not in this list, so staff could not tell the two apart later.
+                validate: (name) =>
+                  !existing.some((table) => table.layoutOnly && table.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase()) ||
+                  t("layouts.extra.nameTaken"),
                 // The id follows the name until a person writes their own.
                 onChange: (event) => {
                   if (!editing && !dirtyFields.id) setValue("id", tableIdFrom(event.target.value, existing.map((table) => table.id)));

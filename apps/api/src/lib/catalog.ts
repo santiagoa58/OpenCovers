@@ -6,6 +6,7 @@ import { lockPlanner } from "./table-locks";
 import { localDateTime, toTimestamp } from "./time";
 
 export type Db = NodePgDatabase<typeof schema>;
+type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export interface TableInfo {
   id: string;
@@ -16,6 +17,8 @@ export interface TableInfo {
   posX: number;
   posY: number;
   rotation: number;
+  /** An extra table: in the room only while a floor layout puts it out (ADR-0032). Absent on every other table. */
+  layoutOnly?: true;
 }
 
 export interface ServiceInfo {
@@ -62,6 +65,7 @@ export async function listTables(db: Db, venueId: string): Promise<TableInfo[]> 
     posX: t.posX,
     posY: t.posY,
     rotation: t.rotation,
+    ...(t.layoutOnly ? { layoutOnly: true as const } : {}),
   }));
 }
 
@@ -69,9 +73,9 @@ export async function upsertTable(
   db: Db,
   venueId: string,
   input: { id: string; name: string; seats: number; zone?: string; shape?: string },
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx
+): Promise<{ ok: true } | { ok: false; code: "invalid_request" }> {
+  return db.transaction(async (tx) => {
+    const written = await tx
       .insert(tables)
       .values({
         id: input.id,
@@ -89,7 +93,11 @@ export async function upsertTable(
           zone: input.zone ?? "",
           shape: input.shape ?? "round",
         },
-      });
+        // An extra table belongs to the floor layouts (ADR-0032), not to the normal plan.
+        setWhere: eq(tables.layoutOnly, false),
+      })
+      .returning({ id: tables.id });
+    return written.length ? { ok: true } : { ok: false, code: "invalid_request" };
   });
 }
 
@@ -107,13 +115,33 @@ export async function updateTableLayout(
   await db
     .update(tables)
     .set(set)
-    .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)));
+    .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId), eq(tables.layoutOnly, false)));
 }
 
 export type DeleteTableResult =
   | { ok: true }
   /** `reservations` still hold the table, and the first of them is on `nextDate` (venue-local, YYYY-MM-DD). */
   | { ok: false; code: "table_in_use"; reservations: number; nextDate: string };
+
+/** The reservations to come, or of today, that still hold one of `tableIds` (ADR-0030). Null when none does. */
+async function tableHolds(tx: DbTx, venueId: string, tableIds: string[], now: Date, timezone: string) {
+  const today = toTimestamp(localDateTime(now, timezone).date, "00:00", timezone);
+  const held = await tx
+    .selectDistinct({ id: reservations.id, date: reservations.date })
+    .from(tableAllocations)
+    .innerJoin(reservations, eq(reservations.id, tableAllocations.reservationId))
+    .where(
+      and(
+        eq(tableAllocations.venueId, venueId),
+        inArray(tableAllocations.tableId, tableIds),
+        eq(tableAllocations.active, true),
+        inArray(reservations.status, ["booked", "seated"]),
+        gte(tableAllocations.endsAt, today),
+      ),
+    )
+    .orderBy(asc(reservations.date));
+  return held.length ? { reservations: held.length, nextDate: held[0].date } : null;
+}
 
 /**
  * Removes a table unless a reservation still holds it (C81, ADR-0030): one that is booked or seated and whose table
@@ -132,28 +160,12 @@ export async function deleteTable(
     const [table] = await tx
       .select({ id: tables.id })
       .from(tables)
-      .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)))
+      .where(and(eq(tables.venueId, venueId), eq(tables.id, tableId), eq(tables.layoutOnly, false)))
       .for("update");
     if (!table) return { ok: true };
     const [venue] = await tx.select({ timezone: venues.timezone }).from(venues).where(eq(venues.id, venueId));
-    const today = localDateTime(opts.now ?? new Date(), venue.timezone).date;
-    const held = await tx
-      .select({ date: reservations.date })
-      .from(tableAllocations)
-      .innerJoin(reservations, eq(reservations.id, tableAllocations.reservationId))
-      .where(
-        and(
-          eq(tableAllocations.venueId, venueId),
-          eq(tableAllocations.tableId, tableId),
-          eq(tableAllocations.active, true),
-          inArray(reservations.status, ["booked", "seated"]),
-          gte(tableAllocations.endsAt, toTimestamp(today, "00:00", venue.timezone)),
-        ),
-      )
-      .orderBy(asc(tableAllocations.startsAt));
-    if (held.length > 0) {
-      return { ok: false, code: "table_in_use", reservations: held.length, nextDate: held[0].date };
-    }
+    const held = await tableHolds(tx, venueId, [tableId], opts.now ?? new Date(), venue.timezone);
+    if (held) return { ok: false, code: "table_in_use", ...held };
     await tx.delete(tables).where(and(eq(tables.venueId, venueId), eq(tables.id, tableId)));
     return { ok: true };
   });

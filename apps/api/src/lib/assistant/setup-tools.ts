@@ -131,7 +131,7 @@ function changeOf(before: Record<string, unknown> | null, now: Record<string, un
 const alreadyRemoved = { ok: true as const, alreadyRemoved: true as const };
 
 /** The first free place of the plan, row by row, so that new tables do not land on one another (as the app's own form does). */
-function freePlace(taken: Record<string, unknown>[]): { x: number; y: number } {
+export function freePlace(taken: { posX?: unknown; posY?: unknown }[]): { x: number; y: number } {
   for (let cell = 0; ; cell++) {
     const x = 60 + (cell % 5) * 120;
     const y = 60 + Math.floor(cell / 5) * 120;
@@ -140,7 +140,7 @@ function freePlace(taken: Record<string, unknown>[]): { x: number; y: number } {
 }
 
 /** A code for a new table, made from its name and not used by another. */
-function tableCode(name: string, taken: string[]): string {
+export function tableCode(name: string, taken: string[]): string {
   const base =
     name
       .normalize("NFD")
@@ -256,7 +256,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
 
     saveTable: tool({
       description:
-        "Add a table, or change one by naming it in `table`. A new table needs a name and its seats, and gets a free place on the floor plan. Send only what changes. The person approves it in the app before it is applied.",
+        "Add a table to the normal floor plan for good, or change one by naming it in `table`. For a table that is there only for a time, use switchLayout or saveLayout. A new table needs a name and its seats, and gets a free place on the floor plan. Send only what changes. The person approves it in the app before it is applied.",
       inputSchema: z
         .object({
           table: tableRef.optional().describe("The table to change, by id or exact name. Leave it out to add one"),
@@ -274,6 +274,7 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
         const find = (value: string) => all.find((row) => row.id === value) ?? all.find((row) => same(String(row.name), value));
         const current = table === undefined ? undefined : find(table);
         if (table !== undefined && !current) return fail("table_not_found");
+        if (current?.layoutOnly) return fail("extra_table_of_a_layout");
         if (!current) {
           const twin = all.find((row) => same(String(row.name), input.name ?? ""));
           // A table just like the one asked for may be the one this approval added the first time it was sent, or one
@@ -308,13 +309,14 @@ export function setupTools({ api, today }: { api: VenueApi; today: string }) {
 
     removeTable: tool({
       description:
-        "Remove a table. It is refused while reservations still hold it, and the answer then says how many and the first date: move those first. The person approves it in the app before it is applied.",
+        "Remove a table from the restaurant for good. A table that only cannot be used for a time stays: close it with switchLayout. It is refused while reservations still hold it, and the answer then says how many and the first date: move those first. The person approves it in the app before it is applied.",
       inputSchema: z.object({ table: tableRef }),
       execute: async ({ table }, { toolCallId }) => {
         const all = await rowsOf("/tables", "tables");
         if ("code" in all) return fail(all.code);
         const current = all.find((row) => row.id === table) ?? all.find((row) => same(String(row.name), table));
         if (!current) return alreadyRemoved;
+        if (current.layoutOnly) return fail("extra_table_of_a_layout");
         const answer = await api.delete(`/tables/${segment(String(current.id))}`, toolCallId);
         if (!answer.ok)
           return {

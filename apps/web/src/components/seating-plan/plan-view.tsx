@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarPlusIcon,
   ChevronDownIcon,
@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useLayouts } from "@/hooks/use-layouts";
 import { useServices } from "@/hooks/use-services";
 import { useT } from "@/i18n";
 import { api, ApiError, type PlanPartyRef, type PlanProblem, type SeatFirst } from "@/lib/api";
@@ -77,6 +78,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   const nav = useNavigation();
   const state = usePlan(venueId, date);
   const services = useServices(venueId);
+  const layouts = useLayouts(venueId);
   const { key, entry, rows, problems, waiting, conflicts, changed, fresh } = state;
   const { edit, undo, redo, discard, setSeatFirst, showList } = useSeatingStore.getState();
   const unsaved = useSeatingStore((store) => store.unsaved);
@@ -98,6 +100,10 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   // Read by Add a list while one from the assistant was being checked: it comes next.
   const [nextList, setNextList] = useState<GuestList | null>(null);
   const [listsChecked, setListsChecked] = useState(0);
+  const latestRows = useRef(rows);
+  useEffect(() => {
+    latestRows.current = rows;
+  }, [rows]);
   const statusRef = useRef<HTMLParagraphElement>(null);
 
   const words = planWords(rows, state.tables, t, displayTime);
@@ -162,6 +168,20 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
   function settle(party: PlanRow, make: (plan: Plan) => Plan) {
     change(make);
     setTimeout(() => (document.getElementById(`plan-party-${party.ref}`) ?? statusRef.current)?.focus({ preventScroll: true }), 0);
+  }
+
+  /** Drop a party on another table. Tables that the floor layout joins at its time are left and taken together. */
+  async function move(dropped: PlanRow, from: string, to: string) {
+    const some = layouts.data && [...layouts.data.layouts, ...layouts.data.choices].some((one) => one.changes?.joins.length);
+    const joins = some ? await api.getLayouts(venueId, { date, time: dropped.time }).then((view) => view.on.changes.joins, () => []) : [];
+    const together = (id: string) => joins.find((join) => join.tables.includes(id))?.tables ?? [id];
+    // Another move may have been made while this one was looked up, and it stays.
+    const party = latestRows.current.find((row) => row.ref === dropped.ref);
+    if (!party) return;
+    const left = together(from);
+    const taken = to ? together(to) : [];
+    const tables = [...party.tables.filter((id) => !left.includes(id) && !taken.includes(id)), ...taken];
+    patch(party, { tables, pinned: tables.length > 0 });
   }
 
   async function suggest() {
@@ -289,7 +309,8 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
             </NativeSelect>
           </div>
           <Button
-            variant="secondary"
+            // With parties that need a table and nothing done about it yet, this is the next step.
+            variant={fresh && changed.length === 0 && waiting + state.needTable > 0 ? "default" : "secondary"}
             className="@max-3xl:col-span-full"
             disabled={locked || suggesting || rows.length === 0}
             onClick={() => void suggest()}
@@ -386,11 +407,7 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
                   view={`${pane}:${shown.length === groups.length ? ALL_DAY : service}`}
                   startAt={minutesOf(busiest?.rows[0]?.time ?? "00:00")}
                   onOpen={setOpenRef}
-                  onMove={(party, from, to) => {
-                    const others = party.tables.filter((id) => id !== from && id !== to);
-                    const tables = to ? [...others, to] : others;
-                    patch(party, { tables, pinned: tables.length > 0 });
-                  }}
+                  onMove={(party, from, to) => void move(party, from, to)}
                 />
               </div>
             </div>
@@ -407,7 +424,8 @@ export function SeatingPlanView({ venueId, date }: { venueId: string; date: stri
             {!unknown && fresh && left > 0 && (
               <span className={cn("block", conflicts > 0 ? "text-destructive" : "text-warning")}>{t("seating.toSettle", { count: left })}</span>
             )}
-            {!unknown && fresh && left === 0 && changed.length > 0 && <span className="block text-success">{t("seating.fits")}</span>}
+            {!unknown && fresh && left === 0 && state.needTable > 0 && <span className="block text-warning">{t("layouts.need", { count: state.needTable })}</span>}
+            {!unknown && fresh && left === 0 && state.needTable === 0 && changed.length > 0 && <span className="block text-success">{t("seating.fits")}</span>}
           </p>
           <div className="ml-auto flex items-center gap-1">
             <Button variant="ghost" size="icon" aria-label={t("seating.undo")} disabled={locked || entry.past.length === 0} onClick={() => undo(key)}>

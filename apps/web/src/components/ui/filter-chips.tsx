@@ -6,8 +6,8 @@ interface FilterChip<T extends string> {
   label: ReactNode;
   /** How many rows the filter keeps, shown after its name. */
   count?: number;
-  /** Red, for a filter that gathers what needs attention. */
-  tone?: "danger";
+  /** Red for a filter that gathers problems, amber for one that gathers things to do. */
+  tone?: "danger" | "warning";
 }
 
 /**
@@ -51,14 +51,16 @@ export function FilterChips<T extends string>({
                   : "border-primary bg-primary text-primary-foreground"
                 : danger
                   ? "border-transparent bg-danger-soft text-destructive hover:brightness-95"
-                  : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
+                  : option.tone === "warning"
+                    ? "border-transparent bg-warning-soft text-warning hover:brightness-95"
+                    : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
             )}
           >
             <span>{option.label}</span>
             {/* A space for the name a screen reader builds: "Seated 3", not "Seated3". */}
             {option.count !== undefined && " "}
             {option.count !== undefined && (
-              <span className={cn("tabular-nums", on ? "opacity-80" : danger ? "" : "text-muted-foreground")}>{option.count}</span>
+              <span className={cn("tabular-nums", on ? "opacity-80" : option.tone ? "" : "text-muted-foreground")}>{option.count}</span>
             )}
           </button>
         );

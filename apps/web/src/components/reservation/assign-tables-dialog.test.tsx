@@ -50,4 +50,13 @@ describe("AssignTablesDialog", () => {
     await user.click(within(dialog).getByRole("button", { name: /^Table 1/ }));
     await waitFor(() => expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument());
   });
+
+  it("says which table is closed when the layout changed in the meantime, never a code", async () => {
+    const tables = [{ id: "t1", name: "Table 1", reason: "joined", with: ["Table 2"], until: null }];
+    const { user } = setup({ status: 409, body: { code: "table_unavailable", details: { tables } } });
+    const dialog = screen.getByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: /^Table 1/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save tables" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Table 1 is joined with Table 2 at that time. Pick another table or time.");
+  });
 });

@@ -6,6 +6,7 @@ import { COMMENTARY_MAX_LENGTH } from "./commentary";
 import type { ErrorCode } from "./errors";
 import { appendEvents } from "./events";
 import { claimKey } from "./idempotency";
+import { heldSeats, loadLayoutRoom, unavailableDetails } from "./layouts";
 import type { Origin } from "./origin";
 import {
   ACTIVE_STATUSES,
@@ -85,15 +86,16 @@ export type SeatingPlanResult =
       cancelled: Written[];
     }
   /** `party`: the one the plan was refused for, when it is about one. */
-  | { ok: false; code: ErrorCode; party?: PlanParty };
+  | { ok: false; code: ErrorCode; party?: PlanParty; details?: Record<string, unknown> };
 
 type PlanParty = { id: string } | { clientId: string };
 class PartyRefused extends ReservationError {
   constructor(
     code: ReservationError["code"],
     readonly party: PlanParty,
+    details?: Record<string, unknown>,
   ) {
-    super(code);
+    super(code, details);
   }
 }
 /** Runs a rule for one party, so a refusal says which party it is about. */
@@ -251,7 +253,10 @@ export async function applySeatingPlan(
         const moved = before.join("\0") !== seats.join("\0");
         const wrote = told || moved || endsAt.getTime() !== row.endsAt.getTime();
         if (wrote && row.status === "seated" && seats.length === 0) throw new PartyRefused("table_required", { id: c.id });
-        edits.push({ id: c.id, tables: seats, partySize, startsAt, endsAt, service, version: row.version + 1, told, wrote });
+        edits.push({ id: c.id, tables: seats, partySize, startsAt, endsAt, service, version: row.version + 1, told, wrote,
+          // What it keeps is not held against it: a party that sits, or one that only got smaller or shorter (ADR-0032).
+          keeps: !moved && (row.status === "seated" || (!timeChanged && partySize <= row.partySize && endsAt <= row.endsAt)),
+        });
       }
       const writes = edits.filter((edit) => edit.wrote);
       await lockPlanner(tx, venueId);
@@ -259,17 +264,26 @@ export async function applySeatingPlan(
       const wanted = [...new Set([...writes, ...creates].flatMap((party) => party.tables))].sort();
       const catalog = wanted.length
         ? await tx
-            .select({ id: tables.id, seats: tables.seats })
+            .select({ id: tables.id })
             .from(tables)
             .where(and(eq(tables.venueId, venueId), inArray(tables.id, wanted)))
             .orderBy(tables.id)
             .for("share")
         : [];
       if (catalog.length !== wanted.length) throw new ReservationError("invalid_request");
-      const seatsOf = new Map(catalog.map((table) => [table.id, table.seats]));
-      for (const party of [...writes, ...creates]) {
-        if (party.tables.length === 0) continue;
-        if (party.tables.reduce((sum, id) => sum + seatsOf.get(id)!, 0) < party.partySize) {
+      const placed = [
+        ...writes,
+        ...arrivals.map(({ party, startsAt, endsAt }) => ({ ...party, startsAt, endsAt, keeps: false })),
+      ].filter((party) => party.tables.length > 0);
+      const from = new Date(Math.min(...placed.map((party) => party.startsAt.getTime())));
+      const layout = placed.length ? await loadLayoutRoom(tx, venueId, venue.timezone, from) : null;
+      for (const party of placed) {
+        const { tables: seats, startsAt, endsAt } = party;
+        const offered = party.keeps ? heldSeats(layout!, seats, startsAt, endsAt) : layout!.seatsDuring(seats, startsAt, endsAt);
+        if (offered === null) {
+          throw new PartyRefused("table_unavailable", refOf(party), unavailableDetails(layout!, layout!.whyUnavailable(seats, startsAt, endsAt)));
+        }
+        if (offered < party.partySize) {
           throw new PartyRefused("party_size_too_large", refOf(party));
         }
       }
@@ -318,7 +332,7 @@ export async function applySeatingPlan(
     });
     return { ok: true, changed, created, cancelled };
   } catch (error) {
-    if (error instanceof PartyRefused) return { ok: false, code: error.code, party: error.party };
+    if (error instanceof PartyRefused) return { ok: false, code: error.code, party: error.party, details: error.details };
     if (error instanceof ReservationError) return { ok: false, code: error.code };
     const code = pgCode(error);
     if (code === "23P01") return { ok: false, code: "slot_taken" };

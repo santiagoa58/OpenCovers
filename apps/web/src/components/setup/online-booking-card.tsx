@@ -135,8 +135,8 @@ export function OnlineBookingCard({ venueId, embedded }: { venueId: string; /** 
     if (form) setForm({ ...form, theme: { ...form.theme, ...patch } });
   }
 
-  // The zone names the venue's tables carry. A saved name no table has is still listed, so it can be removed.
-  const tableZones = [...new Set((tableData?.tables ?? []).map((tb) => tb.zone.trim()).filter((z) => z !== ""))];
+  // The zone names the venue's tables carry, without the extra ones of a floor layout. A saved name no table has is still listed, so it can be removed.
+  const tableZones = [...new Set((tableData?.tables ?? []).filter((tb) => !tb.layoutOnly).map((tb) => tb.zone.trim()).filter((z) => z !== ""))];
   const zonesReady = tableData !== undefined;
 
   const bookable = services.some(

@@ -1,5 +1,5 @@
 import type { Translate } from "@/i18n";
-import { apiErrorText } from "@/lib/error-message";
+import { apiErrorText, unavailableText } from "@/lib/error-message";
 import type { PlanFix, PlanProblem, Table } from "@/lib/api";
 import { refOf, type PlanRow } from "@/lib/seating-draft";
 
@@ -54,6 +54,10 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
         return t("seating.problem.table_too_small", { tables: at(issue.tables), seats: t("common.seats", { count: issue.seats }) });
       case "table_removed":
         return t("seating.problem.table_removed");
+      case "table_unavailable": {
+        const until = issue.until && displayTime(issue.until);
+        return unavailableText(issue.tables.map((id) => ({ id, name: at([id]), reason: issue.reason, with: issue.with, until })));
+      }
       case "not_bookable":
         return apiErrorText(issue.reason.code) ?? issue.reason.message;
       default:
@@ -91,7 +95,13 @@ export function planWords(rows: PlanRow[], tables: Table[], t: Translate, displa
     return byRef.get(ref)?.tables.length ? t("seating.fix.moveHere", { tables }) : t("seating.fix.seat", { tables });
   }
 
-  return { name, at, problem, fix };
+  /** "asked for Terrace": said beside a table the party is offered in another area than the one it asked for. */
+  function askedFor(ref: string, ids: string[]): string | null {
+    const zone = byRef.get(ref)?.stored?.zone;
+    return zone && ids.some((id) => byId.get(id)?.zone !== zone) ? t("seating.askedFor", { zone }) : null;
+  }
+
+  return { name, at, problem, fix, askedFor };
 }
 
 export type PlanWords = ReturnType<typeof planWords>;

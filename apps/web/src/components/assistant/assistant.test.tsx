@@ -108,6 +108,7 @@ function mockServer({ enabled = true, role = "write", answers = [] as Chunk[][],
       const method = init?.method ?? "GET";
       sent.push({ method, path, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
       const own = routes[`${method} ${path.replace(`/v1/venues/${VENUE}`, "")}`];
+      if (own instanceof Response) return own.clone();
       if (own !== undefined) return json(own);
       // `refusal` is the code of a chat the server turns down before any answer.
       if (method === "POST" && path === CHAT && refusal) return json({ code: refusal, message: refusal, retryable: false }, 400);
@@ -1037,6 +1038,183 @@ describe("a change to the restaurant", () => {
     await waitFor(() => expect(within(card).getByRole("button", { name: "Apply" })).toBeEnabled());
     await user.click(within(card).getByRole("button", { name: "Apply" }));
     expect(await screen.findByText(/This table has 2 reservations, the next on/)).toBeInTheDocument();
+  });
+});
+
+describe("a change of the floor layouts", () => {
+  const NONE = { closed: [], extra: [], joins: [], moved: [] };
+  const NORMAL = { layoutId: null, changes: NONE, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, by: null, otherwise: null };
+  const RAIN = { id: "rain", name: "Rain", changes: { ...NONE, closed: ["t1"] } };
+  const PARTIES = [
+    { date: "2030-06-01", parties: [{ id: "r1", time: "20:00", guestName: "Sam", partySize: 4, tables: ["t1"] }] },
+    { date: "2030-06-02", parties: [{ id: "r2", time: "21:00", guestName: "", partySize: 2, tables: ["t1"] }] },
+  ];
+  const was = { version: 3, layouts: [RAIN], schedules: [], extraTables: [], choices: [], on: NORMAL, needTable: [], undo: null };
+  const choice = { id: "c9", layoutId: null, changes: { ...NONE, closed: ["t1"], joins: [{ tables: ["t5", "x1"], seats: 9 }], extra: ["x1"] }, startsAt: "2020-01-01T10:00:00.000Z", endsAt: null, by: "Ana" };
+  const view = {
+    ...was,
+    version: 4,
+    extraTables: [{ id: "x1", name: "Extra 1", seats: 3, zone: "", shape: "round", posX: 0, posY: 0, rotation: 0 }],
+    choices: [choice],
+    on: { ...NORMAL, changes: choice.changes, changed: true, reason: "choice", choiceId: "c9", by: "Ana", otherwise: { layoutId: null, changed: false } },
+    needTable: PARTIES,
+    undo: { by: "Ana" },
+  };
+  const proposed = { ok: true, subject: { kind: "now", choiceId: "c9" }, was, view: { ...view, version: 3 } };
+  const PREVIEW = "POST /assistant/layout-preview";
+  const input = { version: 3, close: ["T1"], until: "changed" };
+  const conflict = (by: string) =>
+    new Response(JSON.stringify({ code: "layouts_changed", message: "layouts_changed", retryable: false, details: { by } }), { status: 409, headers: { "Content-Type": "application/json" } });
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("shows what will be true, the tables and who needs another one, then offers Undo and the way to find them a table", async () => {
+    const server = mockServer({
+      routes: { [PREVIEW]: proposed, "GET /layouts": view, "POST /layouts/undo": { ...was, version: 5 } },
+      answers: [proposal("switchLayout", input), applied({ ok: true, subject: proposed.subject, was, view })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("T1 can't be used");
+
+    const card = await screen.findByRole("region", { name: "Change the floor layout" });
+    expect(await within(card).findByText("Normal with changes is on until someone changes it.")).toBeInTheDocument();
+    expect(within(card).getByText("Closed").parentElement).toHaveTextContent("T1");
+    expect(within(card).getByText("Joined").parentElement).toHaveTextContent("T5 + Extra 1 (9 seats)");
+    expect(within(card).getByText("2 parties need a new table")).toBeInTheDocument();
+    expect(within(card).getByText("Sat, Jun 1, 2030").parentElement).toHaveTextContent("20:00 · Sam · 4 guests");
+    expect(within(card).getByText("Sun, Jun 2, 2030").parentElement).toHaveTextContent("21:00 · Unnamed guest · 2 guests");
+    expect(server.sent.find((request) => request.path.endsWith("/layout-preview"))?.body).toEqual({ tool: "switchLayout", input });
+    expect(within(card).queryByRole("button", { name: "Find tables" })).not.toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Normal with changes is on until someone changes it.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
+    expect(server.sent.find((request) => request.path.endsWith("/layouts/undo"))?.body).toEqual({ expectedVersion: 4 });
+    expect(screen.queryByRole("button", { name: "Find tables" })).not.toBeInTheDocument();
+  });
+
+  it("opens the seating plan of the first day that needs one, and on a phone gets out of its way", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    mockServer({
+      routes: { [PREVIEW]: proposed, "GET /layouts": view },
+      answers: [proposal("switchLayout", input), applied({ ok: true, subject: proposed.subject, was, view })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("T1 can't be used");
+    const apply = await screen.findByRole("button", { name: "Apply" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    await user.click(apply);
+    await user.click(await screen.findByRole("button", { name: "Find tables" }));
+    expect(new URLSearchParams(window.location.search).get("plan")).toBe("2030-06-01");
+    expect(useAssistantStore.getState().open).toBe(false);
+  });
+
+  it("cannot be applied once someone else changed the layouts, and says who and what to do", async () => {
+    mockServer({
+      routes: { [PREVIEW]: { ok: false, code: "layouts_changed", message: "for the model", details: { by: "Luis" } } },
+      answers: [proposal("switchLayout", input)],
+    });
+    renderWithApp(<AssistantDock />);
+    await ask("T1 can't be used");
+    const card = await screen.findByRole("region", { name: "Change the floor layout" });
+    expect(await within(card).findByText("Luis changed the layouts in the meantime, so this can't be applied. Dismiss it and ask again.")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(screen.queryByText("for the model")).not.toBeInTheDocument();
+  });
+
+  it("says that nothing was applied when they changed as it was sent, and why it cannot be undone later", async () => {
+    const answers = [proposal("switchLayout", input), applied({ ok: false, code: "layouts_changed", details: { by: "Luis" } })];
+    mockServer({ routes: { [PREVIEW]: proposed }, answers });
+    const first = renderWithApp(<AssistantDock />);
+    let user = await ask("T1 can't be used");
+    const press = async () => {
+      const apply = await screen.findByRole("button", { name: "Apply" });
+      await waitFor(() => expect(apply).toBeEnabled());
+      await user.click(apply);
+    };
+    await press();
+    expect(await screen.findByText("Luis changed the layouts in the meantime, so nothing was applied. Check what's there now, then ask again.")).toBeInTheDocument();
+    first.unmount();
+
+    mockServer({
+      routes: { [PREVIEW]: proposed, "GET /layouts": view, "POST /layouts/undo": conflict("Luis") },
+      answers: [proposal("switchLayout", input), applied({ ok: true, subject: proposed.subject, was, view })],
+    });
+    renderWithApp(<AssistantDock />);
+    user = await ask("T1 can't be used");
+    await press();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Luis changed the layouts after this, so it can't be undone any more.")).toBeInTheDocument();
+  });
+
+  it("offers no Undo and no tables to find once a later change replaced it", async () => {
+    mockServer({
+      routes: { [PREVIEW]: proposed, "GET /layouts": { ...view, version: 6 } },
+      answers: [proposal("switchLayout", input), applied({ ok: true, subject: proposed.subject, was, view })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("T1 can't be used");
+    const apply = await screen.findByRole("button", { name: "Apply" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    await user.click(apply);
+    expect(await screen.findByText("Applied")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Find tables" })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing of a call that could not be done, which the assistant puts right by itself", async () => {
+    const refused: Chunk[] = [
+      { type: "start", messageId: "m1" },
+      { type: "start-step" },
+      { type: "tool-input-available", toolCallId: "c0", toolName: "switchLayout", input: { version: 3, close: ["T9"] } },
+      { type: "tool-output-available", toolCallId: "c0", output: { ok: false, code: "table_not_found", message: "No such table" }, dynamic: false },
+      { type: "finish-step" },
+    ];
+    mockServer({ routes: { [PREVIEW]: proposed }, answers: [[...refused, ...proposal("switchLayout", input).slice(1)]] });
+    renderWithApp(<AssistantDock />);
+    await ask("T9 can't be used");
+    expect(await screen.findByRole("region", { name: "Change the floor layout" })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't apply")).not.toBeInTheDocument();
+  });
+
+  it("shows a layout that changes before and after, when it is on by itself, and which one wins", async () => {
+    const terrace = { id: "terrace", name: "Terrace", changes: NONE };
+    const always = { id: "s1", layoutId: "terrace", from: null, until: null, days: [1, 2, 3, 4, 5, 6, 7], start: null, end: null };
+    const saturdays = { id: "s2", layoutId: "rain", from: null, until: null, days: [6], start: "18:00", end: "23:00" };
+    const before = { ...was, layouts: [RAIN, terrace], schedules: [always] };
+    const after = { ...before, layouts: [{ ...RAIN, changes: { ...NONE, closed: ["t1", "t5"] } }, terrace], schedules: [saturdays, always] };
+    mockServer({ routes: { [PREVIEW]: { ok: true, subject: { kind: "saved", layoutId: "rain" }, was: before, view: after } }, answers: [proposal("saveLayout", { version: 3, layout: "Rain", close: ["T5"] })] });
+    renderWithApp(<AssistantDock />);
+    await ask("rain also closes T5");
+    const card = await screen.findByRole("region", { name: "Change a layout" });
+    expect(await within(card).findByText("T1 becomes T1, T5")).toBeInTheDocument();
+    expect(within(card).getByText("Rain is saved. Rain will come on by itself: Sat · 18:00 to 23:00.")).toBeInTheDocument();
+    // Said once.
+    expect(within(card).queryByText("On by itself")).not.toBeInTheDocument();
+    expect(within(card).getByText("When both apply, Rain is used instead of Terrace.")).toBeInTheDocument();
+  });
+
+  it("speaks Spanish", async () => {
+    useUiStore.setState({ locale: "es" });
+    try {
+      mockServer({
+        routes: { [PREVIEW]: proposed, "GET /layouts": view },
+        answers: [proposal("switchLayout", input), applied({ ok: true, subject: proposed.subject, was, view })],
+      });
+      renderWithApp(<AssistantDock />);
+      const user = userEvent.setup();
+      const box = await screen.findByRole("textbox", { name: "Mensaje para el asistente" });
+      await screen.findByRole("option", { name: "First model" });
+      await user.type(box, "no se puede usar la T1{Enter}");
+      const card = await screen.findByRole("region", { name: "Cambiar la distribución de la sala" });
+      expect(await within(card).findByText("Normal con cambios está activa hasta que alguien la cambie.")).toBeInTheDocument();
+      expect(within(card).getByText("2 grupos necesitan otra mesa")).toBeInTheDocument();
+      await user.click(within(card).getByRole("button", { name: "Aplicar" }));
+      expect(await screen.findByRole("button", { name: "Deshacer" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Buscar mesas" })).toBeInTheDocument();
+    } finally {
+      useUiStore.setState({ locale: "en" });
+    }
   });
 });
 

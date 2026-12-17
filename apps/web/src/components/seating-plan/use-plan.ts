@@ -30,7 +30,7 @@ function useSettled<T>(value: T, ms: number): T {
 }
 
 /** A party that only needs a table is work to do. Anything else is something that cannot be: two things at once, or a rule. */
-export const isWaiting = (problem: PlanProblem) => problem.kind === "no_table" || problem.kind === "not_enough_seats";
+export const isWaiting = (problem: PlanProblem) => problem.kind === "no_table" || problem.kind === "not_enough_seats" || problem.kind === "table_unavailable";
 export type PlanMark = "waiting" | "conflict";
 
 /** The reservations that could be read. Outside the hook, so the list stays the same one while nothing changes. */
@@ -91,7 +91,16 @@ export function usePlan(venueId: string, date: string) {
   for (const problem of problems.filter(isWaiting)) for (const party of problem.parties) marks.set(refOf(party), "waiting");
   for (const problem of problems) if (!isWaiting(problem)) for (const party of problem.parties) marks.set(refOf(party), "conflict");
   for (const row of elsewhere) marks.set(row.ref, "conflict");
-  const waiting = problems.filter(isWaiting).length;
+  // A floor layout can leave parties without their table that the plan has not touched. They are shown with their ways
+  // out, and the rest of the plan can be saved without them.
+  const untouched = ({ kind, parties }: PlanProblem) =>
+    (kind === "table_unavailable" || kind === "table_too_small") &&
+    parties.every((party) => {
+      const row = byRef.get(refOf(party));
+      return row?.stored && row.changed.length === 0 && !row.pinned;
+    });
+  const inTheWay = problems.filter((problem) => !untouched(problem));
+  const waiting = inTheWay.filter(isWaiting).length;
 
   const present = rows.filter((row) => row.elsewhere !== "gone");
   return {
@@ -108,7 +117,9 @@ export function usePlan(venueId: string, date: string) {
     marks,
     /** Parties that need a table, and what cannot be as it is. The plan can be applied when both are 0. */
     waiting,
-    conflicts: problems.length - waiting + elsewhere.length,
+    conflicts: inTheWay.length - waiting + elsewhere.length,
+    /** Parties the plan has not touched that need a new table. They do not keep the plan from being saved. */
+    needTable: problems.length - inTheWay.length,
     overbooking: new Map((check.data?.parties ?? []).flatMap((party) => (party.overbooking ? [[refOf(party), party.overbooking] as const] : []))),
     parties: present.length,
     guests: present.reduce((sum, row) => sum + row.partySize, 0),

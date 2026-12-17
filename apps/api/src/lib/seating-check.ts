@@ -1,10 +1,12 @@
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
-import { reservations, services, tableAllocations, tables, venues } from "../db/schema";
+import { reservations, services, tableAllocations, venues } from "../db/schema";
+import { lacksTable, loadLayoutRoom, unavailableDetails } from "./layouts";
+import { withinDay, type Unit } from "./layout-room";
 import { ACTIVE_STATUSES, serviceReasons, timeReasons, type Db, type Reason } from "./reservations";
 import { DayRoom, fixesFor, type DayParty, type FixEdit, type FixKind, type Slot } from "./seating-fixes";
 import { PLAN_PARTIES, planClientId, planDate, planPartySize, planStay, planTables, planTime } from "./seating-plan";
-import { SEAT_FIRST, suggestTables } from "./seating-suggest";
+import { SEAT_FIRST, suggestTables, type SeatFirst, type Taken } from "./seating-suggest";
 import { addDays, formatTime, generateSlots, toTimestamp } from "./time";
 import { turnMinutes } from "./turn-times";
 
@@ -53,6 +55,8 @@ export type SeatingProblem = { parties: PartyRef[]; fixes: { kind: FixKind; edit
   | { kind: "table_held"; tables: string[]; from: string; to: string }
   | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
   | { kind: "table_removed"; tables: string[] }
+  /** The floor layout on at that time closes the tables, or offers them only joined with others (ADR-0032). */
+  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; with?: string[]; until: string | null }
   | { kind: "not_bookable"; reason: Reason }
   | { kind: "reservation_changed" }
 );
@@ -75,6 +79,8 @@ export interface SeatingAnswer {
 
 interface Entry extends DayParty {
   key: PartyRef;
+  /** The plan gives it other tables. */
+  relocated: boolean;
   /** The plan puts it somewhere other than where it is stored, or it is new. */
   touched: boolean;
   /** Its arrival or its size is the plan's, so the venue's booking rules apply to it. */
@@ -99,7 +105,7 @@ export async function checkSeatingPlan(
     accessMode: "read only",
   });
   if (!stored) return { ok: false, code: "venue_not_found" };
-  const { venue, serviceRows, room: catalog, rows, held } = stored;
+  const { venue, serviceRows, layout, rows, held } = stored;
   const clock = (ms: number) => formatTime(new Date(ms), venue.timezone);
 
   const day = rows.filter((row) => row.date === plan.date);
@@ -128,6 +134,7 @@ export async function checkSeatingPlan(
       seated: row.status === "seated",
       pinned: sent?.pinned === true && seats.length > 0,
       judged: timeChanged,
+      relocated: moved,
       touched: timeChanged || moved || partySize !== row.partySize || end - start !== row.endsAt.getTime() - row.startsAt.getTime(),
       stale: sent !== undefined && sent.expectedVersion !== row.version,
     });
@@ -153,6 +160,7 @@ export async function checkSeatingPlan(
       seated: false,
       pinned: party.pinned === true && seats.length > 0,
       judged: true,
+      relocated: true,
       touched: true,
       stale: false,
     });
@@ -163,9 +171,9 @@ export async function checkSeatingPlan(
   const taken = others.flatMap((row) =>
     (held.get(row.id) ?? []).map((tableId) => ({ tableId, start: row.startsAt.getTime(), end: row.endsAt.getTime() })),
   );
-  const room = new DayRoom(catalog, entries, taken);
-  const seatsById = new Map(catalog.map((table) => [table.id, table.seats]));
-  const totalSeats = catalog.reduce((sum, table) => sum + table.seats, 0);
+  const room = new DayRoom(layout, entries, taken);
+  const known = new Set(layout.book.tables.map((table) => table.id));
+  const seatsAt = (ms: number) => layout.unitsWith(layout.at(new Date(ms)).changes).reduce((sum, unit) => sum + unit.seats, 0);
   const everyone = [...entries, ...others.map((row) => ({ start: row.startsAt.getTime(), end: row.endsAt.getTime(), size: row.partySize }))];
   const guestsAt = (ms: number) => everyone.reduce((sum, party) => (party.start <= ms && ms < party.end ? sum + party.size : sum), 0);
 
@@ -217,19 +225,37 @@ export async function checkSeatingPlan(
     if (entry.tables.length === 0) {
       if (!entry.touched || (!entry.seated && unseatedWith(entry) <= venue.overbookingCeiling)) continue;
       const peak = [entry.start, ...everyone.map((p) => p.start).filter((ms) => ms > entry.start && ms < entry.end)]
-        .map((at) => ({ at, guests: guestsAt(at) }))
-        .reduce((most, moment) => (moment.guests > most.guests || (moment.guests === most.guests && moment.at < most.at) ? moment : most));
-      if (peak.guests > totalSeats) report(entry, { kind: "not_enough_seats", parties, time: clock(peak.at), guests: peak.guests, seats: totalSeats });
+        .map((at) => ({ at, guests: guestsAt(at), seats: seatsAt(at) }))
+        .reduce((most, moment) => {
+          const more = moment.guests - moment.seats - (most.guests - most.seats);
+          return more > 0 || (more === 0 && moment.at < most.at) ? moment : most;
+        });
+      if (peak.guests > peak.seats) report(entry, { kind: "not_enough_seats", parties, time: clock(peak.at), guests: peak.guests, seats: peak.seats });
       else report(entry, { kind: "no_table", parties });
       continue;
     }
-    const gone = entry.tables.filter((id) => !seatsById.has(id));
+    const gone = entry.tables.filter((id) => !known.has(id));
     if (entry.touched && gone.length) {
       report(entry, { kind: "table_removed", parties, tables: gone });
       continue;
     }
-    const seats = entry.tables.reduce((sum, id) => sum + (seatsById.get(id) ?? 0), 0);
-    if (entry.touched && seats < entry.size) {
+    const [startsAt, endsAt] = [new Date(entry.start), new Date(entry.end)];
+    // A party that sits stays at its tables whatever the layout, and so does any other until the plan resettles it.
+    const stays = entry.seated && !entry.relocated;
+    const stranded = !stays && gone.length === 0 && lacksTable(layout, entry.tables, { startsAt, endsAt, partySize: entry.size });
+    const offered = layout.seatsDuring(entry.tables, startsAt, endsAt);
+    if (stranded && offered === null) {
+      const why = layout.whyUnavailable(entry.tables, startsAt, endsAt);
+      const { tables: refused } = unavailableDetails(layout, why);
+      const until = withinDay(layout.book.services, why[0].until, startsAt, layout.book.timezone);
+      report(entry, {
+        kind: "table_unavailable", parties, tables: refused.map((table) => table.id), reason: refused[0].reason,
+        ...(refused[0].with ? { with: refused[0].with } : {}),
+        until: until && clock(until.getTime()),
+      });
+    }
+    const seats = offered ?? layout.book.tables.filter((table) => entry.tables.includes(table.id)).reduce((sum, table) => sum + table.seats, 0);
+    if ((entry.touched || (stranded && offered !== null)) && seats < entry.size) {
       report(entry, { kind: "table_too_small", parties, tables: entry.tables, seats, guests: entry.size });
     }
     if (entry.touched) {
@@ -257,10 +283,7 @@ export async function checkSeatingPlan(
     }
   }
 
-  const suggested =
-    plan.mode === "suggest"
-      ? suggestTables(entries.map((entry) => ({ ...entry, fixed: entry.seated || entry.pinned })), catalog, taken, plan.seatFirst)
-      : null;
+  const suggested = plan.mode === "suggest" ? suggest(room, entries, taken, plan.seatFirst) : null;
   const moments = entries.map((entry) => ({ at: entry.start, guests: guestsAt(entry.start) }));
   const busiest = moments.reduce<(typeof moments)[number] | null>((most, moment) => (!most || moment.guests > most.guests ? moment : most), null);
 
@@ -284,11 +307,33 @@ export async function checkSeatingPlan(
       summary: {
         parties: entries.length,
         guests: entries.reduce((sum, entry) => sum + entry.size, 0),
-        busiest: busiest && { time: clock(busiest.at), guests: busiest.guests, seats: totalSeats },
+        busiest: busiest && { time: clock(busiest.at), guests: busiest.guests, seats: seatsAt(busiest.at) },
       },
       suggestion: suggested && { complete: suggested.complete },
     },
   };
+}
+
+/**
+ * Tables for everyone, out of what the layouts offer each visit. A party the first answer leaves without one, because
+ * the layout closed tables of the area it asked for, may then be given one elsewhere (ADR-0032).
+ */
+function suggest(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: SeatFirst) {
+  const units = new Map<string, Unit>();
+  const parties = entries.map((entry) => ({
+    ...entry,
+    fixed: entry.seated || entry.pinned,
+    units: room.layout.unitsDuring(new Date(entry.start), new Date(entry.end)).map((unit) => {
+      // A join can have other seats under another layout, and is then another choice.
+      const id = (units.get(unit.id)?.seats ?? unit.seats) === unit.seats ? unit.id : `${unit.id} ${unit.seats}`;
+      units.set(id, { ...unit, id });
+      return id;
+    }),
+  }));
+  const first = suggestTables(parties, [...units.values()], taken, seatFirst);
+  const left = new Set(parties.filter((party) => !first.tables.get(party.ref)?.length && room.zoneShrinks(party)).map((party) => party.ref));
+  if (left.size === 0) return first;
+  return suggestTables(parties.map((party) => (left.has(party.ref) ? { ...party, zone: "" } : party)), [...units.values()], taken, seatFirst);
 }
 
 /** The stored day, with whatever a neighbouring day leaves on its tables. */
@@ -296,10 +341,7 @@ async function readDay(exec: Pick<Db, "select">, venueId: string, date: string) 
   const [venue] = await exec.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) return null;
   const serviceRows = await exec.select().from(services).where(eq(services.venueId, venueId));
-  const room = await exec
-    .select({ id: tables.id, name: tables.name, seats: tables.seats, zone: tables.zone })
-    .from(tables)
-    .where(eq(tables.venueId, venueId));
+  const layout = await loadLayoutRoom(exec, venueId, venue.timezone, toTimestamp(date, "00:00", venue.timezone));
   // A stay of this day can run into the next one, so the next day's parties count as well.
   const rows = await exec
     .select()
@@ -320,5 +362,5 @@ async function readDay(exec: Pick<Db, "select">, venueId: string, date: string) 
       .where(and(eq(tableAllocations.active, true), inArray(tableAllocations.reservationId, rows.map((row) => row.id))));
     for (const { id, tableId } of allocations) held.set(id, [...(held.get(id) ?? []), tableId]);
   }
-  return { venue, serviceRows, room, rows, held };
+  return { venue, serviceRows, layout, rows, held };
 }

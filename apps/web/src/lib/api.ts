@@ -78,6 +78,98 @@ export interface Table {
   posX: number;
   posY: number;
   rotation: number;
+  /** An extra table: it is in the room only while a floor layout puts it out. */
+  layoutOnly?: true;
+}
+
+/** What a floor layout changes of the normal floor plan (ADR-0032). */
+export interface LayoutChanges {
+  closed: string[];
+  extra: string[];
+  joins: { tables: string[]; seats: number }[];
+  moved: { id: string; x: number; y: number; rotation: number }[];
+}
+
+export interface FloorLayout {
+  id: string;
+  name: string;
+  changes: LayoutChanges;
+}
+
+export interface LayoutSchedule {
+  id: string;
+  layoutId: string;
+  from: string | null;
+  until: string | null;
+  /** ISO weekdays. */
+  days: number[];
+  start: string | null;
+  end: string | null;
+}
+
+export interface LayoutChoice {
+  id: string;
+  /** Null is the normal floor plan. */
+  layoutId: string | null;
+  /** Changes made just for that time. */
+  changes: LayoutChanges | null;
+  startsAt: string;
+  endsAt: string | null;
+  by: string;
+  /** The day of the restaurant it begins in, and whether it lasts for exactly that day. */
+  date: string;
+  allDay: boolean;
+}
+
+export interface LayoutParty {
+  id: string;
+  time: string;
+  guestName: string;
+  partySize: number;
+  tables: string[];
+}
+
+export interface Layouts {
+  version: number;
+  layouts: FloorLayout[];
+  schedules: LayoutSchedule[];
+  extraTables: Table[];
+  choices: LayoutChoice[];
+  /** The layout on at the moment asked about. */
+  on: {
+    layoutId: string | null;
+    changes: LayoutChanges;
+    changed: boolean;
+    reason: "choice" | "schedule" | "normal";
+    choiceId: string | null;
+    scheduleId: string | null;
+    until: string | null;
+    /** The last day of the restaurant it is on. Null with `until`. */
+    lastDate: string | null;
+    by: string | null;
+    otherwise: { layoutId: string | null; changed: boolean } | null;
+  };
+  needTable: { date: string; parties: LayoutParty[] }[];
+  undo: { by: string } | null;
+}
+
+export interface LayoutsSave {
+  expectedVersion: number;
+  dryRun?: boolean;
+  layouts: FloorLayout[];
+  schedules: LayoutSchedule[];
+  extraTables: Table[];
+}
+
+export type LayoutWhen = { now: true; until: string | null } | { date: string; start?: string; end?: string };
+
+export interface LayoutChoose {
+  expectedVersion: number;
+  dryRun?: boolean;
+  layoutId: string | null;
+  changes?: LayoutChanges;
+  extraTables?: Table[];
+  when: LayoutWhen;
 }
 
 export interface Service {
@@ -135,6 +227,15 @@ export interface TableAvailability {
   available: boolean;
   reservedBy?: string;
   reservedUntil?: string;
+  /** The floor layout on at that time does not offer it. `until` is HH:MM, or null when nobody has said. */
+  unavailable?: { reason: "closed" | "joined"; until: string | null };
+  /** It is one table with others then: they are taken together. */
+  joined?: TableJoin;
+}
+
+export interface TableJoin {
+  tables: string[];
+  seats: number;
 }
 
 export type FloorTableState = "free" | "reserved" | "seated";
@@ -169,6 +270,11 @@ export interface FloorTable {
   overdue?: boolean;
   /** The next party that holds this table later the same day, or is waiting for it now. */
   next?: FloorTableParty;
+  /** The floor layout on at this moment closes it. */
+  closed?: true;
+  /** It is one table with others in that layout. */
+  joined?: TableJoin;
+  layoutOnly?: true;
 }
 
 export interface PacingSlot {
@@ -263,6 +369,7 @@ export type PlanProblem = { parties: PlanPartyRef[]; fixes: PlanFix[] } & (
     }
   | { kind: "table_too_small"; tables: string[]; seats: number; guests: number }
   | { kind: "table_removed"; tables: string[] }
+  | { kind: "table_unavailable"; tables: string[]; reason: "closed" | "joined"; with?: string[]; until: string | null }
   | { kind: "not_bookable"; reason: ExplainReason }
 );
 
@@ -389,6 +496,21 @@ export const api = {
 
   listTables: (venueId: string) =>
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`),
+
+  getLayouts: (venueId: string, at?: { date: string; time: string }) =>
+    request<Layouts>(`/v1/venues/${venueId}/layouts${at ? `?date=${at.date}&time=${at.time}` : ""}`),
+
+  saveLayouts: (venueId: string, body: LayoutsSave) =>
+    request<Layouts>(`/v1/venues/${venueId}/layouts`, { method: "PUT", body: JSON.stringify(body) }),
+
+  chooseLayout: (venueId: string, body: LayoutChoose) =>
+    request<Layouts>(`/v1/venues/${venueId}/layouts/choices`, { method: "POST", body: JSON.stringify(body) }),
+
+  dropLayoutChoice: (venueId: string, choiceId: string, expectedVersion: number) =>
+    request<Layouts>(`/v1/venues/${venueId}/layouts/choices/${choiceId}`, { method: "DELETE", body: JSON.stringify({ expectedVersion }) }),
+
+  undoLayouts: (venueId: string, expectedVersion: number) =>
+    request<Layouts>(`/v1/venues/${venueId}/layouts/undo`, { method: "POST", body: JSON.stringify({ expectedVersion }) }),
 
   getFloorPlan: (venueId: string, date?: string, time?: string) =>
     request<{ tables: FloorTable[]; live?: boolean }>(

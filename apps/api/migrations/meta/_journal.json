@@ -351,6 +351,13 @@
       "when": 1795210000000,
       "tag": "0049_remove_hosted_demo",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797444362202,
+      "tag": "0050_loose_lifeguard",
+      "breakpoints": true
     }
   ]
 }

@@ -17,7 +17,7 @@ import { type Refusal, type RefusalFix, refusalOf } from "@/components/reservati
 import { PartySizeField } from "@/components/reservation/party-size-field";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
-import { api, type Consent } from "@/lib/api";
+import { api, type Consent, type TableJoin } from "@/lib/api";
 
 interface WalkInValues {
   name: string;
@@ -38,12 +38,15 @@ export function WalkInDialog({
   onOpenChange,
   tableId: tappedId,
   tableName: tappedName,
+  joined,
 }: {
   venueId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tableId?: string;
   tableName?: string;
+  /** The tapped table is one table with others now: the party takes them all, with the seats they have together. */
+  joined?: TableJoin;
 }) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -57,8 +60,10 @@ export function WalkInDialog({
   const noHours = useNoOpeningHours(open ? venueId : null);
   const partyRef = useRef<HTMLElement>(null);
   const tableId = anyTable ? undefined : tappedId;
-  const tableName = anyTable ? undefined : tappedName;
-  const table = (useTables(tableId ? venueId : null).data?.tables ?? []).find((item) => item.id === tableId);
+  const tableIds = tableId ? (joined?.tables ?? [tableId]) : [];
+  const held = (useTables(tableId ? venueId : null).data?.tables ?? []).filter((item) => tableIds.includes(item.id));
+  const tableName = anyTable ? undefined : held.length > 1 ? held.map((item) => item.name).join(" + ") : tappedName;
+  const seats = held.length > 0 ? (joined?.seats ?? held[0].seats) : null;
   const {
     register,
     control,
@@ -79,7 +84,7 @@ export function WalkInDialog({
   }, [open, reset]);
 
   const partyError = !Number.isFinite(partySize) ? t("reservation.partySizeRequired") : partySize < 1 ? t("reservation.atLeastOne") : null;
-  const tight = Boolean(table) && !partyError && partySize > (table?.seats ?? 0);
+  const tight = seats !== null && !partyError && partySize > seats;
 
   const guests = t("common.guests", { count: partySize });
 
@@ -102,7 +107,8 @@ export function WalkInDialog({
     if (isApiError(err, "outside_hours")) {
       return { title: t("reservation.refused.walkIn.closed"), reason: t("reservation.refused.walkIn.closedReason"), fixes: [] };
     }
-    return refusalOf(err, t("reservation.refused.notSeated"));
+    const refused = refusalOf(err, t("reservation.refused.notSeated"));
+    return isApiError(err, "table_unavailable") ? { ...refused, fixes: ["anyTable"] } : refused;
   }
 
   function fix(way: RefusalFix) {
@@ -135,7 +141,7 @@ export function WalkInDialog({
     try {
       const created = await api.walkIn(venueId, {
         partySize,
-        tables: tableId ? [tableId] : undefined,
+        tables: tableIds.length > 0 ? tableIds : undefined,
         guest: {
           name: values.name || undefined,
           contact: values.contact || undefined,
@@ -197,7 +203,7 @@ export function WalkInDialog({
                   <ArmchairIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-tint" />
                   <p className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <span className="font-semibold">{tableName}</span>
-                    {table && <Seats count={table.seats} className="text-muted-foreground" />}
+                    {seats !== null && <Seats count={seats} className="text-muted-foreground" />}
                   </p>
                 </>
               ) : (
@@ -210,9 +216,9 @@ export function WalkInDialog({
                 </>
               )}
             </div>
-            {tight && table && (
+            {tight && tableName && (
               <FieldMessage tone="warning">
-                {t("reservation.walkIn.tight", { table: table.name, seats: t("common.seats", { count: table.seats }), guests: t("common.guests", { count: partySize }) })}
+                {t("reservation.walkIn.tight", { table: tableName, seats: t("common.seats", { count: seats }), guests: t("common.guests", { count: partySize }) })}
               </FieldMessage>
             )}
           </FormSection>

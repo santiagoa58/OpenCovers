@@ -646,4 +646,11 @@ describe("SetupView", () => {
     await user.click(await screen.findByRole("button", { name: "Edit Mesa 1" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
+
+  it("leaves the extra tables of a floor layout out of the normal plan", async () => {
+    setup({ "GET /v1/venues/v1/tables": { body: { tables: [...TABLES.tables, { id: "x1", name: "Extra 1", seats: 4, zone: "", shape: "round", posX: 0, posY: 0, rotation: 0, layoutOnly: true }] } } });
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
+    expect((await screen.findAllByText("Mesa 1")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Extra 1")).not.toBeInTheDocument();
+  });
 });

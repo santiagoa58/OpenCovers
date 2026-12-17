@@ -70,6 +70,7 @@ export function SuggestionDialog({
                   <span className="text-muted-foreground">{row.tables.length ? words.at(row.tables) : t("seating.noTable")}</span>
                   <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   <span className="font-semibold">{words.at(tables)}</span>
+                  {words.askedFor(row.ref, tables) && <span className="text-muted-foreground">({words.askedFor(row.ref, tables)})</span>}
                 </span>
               </li>
             ))}

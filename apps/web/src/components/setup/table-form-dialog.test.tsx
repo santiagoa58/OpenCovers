@@ -80,4 +80,15 @@ describe("TableFormDialog", () => {
     await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(1));
     expect(api.writes()).toHaveLength(1);
   });
+
+  it("does not give a table the name of an extra one, which the list of tables does not show", async () => {
+    const api = mockApi({ "GET /v1/venues/v1/tables": { body: { tables: [{ ...table("x1", 0, 0), name: "Long", layoutOnly: true }] } } });
+    renderWithApp(<TableFormDialog venueId="v1" open onOpenChange={() => {}} />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/tables")).toHaveLength(1));
+    await user.type(screen.getByLabelText("Name"), "long");
+    await user.click(screen.getByRole("button", { name: "Add table" }));
+    expect(await screen.findByText("Another table has this name.")).toBeInTheDocument();
+    expect(api.writes()).toHaveLength(0);
+  });
 });

@@ -130,7 +130,9 @@ export function PlanTimeline({
   const lines = [
     // Always there: a line that came and went with a drag would move the tables under the pointer.
     { id: "", name: t("seating.noTable"), seats: null, rows: without },
-    ...[...tables]
+    // An extra table is in the room only with some floor layouts, so its line is here while a party is at it.
+    ...tables
+      .filter((table) => !table.layoutOnly || present.some((row) => row.tables.includes(table.id)))
       .sort((a, b) => a.zone.localeCompare(b.zone) || a.name.localeCompare(b.name, undefined, { numeric: true }))
       .map((table) => ({
         id: table.id,

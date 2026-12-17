@@ -8,6 +8,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "cn";
 import { Seats } from "@/components/form-parts";
 import { canEditSetup } from "@/components/layout/navigation";
+import { LayoutList } from "@/components/layouts/layout-list";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
@@ -236,12 +237,17 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
   const [opened, setOpened] = useState<SettingsTab[]>([active]);
   if (!opened.includes(active)) setOpened([...opened, active]);
 
+  // The element the search or a link asked for. It is on the page a moment later: its tab mounts, its row opens, its
+  // card loads.
+  const [wanted, setWanted] = useState<string | null>(place?.anchor ?? null);
+
   // The open rows of Extras. A link that names a row opens it; rows opened by hand stay as they are.
   const [extras, setExtras] = useState<SettingsExtra[]>(place?.extra ? [place.extra] : []);
   const [seenParam, setSeenParam] = useState(param);
   if (param !== seenParam) {
     setSeenParam(param);
     if (place?.extra && !extras.includes(place.extra)) setExtras([...extras, place.extra]);
+    if (place?.anchor) setWanted(place.anchor);
   }
 
   const toggleExtra = (id: SettingsExtra, open: boolean) => {
@@ -250,8 +256,6 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
     setSectionParam(open ? id : "extras");
   };
 
-  // The element the search asked for. It is on the page a moment later: its tab mounts, its row opens, its card loads.
-  const [wanted, setWanted] = useState<string | null>(null);
   useEffect(() => {
     if (!wanted) return;
     let tries = 0;
@@ -298,6 +302,7 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
             <div id="settings-floor" className={cn("rounded-xl", ANCHOR)}>
               <FloorEditor venueId={venueId} readOnly={!canEdit} />
             </div>
+            <LayoutList venueId={venueId} readOnly={role === "read"} />
           </>
         );
       case "venue":
@@ -396,10 +401,11 @@ function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: boolean
   const [editing, setEditing] = useState<TableInfo | null>(null);
   const [removing, setRemoving] = useState<TableInfo | null>(null);
   const [inUse, setInUse] = useState<TableInUse | null>(null);
-  const tables = data?.tables ?? [];
+  // Extra tables belong to the floor layouts, not to the normal plan.
+  const tables = (data?.tables ?? []).filter((table) => !table.layoutOnly);
 
   const refreshTables = () => {
-    for (const key of ["tables", "availability", "floor", "table-availability"]) {
+    for (const key of ["tables", "availability", "floor", "table-availability", "layouts"]) {
       void queryClient.invalidateQueries({ queryKey: [key, venueId] });
     }
   };

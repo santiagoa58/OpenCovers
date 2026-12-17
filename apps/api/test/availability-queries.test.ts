@@ -26,8 +26,8 @@ describe("the free times of a day", () => {
     const queries = select.mock.calls.length;
     select.mockRestore();
     expect(three.size).toBe(96);
-    // The venue, its hours, and what the room holds. One query more per start is what made the screen slow.
-    expect(queries).toBeLessThanOrEqual(6);
+    // The venue, its hours, its floor layouts, and what the room holds. One query more per start is what made the screen slow.
+    expect(queries).toBeLessThanOrEqual(7);
     expect([three.get("18:00"), three.get("18:15"), three.get("21:45"), three.get("22:00")]).toEqual([true, false, false, true]);
     expect((await times(2)).get("20:00")).toBe(true);
     await v.book({ date: DATE, time: "20:00", partySize: 2 });

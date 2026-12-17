@@ -403,4 +403,33 @@ describe("SeatingPlanView", () => {
       expect(screen.getByRole("button", { name: "Add parties one by one" })).toBeInTheDocument();
     });
   });
+
+  describe("with a table the floor layout does not offer", () => {
+    const closed: PlanProblem = {
+      kind: "table_unavailable",
+      parties: [{ id: "lee" }],
+      tables: ["T1"],
+      reason: "closed",
+      until: "23:30",
+      fixes: [{ kind: "table", edits: [{ id: "lee", tables: ["T3"] }] }],
+    };
+    const day = () => [{ ...party("lee", "Lee", "19:00", 4, ["T1"]), zone: "Terrace" }, party("ruiz", "Ruiz", "19:30", 2, ["T2"])];
+
+    it("says why, and that the way out is not in the area the party asked for", async () => {
+      setup({ day, problems: () => [closed] });
+      const lee = await row("lee");
+      expect(await lee.findByText("T1 is closed until 23:30.")).toBeInTheDocument();
+      expect(lee.getByRole("button", { name: "Move to T3 (asked for Terrace)" })).toBeInTheDocument();
+    });
+
+    it("does not keep the rest of the plan from being saved while the plan has not touched that party", async () => {
+      setup({ day, problems: () => [closed] });
+      await row("lee");
+      act(() => move("ruiz", ["T3"]));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
+      expect(status()).toHaveTextContent("1 party needs a new table");
+      act(() => move("lee", ["T1", "T2"]));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled());
+    });
+  });
 });
