@@ -865,6 +865,15 @@ describe("reading a list of parties", () => {
   let sent = 0;
   const txt = () => file("text/plain", "list.txt", Buffer.from(`SATURDAY\nRuiz x4 21h T5 600111222\n${++sent}`));
 
+  /** A list as a strict model answers it: every field there, null where the document leaves one out. */
+  const strict = (list: typeof LIST) => ({
+    date: null,
+    stayMinutes: null,
+    totals: null,
+    ...list,
+    rows: list.rows.map((row) => ({ stayMinutes: null, note: null, ...row })),
+  });
+
   /** A model that answers with this document, as the structured output of the one reading call. */
   function reader(input: unknown) {
     return new MockLanguageModelV4({
@@ -880,7 +889,7 @@ describe("reading a list of parties", () => {
   const codeOf = async (res: Response) => ({ status: res.status, code: (await json(res)).code });
 
   it("answers what the model read, writes nothing, and asks only providers that keep nothing", async () => {
-    const model = reader(LIST);
+    const model = reader(strict(LIST));
     setAssistantModel(model);
     const before = await db.select().from(reservations).where(eq(reservations.venueId, venueId));
     const res = await read(owner, [txt()]);
@@ -896,7 +905,7 @@ describe("reading a list of parties", () => {
   });
 
   it("takes a photo larger than the other routes allow", async () => {
-    setAssistantModel(reader(LIST));
+    setAssistantModel(reader(strict(LIST)));
     expect((await read(owner, [file("image/png", "list.png", Buffer.alloc(400 * 1024, 1))])).status).toBe(200);
   });
 
@@ -931,7 +940,7 @@ describe("reading a list of parties", () => {
   });
 
   it("is for a member who may write, on an instance with a model, and takes files only", async () => {
-    setAssistantModel(reader(LIST));
+    setAssistantModel(reader(strict(LIST)));
     expect((await codeOf(await read(null, [txt()]))).code).toBe("unauthorized");
     const viewer = await signUp();
     await addMembership(db, viewer.id, venueId, "read");

@@ -3,7 +3,7 @@ import { type FilePart, type FileUIPart, generateText, type LanguageModel, Outpu
 import { textOf } from "./attachments";
 import { z } from "zod";
 import { localDateTime } from "../time";
-import { guestListSchema, type GuestList } from "./plan-tools";
+import { guestListSchema, type GuestList, MAX_LIST_ROWS } from "./plan-tools";
 
 /**
  * Reading an attached photo, PDF or spreadsheet (ADR-0034): one model call per file, the file in and the parties it
@@ -47,6 +47,40 @@ export const documentSchema = guestListSchema.extend({
 export type ReadDocument = z.infer<typeof documentSchema>;
 
 /**
+ * The same object for a model that answers in a strict shape: such a model must be given every field as required, so
+ * a field that may be left out becomes one that may be null. Its description goes with it.
+ */
+function everyFieldAsked<Shape extends z.ZodRawShape>(object: z.ZodObject<Shape>) {
+  const asked = Object.entries(object.shape).map(([key, field]) => {
+    if (!(field instanceof z.ZodOptional)) return [key, field];
+    return [key, z.nullable(field.unwrap()).describe(field.description ?? "")];
+  });
+  return z.object(Object.fromEntries(asked));
+}
+
+/** What the model is asked for: `documentSchema` with every field asked, in the list and in each party. */
+const askedSchema = everyFieldAsked(documentSchema).extend({
+  rows: z.array(everyFieldAsked(documentSchema.shape.rows.element)).max(MAX_LIST_ROWS),
+});
+
+/** A null a strict answer gave for a field that may be left out is that field left out. */
+function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, inner]) => inner !== null)
+      .map(([key, inner]) => [key, withoutNulls(inner)]),
+  );
+}
+
+/** The model's strict answer as the document it describes. A party's guests and time stay null when not read. */
+export function documentOf(answer: unknown): ReadDocument {
+  const plain = z.object({ rows: z.array(z.record(z.string(), z.unknown())) }).loose().parse(withoutNulls(answer));
+  return documentSchema.parse({ ...plain, rows: plain.rows.map((row) => ({ guests: null, time: null, ...row })) });
+}
+
+/**
  * The totals the rows do not add up to mark the guests of their rows as unsure: one of them was misread, or the document
  * itself does not add up, and the person checks those rows. Plain code, no model.
  */
@@ -84,13 +118,13 @@ export async function readFile(file: FileUIPart, call: ExtractCall): Promise<Gue
     model: call.model,
     instructions: readingInstructions(call.timezone),
     messages: [{ role: "user", content: [contentOf(file)] }],
-    output: Output.object({ schema: documentSchema }),
+    output: Output.object({ schema: askedSchema }),
     providerOptions: call.providerOptions,
     reasoning: "high",
     maxRetries: 1,
     abortSignal: call.abortSignal,
   });
-  return checkedAgainstTotals(output);
+  return checkedAgainstTotals(documentOf(output));
 }
 
 /** A list read from a document, in words for the assistant: the parties one per line, then every other line. */
