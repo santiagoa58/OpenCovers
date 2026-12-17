@@ -39,8 +39,11 @@ export function useAssistantDraft() {
     }
     setReading(true);
     try {
-      // A photo is made ready first (upright, no larger than the assistant needs), so the size that counts is the one sent.
-      const ready = await Promise.all(files.map((file, index) => prepareFile(file, types[index] ?? file.type)));
+      // A photo is made ready first, so the size that counts is the one sent. The photos share the room the other files leave.
+      const documentBytes = files.reduce((sum, file, index) => (isDocumentType(types[index] ?? file.type) ? sum + file.size : sum), 0);
+      const photos = files.filter((file, index) => !isDocumentType(types[index] ?? file.type)).length;
+      const budget = (maxBytes - attachments.reduce((sum, item) => sum + item.bytes, 0) - documentBytes) / Math.max(1, photos);
+      const ready = await Promise.all(files.map((file, index) => prepareFile(file, types[index] ?? file.type, budget)));
       const sizes = [...attachments.map((item) => item.bytes), ...ready.map((item) => item.file.size)];
       if (sizes.reduce((sum, size) => sum + size, 0) > maxBytes) {
         setError(t("assistant.attachment.size", { mb: maxBytes / (1024 * 1024) }));
@@ -79,10 +82,10 @@ function failureKey(failure: unknown) {
   return failure.heic ? "assistant.attachment.heic" : "assistant.attachment.imageUnreadable";
 }
 
-/** A photo is turned upright and shrunk to what the assistant reads; any other file is sent as it is. */
-async function prepareFile(file: File, mediaType: string): Promise<{ file: File; mediaType: string }> {
+/** A photo goes as it is unless its format or its size keeps it from being sent; any other file goes as it is. */
+async function prepareFile(file: File, mediaType: string, budget: number): Promise<{ file: File; mediaType: string }> {
   if (isDocumentType(mediaType)) return { file, mediaType };
-  const prepared = await prepareImage(file, browserImageTools());
+  const prepared = await prepareImage(file, browserImageTools(), budget);
   return { file: prepared, mediaType: prepared === file ? mediaType : prepared.type };
 }
 

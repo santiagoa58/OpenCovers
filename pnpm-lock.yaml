@@ -30,6 +30,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
+      highs:
+        specifier: 1.16.0
+        version: 1.16.0
       hono:
         specifier: ^4.13.18
         version: 4.13.18
@@ -2573,6 +2576,10 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  highs@1.16.0:
+    resolution: {integrity: sha512-Xo6becljpv6y1lYKwAOtqv6YDtCKxXWk/84Ik5dnol2BBqNv3T4wShd93a9Tv6vdMoY9Pn8y4zJ5yj3idRrY4g==}
+    engines: {node: '>=18'}
 
   hono@4.13.18:
     resolution: {integrity: sha512-H9q/E1XizaWstJxUW881dmLxEj+t/TrGGnyxINkm4+sK0qUwsMtFdo2BWI9Vs3cIS19MU6b6iCijoUoEf4f3DA==}
@@ -5290,6 +5297,8 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  highs@1.16.0: {}
 
   hono@4.13.18: {}
 

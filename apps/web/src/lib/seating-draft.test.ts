@@ -156,6 +156,7 @@ describe("a seating plan over the stored day", () => {
       date: DATE,
       mode: "check",
       seatFirst: "most_guests",
+      rules: { firstFrom: 3 },
       parties: [
         {
           clientId: "n1",
@@ -163,6 +164,8 @@ describe("a seating plan over the stored day", () => {
           partySize: 4,
           durationMinutes: 120,
           tables: [],
+          // Somebody who is written to keeps a reservation of their own: the engine never joins it with another.
+          ownTable: true,
         },
         { id: "a", expectedVersion: 3, pinned: true },
         { id: "b", expectedVersion: 1, durationMinutes: 60 },

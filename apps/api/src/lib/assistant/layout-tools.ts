@@ -37,7 +37,7 @@ export function layoutTools(layouts: LayoutProposals) {
     }),
 
     switchLayout: tool({
-      description: `Change the room for a time: use a layout or the normal floor plan, or close, open, join, separate, add or move tables just for then, or both. Use it whenever tables cannot be used, or are set up differently, now or on a date. While it is on, closed tables take no reservations and no suggestion uses them. Booked parties keep their reservation, and the answer lists under needTable those that need another table. ${TABLES_BY} ${APPROVED}`,
+      description: `Change the room for a time: use a layout or the normal floor plan, or close, open, join, separate, add or move tables just for then, or both. Use it whenever tables cannot be used, or are set up differently, now or on a date. While it is on, closed tables take no reservations and no suggestion uses them. Moving parties away does not close a table; this does. Fill in what the person leaves open: spoken of now or today, it starts now and lasts the rest of today; prefer a layout they already have; when you choose tables, choose those that leave the fewest booked parties without theirs. Only one change of the layouts can wait for the person at a time, so put it all in one call. Booked parties keep their reservation, and the answer lists under needTable those that need another table: offer to find them one with the seating plan of that day. ${TABLES_BY} ${APPROVED}`,
       inputSchema: switchInput,
       execute: (input, { toolCallId }) => layouts.run("switchLayout", input, toolCallId),
       toModelOutput,

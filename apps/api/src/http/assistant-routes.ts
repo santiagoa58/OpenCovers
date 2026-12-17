@@ -6,7 +6,9 @@ import { layoutProposals } from "../lib/assistant/layout-proposals";
 import { assistantEnabled } from "../lib/assistant/model";
 import { assistantChat } from "./assistant-chat";
 import { assistantGuestList } from "./assistant-guest-list";
-import { assistantLayoutPreviewSchema } from "./assistant-schemas";
+import { reservationChanges } from "../lib/assistant/reservation-change-tool";
+import { localDateTime } from "../lib/time";
+import { assistantChangesPreviewSchema, assistantLayoutPreviewSchema } from "./assistant-schemas";
 import { venueApi, venueOf } from "./assistant-venue-api";
 import { sendError } from "./send-error";
 import { staffSessionOnly } from "./staff-auth";
@@ -40,6 +42,17 @@ export function registerAssistantRoutes(app: Hono<AppEnv>) {
     const layouts = layoutProposals({ api: venueApi(app, c, venueId, ""), timezone: venue.timezone });
     const proposal = await layouts.preview(parsed.data.tool, parsed.data.input);
     return proposal ? c.json(proposal) : sendError(c, "invalid_request");
+  });
+  // What a proposed change of reservations would do, worked out again for the card: who goes where, or why not.
+  app.post("/v1/venues/:venueId/assistant/changes-preview", staffSessionOnly, async (c) => {
+    const parsed = assistantChangesPreviewSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return sendError(c, "invalid_request");
+    const venueId = c.req.param("venueId");
+    const venue = await venueOf(app, c, venueId);
+    if (!venue) return sendError(c, "venue_not_found");
+    const changes = reservationChanges({ api: venueApi(app, c, venueId, ""), today: localDateTime(new Date(), venue.timezone).date });
+    const outcome = await changes.preview(parsed.data.input);
+    return outcome ? c.json(outcome) : sendError(c, "invalid_request");
   });
   app.post("/v1/venues/:venueId/assistant/guest-list", staffSessionOnly, attachmentLimit, (c) => assistantGuestList(app, c, c.req.param("venueId")));
 }

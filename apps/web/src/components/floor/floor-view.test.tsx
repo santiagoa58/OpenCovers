@@ -429,7 +429,7 @@ describe("FloorView", () => {
       expect(await rail.findByRole("button", { name: "Open the 20:00 reservation, Rita Mora" })).toBeInTheDocument();
       const late = rail.getByRole("button", { name: "Open the 20:00 reservation, Rita Mora" }).closest("li") as HTMLElement;
       expect(within(late).getByText("Late")).toBeInTheDocument();
-      expect(within(late).getByText("No table")).toBeInTheDocument();
+      expect(within(late).getByText("Needs a table")).toBeInTheDocument();
       const due = rail.getByRole("button", { name: "Open the 20:15 reservation, Leo Paz" }).closest("li") as HTMLElement;
       expect(within(due).queryByText("Late")).not.toBeInTheDocument();
       expect(within(due).getByText("Table 2")).toBeInTheDocument();

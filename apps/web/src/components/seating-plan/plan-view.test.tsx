@@ -59,7 +59,7 @@ function setup({
           parties: moved,
           problems: problems(asked),
           summary: { parties: 2, guests: 6, busiest: null },
-          suggestion: asked.mode === "suggest" ? { complete: true } : null,
+          suggestion: asked.mode === "suggest" ? {} : null,
         },
       };
     },
@@ -118,9 +118,8 @@ describe("SeatingPlanView", () => {
     await user.click(lee.getByRole("button", { name: "2 other options" }));
     expect(lee.getByRole("button", { name: "Move Ruiz to T3 and use T1" })).toBeInTheDocument();
     expect(lee.getByRole("button", { name: "Change the time to 20:00, at T1" })).toBeInTheDocument();
-    expect(status()).toHaveTextContent("1 party to sort out before saving");
-    // How to save is never hidden, and what stands in the way is said beside it.
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    // A party that only needs a table does not hold the plan back: it is saved without one, to be seated later.
+    expect(status()).toHaveTextContent("1 party will be saved without a table");
 
     await user.click(lee.getByRole("button", { name: "Seat at T3" }));
     await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));

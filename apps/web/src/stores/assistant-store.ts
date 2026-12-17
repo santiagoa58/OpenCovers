@@ -7,6 +7,12 @@ interface AssistantState {
   /** The model picked last, for the chat and for reading a list. Undefined: the server's default. */
   model: string | undefined;
   setModel: (model: string) => void;
+  /** The reservation open on the screen, which "this party" means to the assistant. */
+  openReservation: string | null;
+  /** Counts the assistant's changes that change how parties can be seated, so an open plan can look for tables again. */
+  seatingChanges: number;
+  seatingChanged: () => void;
+  setOpenReservation: (id: string | null) => void;
 }
 
 /**
@@ -19,4 +25,8 @@ export const useAssistantStore = create<AssistantState>()((set) => ({
   toggle: () => set((state) => ({ open: !state.open })),
   model: undefined,
   setModel: (model) => set({ model }),
+  openReservation: null,
+  seatingChanges: 0,
+  seatingChanged: () => set((state) => ({ seatingChanges: state.seatingChanges + 1 })),
+  setOpenReservation: (openReservation) => set({ openReservation }),
 }));

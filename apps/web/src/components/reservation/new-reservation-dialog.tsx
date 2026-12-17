@@ -69,7 +69,7 @@ export function NewReservationDialog({
           <WhenSection booking={booking} venueId={venueId} freeTimesLink={freeTimesLink} onClose={() => onOpenChange(false)} />
           <TableSection booking={booking} />
           <GuestSection booking={booking} />
-          {draft.refusal && <RefusalAlert refusal={draft.refusal} labels={bookingFixLabels()} onFix={booking.fix} />}
+          {draft.refusal && <RefusalAlert refusal={draft.refusal} labels={bookingFixLabels(draft.refusal)} onFix={booking.fix} />}
 
           <StickyFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

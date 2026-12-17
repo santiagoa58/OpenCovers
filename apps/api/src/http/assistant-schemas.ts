@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { screenSchema } from "../lib/assistant/screen";
 
 /** A conversation longer than this is cut by the staff app before it is sent; the route refuses the rest. */
 export const ASSISTANT_MAX_MESSAGES = 60;
@@ -16,6 +17,8 @@ export const assistantChatSchema = z.strictObject({
   messages: z.array(z.unknown()).min(1).max(ASSISTANT_MAX_MESSAGES),
   locale: z.enum(["en", "es"]).optional(),
   timeFormat: z.enum(["12h", "24h"]).optional(),
+  /** What the person has on screen as they write (`describeScreen`). */
+  screen: screenSchema.optional(),
 });
 
 /** A list of parties to read: files only, a pasted text being a text file. The parts are checked like a chat's. */
@@ -29,3 +32,6 @@ export const assistantLayoutPreviewSchema = z.strictObject({
   tool: z.string().min(1).max(100),
   input: z.unknown(),
 });
+
+/** A proposed change of reservations, as the model called the tool. The tool's own schema checks `input`. */
+export const assistantChangesPreviewSchema = z.strictObject({ input: z.unknown() });

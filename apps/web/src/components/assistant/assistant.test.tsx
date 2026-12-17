@@ -1363,3 +1363,97 @@ describe("a tool that runs here", () => {
     expect(sentCall(server.chats()[1] as Sent, "p1")).toMatchObject({ state: "output-error" });
   });
 });
+
+describe("a change of when and where parties sit", () => {
+  const PREVIEW = "POST /assistant/changes-preview";
+  const input = { changes: [{ reservationId: "r1", time: "19:30" }, { reservationId: "r2", time: "19:30" }] };
+  const place = (time: string, tables: string[], partySize = 4) => ({ time, partySize, stayMinutes: 90, tables });
+  const rows = [
+    { reservationId: "r1", guestName: "Patel", before: place("19:00", ["T1"]), after: place("19:30", ["T5"]) },
+    { reservationId: "r2", guestName: "Sato", before: place("19:00", ["T2"], 2), after: place("19:30", ["T2"], 2) },
+  ];
+  const back = [
+    { id: "r1", expectedVersion: 2, time: "19:00", partySize: 4, durationMinutes: 90, zone: "", tables: ["t1"] },
+    { id: "r2", expectedVersion: 2, time: "19:00", partySize: 2, durationMinutes: 90, zone: "", tables: ["t2"] },
+  ];
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is one card with each party as it is and as it would be, one approval, and an Undo that puts them all back", async () => {
+    const server = mockServer({
+      routes: { [PREVIEW]: { ok: true, date: "2030-05-10", rows }, "POST /seating-plan": { changed: [], created: [], cancelled: [] } },
+      answers: [proposal("changeReservations", input), applied({ ok: true, date: "2030-05-10", rows, back })],
+    });
+    renderWithApp(<AssistantDock />);
+    const user = await ask("move everyone at 7 to 7:30");
+
+    const card = await screen.findByRole("region", { name: "Change 2 reservations" });
+    const list = await within(card).findByRole("list", { name: "What changes for each party" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Patel");
+    expect(items[0]).toHaveTextContent("Now: 19:00 · 4 guests · T1");
+    expect(items[0]).toHaveTextContent("Then: 19:30 · T5");
+    // What stays the same is said once, on the side as it is.
+    expect(items[1]).toHaveTextContent("Then: 19:30");
+    expect(items[1]).not.toHaveTextContent("Then: 19:30 · T2");
+    expect(server.sent.find((request) => request.path.endsWith("/changes-preview"))?.body).toEqual({ input });
+    await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("2 reservations changed")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
+    expect(server.sent.find((request) => request.path.endsWith("/seating-plan"))?.body).toEqual({ date: "2030-05-10", changes: back, create: [], cancel: [] });
+  });
+
+  it("cannot be applied once the day changed so that it no longer works", async () => {
+    mockServer({ routes: { [PREVIEW]: { ok: false, code: "cannot_place" } }, answers: [proposal("changeReservations", input)] });
+    renderWithApp(<AssistantDock />);
+    await ask("move everyone at 7 to 7:30");
+    const card = await screen.findByRole("region", { name: "Change 2 reservations" });
+    expect(await within(card).findByText(/The day has changed since this was proposed/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
+  it("is no card when it could not be made as asked: the assistant tells the person instead", async () => {
+    const refused: Chunk[] = [
+      { type: "start", messageId: "m1" },
+      { type: "start-step" },
+      { type: "tool-input-available", toolCallId: "c1", toolName: "changeReservations", input },
+      { type: "tool-output-available", toolCallId: "c1", output: { ok: false, code: "cannot_place", message: "for the model" }, dynamic: false },
+      { type: "finish-step" },
+      { type: "start-step" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Patel can't move: no table is free at 19:30." },
+      { type: "text-end", id: "t1" },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    ];
+    mockServer({ answers: [refused] });
+    renderWithApp(<AssistantDock />);
+    await ask("move everyone at 7 to 7:30");
+    expect(await screen.findByText("Patel can't move: no table is free at 19:30.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Change 2 reservations" })).not.toBeInTheDocument();
+  });
+});
+
+describe("what the person has on screen", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    useAssistantStore.setState({ openReservation: null });
+  });
+
+  it("goes with each message: the view and its day, the open plan and its unsaved changes, the open reservation", async () => {
+    window.history.replaceState(null, "", "/?view=agenda&date=2030-05-10&plan=2030-05-10");
+    useAssistantStore.setState({ openReservation: "r1" });
+    const server = mockServer({ answers: [[{ type: "start", messageId: "m1" }, { type: "finish", finishReason: "stop" }]] });
+    renderWithApp(<AssistantDock />);
+    await ask("move this party to 8");
+    await waitFor(() => expect(server.chats()).toHaveLength(1));
+    const [sent] = server.chats();
+    expect((sent?.body as { screen: unknown } | undefined)?.screen).toEqual({
+      view: "agenda",
+      date: "2030-05-10",
+      plan: { date: "2030-05-10", unsavedChanges: 0 },
+      reservationId: "r1",
+    });
+  });
+});

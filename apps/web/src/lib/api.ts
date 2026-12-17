@@ -337,20 +337,34 @@ export type SeatFirst = "biggest_groups" | "most_guests" | "most_parties";
 /** A party of a seating plan: a reservation, or one the plan adds under an id of its own. */
 export type PlanPartyRef = { id: string } | { clientId: string };
 
-interface PlanFields {
+export interface PlanFields {
   tables?: string[];
   partySize?: number;
   time?: string;
   durationMinutes?: number;
+  /** The area the party asks for from now on; `""` for none. */
+  zone?: string;
 }
+
+/** The person's seating instructions for the day (ADR-0035). The engine keeps none: each question carries them. */
+export interface PlanRules {
+  shareUpTo?: number | "any";
+  shareSets?: PlanPartyRef[][];
+  keepApart?: [PlanPartyRef, PlanPartyRef][];
+  firstFrom?: number;
+}
+
+/** Why the engine left a party without a table. */
+export type LeftOutReason = "too_large" | "kept_apart" | "full";
 
 /** A question to the engine about a plan (C83). It changes nothing. */
 export interface PlanCheck {
   date: string;
   mode: "check" | "suggest";
   seatFirst: SeatFirst;
+  rules?: PlanRules;
   parties: (({ id: string; expectedVersion: number } | { clientId: string; time: string; partySize: number }) &
-    PlanFields & { pinned?: boolean })[];
+    PlanFields & { pinned?: boolean; ownTable?: boolean })[];
 }
 
 export interface PlanFix {
@@ -380,6 +394,8 @@ export interface PlanAnswer {
     durationMinutes: number;
     tables: string[];
     moved: boolean;
+    /** In a suggestion: it sits with other parties of the plan that come at the same time, to be joined into one party (ADR-0035). */
+    joined?: boolean;
     /** It has no table, and that is within the guests the venue takes without one. */
     overbooking: { guests: number; ceiling: number } | null;
   })[];
@@ -390,9 +406,14 @@ export interface PlanAnswer {
     busiest: { time: string; guests: number; seats: number } | null;
   };
   suggestion: {
-    complete: boolean;
     /** Offered, never applied: one shorter visit for the parties the plan adds that seats more of them. */
     shorterVisits?: { minutes: number; shortened: number; unseated: number } | null;
+    /** What the instructions did: the parties it seats together and the tables they get. */
+    sharing?: { parties: number; guests: number; tables: string[] } | null;
+    /** Who is still without a table, and why. */
+    leftOut?: (PlanPartyRef & { reason: LeftOutReason })[];
+    /** Offered, never applied: let parties of at most `upTo` guests share, with what that would do. */
+    shareOption?: { upTo: number; parties: number; guests: number; tables: number; unseated: number } | null;
   } | null;
 }
 

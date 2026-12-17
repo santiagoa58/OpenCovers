@@ -92,7 +92,7 @@ async function findReservations({ api, today, tableCatalog, tableIds, hoursNow }
 export function findReservationsTool(env: ToolEnv) {
   return tool({
     description:
-      "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on. Says how many match and for how many guests, in all and per day, and lists them earliest first. Each one names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
+      "Find reservations over any range of days, with any mix of filters. With no input it answers every reservation from today on: use that when the person names no day. When it finds nothing, search wider (other days, statuses, a looser name) before saying so. Says how many match and for how many guests, in all and per day, and lists them earliest first. Each one names the opening hours it was made in; `hoursRemoved` marks those whose hours the restaurant no longer has.",
     inputSchema: findReservationsInput,
     execute: (input) => findReservations(env, input),
   });

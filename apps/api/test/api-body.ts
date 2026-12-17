@@ -57,6 +57,7 @@ export interface PlanParty extends PartyName {
   durationMinutes: number;
   tables: string[];
   moved: boolean;
+  joined: boolean;
   overbooking: { guests: number; ceiling: number } | null;
 }
 

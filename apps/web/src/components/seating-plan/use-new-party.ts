@@ -28,6 +28,7 @@ export function useNewParty(id: string, state: PlanState, onAdd: (party: NewPart
     tables,
     pinned: false,
     seated: false,
+    members: [],
     changed: [],
     elsewhere: null,
   };

@@ -78,6 +78,80 @@ function bruteForce(parties: SuggestParty[], tables: SuggestTable[], taken: Take
   return must(best);
 }
 
+interface OddDay {
+  units: SuggestTable[];
+  parties: SuggestParty[];
+  taken: Taken[];
+  firstFrom: number | undefined;
+}
+
+/** A small day of any shape: alike tables, a join of two tables, visits of one to three hours at quarter hours. */
+function oddDay(next: (below: number) => number): OddDay {
+  const seats = 2 + 2 * next(3);
+  const units: SuggestTable[] = Array.from({ length: 2 + next(3) }, (_, i) => table(`T${i}`, next(2) === 0 ? seats : 2 + 2 * next(3), next(4) === 0 ? "bar" : "main"));
+  if (next(2) === 0) units.push({ id: "j", members: [units[0].id, units[1].id], name: "J", seats: units[0].seats + units[1].seats, zone: "main" });
+  const singles = units.filter((unit) => !unit.members);
+  const parties = Array.from({ length: 2 + next(4) }, (_, i) => {
+    const start = (18 + next(16) / 4) * HOUR;
+    const named = next(2) === 0 ? [singles[next(singles.length)].id] : [];
+    const zone = next(5) === 0 ? "main" : "";
+    return { ref: `p${i}`, size: 1 + next(8), start, end: start + (1 + next(3)) * HOUR, zone, tables: named, fixed: named.length > 0 && next(6) === 0 };
+  });
+  const taken = next(3) === 0 ? [{ tableId: singles[next(singles.length)].id, start: 18 * HOUR, end: (19 + next(3)) * HOUR }] : [];
+  return { units, parties, taken, firstFrom: [undefined, 3, 5][next(3)] };
+}
+
+const membersOf = (unit: SuggestTable) => unit.members ?? [unit.id];
+const sameSet = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+
+/** What a placement of units is worth, worked out apart from the code under test. Smaller is better, first number first. */
+function unitScore(day: OddDay, placed: Record<string, string[]>, seatFirst: SeatFirst): number[] {
+  const free = day.parties.filter((p) => !p.fixed);
+  const out = free.filter((p) => placed[p.ref].length === 0);
+  const sizes = [...new Set(free.map((p) => p.size))].sort((a, b) => b - a);
+  const first = day.firstFrom === undefined ? [] : [out.filter((p) => p.size >= (day.firstFrom ?? 0)).length];
+  const guests = out.reduce((sum, p) => sum + p.size, 0);
+  const seated = free.filter((p) => placed[p.ref].length > 0);
+  const seats = (ids: string[]) => must(day.units.find((unit) => sameSet(membersOf(unit), ids))).seats;
+  return [
+    ...first,
+    ...firstScores(seatFirst, { guests, parties: out.length, bySize: sizes.map((size) => out.filter((p) => p.size === size).length) }),
+    seated.filter((p) => !sameSet(placed[p.ref], p.tables)).length,
+    0,
+    seated.reduce((sum, p) => sum + seats(placed[p.ref]) - p.size, 0),
+  ];
+}
+
+/** The best score of every allowed placement of units, by trying them all. */
+function bruteForceUnits(day: OddDay, seatFirst: SeatFirst): number[] {
+  const free = day.parties.filter((p) => !p.fixed);
+  const held = (p: SuggestParty, id: string) =>
+    day.taken.some((t) => t.tableId === id && t.start < p.end && p.start < t.end) || day.parties.some((o) => o.fixed && clash(o, p) && o.tables.includes(id));
+  const fits = (p: SuggestParty, unit: SuggestTable) => unit.seats >= p.size && !membersOf(unit).some((id) => held(p, id));
+  const sent = (p: SuggestParty) => day.units.find((unit) => !unit.members && p.tables.length === 1 && unit.id === p.tables[0] && fits(p, unit));
+  // A party keeps a table when its own fits and no other party of the plan was sent to it at the same time.
+  const keeps = (p: SuggestParty) => sent(p) !== undefined && !free.some((o) => o !== p && clash(o, p) && o.tables.some((id) => p.tables.includes(id)));
+  const options = free.map((p) => [
+    ...(keeps(p) ? [] : [[] as string[]]),
+    ...day.units.filter((unit) => fits(p, unit) && (unit === sent(p) || p.zone === "" || unit.zone === p.zone)).map(membersOf),
+  ]);
+  let best: number[] | null = null;
+  const placed: Record<string, string[]> = {};
+  (function walk(i: number) {
+    if (i === free.length) {
+      const value = unitScore(day, placed, seatFirst);
+      if (!best || less(value, best)) best = value;
+      return;
+    }
+    for (const ids of options[i]) {
+      if (free.slice(0, i).some((o) => clash(o, free[i]) && placed[o.ref].some((id) => ids.includes(id)))) continue;
+      placed[free[i].ref] = ids;
+      walk(i + 1);
+    }
+  })(0);
+  return must(best);
+}
+
 describe("suggestTables", () => {
   it("finds the best placement there is, on small days, for each Seat first", () => {
     const next = sequence(11);
@@ -91,8 +165,19 @@ describe("suggestTables", () => {
       for (const seatFirst of SEAT_FIRST) {
         const found = suggestTables(parties, tables, taken, seatFirst);
         const label = JSON.stringify({ round, seatFirst, tables, parties, taken });
-        expect(found.complete, label).toBe(true);
         expect(score(parties, tables, Object.fromEntries(found.tables), seatFirst), label).toEqual(bruteForce(parties, tables, taken, seatFirst));
+      }
+    }
+  });
+
+  it("finds the best placement there is with joins, odd hours, holds and a first size, for each Seat first", () => {
+    const next = sequence(29);
+    for (let round = 0; round < 300; round++) {
+      const day = oddDay(next);
+      for (const seatFirst of SEAT_FIRST) {
+        const found = Object.fromEntries(suggestTables(day.parties, day.units, day.taken, seatFirst, day.firstFrom).tables);
+        const label = JSON.stringify({ round, seatFirst, ...day });
+        expect(unitScore(day, found, seatFirst), label).toEqual(bruteForceUnits(day, seatFirst));
       }
     }
   });
@@ -149,7 +234,6 @@ describe("suggestTables", () => {
     const first = suggestTables(parties, tables, []);
     const again = suggestTables([...parties].reverse(), [...tables].reverse(), []);
     expect(Object.fromEntries(again.tables)).toEqual(Object.fromEntries(first.tables));
-    expect(again.complete).toBe(first.complete);
   });
 
   it.each([3, 4, 5])("answers a day of 60 tables and 300 parties in under a second, without a clash (%i)", (seed) => {

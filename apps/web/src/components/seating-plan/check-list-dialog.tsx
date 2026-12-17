@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { cn } from "cn";
 import { FieldMessage, StickyFooter } from "@/components/form-parts";
 import { InlineAlert } from "@/components/inline-alert";
@@ -111,13 +111,24 @@ export function CheckListDialog({
   const id = useId();
   const { rows, tried, chosen, set, submit } = useReadRows(list, state, id, onAdd);
   const otherDay = list.date && validDate(list.date) && list.date !== date ? list.date : null;
+  // The parties the assistant was unsure of, as it first read them: the person's eye goes to these.
+  const [marked] = useState(() => rows.filter((row) => row.check.length > 0 || missingIn(row).length > 0).map((row) => row.key));
+  // When every party is marked, or none, each one is compared anyway.
+  const someMarked = marked.length > 0 && rows.length > marked.length;
+  const description = someMarked
+    ? t("seating.list.checkSome", { count: marked.length, total: rows.length })
+    : t("seating.list.checkDescription", { count: rows.length });
+  useEffect(() => {
+    const first = marked[0];
+    if (first) document.getElementById(`${id}-${first}-row`)?.scrollIntoView({ block: "center" });
+  }, [id, marked]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-4 sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("seating.list.check")}</DialogTitle>
-          <DialogDescription>{t("seating.list.checkDescription", { count: rows.length })}</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {otherDay && <OtherDayAlert otherDay={otherDay} date={date} onChangeDay={onChangeDay} />}
         <form noValidate onSubmit={submit} className="space-y-4">
@@ -308,7 +319,7 @@ function ReadRow(props: RowFieldsProps) {
   const label = row.name || row.asWritten;
 
   return (
-    <li className="flex gap-3 p-3.5">
+    <li id={`${props.id}-row`} className="flex scroll-mt-4 gap-3 p-3.5">
       <label htmlFor={`${props.id}-include`} className="-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center">
         <Checkbox
           id={`${props.id}-include`}

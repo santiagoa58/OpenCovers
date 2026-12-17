@@ -8,12 +8,14 @@ import type { PlanScreen } from "./use-plan-screen";
 /** What the plan is waiting for: the engine's answer, what is left to settle, or that everything fits. */
 function StatusDetail({ screen }: { screen: PlanScreen }) {
   const t = useT();
-  const { state, unknown, left } = screen;
+  const { state, unknown, left, withoutTable } = screen;
   if (unknown) return null;
   if (!state.fresh) return state.checkError ? null : <span className="block text-muted-foreground">{t("seating.checking")}</span>;
-  if (left > 0) {
-    return <span className={cn("block", state.conflicts > 0 ? "text-destructive" : "text-warning")}>{t("seating.toSettle", { count: left })}</span>;
-  }
+  const toSettle = left > 0;
+  if (toSettle) return <span className="block text-destructive">{t("seating.toSettle", { count: left })}</span>;
+  // Saved all the same: they keep their reservation and wait for a table, in the agenda and on the floor too.
+  const without = withoutTable > 0;
+  if (without) return <span className="block text-warning">{t("seating.savedWithout", { count: withoutTable })}</span>;
   const needsTable = state.needTable > 0;
   if (needsTable) return <span className="block text-warning">{t("layouts.need", { count: state.needTable })}</span>;
   return state.changed.length > 0 ? <span className="block text-success">{t("seating.fits")}</span> : null;

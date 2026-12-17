@@ -1,5 +1,5 @@
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import { api, ApiError, type Reservation, type Role, type Service, type Table, type VenueConfig } from "@/lib/api";
+import { api, ApiError, type PlanApply, type Reservation, type Role, type Service, type Table, type VenueConfig } from "@/lib/api";
 import { todayIso } from "@/lib/date";
 import type { OnlineBookingUpdate } from "@/lib/online-booking";
 import type { ProfileUpdate } from "@/lib/public-profile";
@@ -16,6 +16,7 @@ export const WRITE_TOOLS = [
   "seatFromWaitlist",
   "removeFromWaitlist",
   "changeManyReservations",
+  "changeReservations",
   "saveOpeningHours",
   "removeOpeningHours",
   "saveTable",
@@ -154,6 +155,7 @@ export type ChangeKind =
   | "finishMany"
   | "noShowMany"
   | "rebookMany"
+  | "replace"
   | "hoursSave"
   | "hoursRemove"
   | "tableSave"
@@ -198,6 +200,10 @@ const SETUP: Partial<Record<string, ChangeKind>> = {
 /** The changes of the floor layouts, shown as the server says they would leave the room. */
 const LAYOUTS = ["switchLayout", "saveLayout", "removeLayout", "takeBackLayout"];
 export const isLayout = (call: ToolCall): boolean => LAYOUTS.includes(call.name);
+
+/** The changes that alter which tables parties can have: after one, an open seating plan looks for tables again. */
+const SEATING = ["addTables", "saveTable", "removeTable", "updateBookingRules", ...LAYOUTS];
+export const changesSeating = (call: ToolCall): boolean => SEATING.includes(call.name);
 
 /** Going back, by what is taken back. */
 const TAKE_BACK: Record<string, ChangeKind> = {
@@ -249,6 +255,8 @@ export function changeKind(call: ToolCall): ChangeKind {
       return "waitlistRemove";
     case "changeManyReservations":
       return MANY[String(call.input.action)] ?? "unknown";
+    case "changeReservations":
+      return "replace";
     case "switchLayout":
       return "layoutUse";
     case "saveLayout":
@@ -280,6 +288,7 @@ const KIND_TITLE: Record<ChangeKind, MessageKey> = {
   finishMany: "assistant.change.finishMany",
   noShowMany: "assistant.change.noShowMany",
   rebookMany: "assistant.change.rebookMany",
+  replace: "assistant.change.replace",
   hoursSave: "assistant.change.hoursSave",
   hoursRemove: "assistant.change.hoursRemove",
   tableSave: "assistant.change.tableSave",
@@ -306,8 +315,18 @@ export const tablesAsked = (call: ToolCall): Record<string, unknown>[] => (Array
 /** The tables a batch add made, as the server answered. Those that were there already are not among them. */
 export const addedTables = (call: ToolCall): Record<string, unknown>[] => (Array.isArray(call.output?.added) ? call.output.added.map(record) : []);
 
+/** The parties a change of reservations is about, as they were sent. */
+export const partiesAsked = (call: ToolCall): Record<string, unknown>[] => (Array.isArray(call.input.changes) ? call.input.changes.map(record) : []);
+
+/** How many things a change is about, for its title. */
+function countOf(call: ToolCall): number {
+  if (call.name === "addTables") return tablesAsked(call).length;
+  if (call.name === "changeReservations") return partiesAsked(call).length;
+  return reservationIdsOf(call).length;
+}
+
 export function changeTitle(call: ToolCall): string {
-  const count = call.name === "addTables" ? tablesAsked(call).length : reservationIdsOf(call).length;
+  const count = countOf(call);
   return t(KIND_TITLE[changeKind(call)], { count });
 }
 
@@ -439,6 +458,8 @@ export function canUndo(call: ToolCall, before: Reservation | undefined): boolea
       return Boolean(waitlistEntryIdOf(call));
     case "changeManyReservations":
       return call.input.action !== "cancel" && changedCount(call) > 0 && changedOnes(call).every((row) => statusReverts(row.previousStatus, text(call.input.action) ?? ""));
+    case "changeReservations":
+      return wayBack(call) !== null;
     case "removeMember":
       return false;
     case "addTables":
@@ -482,7 +503,26 @@ async function undoEdit(venueId: string, call: ToolCall, before: Reservation | u
 }
 
 /** Take an applied change back through the staff API, as the person. Throws what the API answers. */
+/**
+ * What puts a change of reservations back: each party as it was, written only if nobody has changed it since. The
+ * answer of an approval sent again has no way back, since that call changed nothing.
+ */
+export function wayBack(call: ToolCall): PlanApply | null {
+  const date = text(call.output?.date);
+  const back = Array.isArray(call.output?.back) ? call.output.back.map(record) : [];
+  if (!date || back.length === 0 || back.some((row) => typeof row.expectedVersion !== "number")) return null;
+  return { date, changes: back as unknown as PlanApply["changes"], create: [], cancel: [] };
+}
+
+async function undoPlaces(venueId: string, call: ToolCall): Promise<void> {
+  const body = wayBack(call);
+  if (!body) throw new Error("nothing to undo");
+  // The same key for every try: an Undo whose answer was lost is not made twice.
+  await api.applySeatingPlan(venueId, body, `undo-${call.id}`);
+}
+
 export async function undoChange(venueId: string, call: ToolCall, before: Reservation | undefined): Promise<void> {
+  if (call.name === "changeReservations") return undoPlaces(venueId, call);
   if (call.name === "createReservation" || call.name === "addWalkIn") return undoCreated(venueId, call);
   if (call.name === "addToWaitlist" || call.name === "seatFromWaitlist") return undoWaitlist(venueId, call);
   if (isSetup(call)) return undoSetup(venueId, call);

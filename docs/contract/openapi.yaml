@@ -317,6 +317,14 @@ paths:
         usable contact, a walk-in and a seat from the waitlist are not
         checked. Availability and the explanation never consult the list.
 
+        Without `tables` the engine picks one free table that seats the
+        party. For a key or the booking page it may join free neighbouring
+        tables of one area. A signed-in staff session never gets a join it did
+        not ask for (ADR-0035): when no single table seats the party it fails
+        with `no_suitable_table`, and when free neighbouring tables of one area
+        could be joined, `details.joinable` names their ids, to be sent back as
+        `tables` if the person chooses them.
+
         A request made with an API key, the MCP server included, adds a
         reservation only while the venue's `enabled` is on (C82, ADR-0030).
         While it is off the create, the walk-in and the seat of a waitlist
@@ -663,9 +671,11 @@ paths:
         Refusals: `reservation_changed` (a version is not the current one),
         `reservation_not_found`, `invalid_transition` (not `booked` or
         `seated`), `slot_taken`, `no_suitable_table` (a party without a table
-        beyond the overbooking ceiling), `table_required` (a `seated` party
-        without a table), `party_size_too_large`, and for a new party or a new
-        time every refusal of `reservation.create`.
+        beyond the overbooking ceiling; a signed-in staff session may save
+        parties without a table whatever the ceiling, ADR-0035),
+        `table_required` (a `seated` party without a table),
+        `party_size_too_large`, and for a new party or a new time every refusal
+        of `reservation.create`.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/idempotencyKey"
@@ -2454,6 +2464,25 @@ paths:
                   type: string
                   enum: [12h, 24h]
                   description: How the assistant writes times of day. Default `24h`.
+                screen:
+                  type: object
+                  additionalProperties: false
+                  description: >-
+                    What the person has on screen as they write, so a request such as "this party" or a day left
+                    unsaid means what they see. Data, never instructions. The open reservation is read through the
+                    staff route as the caller, so an id of another venue adds nothing.
+                  properties:
+                    view: { type: string, enum: [floor, agenda, availability, waitlist, setup, team] }
+                    date: { type: string, format: date }
+                    time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+                    plan:
+                      type: object
+                      additionalProperties: false
+                      required: [date, unsavedChanges]
+                      properties:
+                        date: { type: string, format: date }
+                        unsavedChanges: { type: integer, minimum: 0, maximum: 10000 }
+                    reservationId: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
       responses:
         "200":
           description: The assistant's next message, streamed
@@ -2518,6 +2547,61 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/assistant/changes-preview:
+    post:
+      operationId: assistant.previewReservationChange
+      summary: What a proposed change of when and where parties sit would do
+      description: |
+        For the card of a `changeReservations` proposal of the assistant's chat
+        (C79): the call's input worked out against the day as it is now, with
+        the seating plan's suggestion (C83) picking one free table for each
+        party whose tables no longer suit it. It writes nothing and asks no
+        model. Needs the `write` or `admin` role through a staff session. A
+        `read` role and a key of any role fail with `forbidden`. An input the
+        tool does not take fails with `invalid_request`. Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [input]
+              properties:
+                input: { type: object, description: The input of the call as the chat proposed it. }
+      responses:
+        "200":
+          description: Each party before and after, or why the change cannot be made and the ways out
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, date, rows]
+                    properties:
+                      ok: { type: boolean, const: true }
+                      date: { type: string, format: date }
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          required: [reservationId, before, after]
+                          properties:
+                            reservationId: { type: string }
+                            guestName: { type: string }
+                            before: { $ref: "#/components/schemas/AssistantPlacement" }
+                            after: { $ref: "#/components/schemas/AssistantPlacement" }
+                  - type: object
+                    required: [ok, code, message]
+                    properties:
+                      ok: { type: boolean, const: false }
+                      code: { type: string }
+                      message: { type: string }
+                      unplaced: { type: array, items: { type: object } }
+        default:
+          $ref: "#/components/responses/Error"
   /venues/{venueId}/assistant/guest-list:
     post:
       operationId: assistant.readGuestList
@@ -2539,6 +2623,11 @@ paths:
         down, an answer in another shape and a list with no party fail with
         `assistant_list_unreadable` (400). Any other failure of the model is
         `transient`.
+
+        Each file is read by one model call (ADR-0034). A file already read,
+        by the chat or by an earlier request, is not read again. Rows whose
+        guests do not add up to a total the file states come back with
+        `guests` in `unsure`.
 
         The answer has no field for a phone number or an email address.
       parameters:
@@ -3710,6 +3799,16 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    AssistantPlacement:
+      type: object
+      description: When and where a party sits, with table names.
+      required: [time, partySize, stayMinutes, tables]
+      properties:
+        time: { type: string }
+        partySize: { type: integer }
+        stayMinutes: { type: integer }
+        area: { type: string }
+        tables: { type: array, items: { type: string } }
     SeatingPlanStay:
       type: integer
       minimum: 15
@@ -3727,6 +3826,7 @@ components:
           enum: [biggest_groups, most_guests, most_parties]
           default: biggest_groups
           description: Who gets a table when not everyone fits. Used by `suggest`.
+        rules: { $ref: "#/components/schemas/SeatingRules" }
         parties:
           type: array
           maxItems: 500
@@ -3744,6 +3844,7 @@ components:
                   time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
                   durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
                   pinned: { type: boolean, description: A suggestion does not move it. }
+                  zone: { type: string, description: "The area the party asks for from now on, `\"\"` for none. A suggestion seats a party in it once the plan takes the party from its tables." }
               - type: object
                 additionalProperties: false
                 required: [clientId, time, partySize]
@@ -3755,6 +3856,39 @@ components:
                   tables: { type: array, uniqueItems: true, items: { type: string } }
                   pinned: { type: boolean }
                   zone: { type: string }
+                  ownTable: { type: boolean, description: "Never joined with another party, whatever the instructions (ADR-0035): for a party somebody writes to." }
+    SeatingRules:
+      type: object
+      additionalProperties: false
+      description: >-
+        The person's seating instructions for the day (ADR-0035). The plan keeps them on the person's device and sends them
+        with each check; the engine stores none. Without a may-sit-together instruction every party gets a table of its
+        own. `suggest` seats parties together at one table only when giving each its own leaves someone without one, only
+        among parties the plan adds (`clientId`, without `ownTable`) that arrive at the same time and are allowed to sit
+        together, and never two kept apart. It marks them `joined`: the plan then makes them one party, a single
+        reservation with all their guests. Booked parties are never joined. It never joins tables or shortens a visit for that.
+      properties:
+        shareUpTo:
+          description: Parties of at most this many guests may be seated together; 1 is people coming alone, `any` every party.
+          oneOf:
+            - { type: integer, minimum: 1, maximum: 1000 }
+            - { type: string, const: any }
+        shareSets:
+          type: array
+          maxItems: 500
+          description: Named sets of parties that may be seated together, whatever their size.
+          items: { type: array, minItems: 2, maxItems: 500, items: { $ref: "#/components/schemas/SeatingPlanParty" } }
+        keepApart:
+          type: array
+          maxItems: 500
+          description: Pairs never at one table, and if it can be, not at neighbouring tables.
+          items: { type: array, minItems: 2, maxItems: 2, items: { $ref: "#/components/schemas/SeatingPlanParty" } }
+        firstFrom:
+          type: integer
+          minimum: 2
+          maximum: 1000
+          default: 3
+          description: When not everyone fits, parties of this many guests or more get tables first; `seatFirst` decides among the rest.
     SeatingPlanParty:
       type: object
       description: A party of the plan, by `id` for a reservation and by `clientId` for a new one.
@@ -3778,6 +3912,7 @@ components:
                   durationMinutes: { type: integer }
                   tables: { type: array, items: { type: string } }
                   moved: { type: boolean, description: "In a suggestion: the tables differ from the plan as sent." }
+                  joined: { type: boolean, description: "In a suggestion: it sits at its tables with other parties of the plan that arrive at the same time, to be joined with them into one party (ADR-0035)." }
                   overbooking:
                     type: [object, "null"]
                     description: Set on a party without a table that is within the overbooking ceiling.
@@ -3841,7 +3976,6 @@ components:
         suggestion:
           type: [object, "null"]
           properties:
-            complete: { type: boolean, description: False when the search stopped at its bound, so the answer is the best found. }
             shorterVisits:
               type: [object, "null"]
               description: >-
@@ -3850,6 +3984,35 @@ components:
               properties:
                 minutes: { type: integer, description: The visit, the longest that seats as many as the shortest tried. }
                 shortened: { type: integer, description: How many visits this makes shorter. }
+                unseated: { type: integer, description: Parties still without a table with it. }
+            sharing:
+              type: [object, "null"]
+              description: What the instructions did in this suggestion, the parties it seats together and their tables; null when it seats nobody together.
+              properties:
+                parties: { type: integer }
+                guests: { type: integer }
+                tables: { type: array, items: { type: string } }
+            leftOut:
+              type: array
+              description: "The parties the suggestion leaves without a table and why: `too_large` (no table or free join of one area seats them), `kept_apart` (a keep-apart instruction stood in the way), `full`."
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/SeatingPlanParty"
+                  - type: object
+                    required: [reason]
+                    properties:
+                      reason: { type: string, enum: [too_large, kept_apart, full] }
+            shareOption:
+              type: [object, "null"]
+              description: >-
+                Offered, never applied (ADR-0035). Seating parties of at most `upTo` guests that arrive at the same time
+                together, each group as one party, seats more parties; null when everyone has a table, it does not help, or
+                every party may be seated together already.
+              properties:
+                upTo: { type: integer }
+                parties: { type: integer, description: Parties of that size or smaller without a fixed table. }
+                guests: { type: integer }
+                tables: { type: integer, description: Tables they would use, instead of one each. }
                 unseated: { type: integer, description: Parties still without a table with it. }
     SeatingPlanApply:
       type: object
@@ -3871,6 +4034,7 @@ components:
               tables: { type: array, uniqueItems: true, items: { type: string } }
               time: { type: string }
               durationMinutes: { $ref: "#/components/schemas/SeatingPlanStay" }
+              zone: { type: string, description: "The area the party asks for from now on, `\"\"` for none." }
         create:
           type: array
           maxItems: 500

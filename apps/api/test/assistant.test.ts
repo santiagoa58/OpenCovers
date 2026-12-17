@@ -330,7 +330,7 @@ describe("assistant catalog and attachments", () => {
     const fileSent = { type: "file", mediaType: xlsx, filename: "bookings.xlsx", data: { type: "data", data: BINARY.toString("base64") } };
     expect(posted).toHaveLength(2);
     expect(posted.every((call) => /\/language-model$/.test(call.url))).toBe(true);
-    expect(posted[0]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([{ type: "text", text: "Transcribe this file." }, fileSent]);
+    expect(posted[0]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([fileSent]);
     expect(posted[1]?.body.prompt.find((message) => message.role === "user")?.content).toEqual([fileSent, { type: "text", text: "Enter these" }]);
     for (const call of posted) {
       expect(call.body.providerOptions).toEqual({
@@ -706,11 +706,11 @@ describe("write tools", () => {
     expect(toolParts(done.assistant)[0]?.output).toEqual({ ok: false, code: "invalid_transition" });
   });
 
-  it("move, seat and cancel a reservation through the staff routes, one approval each", async () => {
+  it("change, seat and cancel a reservation through the staff routes, one approval each", async () => {
     // Today's, so it can be seated: a party is seated on its own day.
     const id = await book(owner, venueId, { name: "Alice Patel", contact: PHONE }, "t1", TODAY);
     const steps = [
-      { tool: "modifyReservation", input: { reservationId: id, tables: ["t5"] }, expected: { status: "booked", tables: [{ id: "t5", name: "T5" }] } },
+      { tool: "modifyReservation", input: { reservationId: id, note: "Window" }, expected: { status: "booked", note: "Window" } },
       { tool: "setReservationStatus", input: { reservationId: id, status: "seated" }, expected: { status: "seated" } },
       { tool: "cancelReservation", input: { reservationId: id }, expected: { status: "cancelled", tables: [] } },
     ];
@@ -861,13 +861,16 @@ describe("the seating plan's tools", () => {
 
 describe("reading a list of parties", () => {
   const LIST = { rows: [{ asWritten: "Ruiz x4 21h T5", name: "Ruiz", guests: 4, time: "21:00", tableNames: ["T5"], unsure: ["time"] }], skipped: ["SATURDAY"] };
-  const TXT = file("text/plain", "list.txt", Buffer.from("SATURDAY\nRuiz x4 21h T5 600111222"));
+  // A file is read once, by its bytes: each request here sends one that was never read.
+  let sent = 0;
+  const txt = () => file("text/plain", "list.txt", Buffer.from(`SATURDAY\nRuiz x4 21h T5 600111222\n${++sent}`));
 
-  function reader(input: unknown, tool = "reportGuestList") {
+  /** A model that answers with this document, as the structured output of the one reading call. */
+  function reader(input: unknown) {
     return new MockLanguageModelV4({
       doGenerate: async () => ({
-        content: [{ type: "tool-call", toolCallId: "r1", toolName: tool, input: JSON.stringify(input) }],
-        finishReason: { unified: "tool-calls", raw: undefined },
+        content: [{ type: "text", text: JSON.stringify(input) }],
+        finishReason: { unified: "stop", raw: undefined },
         usage,
         warnings: [],
       }),
@@ -880,13 +883,14 @@ describe("reading a list of parties", () => {
     const model = reader(LIST);
     setAssistantModel(model);
     const before = await db.select().from(reservations).where(eq(reservations.venueId, venueId));
-    const res = await read(owner, [TXT]);
+    const res = await read(owner, [txt()]);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(LIST);
     expect(await db.select().from(reservations).where(eq(reservations.venueId, venueId))).toHaveLength(before.length);
+    // One call: the file in, the list out as structured output.
+    expect(model.doGenerateCalls).toHaveLength(1);
     const [call] = model.doGenerateCalls;
-    expect(call?.toolChoice).toEqual({ type: "tool", toolName: "reportGuestList" });
-    expect(call?.tools?.map((tool) => tool.name)).toEqual(["reportGuestList"]);
+    expect(call?.responseFormat).toMatchObject({ type: "json" });
     expect(call?.providerOptions).toEqual({ gateway: { zeroDataRetention: true } });
     expect(JSON.stringify(call?.prompt)).toContain("Ruiz x4 21h T5");
   });
@@ -899,7 +903,7 @@ describe("reading a list of parties", () => {
   it("says a list was not read when there is no party in it, or the answer has another shape", async () => {
     for (const input of [{ rows: [] }, { rows: [{ name: "Ruiz" }] }, { rows: Array.from({ length: MAX_LIST_ROWS + 1 }, () => LIST.rows[0]) }, "no"]) {
       setAssistantModel(reader(input));
-      expect(await codeOf(await read(owner, [TXT]))).toEqual({ status: 400, code: "assistant_list_unreadable" });
+      expect(await codeOf(await read(owner, [txt()]))).toEqual({ status: 400, code: "assistant_list_unreadable" });
     }
   });
 
@@ -913,14 +917,14 @@ describe("reading a list of parties", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       setAssistantModel(failing({ type: "invalid_request_error", statusCode: 400 }));
-      expect((await codeOf(await read(owner, [TXT]))).code).toBe("assistant_list_unreadable");
+      expect((await codeOf(await read(owner, [txt()]))).code).toBe("assistant_list_unreadable");
       const refusals = ["No ZDR (Zero Data Retention) providers available for model: x", "Zero Data Retention (ZDR) requires a paid account."];
       for (const message of refusals) {
         setAssistantModel(failing({ type: "invalid_request_error", statusCode: 400 }, message));
-        expect(await codeOf(await read(owner, [TXT]))).toEqual({ status: 503, code: "assistant_retention_unavailable" });
+        expect(await codeOf(await read(owner, [txt()]))).toEqual({ status: 503, code: "assistant_retention_unavailable" });
       }
       setAssistantModel(failing({ type: "internal_server_error", statusCode: 500 }));
-      expect((await codeOf(await read(owner, [TXT]))).code).toBe("transient");
+      expect((await codeOf(await read(owner, [txt()]))).code).toBe("transient");
     } finally {
       log.mockRestore();
     }
@@ -928,21 +932,21 @@ describe("reading a list of parties", () => {
 
   it("is for a member who may write, on an instance with a model, and takes files only", async () => {
     setAssistantModel(reader(LIST));
-    expect((await codeOf(await read(null, [TXT]))).code).toBe("unauthorized");
+    expect((await codeOf(await read(null, [txt()]))).code).toBe("unauthorized");
     const viewer = await signUp();
     await addMembership(db, viewer.id, venueId, "read");
-    expect((await codeOf(await read(viewer, [TXT]))).code).toBe("forbidden");
-    expect((await codeOf(await read(await signUp(), [TXT]))).code).toBe("venue_not_found");
+    expect((await codeOf(await read(viewer, [txt()]))).code).toBe("forbidden");
+    expect((await codeOf(await read(await signUp(), [txt()]))).code).toBe("venue_not_found");
     expect((await codeOf(await read(owner, [{ type: "text", text: "Ruiz x4" }]))).code).toBe("invalid_request");
     expect((await codeOf(await read(owner, []))).code).toBe("invalid_request");
     expect((await codeOf(await read(owner, [file("application/zip", "a.zip", BINARY)]))).code).toBe("assistant_attachment_invalid");
-    expect((await codeOf(await read(owner, [TXT], { model: "someone/else" }))).code).toBe("assistant_model_unavailable");
+    expect((await codeOf(await read(owner, [txt()], { model: "someone/else" }))).code).toBe("assistant_model_unavailable");
     setAssistantModel(null);
     vi.stubEnv("AI_GATEWAY_API_KEY", "");
     vi.stubEnv("VERCEL_OIDC_TOKEN", "");
     vi.stubEnv("VERCEL", "");
     try {
-      expect((await codeOf(await read(owner, [TXT]))).code).toBe("assistant_unavailable");
+      expect((await codeOf(await read(owner, [txt()]))).code).toBe("assistant_unavailable");
     } finally {
       vi.unstubAllEnvs();
     }
@@ -1175,8 +1179,9 @@ describe("the setup, by role", () => {
 
   it("is told to the model with the limits of the conversation", () => {
     const told = (admin: boolean) => assistantInstructions({ venueName: "Casa Ana", timezone: "Europe/Madrid", admin, locale: "en", timeFormat: "24h" });
-    expect(told(true)).toContain("This person is an admin");
-    expect(told(false)).toContain("an admin has to make it");
-    for (const text of [told(true), told(false)]) expect(text).toContain("Your subject is this restaurant and this app, and nothing else");
+    expect(told(true)).toContain("the setup and the team");
+    expect(told(false)).not.toContain("the setup and the team");
+    expect(told(false)).toContain("an admin has to");
+    for (const text of [told(true), told(false)]) expect(text).toContain("Only help with this restaurant and this app");
   });
 });

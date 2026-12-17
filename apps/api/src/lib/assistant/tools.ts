@@ -26,6 +26,7 @@ import {
   modifyReservationTool,
   setReservationStatusTool,
 } from "./reservation-tools";
+import { checkDayTool, reservationChanges, type ReservationChanges } from "./reservation-change-tool";
 import { setupTools } from "./setup-tools";
 import { createToolEnv } from "./tool-env";
 import type { VenueApi } from "./venue-api";
@@ -35,6 +36,8 @@ export interface ToolsContext {
   /** Today's date in the venue's time zone. */
   today: string;
   layouts: LayoutProposals;
+  /** The chat's own, so its approval policy sees the changes it worked out. */
+  changes?: ReservationChanges;
 }
 
 /**
@@ -42,7 +45,7 @@ export interface ToolsContext {
  * that exact call (`WRITE_TOOL_APPROVAL`). Both act through `VenueApi`, so the HTTP routes keep deciding what the
  * caller may do, what is valid, and what gets recorded.
  */
-export function assistantTools({ api, today, layouts }: ToolsContext) {
+export function assistantTools({ api, today, layouts, changes = reservationChanges({ api, today }) }: ToolsContext) {
   const env = createToolEnv({ api, today });
   return {
     ...planTools,
@@ -51,6 +54,7 @@ export function assistantTools({ api, today, layouts }: ToolsContext) {
     getReservation: getReservationTool(env),
     getFloorStatus: getFloorStatusTool(env),
     findFreeTables: findFreeTablesTool(env),
+    checkDay: checkDayTool({ api, today }),
     getAvailableTimes: getAvailableTimesTool(env),
     explainTime: explainTimeTool(env),
     listTables: listTablesTool(env),
@@ -61,6 +65,7 @@ export function assistantTools({ api, today, layouts }: ToolsContext) {
     setReservationStatus: setReservationStatusTool(env),
     cancelReservation: cancelReservationTool(env),
     changeManyReservations: changeManyReservationsTool(env),
+    changeReservations: changes.tool,
     addWalkIn: addWalkInTool(env),
     addToWaitlist: addToWaitlistTool(env),
     seatFromWaitlist: seatFromWaitlistTool(env),
@@ -78,6 +83,7 @@ export const READ_TOOLS = [
   "getReservation",
   "getFloorStatus",
   "findFreeTables",
+  "checkDay",
   "getAvailableTimes",
   "explainTime",
   "listTables",
@@ -99,6 +105,7 @@ export const WRITE_TOOLS = [
   "seatFromWaitlist",
   "removeFromWaitlist",
   "changeManyReservations",
+  "changeReservations",
   "saveOpeningHours",
   "removeOpeningHours",
   "saveTable",

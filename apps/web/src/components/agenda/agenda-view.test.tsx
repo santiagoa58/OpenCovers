@@ -282,7 +282,7 @@ describe("AgendaView table assignment", () => {
 
   const party4 = () => reservation({ partySize: 4, guest: { name: "Ana", consent: "unknown" } });
 
-  it("marks a booking without tables as Unassigned and names the tables of one that has them", async () => {
+  it("marks a booking without tables as needing one and names the tables of one that has them", async () => {
     setupTables([
       party4(),
       reservation({
@@ -293,7 +293,7 @@ describe("AgendaView table assignment", () => {
       }),
     ]);
 
-    expect(await screen.findByText("No table")).toBeInTheDocument();
+    expect(await screen.findByText("Needs a table")).toBeInTheDocument();
     expect(await screen.findByText("Table 2")).toBeInTheDocument();
   });
 

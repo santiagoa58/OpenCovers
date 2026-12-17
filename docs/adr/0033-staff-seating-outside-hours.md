@@ -29,7 +29,9 @@ Three things stood in the way:
    parties at one table. A join the layout already declares is a table like any other. Joining neighbouring tables of the
    same area is offered as a fix, after another table and moving one other party, and is never applied by itself; tables of
    different areas are never offered together. A single booking with no single free table (a staff create without tables,
-   which has nobody to ask) still takes the fewest neighbouring tables of one area.
+   which has nobody to ask) still takes the fewest neighbouring tables of one area. *Superseded for staff by
+   [ADR-0035](0035-seating-parties-together.md): a signed-in staff session is asked instead; keys and the booking
+   page still join.* Seating parties together, as one party, is added by ADR-0035 too.
 3. **Visits are never shortened by themselves.** The suggestion keeps every party's visit. When parties the plan adds are
    left without a table, the answer offers one visit length for all of them (`suggestion.shorterVisits`) with the number of
    visits it shortens and the parties still left; the staff app shows it after the options that shorten nobody, and

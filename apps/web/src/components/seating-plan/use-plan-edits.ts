@@ -50,7 +50,13 @@ export function usePlanEdits(venueId: string, date: string, state: PlanState, ap
     patch(party, { tables, pinned: tables.length > 0 });
   }
 
-  return { change, patch, settle, move, statusRef };
+  /** Change the instructions for the day: the plan looks for tables again with them, the way it does after a list. */
+  const rules = (make: (plan: Plan) => Plan) => {
+    change(make);
+    suggesting.suggestNext();
+  };
+
+  return { change, patch, settle, move, rules, statusRef };
 }
 
 export type PlanEdits = ReturnType<typeof usePlanEdits>;

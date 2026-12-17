@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { ArmchairIcon, CheckCheckIcon } from "lucide-react";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
+import { NeedsTablePill } from "@/components/seating-plan/needs-table-pill";
 import { Button } from "@/components/ui/button";
 import { AnimatedRow, AnimatedRows } from "@/components/ui/motion-list";
 import { Ticker } from "@/components/ui/ticker";
@@ -128,6 +129,13 @@ function Group({ title, count, children }: { title: string; count: number; child
   );
 }
 
+/** Where the party sits, or that it still needs a table. */
+function RowTables({ reservation: r, name, tableNames }: { reservation: Reservation; name: string; tableNames: Map<string, string> }) {
+  const tables = r.tables ?? [];
+  if (tables.length === 0) return <NeedsTablePill date={r.date} name={name} />;
+  return <TableTags names={tables.map((id) => tableNames.get(id) ?? id)} />;
+}
+
 function Row({
   reservation: r,
   tableNames,
@@ -175,11 +183,7 @@ function Row({
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <PartySize count={r.partySize} />
-          {tables.length > 0 ? (
-            <TableTags names={tables.map((id) => tableNames.get(id) ?? id)} />
-          ) : (
-            <Pill tone="danger" className="px-2 py-0.5">{t("floor.service.noTable")}</Pill>
-          )}
+          <RowTables reservation={r} name={name} tableNames={tableNames} />
           {late && <Pill tone="warning" className="px-2 py-0.5">{t("floor.legend.late")}</Pill>}
           {action === "attended" && back && (
             <span className={cn("tabular-nums", overdue && "font-medium text-destructive")}>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, PinIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
@@ -39,6 +39,18 @@ function tablesNow(row: PlanRow, mark: PlanMark | undefined, words: PlanWords, t
   return mark === "waiting" ? t("seating.needsTable") : t("seating.noTable");
 }
 
+/** A party the plan joined from several: how many, so the name with dots between reads as people together. */
+function Joined({ row }: { row: PlanRow }) {
+  const t = useT();
+  if (row.members.length === 0) return null;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground">
+      <UsersIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="break-words">{t("seating.joined", { count: row.members.length })}</span>
+    </span>
+  );
+}
+
 /** The values of the party, each with the stored one before it when the plan changes it. */
 function PartyValues({ row, mark, words, overbooking }: { row: PlanRow; mark?: PlanMark; words: PlanWords; overbooking?: { guests: number; ceiling: number } }) {
   const t = useT();
@@ -52,6 +64,7 @@ function PartyValues({ row, mark, words, overbooking }: { row: PlanRow; mark?: P
       {(row.tables.length > 0 || row.elsewhere !== "gone") && (
         <Value now={tablesNow(row, mark, words, t)} before={was("tables") ? before : undefined} missing={row.tables.length === 0 && !overbooking} />
       )}
+      <Joined row={row} />
       {row.stay > 0 && (
         <span className="text-muted-foreground">
           <Value

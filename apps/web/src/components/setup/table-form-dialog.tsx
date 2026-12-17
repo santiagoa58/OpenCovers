@@ -12,15 +12,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Table } from "@/lib/api";
+import { TableScopeField } from "@/components/table-scope-field";
 import { submitLabel } from "./dialog-submit-label";
 import { TableCountField, TableIdField, TableNameField, TableNamesHint, TableSeatsAndShape } from "./table-form-fields";
-import { useTableForm } from "./use-table-form";
+import { type OnlyOnDate, useTableForm } from "./use-table-form";
 
 interface TableFormDialogProps {
   venueId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: Table | null;
+  /** Offered for a new table: it may be in the room for that one day only. */
+  onlyOn?: OnlyOnDate;
 }
 
 export function TableFormDialog({
@@ -28,9 +31,10 @@ export function TableFormDialog({
   open,
   onOpenChange,
   initial,
+  onlyOn,
 }: TableFormDialogProps) {
   const t = useT();
-  const { form, editing, existing, submit } = useTableForm({ venueId, open, initial, onOpenChange });
+  const { form, editing, existing, scope, setScope, submit } = useTableForm({ venueId, open, initial, onOpenChange, onlyOn });
   const { register, watch, formState: { errors, isSubmitting } } = form;
   const count = editing ? 1 : (watch("count") || 1);
 
@@ -62,6 +66,16 @@ export function TableFormDialog({
           </div>
 
           {count <= 1 && <TableIdField form={form} editing={editing} />}
+
+          {onlyOn && !editing && (
+            <TableScopeField
+              date={onlyOn.date}
+              value={scope}
+              onChange={setScope}
+              keepLabel={t("seating.tables.keep")}
+              keepHint={t("seating.tables.keepHint")}
+            />
+          )}
 
           {errors.root?.message && <InlineAlert reveal>{errors.root.message}</InlineAlert>}
 

@@ -52,9 +52,8 @@ describe("the seating plan under a floor layout (C89)", () => {
     const out = await v.book({ tables: ["p1"], zone: "Terrace" });
     const late = await v.book({ tables: ["p2"], time: "22:00", partySize: 4 });
     await putOn(v, RAIN);
-    const { parties, suggestion, problems } = await check(v, { mode: "suggest" });
+    const { parties, problems } = await check(v, { mode: "suggest" });
     const at = (id: string) => parties.find((party) => party.id === id);
-    expect(suggestion?.complete).toBe(true);
     expect(at(inside.id)).toMatchObject({ tables: ["t1"], moved: false });
     expect(at(out.id)).toMatchObject({ tables: ["t2"], moved: true });
     // No open table seats four. Pushing T1 and T2 together does: that is offered, never done by itself.

@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshVenueData } from "@/lib/assistant-api";
-import { changePhase, changesOf, type ToolCall } from "./changes";
+import { useAssistantStore } from "@/stores/assistant-store";
+import { changePhase, changesOf, changesSeating, type ToolCall } from "./changes";
 import { rewriteCalls, runningHere, STOPPED } from "./chat-turns";
 import type { AssistantChat, ChatRefs } from "./use-assistant-chat";
 
-/** Every screen shows the venue again once a change has been applied (or has failed part of the way). */
+/**
+ * Every screen shows the venue again once a change has been applied (or has failed part of the way). A change of the
+ * tables, the layouts or the visits also tells an open seating plan, which looks for tables again.
+ */
 function useRefreshWhenSettled(changes: ToolCall[], venueId: string) {
   const queryClient = useQueryClient();
-  const settled = changes.filter((call) => ["applied", "failed", "undone"].includes(changePhase(call))).length;
-  const seen = useRef(settled);
+  const seatingChanged = useAssistantStore((state) => state.seatingChanged);
+  const settledCalls = changes.filter((call) => ["applied", "failed", "undone"].includes(changePhase(call)));
+  const settled = settledCalls.length;
+  const seating = settledCalls.filter((call) => changePhase(call) !== "failed" && changesSeating(call)).length;
+  const seen = useRef({ settled, seating });
   useEffect(() => {
-    if (settled > seen.current) void refreshVenueData(queryClient, venueId);
-    seen.current = settled;
-  }, [settled, queryClient, venueId]);
+    const before = seen.current;
+    seen.current = { settled, seating };
+    if (settled <= before.settled) return;
+    void refreshVenueData(queryClient, venueId).then(() => {
+      if (seating > before.seating) seatingChanged();
+    });
+  }, [settled, seating, queryClient, venueId, seatingChanged]);
 }
 
 /** Where the conversation stands: which changes wait for the person, and whether something is on its way. */

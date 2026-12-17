@@ -13,8 +13,9 @@ export function ChangeCard({ call }: { call: ToolCall }) {
   const { held, sentHere } = useAssistantSession();
   const phase = changePhase(call);
   if (phase === "draft") return null;
-  // A change of the layouts that cannot be done is answered at once, for the assistant to put right: nobody was asked.
-  if (isLayout(call) && !call.approvalId) return null;
+  // A change of the layouts or of reservations that cannot be done is answered at once, for the assistant to put
+  // right: nobody was asked.
+  if ((isLayout(call) || call.name === "changeReservations") && !call.approvalId) return null;
   if (phase !== "pending" || sentHere.includes(call.id)) return <Outcome call={call} />;
   return held.includes(call.id) ? <Holding call={call} /> : <Preview call={call} />;
 }

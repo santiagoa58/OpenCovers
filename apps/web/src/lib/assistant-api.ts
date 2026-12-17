@@ -63,6 +63,35 @@ export async function previewLayoutChange(venueId: string, call: { tool: string;
   return (await res.json()) as LayoutProposal;
 }
 
+/** Where and when a party sits, as the assistant's change of reservations names it. */
+export interface PartyPlacement {
+  time: string;
+  partySize: number;
+  stayMinutes: number;
+  area?: string;
+  tables: string[];
+}
+
+/** What a proposed change of reservations would do now: each party as it is and as it would be, or why it cannot. */
+export type ReservationsProposal =
+  | { ok: true; date: string; rows: { reservationId: string; guestName?: string; before: PartyPlacement; after: PartyPlacement }[] }
+  | { ok: false; code: string };
+
+/** Works out again a change of reservations that the assistant proposed. Nothing is written. */
+export async function previewReservationChanges(venueId: string, input: object): Promise<ReservationsProposal> {
+  const res = await fetch(`/v1/venues/${encodeURIComponent(venueId)}/assistant/changes-preview`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { code?: string } | null;
+    throw new ApiError(body?.code ?? "error", res.status);
+  }
+  return (await res.json()) as ReservationsProposal;
+}
+
 /** What a change made through the assistant can alter on the other screens. */
 const VENUE_DATA = [
   "agenda",

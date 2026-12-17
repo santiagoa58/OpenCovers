@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport, type FileUIPart, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { useNavigation } from "@/components/layout/navigation";
 import { assistantChatPath } from "@/lib/assistant-api";
 import { useUiStore } from "@/stores/ui-store";
 import { isAppTool, runAppTool, showsScreen } from "./app-tools";
 import { answeredHere } from "./chat-turns";
 import { recent } from "./conversation-history";
+import { screenNow } from "./screen-now";
 import { useBeside } from "./use-beside";
 
 export type AssistantChat = ReturnType<typeof useChat>;
@@ -56,6 +57,15 @@ export function useChatRefs(): ChatRefs {
   return { gone, stopped, toTell, requestSettings };
 }
 
+/** The files of the person's latest message that has files. */
+function latestFiles(messages: AssistantChat["messages"]): FileUIPart[] {
+  for (const message of [...messages].reverse()) {
+    const files = message.role === "user" ? message.parts.filter((part): part is FileUIPart => part.type === "file") : [];
+    if (files.length) return files;
+  }
+  return [];
+}
+
 /** The conversation with the assistant, and the tools of it that run on this device. */
 export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: () => void): AssistantChat {
   const queryClient = useQueryClient();
@@ -76,7 +86,7 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
           const { model, maxAttachmentBytes } = requestSettings.current;
           // This request tells it, once, however it ends.
           toTell.current.clear();
-          return { body: { id, messages: recent(messages, maxAttachmentBytes), locale, timeFormat, model } };
+          return { body: { id, messages: recent(messages, maxAttachmentBytes), locale, timeFormat, model, screen: screenNow(venueId) } };
         },
       }),
     [venueId, requestSettings, toTell],
@@ -84,6 +94,8 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
 
   // The answer of a tool is given with the function of the chat that asked, which only exists once the chat does.
   const answer = useRef<AssistantChat["addToolOutput"] | null>(null);
+  const messages = useRef<AssistantChat["messages"]>([]);
+  const attachments = () => ({ files: latestFiles(messages.current), model: requestSettings.current.model });
   const chat = useChat({
     transport,
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
@@ -94,7 +106,7 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
       if (!isAppTool(name)) return;
       const closed = () => gone.current || stopped.current.has(toolCallId);
       // Not waited for: the answer may be given only after the stream that asked has gone on.
-      void runAppTool(name, input, { venueId, queryClient, closed }, navigation.current).then((output) => {
+      void runAppTool(name, input, { venueId, queryClient, closed, attachments }, navigation.current).then((output) => {
         if (closed()) return;
         // The panel covers the screen where it is not beside it.
         if (showsScreen(name, output) && !besideRef.current) closePanel();
@@ -103,5 +115,6 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, closePanel: ()
     },
   });
   answer.current = chat.addToolOutput;
+  messages.current = chat.messages;
   return chat;
 }

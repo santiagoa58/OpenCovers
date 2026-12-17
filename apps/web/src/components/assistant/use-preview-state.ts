@@ -9,6 +9,7 @@ import { layoutRefusal } from "./layout-changes";
 import { useAssistantSession } from "./session";
 import { useLayoutChange } from "./use-layout-change";
 import { useManyReservations } from "./use-many-reservations";
+import { useReservationChanges } from "./use-reservation-changes";
 import { useSetupChange } from "./use-setup-change";
 
 /** What the card needs of a query to know whether it is still reading, and why it could not. */
@@ -64,9 +65,22 @@ function bulkHasNothing(many: ReturnType<typeof useManyReservations>): boolean {
 }
 
 /** Why the change cannot be applied, in words. */
-function blockedWords(t: Translate, refused: MessageKey | undefined, layout: ReturnType<typeof useLayoutChange>): string | undefined {
+function blockedWords(
+  t: Translate,
+  refused: MessageKey | undefined,
+  layout: ReturnType<typeof useLayoutChange>,
+  places: ReturnType<typeof useReservationChanges>,
+): string | undefined {
   if (refused) return t(refused);
-  return layout.data?.ok === false ? layoutRefusal(layout.data, false) : undefined;
+  if (layout.data?.ok === false) return layoutRefusal(layout.data, false);
+  // Worked out again as the day is now, it no longer works: the assistant has to propose it again.
+  return places.data?.ok === false ? t("assistant.card.placesStale") : undefined;
+}
+
+/** The change the server works out for the card, when it is one of those: a change of the layouts or of where parties sit. */
+function proposalOf(call: ToolCall, layout: Readable, places: Readable): Readable | null {
+  if (isLayout(call)) return layout;
+  return call.name === "changeReservations" ? places : null;
 }
 
 /** Everything the card of a change that waits for the person needs to know before it shows its details. */
@@ -77,15 +91,16 @@ export function usePreviewState(call: ToolCall) {
   const setup = useSetupChange(call);
   const many = useManyReservations(call);
   const layout = useLayoutChange(call, true);
+  const places = useReservationChanges(call, true);
+  const proposal = proposalOf(call, layout, places);
   const tables = useTables(venueId).data?.tables ?? [];
   const { reservation, entry, onWaitlist, read } = useSubject(call, kind);
 
-  const layoutFailure = isLayout(call) ? failure(layout) : null;
-  const error = setup.error ?? layoutFailure ?? failure(read);
+  const error = setup.error ?? failure(proposal) ?? failure(read);
   const missing = Boolean(error);
-  const waiting = !missing && (!setup.ready || (isLayout(call) && !layout.data) || stillReading(read, onWaitlist, Boolean(entry)));
+  const waiting = !missing && (!setup.ready || (proposal !== null && !proposal.data) || stillReading(read, onWaitlist, Boolean(entry)));
   const refused = setup.blocked ?? (onWaitlist && !waiting && !entry ? "assistant.refused.notOnWaitlist" : undefined);
-  const blocked = blockedWords(t, refused, layout);
+  const blocked = blockedWords(t, refused, layout, places);
   const edits = kind === "modify" || kind === "move";
   const nothingToDo =
     setup.changesNothing ||
@@ -95,9 +110,9 @@ export function usePreviewState(call: ToolCall) {
   useEffect(() => reportReady(call.id, ready), [call.id, ready, reportReady]);
 
   const again = () => {
-    if (isLayout(call)) void layout.refetch();
+    if (proposal) void proposal.refetch();
     else if (read) void read.refetch();
     else setup.again();
   };
-  return { kind, setup, many, layout, reservation, entry, tables, onWaitlist, error, missing, waiting, blocked, ready, again };
+  return { kind, setup, many, layout, places, reservation, entry, tables, onWaitlist, error, missing, waiting, blocked, ready, again };
 }

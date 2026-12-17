@@ -3,11 +3,18 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { setAssistantModel } from "../src/lib/assistant/model";
+import { layoutProposals } from "../src/lib/assistant/layout-proposals";
+import { layoutTools } from "../src/lib/assistant/layout-tools";
 import { assistantInstructions } from "../src/lib/assistant/prompt";
+import type { VenueApi } from "../src/lib/assistant/venue-api";
 import type { LayoutsView } from "../src/lib/layouts";
 import { addDays } from "../src/lib/time";
 import { chat, decide, scripted, sentToModel, toolParts, userMessage } from "./assistant-helpers";
 import { changes, DAY, GROUPS, layoutVenue, RAIN } from "./layout-helpers";
+
+const unused = async (): Promise<never> => {
+  throw new Error("not called");
+};
 
 type Venue = Awaited<ReturnType<typeof layoutVenue>>;
 
@@ -331,9 +338,11 @@ describe("the instructions", () => {
   it("tell everyone who may change reservations that a layout closes tables, and moving parties does not", () => {
     for (const admin of [true, false]) {
       const text = assistantInstructions({ venueName: "Casa", timezone: "Europe/Madrid", admin, locale: "en", timeFormat: "24h" });
-      expect(text).toContain("change the layout");
-      expect(text).toContain("Moving the parties away does not close a table");
       expect(text).not.toMatch(/rain/i);
     }
+    // Said where it is used: by the tool that changes the room.
+    const api: VenueApi = { get: unused, post: unused, put: unused, patch: unused, delete: unused };
+    const { switchLayout } = layoutTools(layoutProposals({ api, timezone: "Europe/Madrid" }));
+    expect(switchLayout.description).toContain("Moving parties away does not close a table");
   });
 });

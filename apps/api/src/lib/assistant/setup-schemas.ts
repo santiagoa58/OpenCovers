@@ -15,7 +15,7 @@ export const userId = z
   .describe("Member id, from listTeam");
 export const role = z
   .enum(["read", "write", "admin"])
-  .describe("read: sees everything, changes nothing. write: also takes and changes reservations. admin: also the setup and the team");
+  .describe('read: sees everything, changes nothing. write: also takes and changes reservations. admin: also the setup and the team. The app names them "View only", "Can edit" and "Admin" ("Solo ver", "Puede editar", "Admin" in Spanish)');
 export const changesSomething = (input: object) => Object.values(input).some((value) => value !== undefined);
 export const AT_LEAST_ONE = { message: "Send at least one setting to change" };
 

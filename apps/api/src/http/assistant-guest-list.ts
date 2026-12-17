@@ -1,16 +1,14 @@
-import { convertToModelMessages, generateText, safeValidateUIMessages, type UIMessage } from "ai";
+import { type FileUIPart, NoObjectGeneratedError, safeValidateUIMessages, type UIMessage } from "ai";
 import type { Context, Hono } from "hono";
-import { assistantMessageError, withTextFilesInline } from "../lib/assistant/attachments";
-import { withFilesAsText } from "../lib/assistant/extract-text";
+import { assistantMessageError } from "../lib/assistant/attachments";
+import { readOnce } from "../lib/assistant/extract-text";
 import { assistantEnabled, assistantModel } from "../lib/assistant/model";
-import { guestListSchema, planTools } from "../lib/assistant/plan-tools";
-import { guestListInstructions } from "../lib/assistant/prompt";
+import { type GuestList, MAX_LIST_ROWS } from "../lib/assistant/plan-tools";
 import { assistantGuestListSchema } from "./assistant-schemas";
 import {
   chosenModel,
   fileOptions,
   logFailure,
-  MAX_ANSWER_TOKENS,
   NO_RETENTION_FREE_PROVIDER,
   noRetentionFreeProvider,
   refusedInput,
@@ -27,7 +25,7 @@ type ListRun = {
 };
 
 /**
- * One model call with one possible answer. What it read goes back to the staff app, which shows it to the person;
+ * One model call per file, whose answer is the list. What it read goes back to the staff app, which shows it to the person;
  * nothing is written here.
  */
 export async function assistantGuestList(app: Hono<AppEnv>, c: Context<AppEnv>, venueId: string) {
@@ -49,32 +47,29 @@ export async function assistantGuestList(app: Hono<AppEnv>, c: Context<AppEnv>, 
 }
 
 async function readGuestList({ c, timezone, choice, messages }: ListRun) {
-  const tools = { reportGuestList: planTools.reportGuestList };
   try {
-    const model = assistantModel(choice.id);
-    const reasoning = choice.lowReasoning ? ("low" as const) : undefined;
-    // First the words on the photo or the file, then the list is read from them as from typed text (ADR-0034).
-    const text = await withFilesAsText(withTextFilesInline(messages), {
-      model, providerOptions: fileOptions(messages), reasoning, abortSignal: c.req.raw.signal,
-    });
-    const { toolCalls } = await generateText({
-      model,
-      instructions: guestListInstructions({ timezone }),
-      messages: await convertToModelMessages(text, { tools }),
-      tools,
-      toolChoice: { type: "tool", toolName: "reportGuestList" },
-      maxOutputTokens: MAX_ANSWER_TOKENS,
-      reasoning,
-      providerOptions: fileOptions(messages),
-      maxRetries: 1,
-      abortSignal: c.req.raw.signal,
-    });
-    // An answer that is not this call, or not in its shape, is a list that was not read.
-    const list = guestListSchema.safeParse(toolCalls.find((call) => call.toolName === "reportGuestList")?.input);
-    return list.success && list.data.rows.length > 0 ? c.json(list.data) : sendError(c, "assistant_list_unreadable");
+    const call = { model: assistantModel(choice.id), providerOptions: fileOptions(messages), abortSignal: c.req.raw.signal, timezone };
+    // One call per file, which the chat may already have made for the same file (ADR-0034).
+    const files = (messages[0]?.parts ?? []).filter((part): part is FileUIPart => part.type === "file");
+    const lists = [];
+    for (const file of files) lists.push(await readOnce(file, call));
+    const list = mergedLists(lists);
+    return list.rows.length > 0 ? c.json(list) : sendError(c, "assistant_list_unreadable");
   } catch (error) {
+    // An answer that is not in the shape of a list is a list that was not read.
+    if (NoObjectGeneratedError.isInstance(error)) return sendError(c, "assistant_list_unreadable");
     logFailure(error);
     if (noRetentionFreeProvider(error)) return sendError(c, NO_RETENTION_FREE_PROVIDER);
     return sendError(c, refusedInput(error) ? "assistant_list_unreadable" : "transient");
   }
+}
+
+/** Several files are one list: their parties one after the other, the first day any of them states. */
+function mergedLists(lists: GuestList[]): GuestList {
+  return {
+    rows: lists.flatMap((list) => list.rows).slice(0, MAX_LIST_ROWS),
+    ...(lists.find((list) => list.date)?.date ? { date: lists.find((list) => list.date)?.date } : {}),
+    ...(lists.find((list) => list.stayMinutes)?.stayMinutes ? { stayMinutes: lists.find((list) => list.stayMinutes)?.stayMinutes } : {}),
+    skipped: lists.flatMap((list) => list.skipped ?? []),
+  };
 }

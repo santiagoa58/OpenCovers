@@ -212,6 +212,8 @@ export type Reason =
         seatsFree: number;
         largestFreeTable: number;
         zone?: string;
+        /** For a member, who is asked before tables are joined: free tables of one area that stand together and seat the party (ADR-0035). */
+        joinable?: string[];
       };
     };
 

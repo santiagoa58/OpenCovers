@@ -11,6 +11,7 @@ import { PlanAlerts, SuggestAlerts } from "./plan-alerts";
 import { PlanBody } from "./plan-body";
 import { PlanDialogs } from "./plan-dialogs";
 import { PlanStatusBar } from "./plan-status-bar";
+import { PlanRules } from "./plan-rules";
 import { PlanToolbar } from "./plan-toolbar";
 import { usePlanScreen, type PlanScreen } from "./use-plan-screen";
 
@@ -47,6 +48,7 @@ function Worksheet({ screen }: { screen: PlanScreen }) {
       <p className="text-sm text-muted-foreground">{t("seating.intro")}</p>
       <PlanAlerts screen={screen} />
       <PlanToolbar screen={screen} />
+      <PlanRules screen={screen} />
       <SuggestAlerts screen={screen} />
       <PlanBody screen={screen} />
       <PlanStatusBar screen={screen} />

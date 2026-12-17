@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
+import { NeedsTablePill } from "@/components/seating-plan/needs-table-pill";
 import { TableTags } from "@/components/table-tags";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
@@ -146,11 +147,7 @@ export function RowDetails({
     <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents">
       <PartySize count={reservation.partySize} className="gap-1.5 text-sm text-muted-foreground" />
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <ReservationTables
-          tableIds={reservation.tables ?? []}
-          tableNames={tableNames}
-          canAssign={canAssignTables(reservation.status)}
-        />
+        <ReservationTables reservation={reservation} guestLabel={guestLabel} tableNames={tableNames} />
         {needsNewTable && <NeedsNewTable guestLabel={guestLabel} readOnly={readOnly} onAssign={onAssign} />}
       </span>
       <StatusBadge status={reservation.status} />
@@ -175,18 +172,18 @@ function NeedsNewTable({ guestLabel, readOnly, onAssign }: { guestLabel: string;
 }
 
 function ReservationTables({
-  tableIds,
+  reservation,
+  guestLabel,
   tableNames,
-  canAssign,
 }: {
-  tableIds: string[];
+  reservation: Reservation;
+  guestLabel: string;
   tableNames: Map<string, string>;
-  canAssign: boolean;
 }) {
-  const t = useT();
-  if (tableIds.length !== 0) return <TableTags names={tableIds.map((id) => tableNames.get(id) ?? id)} />;
-  if (!canAssign) return <span className="text-muted-foreground">—</span>;
-  return (
-    <Pill tone="danger" className="px-2 py-0.5">{t("agenda.unassigned")}</Pill>
-  );
+  const tableIds = reservation.tables ?? [];
+  if (tableIds.length !== 0) {
+    return <TableTags names={tableIds.map((id) => tableNames.get(id) ?? id)} />;
+  }
+  if (!canAssignTables(reservation.status)) return <span className="text-muted-foreground">—</span>;
+  return <NeedsTablePill date={reservation.date} name={guestLabel} />;
 }

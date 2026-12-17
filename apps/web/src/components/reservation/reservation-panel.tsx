@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { InlineAlert } from "@/components/inline-alert";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useArrival } from "@/components/ui/use-arrival";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
+import { useAssistantStore } from "@/stores/assistant-store";
 import { PanelContent } from "./panel-content";
 
 /**
@@ -37,6 +38,13 @@ export function ReservationPanel({
   });
   const reservation = shownId !== null && data?.id === shownId ? data : undefined;
   const arrival = useArrival(reservation === undefined, shownId);
+  // The assistant hears which reservation is open, so "this party" is this one.
+  const setOpenReservation = useAssistantStore((state) => state.setOpenReservation);
+  useEffect(() => {
+    if (reservationId === null) return;
+    setOpenReservation(reservationId);
+    return () => setOpenReservation(null);
+  }, [reservationId, setOpenReservation]);
 
   return (
     <Sheet open={reservationId !== null} onOpenChange={(open) => !open && onClose()}>

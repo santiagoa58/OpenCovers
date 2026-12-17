@@ -1,4 +1,4 @@
-import { JPEG_QUALITY, JPEG_TYPE, isHeic, jpegOrientation, planImage, preparedName } from "./image-plan";
+import { fittingSize, isHeic, JPEG_QUALITY, JPEG_TYPE, preparedName, sentAsItIs, type Size } from "./image-plan";
 
 /** An image the browser could not open. `heic` is whether it was an iPhone's own format, which wants other advice. */
 export class ImageNotReadable extends Error {
@@ -18,19 +18,19 @@ export interface ImageTools<B extends Bitmap = Bitmap> {
   /** Opens the image already upright, whatever its EXIF orientation says. */
   decode(file: Blob): Promise<B>;
   /** Draws the image at this size and encodes it as JPEG. */
-  encode(bitmap: B, size: { width: number; height: number }): Promise<Blob>;
-  /** The first bytes of the file, where a JPEG keeps its orientation. */
-  head(file: Blob): Promise<Uint8Array>;
+  encode(bitmap: B, size: Size): Promise<Blob>;
 }
 
 /**
- * The image as it should be sent: the file itself when it is a readable type, small enough and upright, else a JPEG of
- * it, upright and no larger than the assistant needs. With no tools (a browser that cannot decode images) a readable
- * file goes as it is. Throws ImageNotReadable for a file that cannot be opened, so nothing undecodable is sent.
+ * The image as it should be sent: the file itself when it is a type every model reads and fits in `budget` bytes, else
+ * a JPEG of it at full size, made smaller only as far as it takes to fit. With no tools (a browser that cannot decode
+ * images) a readable file goes as it is. Throws ImageNotReadable for a file that cannot be opened, so nothing
+ * undecodable is sent.
  */
 export async function prepareImage<B extends Bitmap>(
   file: File,
   tools: ImageTools<B> | null,
+  budget: number,
 ): Promise<File> {
   const heic = isHeic(file);
   if (!tools) {
@@ -41,17 +41,18 @@ export async function prepareImage<B extends Bitmap>(
     throw new ImageNotReadable(heic);
   });
   try {
-    const orientation = file.type === JPEG_TYPE ? jpegOrientation(await tools.head(file)) : 1;
-    const plan = planImage({ type: file.type, width: bitmap.width, height: bitmap.height, orientation });
-    if (plan.keep) return file;
-    const blob = await tools.encode(bitmap, plan);
+    if (sentAsItIs(file, budget)) return file;
+    let size: Size = { width: bitmap.width, height: bitmap.height };
+    let blob = await tools.encode(bitmap, size);
+    while (blob.size > budget && size.width * size.height > 1) {
+      size = fittingSize(size, blob.size, budget);
+      blob = await tools.encode(bitmap, size);
+    }
     return new File([blob], preparedName(file.name), { type: JPEG_TYPE, lastModified: file.lastModified });
   } finally {
     bitmap.close();
   }
 }
-
-const HEAD_BYTES = 64 * 1024;
 
 async function decodeUpright(file: Blob): Promise<ImageBitmap> {
   try {
@@ -84,7 +85,6 @@ function encodeJpeg(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<Blob> 
 const browserTools: ImageTools<ImageBitmap> = {
   decode: decodeUpright,
   encode: async (bitmap, { width, height }) => encodeJpeg(drawUpright(bitmap, width, height)),
-  head: async (file) => new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()),
 };
 
 /** The browser's own tools, or null when it cannot decode images (no `createImageBitmap`). */

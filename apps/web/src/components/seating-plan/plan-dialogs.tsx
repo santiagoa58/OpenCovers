@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useT } from "@/i18n";
 import type { GuestList } from "@/lib/guest-list";
-import { addParties, applyEdits, type NewParty, resetParty } from "@/lib/seating-draft";
+import { addParties, type NewParty, pairParties, resetParty, unpairParties } from "@/lib/seating-draft";
+import { joinedRef, joinParties, separateParty } from "@/lib/seating-join";
 import { setUrlParams } from "@/lib/url-state";
 import { planKey, useSeatingStore } from "@/stores/seating-store";
 import { AddListDialog } from "./add-list-dialog";
 import { AddTablesDialog } from "./add-tables-button";
+import { ChangeTableDialog } from "./change-table-dialog";
 import { AddPartyDialog } from "./add-party-dialog";
 import { CheckListDialog } from "./check-list-dialog";
 import { PartySheet } from "./party-sheet";
 import { ReviewDialog } from "./review-dialog";
+import { applySuggestion } from "./read-suggestion";
 import { SuggestionDialog } from "./suggestion-dialog";
 import type { PlanScreen } from "./use-plan-screen";
 
@@ -26,6 +29,20 @@ function PartySheetOf({ screen }: { screen: PlanScreen }) {
       venueId={venueId}
       date={date}
       onPatch={(value) => openRow && edits.patch(openRow, value)}
+      onJoin={(other) => {
+        if (!openRow) return;
+        // At the table either of them has: the check says when it is too small for everyone.
+        const tables = openRow.tables.length ? openRow.tables : (state.rows.find((row) => row.ref === other)?.tables ?? []);
+        edits.change((plan) => joinParties(plan, [openRow.ref, other], tables));
+        view.setOpenRef(joinedRef([openRow.ref, other]));
+      }}
+      onSeparate={() => {
+        if (!openRow) return;
+        edits.change((plan) => separateParty(plan, openRow.ref));
+        view.setOpenRef(null);
+      }}
+      onPair={(other, kind) => openRow && edits.rules((plan) => pairParties(plan, openRow.ref, other, kind))}
+      onUnpair={(other) => openRow && edits.rules((plan) => unpairParties(plan, openRow.ref, other))}
       onReset={() => openRow && edits.change((plan) => resetParty(plan, openRow.ref))}
       onClose={() => view.setOpenRef(null)}
     />
@@ -115,7 +132,7 @@ function useAutoSuggestion(screen: PlanScreen) {
     if (!suggestion?.auto) return;
     suggesting.dismiss();
     if (suggestion.plan !== state.entry.plan) return suggesting.markOutdated();
-    if (suggestion.read.edits.length) edits.change((plan) => applyEdits(plan, state.rows, suggestion.read.edits));
+    if (suggestion.read.edits.length || suggestion.read.joins.length) edits.change((plan) => applySuggestion(plan, state.rows, suggestion.read));
     suggesting.setDone(suggestion.read);
   });
 }
@@ -136,7 +153,7 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
           onClose={suggesting.dismiss}
           onUse={() => {
             // An answer about another plan than the one on screen is not used.
-            if (suggestion.plan === entry.plan) edits.change((plan) => applyEdits(plan, rows, suggestion.read.edits));
+            if (suggestion.plan === entry.plan) edits.change((plan) => applySuggestion(plan, rows, suggestion.read));
             else suggesting.markOutdated();
             suggesting.dismiss();
           }}
@@ -146,6 +163,7 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
         <ReviewDialog
           state={state}
           words={words}
+          left={screen.left}
           onClose={() => view.setDialog(null)}
           onApply={() => {
             // Closed first: an open dialog holds the page still, and the answer may need to be brought into view.
@@ -178,6 +196,7 @@ export function PlanDialogs({ screen }: { screen: PlanScreen }) {
       <AddDialogs screen={screen} />
       <DecisionDialogs screen={screen} />
       <AddTablesDialog screen={screen} />
+      <ChangeTableDialog screen={screen} />
     </>
   );
 }

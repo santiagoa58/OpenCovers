@@ -18,9 +18,16 @@ afterEach(() => {
   resetApiMocks();
 });
 
+const closing = { closed: ["T2"], extra: [], joins: [], moved: [] };
+const layoutsView = (closed: string[] = []) => ({
+  version: 0, layouts: closed.length ? [{ id: "rain", name: "Rain", changes: closing }] : [], schedules: [], extraTables: [], choices: [], needTable: [], undo: null,
+  on: { layoutId: closed.length ? "rain" : null, changes: { closed, extra: [], joins: [], moved: [] }, changed: false, reason: "normal", choiceId: null, scheduleId: null, until: null, lastDate: null, by: null, otherwise: null },
+});
+
 /** A room of one table: the first party of the list gets it, the second only once another table is added. */
-function setup() {
-  const tables = [table("T1", 4)];
+function setup(closedT2 = false) {
+  let reopened = false;
+  const tables = [table("T1", 4), ...(closedT2 ? [table("T2", 2)] : [])];
   const api = mockApi({
     "GET /v1/venues/v1/reservations": { body: { reservations: [] } },
     "GET /v1/venues/v1/reservations/search": { body: { reservations: [] } },
@@ -31,12 +38,23 @@ function setup() {
       return { body: { tables } };
     },
     "PATCH /v1/venues/v1/tables/T2/layout": { body: {} },
+    "GET /v1/venues/v1/layouts": () => ({ body: layoutsView(closedT2 && !reopened ? ["T2"] : []) }),
+    "PUT /v1/venues/v1/layouts": () => {
+      reopened = true;
+      return { body: layoutsView() };
+    },
+    "POST /v1/venues/v1/layouts/choices": (req) => {
+      const body = req.body as { extraTables: ReturnType<typeof table>[] };
+      reopened = true;
+      tables.push(...body.extraTables.map((one) => ({ ...one, layoutOnly: true })));
+      return { body: layoutsView() };
+    },
     "GET /v1/venues/v1/services": { body: { services: [{ name: "Dinner", days: [1, 2, 3, 4, 5, 6, 7], openStart: "18:00", openEnd: "22:00" }] } },
     "GET /v1/venues/v1/config": { body: { notificationsEnabled: false, resendConfigured: false, slotIntervalMinutes: 15 } },
     "GET /v1/venues/v1/availability": { body: { availability: {} } },
     "POST /v1/venues/v1/seating-plan/check": (req) => {
       const asked = req.body as PlanCheck;
-      const free = tables.map((one) => one.id);
+      const free = tables.filter((one) => !(closedT2 && one.id === "T2" && !reopened)).map((one) => one.id);
       const added = asked.parties.flatMap((party) => ("clientId" in party ? [party] : []));
       const parties = added.map((party, index) => ({
         clientId: party.clientId,
@@ -53,7 +71,7 @@ function setup() {
           parties: asked.mode === "suggest" ? parties : [],
           problems: waiting.map((party) => ({ kind: "no_table", parties: [{ clientId: party.clientId }], fixes: [] })),
           summary: { parties: parties.length, guests: 6, busiest: null },
-          suggestion: asked.mode === "suggest" ? { complete: true, shorterVisits: null } : null,
+          suggestion: asked.mode === "suggest" ? { shorterVisits: null } : null,
         },
       };
     },
@@ -70,7 +88,7 @@ function setup() {
   return { api, user: userEvent.setup() };
 }
 
-it("seats the list at once, and adds a table from the plan without losing what is not saved", async () => {
+it("seats the list at once, and keeps a table in the room from the plan without losing what is not saved", async () => {
   const { api, user } = setup();
   await user.click(await screen.findByRole("button", { name: "Add a list" }));
   await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
@@ -86,6 +104,7 @@ it("seats the list at once, and adds a table from the plan without losing what i
 
   await user.click(line.getByRole("button", { name: "Add tables" }));
   const form = within(await screen.findByRole("dialog", { name: "Add table" }));
+  await user.click(form.getByRole("radio", { name: "Keep these tables" }));
   await user.type(form.getByLabelText("Name"), "T2");
   await user.click(form.getByRole("button", { name: "Add table" }));
 
@@ -95,4 +114,77 @@ it("seats the list at once, and adds a table from the plan without losing what i
   expect(api.calls("POST", "/v1/venues/v1/seating-plan")).toHaveLength(0);
   await waitFor(() => expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved"));
   expect(screen.getByTestId("plan-status")).not.toHaveTextContent("to sort out");
+});
+
+/** The plan of one day with a table that does not fit: what the form of "Add tables" sends, and where. */
+async function openTableForm() {
+  const { api, user } = setup();
+  await user.click(await screen.findByRole("button", { name: "Add a list" }));
+  await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
+  await user.click(screen.getByRole("button", { name: "Read the list" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(await screen.findByRole("button", { name: "Add tables" }));
+  return { api, user, form: within(await screen.findByRole("dialog", { name: "Add table" })) };
+}
+
+it("offers only that day first, and keeps nothing in the normal room unless asked", async () => {
+  const { api, user, form } = await openTableForm();
+  expect(form.getByRole("radio", { name: /^Only on / })).toBeChecked();
+  await user.type(form.getByLabelText("Name"), "T2");
+  await user.click(form.getByRole("button", { name: "Add table" }));
+
+  // A choice for that date, with the table put out by it: the normal room is not written.
+  await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/layouts/choices")).toHaveLength(1));
+  const choice = api.calls("POST", "/v1/venues/v1/layouts/choices")[0]?.body as { when: { date: string }; changes: { extra: string[] }; extraTables: { id: string }[] };
+  expect(choice.when).toEqual({ date: DATE });
+  expect(choice.changes.extra).toEqual(["t2"]);
+  expect(choice.extraTables.map((one) => one.id)).toEqual(["t2"]);
+  expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(0);
+  // The plan keeps its unsaved work.
+  await waitFor(() => expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved"));
+});
+
+it("keeps the tables in the normal room when that is chosen", async () => {
+  const { api, user, form } = await openTableForm();
+  await user.click(form.getByRole("radio", { name: "Keep these tables" }));
+  await user.type(form.getByLabelText("Name"), "T2");
+  await user.click(form.getByRole("button", { name: "Add table" }));
+  await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/tables")).toHaveLength(1));
+  expect(api.calls("POST", "/v1/venues/v1/layouts/choices")).toHaveLength(0);
+  await waitFor(() => expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved"));
+});
+
+it("reopens a table the layout closes, only on that day by default, and seats the parties again", async () => {
+  const { api, user } = setup(true);
+  await user.click(await screen.findByRole("button", { name: "Add a list" }));
+  await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
+  await user.click(screen.getByRole("button", { name: "Read the list" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(await screen.findByRole("button", { name: "Change a table" }));
+  const form = within(await screen.findByRole("dialog", { name: "Change a table" }));
+  // The table the layout closes comes first, and the day is the choice.
+  expect(form.getByRole("button", { name: "Reopen T2" })).toBeInTheDocument();
+  expect(form.getByRole("radio", { name: /^Only on / })).toBeChecked();
+  await user.click(form.getByRole("button", { name: "Reopen T2" }));
+  await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/layouts/choices")).toHaveLength(1));
+  const choice = api.calls("POST", "/v1/venues/v1/layouts/choices")[0]?.body as { changes: { closed: string[] }; when: { date: string } };
+  expect(choice.changes.closed).toEqual([]);
+  expect(choice.when).toEqual({ date: DATE });
+  await waitFor(() => expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved"));
+});
+
+it("can open the table in the layout for good, when a kept layout closes it", async () => {
+  const { api, user } = setup(true);
+  await user.click(await screen.findByRole("button", { name: "Add a list" }));
+  await user.type(await screen.findByLabelText("Or paste the list"), "Sato 4 20h, Okafor 2 20h");
+  await user.click(screen.getByRole("button", { name: "Read the list" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Check the list" })).getByRole("button", { name: "Add 2 parties to the plan" }));
+  await user.click(await screen.findByRole("button", { name: "Change a table" }));
+  const form = within(await screen.findByRole("dialog", { name: "Change a table" }));
+  await user.click(form.getByRole("radio", { name: "Keep it open" }));
+  await user.click(form.getByRole("button", { name: "Reopen T2" }));
+  await waitFor(() => expect(api.calls("PUT", "/v1/venues/v1/layouts")).toHaveLength(1));
+  const saved = api.calls("PUT", "/v1/venues/v1/layouts")[0]?.body as { layouts: { changes: { closed: string[] } }[] };
+  expect(saved.layouts[0]?.changes.closed).toEqual([]);
+  expect(api.calls("POST", "/v1/venues/v1/layouts/choices")).toHaveLength(0);
 });

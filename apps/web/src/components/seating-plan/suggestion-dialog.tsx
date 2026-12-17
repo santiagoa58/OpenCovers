@@ -20,7 +20,7 @@ export function SuggestionDialog({
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
-  const { moves, moved, seated, without, complete } = suggestion;
+  const { moves, moved, seated, without } = suggestion;
   const counts = [
     moved > 0 && t("seating.suggestion.move", { count: moved }),
     seated > 0 && t("seating.suggestion.seat", { count: seated }),
@@ -59,7 +59,6 @@ export function SuggestionDialog({
             {t("seating.suggestion.withoutNames", { count: without.length, names: without.map((row) => words.name(row.ref)).join(", ") })}
           </p>
         )}
-        {!complete && <p className="text-sm text-muted-foreground">{t("seating.suggestion.partial")}</p>}
         <DialogFooter>
           {moves.length > 0 ? (
             <>

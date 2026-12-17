@@ -10,9 +10,10 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { bookingMinutes } from "@/lib/planning-conflicts";
-import type { PartyPatch, PlanRow } from "@/lib/seating-draft";
+import type { PairKind, PartyPatch, PlanRow } from "@/lib/seating-draft";
 import { useTimeDisplay } from "@/lib/time-format";
 import { ArrivalField } from "./arrival-field";
+import { PartyCompany } from "./party-company";
 import { PlanTablePicker } from "./plan-table-picker";
 import { StayField } from "./stay-field";
 import type { PlanState } from "./use-plan";
@@ -29,6 +30,10 @@ export function PartySheet({
   venueId,
   date,
   onPatch,
+  onJoin,
+  onSeparate,
+  onPair,
+  onUnpair,
   onReset,
   onClose,
 }: {
@@ -38,6 +43,10 @@ export function PartySheet({
   venueId: string;
   date: string;
   onPatch: (patch: PartyPatch) => void;
+  onJoin: (other: string) => void;
+  onSeparate: () => void;
+  onPair: (other: string, kind: PairKind) => void;
+  onUnpair: (other: string) => void;
   onReset: () => void;
   onClose: () => void;
 }) {
@@ -49,7 +58,7 @@ export function PartySheet({
           (event.currentTarget as HTMLElement).focus();
         }}
       >
-        {row && <PartyFields key={row.ref} {...{ row, state, words, venueId, date, onPatch, onReset, onClose }} />}
+        {row && <PartyFields key={row.ref} {...{ row, state, words, venueId, date, onPatch, onJoin, onSeparate, onPair, onUnpair, onReset, onClose }} />}
       </SheetContent>
     </Sheet>
   );
@@ -164,6 +173,10 @@ function PartyFields({
   venueId,
   date,
   onPatch,
+  onJoin,
+  onSeparate,
+  onPair,
+  onUnpair,
   onReset,
   onClose,
 }: {
@@ -173,6 +186,10 @@ function PartyFields({
   venueId: string;
   date: string;
   onPatch: (patch: PartyPatch) => void;
+  onJoin: (other: string) => void;
+  onSeparate: () => void;
+  onPair: (other: string, kind: PairKind) => void;
+  onUnpair: (other: string) => void;
   onReset: () => void;
   onClose: () => void;
 }) {
@@ -211,6 +228,12 @@ function PartyFields({
             }}
           />
         </FormSection>
+
+        <PartyCompany
+          {...{ row, words, onJoin, onSeparate, onPair, onUnpair }}
+          rows={state.rows}
+          rules={state.entry.plan.rules}
+        />
 
         {!row.seated && <TimeSection {...{ row, venueId, date, onPatch }} />}
         <SheetActions {...{ row, onReset, onClose }} />

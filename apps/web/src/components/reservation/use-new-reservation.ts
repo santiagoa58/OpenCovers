@@ -1,13 +1,11 @@
 import { type RefObject, useRef } from "react";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNoOpeningHours } from "@/hooks/use-no-opening-hours";
-import { useReservationActions } from "@/hooks/use-reservation-actions";
 import { useT } from "@/i18n";
-import { api } from "@/lib/api";
 import { trimTables } from "@/lib/table-choices";
 import { useTimeDisplay } from "@/lib/time-format";
-import { type BookingCheck, type FormValues, missingRefusal, submitFailure } from "./new-reservation-model";
+import { type BookingCheck, type FormValues, missingRefusal } from "./new-reservation-model";
 import { partySizeError, type RefusalFix } from "./refusal";
+import { useSendBooking } from "./use-send-booking";
 import { type BookingDraft, useBookingDraft, useSnapToGrid } from "./use-booking-draft";
 import { type BookingAvailability, useBookingAvailability } from "./use-booking-availability";
 
@@ -59,34 +57,18 @@ function checkOf(draft: BookingDraft, facts: BookingAvailability, displayTime: (
   };
 }
 
-/** Sends the booking, and has every screen that shows bookings or free tables ask again. */
-async function createBooking(queryClient: QueryClient, venueId: string, draft: BookingDraft, values: FormValues) {
-  const created = await api.createReservation(venueId, {
-    date: draft.date,
-    time: draft.time,
-    partySize: draft.partySize,
-    tables: draft.choosing ? draft.selected : undefined,
-    guest: { name: values.name || undefined, contact: values.contact || undefined },
-    commentary: values.commentary.trim() || undefined,
-  });
-  for (const key of ["agenda", "availability", "table-availability", "floor"]) {
-    await queryClient.invalidateQueries({ queryKey: [key, venueId] });
-  }
-  return created;
-}
-
 /** Everything the booking form does: the draft, what the venue says about it, checking it and sending it. */
 export function useNewReservation({ venueId, date: initialDate, time: initialTime, partySize: initialPartySize, open, onOpenChange, initialTableIds }: NewReservationOptions) {
   const t = useT();
   const displayTime = useTimeDisplay();
-  const queryClient = useQueryClient();
-  const { announceCreated } = useReservationActions(venueId);
   const formRef = useRef<HTMLFormElement>(null);
   const draft = useBookingDraft(open, { date: initialDate, time: initialTime, partySize: initialPartySize, tableIds: initialTableIds });
   const { date, time, partySize, choosing, selected } = draft;
   const facts = useBookingAvailability({ venueId, open, date, time, partySize, selected, choosing });
   useSnapToGrid(open, facts.slots, draft);
   const fix = useRefusalFix(formRef, draft);
+
+  const send = useSendBooking({ venueId, draft, facts, onOpenChange });
 
   async function submit(values: FormValues) {
     draft.setRefusal(null);
@@ -96,23 +78,22 @@ export function useNewReservation({ venueId, date: initialDate, time: initialTim
       draft.setRefusal(stopped);
       return;
     }
-    try {
-      const created = await createBooking(queryClient, venueId, draft, values);
-      const at = (created?.tables ?? []).map((id) => facts.tables.find((table) => table.id === id)?.name ?? id).join(" + ");
-      announceCreated(created, at ? t("reservation.new.doneAt", { tables: at }) : t("reservation.new.done"));
-      onOpenChange(false);
-    } catch (err) {
-      const failure = submitFailure(err, { choosing, duration: facts.duration, time: displayTime(time), partySize });
-      draft.setRefusal(failure.refusal);
-      if (failure.refetch) void facts.tableAvailability.refetch();
-    }
+    await send(values, choosing ? selected : undefined);
+  }
+
+  /** The person chose to join the tables the engine named: book exactly those, and show them as picked if it fails. */
+  function join(tableIds: string[]) {
+    draft.setRefusal(null);
+    draft.setSelected(tableIds);
+    draft.setChoosing(true);
+    return draft.form.handleSubmit((values) => send(values, tableIds))();
   }
 
   return {
     draft,
     facts,
     formRef,
-    fix,
+    fix: (way: RefusalFix) => (way === "join" && draft.refusal?.join ? void join(draft.refusal.join.tableIds) : fix(way)),
     submit: draft.form.handleSubmit(submit),
     noHours: useNoOpeningHours(venueId),
     partyError: partySizeError(partySize),

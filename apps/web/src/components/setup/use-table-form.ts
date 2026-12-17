@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import type { TableScope } from "@/components/table-scope-field";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { freeTableCell } from "@/components/floor/geometry";
@@ -61,12 +62,33 @@ const savedMessage = (t: Translate, editing: boolean, count: number): string => 
   return count > 1 ? t("setup.table.addedMany", { count }) : t("setup.table.added");
 };
 
+/** Tables that are in the room for one day only: the form hands them over, with a free place each, and gets back what went wrong. */
+export interface OnlyOnDate {
+  date: string;
+  add: (tables: Table[]) => Promise<string | null>;
+}
+
+/** The tables of a run as they are put out for a day: numbered from the name, each with an id and a free place. */
+function tablesForDay(values: TableFormValues, existing: Table[]): Table[] {
+  const taken = existing.map((table) => table.id);
+  const placed = existing.filter((table) => !table.layoutOnly);
+  return numberedNames(values.name, values.count).map((name) => {
+    const id = tableIdFrom(name, taken);
+    taken.push(id);
+    const cell = freeTableCell(placed);
+    const table = { id, name, seats: values.seats, zone: values.zone, shape: values.shape, posX: cell.x, posY: cell.y, rotation: 0 };
+    placed.push(table);
+    return table;
+  });
+}
+
 /** The form of the add and edit table dialog: what is typed, the tables that exist, and the submit. */
-export function useTableForm({ venueId, open, initial, onOpenChange }: {
+export function useTableForm({ venueId, open, initial, onOpenChange, onlyOn }: {
   venueId: string;
   open: boolean;
   initial?: Table | null;
   onOpenChange: (open: boolean) => void;
+  onlyOn?: OnlyOnDate;
 }) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -74,9 +96,13 @@ export function useTableForm({ venueId, open, initial, onOpenChange }: {
   const existing = useTables(open ? venueId : null).data?.tables ?? [];
   const form = useForm<TableFormValues>();
   const { reset, setError, setValue } = form;
+  // For someone planning one day, a table that is only there that day is the least surprising: the room is as it was
+  // the next day. A table kept in the room also changes what online booking offers on every other day.
+  const [scope, setScope] = useState<TableScope>("date");
 
   useEffect(() => {
     if (open) {
+      setScope("date");
       reset({
         id: initial?.id ?? "",
         name: initial?.name ?? "",
@@ -88,7 +114,14 @@ export function useTableForm({ venueId, open, initial, onOpenChange }: {
     }
   }, [open, initial, reset]);
 
+  async function addForDay(values: TableFormValues, day: OnlyOnDate) {
+    const failure = await day.add(tablesForDay(values, existing));
+    if (failure === null) onOpenChange(false);
+    else setError("root", { message: failure }); // i18n-ok
+  }
+
   async function onSubmit(values: TableFormValues) {
+    if (onlyOn && !editing && scope === "date") return addForDay(values, onlyOn);
     const run = await saveRun(venueId, values, initial, existing);
     await queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
     await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
@@ -109,5 +142,5 @@ export function useTableForm({ venueId, open, initial, onOpenChange }: {
     setError("root", { message: run.done > 0 ? `${reason} ${t("setup.table.someAdded", { count: run.done })}` : reason }); // i18n-ok
   }
 
-  return { form, editing, existing, submit: form.handleSubmit(onSubmit) };
+  return { form, editing, existing, scope, setScope, submit: form.handleSubmit(onSubmit) };
 }

@@ -26,7 +26,7 @@ export function getSettingsTool({ api }: SetupEnv) {
 export function updateBookingRulesTool({ api }: SetupEnv) {
   return tool({
     description:
-      "Change closed dates or booking rules. Send only the settings that change. They apply to new reservations. The person approves it in the app before it is applied.",
+      "Change closed dates or booking rules. Send only the settings that change. They apply to new reservations: find the reservations already made that the change concerns, such as those on a newly closed date, and offer to deal with them. The person approves it in the app before it is applied.",
     inputSchema: bookingRulesSchema.refine(changesSomething, AT_LEAST_ONE),
     execute: async (input, { toolCallId }) => updateSettings(api, "/config", toolCallId, input),
   });

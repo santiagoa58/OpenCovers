@@ -213,7 +213,7 @@ async function replayCreate(tx: DbTx, plan: CreatePlan, existing: { kind: string
 async function assignTables(tx: DbTx, plan: CreatePlan): Promise<string[]> {
   const { venue, zone, startsAt, endsAt, input } = plan;
   await lockPlanner(tx, venue.id);
-  const fit = await tableReasons(tx, venue, startsAt, endsAt, input.partySize, zone);
+  const fit = await tableReasons(tx, venue, startsAt, endsAt, input.partySize, zone, undefined, !madeByStaff(input.origin));
   if (fit.ok) return fit.tableIds;
   const taken = fit.reason.code === "no_suitable_table" || (zone !== "" && fit.reason.code === "party_size_too_large");
   if (plan.channel.kind === "public" && taken) {
@@ -227,7 +227,9 @@ async function assignTables(tx: DbTx, plan: CreatePlan): Promise<string[]> {
   ) {
     return [];
   }
-  throw new ReservationError(fit.reason.code);
+  // A member is told which tables could be joined, and chooses (ADR-0035).
+  const joinable = fit.reason.code === "no_suitable_table" ? fit.reason.details.joinable : undefined;
+  throw new ReservationError(fit.reason.code, joinable ? { joinable } : undefined);
 }
 
 async function tablesFor(tx: DbTx, plan: CreatePlan): Promise<string[]> {

@@ -202,7 +202,6 @@ describe("suggest", () => {
     const big = (await v.check({ date: DATE, mode: "suggest", parties })).body;
     expect(["eight", "six", "four-a", "four-b"].map((ref) => tablesOf(big, ref))).toEqual([[], ["t2"], ["t1"], []]);
     expect(big.parties.every((p) => p.time === "20:00" && p.durationMinutes === 120)).toBe(true);
-    expect(big.suggestion).toMatchObject({ complete: true });
   });
 });
 
