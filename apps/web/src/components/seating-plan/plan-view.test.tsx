@@ -612,7 +612,7 @@ describe("SeatingPlanView", () => {
       });
       await screen.findByTestId("plan-status");
       expect(tableNode("T1")).toBeNull();
-      const waiting = screen.getByRole("heading", { name: "Waiting for a table" }).closest("section") as HTMLElement;
+      const waiting = screen.getByRole("heading", { name: /^Waiting for a table at / }).closest("section") as HTMLElement;
       expect(within(waiting).getByRole("button", { name: /Lee/ })).toBeInTheDocument();
     });
 
@@ -660,7 +660,7 @@ describe("SeatingPlanView", () => {
         expect(within(scheduleLine("T1")).queryByRole("button", { name: /^Ruiz, / })).not.toBeInTheDocument();
         expect(within(scheduleLine("")).getByRole("button", { name: /^Ruiz, / })).toBeInTheDocument();
         fireEvent.change(slider(), { target: { value: String(20 * 60 + 30) } });
-        const waiting = screen.getByRole("heading", { name: "Waiting for a table" }).closest("section") as HTMLElement;
+        const waiting = screen.getByRole("heading", { name: /^Waiting for a table at / }).closest("section") as HTMLElement;
         expect(within(waiting).getByRole("button", { name: /Ruiz/ })).toBeInTheDocument();
       });
     });
@@ -671,10 +671,24 @@ describe("SeatingPlanView", () => {
       expect(askedAt(api)).toEqual(["18:00"]);
     });
 
+    it("says how many more need a table at other times than the one shown, with a way to the next", async () => {
+      const { user } = setup({
+        day: () => [party("lee", "Lee", "19:00", 4, ["T1"]), party("ruiz", "Ruiz", "19:30", 2, []), party("ito", "Ito", "21:30", 2, []), party("abe", "Abe", "22:00", 2, [])],
+      });
+      await screen.findByTestId("plan-status");
+      fireEvent.change(slider(), { target: { value: String(19 * 60 + 30) } });
+      const waiting = screen.getByRole("heading", { name: "Waiting for a table at 19:30" }).closest("section") as HTMLElement;
+      expect(within(waiting).getAllByRole("button")).toHaveLength(1);
+      expect(screen.getByText("2 more parties need a table at other times.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Go to 21:30" }));
+      expect(slider()).toHaveValue(String(21 * 60 + 30));
+      expect(within(screen.getByRole("heading", { name: "Waiting for a table at 21:30" }).closest("section") as HTMLElement).getByRole("button", { name: /Ito/ })).toBeInTheDocument();
+    });
+
     it("lists a party without a table beside the room", async () => {
       setup({ day: () => [party("lee", "Lee", "19:00", 4, ["T1"]), party("ruiz", "Ruiz", "19:30", 2, [])] });
       await screen.findByTestId("plan-status");
-      const waiting = screen.getByRole("heading", { name: "Waiting for a table" }).closest("section") as HTMLElement;
+      const waiting = screen.getByRole("heading", { name: /^Waiting for a table at / }).closest("section") as HTMLElement;
       expect(within(waiting).getByRole("button", { name: /Ruiz/ })).toBeInTheDocument();
     });
   });

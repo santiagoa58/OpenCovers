@@ -30,16 +30,18 @@ export function usePlanMoment(venueId: string, inView: PlanRow[], { tables, room
   );
   const selectedRow = present.find((row) => row.ref === view.selected) ?? null;
 
-  function pickParty(ref: string) {
+  /** Pick a party out, at the time it arrives when it is not there at the time shown. */
+  function showParty(ref: string) {
     const row = present.find((one) => one.ref === ref);
     if (!row) return;
-    if (view.selected === ref) {
-      view.setOpenRef(ref);
-      return;
-    }
     view.setSelected(ref);
     view.setTable(null);
     if (!hereAt(row, at)) view.setAt(Math.min(stepAtOrAfter(minutesOf(row.time), range.first, step), lastStep));
+  }
+
+  function pickParty(ref: string) {
+    if (view.selected === ref) view.setOpenRef(ref);
+    else showParty(ref);
   }
 
   function pickTable(id: string) {
@@ -68,6 +70,7 @@ export function usePlanMoment(venueId: string, inView: PlanRow[], { tables, room
     pointed: [...(selectedRow?.tables ?? []), ...(view.table ? [view.table] : [])].filter((id) => tables.some((table) => table.id === id)),
     table: view.table,
     pickParty,
+    showParty,
     pickTable,
   };
 }
