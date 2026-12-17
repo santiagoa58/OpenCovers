@@ -1,4 +1,7 @@
+import { useState } from "react";
 import type { useReservationActions } from "@/hooks/use-reservation-actions";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useT } from "@/i18n";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
@@ -18,9 +21,24 @@ export function RowDialogs({
   targets: RowTargets;
   actions: ReturnType<typeof useReservationActions>;
 }) {
-  const { assigning, setAssigning, cancelling, setCancelling, editing, setEditing, tracing, setTracing, openId, setOpenId } = targets;
+  const t = useT();
+  const { assigning, setAssigning, cancelling, setCancelling, editing, setEditing, tracing, setTracing, openId, setOpenId, deleting, setDeleting } =
+    targets;
+  // The count stays while the dialog closes, so it never reads "0 reservations" on its way out.
+  const [count, setCount] = useState(0);
+  if (deleting && deleting.length !== count) setCount(deleting.length);
   return (
     <>
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t("agenda.delete.title", { count })}
+        description={t("agenda.delete.description", { count })}
+        confirmLabel={t("agenda.delete.confirm", { count })}
+        keepLabel={t("agenda.delete.keep", { count })}
+        pending={actions.deleting}
+        onConfirm={() => deleting && void actions.remove(deleting).finally(() => setDeleting(null))}
+        onClose={() => setDeleting(null)}
+      />
       <AssignTablesDialog
         venueId={venueId}
         reservation={assigning}

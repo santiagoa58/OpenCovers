@@ -5,6 +5,7 @@ import { getReservationTrace } from "../lib/reservation-trace";
 import {
   cancelReservation,
   createReservation,
+  deleteReservation,
   getReservation,
   listByPrincipal,
   modifyReservation,
@@ -14,6 +15,7 @@ import {
 } from "../lib/reservations";
 import { reissueLink } from "../lib/self-service";
 import { sendError } from "./send-error";
+import { adminOnly } from "./staff-auth";
 import { staffModifySchema, staffReservationSchema, staffStatusSchema, staffWalkInSchema } from "./staff-reservation-schemas";
 import type { AppEnv } from "./types";
 import { toApi, writeResponse } from "./reservation-view";
@@ -127,6 +129,15 @@ reservationRoutes.post("/v1/venues/:venueId/reservations/:id/cancel", async (c) 
   if (!reservation) return sendError(c, "reservation_not_found");
   void notifyReservation(db, venueId, id, reservation.version, "cancellation");
   return c.json(toApi(reservation, venueId), 200);
+});
+
+// Irreversible, so admin only, as erasure is (C91, ADR-0037). Only a cancelled or no-show reservation goes.
+reservationRoutes.delete("/v1/venues/:venueId/reservations/:id", adminOnly, async (c) => {
+  const key = c.req.header("Idempotency-Key");
+  if (!key) return sendError(c, "invalid_request");
+  const result = await deleteReservation(db, c.req.param("venueId"), c.req.param("id"), key, c.get("origin"));
+  if (!result.ok) return sendError(c, result.code);
+  return c.json({ id: result.id, version: result.version });
 });
 
 // The only staff route that returns a self-service token (ADR-0017). The read role is refused by the middleware.

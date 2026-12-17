@@ -13,6 +13,7 @@ The MCP server implements this catalog. It wraps the HTTP API and is scoped per 
 | `reservation.walk_in` | POST /venues/{venueId}/reservations/walk-in | write | optional |
 | `reservation.modify` | POST /venues/{venueId}/reservations/{id}/modify | write | optional |
 | `reservation.cancel` | POST /venues/{venueId}/reservations/{id}/cancel | write | optional |
+| `reservation.delete` | DELETE /venues/{venueId}/reservations/{id} | admin | optional |
 | `reservation.status` | POST /venues/{venueId}/reservations/{id}/status | write | optional |
 | `reservation.events` | GET /venues/{venueId}/events | read | none |
 | `reservation.erasure` | POST /venues/{venueId}/erasure | admin | none |
@@ -33,6 +34,7 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 | `reservation.create`, `reservation.walk_in` | false | false | true | Adds a booking and removes nothing. A repeat with the same key returns the same booking. |
 | `reservation.modify` | false | true | true | Overwrites fields and may release tables. A repeat with the same key changes nothing more. |
 | `reservation.cancel` | false | true | true | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
+| `reservation.delete` | false | true | true | Removes a cancelled or no-show reservation for good. A repeat with the same key deletes nothing more and answers the same. |
 | `reservation.status` | false | false | true | Moves the status forward, and the feed keeps the history. |
 | `reservation.erasure` | false | true | true | Removes personal data for good. Takes no key, and a repeat erases nothing more. |
 | `waitlist.add` | false | false | true | Adds an entry. A repeat with the same key adds nothing and returns the list. |
@@ -48,7 +50,7 @@ Keys are scoped to the venue. A key used before for another kind of write, or fo
 
 A tool error reads `API error <status>: <code>` followed by ` (retryable)` or ` (not retryable)`, taken from the `retryable` field of the HTTP error. See [errors.md](errors.md).
 
-Reservation writes and `waitlist.seat` return the reservation. `waitlist.add` and `waitlist.cancel` return the waiting entries. Erasure needs an `admin` key, and a key without it gets `forbidden`. It returns the counts of erased reservations, guest records, and waitlist entries, and `blocklistEntriesKept`, the guest blocklist entries that match the erased guests and stay in place. Reads never mutate.
+Reservation writes and `waitlist.seat` return the reservation, except `reservation.delete`, which returns `{id, version}`: the reservation no longer exists. `reservation.delete` needs an `admin` key, as erasure does, and a key without it gets `forbidden`. It deletes only a `cancelled` or `no_show` reservation; any other status fails with `invalid_transition` (409, not retryable), so cancel or mark the no-show first. The feed then carries a `deleted` event with a `tombstoneHash` (C91, [ADR-0037](../adr/0037-deleting-ended-reservations.md)). Like erasure, it is not one of the tools a remote MCP caller can reach (ADR-0014): no remote token has `admin`. `waitlist.add` and `waitlist.cancel` return the waiting entries. Erasure needs an `admin` key, and a key without it gets `forbidden`. It returns the counts of erased reservations, guest records, and waitlist entries, and `blocklistEntriesKept`, the guest blocklist entries that match the erased guests and stay in place. Reads never mutate.
 
 `reservation.create` fails with `booking_declined` (409, not retryable) when the guest's contact is on the venue's guest blocklist (ADR-0018). Tell the guest the venue cannot take the booking and to contact the venue directly. Do not retry with the same contact. `reservation.walk_in` and `waitlist.seat` are never declined.
 

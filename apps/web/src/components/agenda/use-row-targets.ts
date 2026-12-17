@@ -8,7 +8,9 @@ export function useRowTargets() {
   const [cancelling, setCancelling] = useState<Reservation | null>(null);
   const [tracing, setTracing] = useState<Reservation | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  return { editing, setEditing, assigning, setAssigning, cancelling, setCancelling, tracing, setTracing, openId, setOpenId };
+  /** The cancelled and no-show reservations the person asked to delete, one row's or the whole group's. */
+  const [deleting, setDeleting] = useState<Reservation[] | null>(null);
+  return { editing, setEditing, assigning, setAssigning, cancelling, setCancelling, tracing, setTracing, openId, setOpenId, deleting, setDeleting };
 }
 
 export type RowTargets = ReturnType<typeof useRowTargets>;

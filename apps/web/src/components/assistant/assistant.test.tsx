@@ -959,6 +959,49 @@ describe("a change to several reservations at once", () => {
     unmount();
     await waitFor(() => expect(server.sent.filter((request) => request.path.endsWith("/cancel")).map((request) => request.path)).toHaveLength(2));
   });
+
+  describe("deleting cancelled ones for good", () => {
+    const gone = { ...second, status: "cancelled" };
+    const DELETE = proposal("changeManyReservations", { action: "delete", reservationIds: ["r2", "r1"] });
+    const deleteRoutes = { "GET /reservations/r1": { ...reservation, status: "no_show" }, "GET /reservations/r2": gone };
+
+    it("is one red card that lists them, is held with Undo first, and cannot be undone once applied", async () => {
+      const changed = [{ id: "r1", status: "deleted", previousStatus: "no_show" }, { id: "r2", status: "deleted", previousStatus: "cancelled" }];
+      mockServer({ routes: deleteRoutes, answers: [DELETE, applied({ ok: true, changed, refused: [] })] });
+      restore = setUndoWindow(20);
+      renderWithApp(<AssistantDock />);
+      const user = await ask("delete the cancelled ones");
+
+      const card = await screen.findByRole("region", { name: "Delete 2 reservations for good" });
+      expect(await within(card).findAllByRole("listitem")).toHaveLength(2);
+      expect(within(card).getByText(/a few seconds to undo/)).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Apply" })).toHaveAttribute("data-variant", "destructive");
+      await user.click(within(card).getByRole("button", { name: "Apply" }));
+
+      expect(await screen.findByText("2 reservations deleted")).toBeInTheDocument();
+      expect(screen.getByText("Final. A deleted reservation can't be brought back.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    });
+
+    it("is sent through the staff API, one delete each, when the conversation goes away while it is held", async () => {
+      restore = setUndoWindow(0);
+      const server = mockServer({ routes: { ...deleteRoutes, "DELETE /reservations/r1": { id: "r1", version: 3 }, "DELETE /reservations/r2": { id: "r2", version: 3 } }, answers: [DELETE] });
+      const { unmount } = renderWithApp(<AssistantDock />);
+      const user = await ask("delete the cancelled ones");
+      const card = await screen.findByRole("region", { name: "Delete 2 reservations for good" });
+      await within(card).findByText("Sato");
+      await user.click(within(card).getByRole("button", { name: "Apply" }));
+      expect(await screen.findByText("None are deleted yet. Undo to keep them.")).toBeInTheDocument();
+      expect(screen.getByText("Deleting in a moment…")).toBeInTheDocument();
+      unmount();
+      await waitFor(() =>
+        expect(server.sent.filter((request) => request.method === "DELETE").map((request) => request.path).sort()).toEqual([
+          `/v1/venues/${VENUE}/reservations/r1`,
+          `/v1/venues/${VENUE}/reservations/r2`,
+        ]),
+      );
+    });
+  });
 });
 
 /** Two changes of one step: each has an approval of its own. */

@@ -76,7 +76,7 @@ The in-app assistant of the staff app. See [ADR-0027](../adr/0027-in-app-assista
 ## State
 
 - `already_cancelled`: the reservation is already cancelled. Not retryable.
-- `invalid_transition`: the requested status change is not allowed from the current status. Not retryable.
+- `invalid_transition`: the requested status change is not allowed from the current status. A delete of a reservation that is not `cancelled` or `no_show` gets it too (C91): `409`, nothing changed. Not retryable.
 - `too_early`: the status change is not due yet. A booking is seated from its own date on (venue time zone), and marked a no-show once its start time has passed. `409`. Nothing changed; the same request works once the time has come. Not retryable.
 - `guest_merged`: a guest in a merge or unmerge is already merged into another guest. Not retryable.
 - `guest_not_merged`: the guest to unmerge is not merged. Not retryable.

@@ -17,6 +17,7 @@ const CONTRACT_TOOLS = [
   "reservation.walk_in",
   "reservation.modify",
   "reservation.cancel",
+  "reservation.delete",
   "reservation.status",
   "reservation.events",
   "reservation.erasure",
@@ -33,6 +34,7 @@ const KEYED_WRITES: [string, Record<string, unknown>][] = [
   ["reservation.walk_in", { venueId: "v", partySize: 2 }],
   ["reservation.modify", { venueId: "v", id: "r", partySize: 3 }],
   ["reservation.cancel", { venueId: "v", id: "r" }],
+  ["reservation.delete", { venueId: "v", id: "r" }],
   ["reservation.status", { venueId: "v", id: "r", status: "seated" }],
   ["waitlist.add", { venueId: "v", partySize: 2 }],
   ["waitlist.seat", { venueId: "v", id: "w" }],
@@ -113,6 +115,7 @@ describe("opencovers MCP server", () => {
     const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
     expect(destructive).toEqual([
       "reservation.cancel",
+      "reservation.delete",
       "reservation.erasure",
       "reservation.modify",
       "venue.setConfig",

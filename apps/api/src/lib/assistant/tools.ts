@@ -41,6 +41,8 @@ export interface ToolsContext {
   layouts: LayoutProposals;
   /** The chat's own, so its approval policy sees the changes it worked out. */
   changes?: ReservationChanges;
+  /** The person is an admin of the restaurant: what only an admin may do is offered too. */
+  admin?: boolean;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface ToolsContext {
  * that exact call (`WRITE_TOOL_APPROVAL`). Both act through `VenueApi`, so the HTTP routes keep deciding what the
  * caller may do, what is valid, and what gets recorded.
  */
-export function assistantTools({ api, today, timezone, layouts, changes = reservationChanges({ api, today }) }: ToolsContext) {
+export function assistantTools({ api, today, timezone, layouts, changes = reservationChanges({ api, today }), admin = false }: ToolsContext) {
   const env = createToolEnv({ api, today, timezone });
   return {
     ...planTools,
@@ -67,7 +69,7 @@ export function assistantTools({ api, today, timezone, layouts, changes = reserv
     modifyReservation: modifyReservationTool(env),
     setReservationStatus: setReservationStatusTool(env),
     cancelReservation: cancelReservationTool(env),
-    changeManyReservations: changeManyReservationsTool(env),
+    changeManyReservations: changeManyReservationsTool(env, admin),
     changeReservations: changes.tool,
     addWalkIn: addWalkInTool(env),
     addToWaitlist: addToWaitlistTool(env),

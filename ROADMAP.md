@@ -50,7 +50,7 @@ Availability, agenda, list, pacing, and an event feed with a cursor and a retent
 
 - Walk-ins, a waitlist, zones, and automatic table assignment.
 - Staff sign-in with Better Auth and per-venue roles. Scoped API keys for platforms and agents.
-- An MCP server with 18 tools over stdio.
+- An MCP server with 19 tools over stdio.
 - A staff app with an agenda, availability, a visual floor plan and editor, a waitlist, and setup screens.
 - A live floor plan for service: tables coloured by state, and seat, end visit, cancel and move from one panel, each with undo (ADR-0028).
 - A phone-first staff app: a bottom bar, a quick-add button and bottom sheets.
