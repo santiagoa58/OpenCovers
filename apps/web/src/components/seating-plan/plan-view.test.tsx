@@ -622,7 +622,13 @@ describe("SeatingPlanView", () => {
       const LATE: LayoutChanges = { closed: ["T1"], extra: ["X"], joins: [], moved: [{ id: "T2", x: 100, y: 100, rotation: 0 }] };
       const lateDay = () =>
         setup({
-          day: () => [party("lee", "Lee", "18:00", 4, ["T1"]), party("kim", "Kim", "18:30", 2, ["T2"]), party("ruiz", "Ruiz", "20:30", 2, ["T1"])],
+          // Ito sits at the extra table once it is out: before then it is not in the room.
+          day: () => [
+            party("lee", "Lee", "18:00", 4, ["T1"]),
+            party("kim", "Kim", "18:30", 2, ["T2"]),
+            party("ruiz", "Ruiz", "20:30", 2, ["T1"]),
+            party("ito", "Ito", "21:30", 2, ["X"]),
+          ],
           tables: [placed("T1", 4, 0, 0), placed("T2", 2, 100, 0), placed("X", 2, 200, 0, true)],
           layouts: ({ time }) => ({ body: layoutsOn(time !== null && time >= "20:00" && time < "23:00" ? LATE : NO_CHANGES, [late]) }),
         });

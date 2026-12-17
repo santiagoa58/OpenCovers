@@ -23,7 +23,11 @@ export function usePlanMoment(venueId: string, inView: PlanRow[], { tables, room
   const lastStep = times.at(-1)?.at ?? range.first;
   // Until the person moves it, the time is where the most guests are; and it stays in the part of the day on screen.
   const at = Math.min(Math.max(view.at ?? busiestTime(times) ?? range.first, range.first), lastStep);
-  const room = roomTables(present, roomAt(at));
+  // An extra table the layout has not put out then is in the room only while a party sits at it, not all day.
+  const room = roomTables(
+    present.filter((row) => hereAt(row, at)),
+    roomAt(at),
+  );
   const selectedRow = present.find((row) => row.ref === view.selected) ?? null;
 
   function pickParty(ref: string) {
