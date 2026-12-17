@@ -28,6 +28,7 @@ function summary(rules: SeatingRules | undefined, t: Translate): string {
   return [
     rules?.shareUpTo !== undefined ? shareText(String(rules.shareUpTo), t) : null,
     t("seating.rules.firstShort", { count: rules?.firstFrom ?? FIRST_FROM }),
+    rules?.otherTimes === "later" ? t("seating.rules.laterShort") : null,
     pairs ? t("seating.rules.pairs", { count: pairs }) : null,
   ]
     .filter(Boolean)
@@ -85,7 +86,7 @@ function PairList({ screen }: { screen: PlanScreen }) {
   );
 }
 
-/** The two choices that apply to the whole day. */
+/** The choices that apply to the whole day. */
 function DayChoices({ screen }: { screen: PlanScreen }) {
   const t = useT();
   const id = useId();
@@ -102,6 +103,9 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
     );
   const setFirst = (value: number) =>
     edits.changeAndSeat((plan) => setRules(plan, ({ firstFrom: _old, ...others }) => (value === FIRST_FROM ? others : { ...others, firstFrom: value })));
+  // Which other times the ways out offer: nobody is seated differently, so the plan only needs checking again.
+  const setTimes = (later: boolean) =>
+    edits.change((plan) => setRules(plan, ({ otherTimes: _old, ...others }) => (later ? { ...others, otherTimes: "later" } : others)));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
@@ -122,6 +126,13 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
               {t("seating.rules.firstFrom", { count: value })}
             </option>
           ))}
+        </NativeSelect>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${id}-times`}>{t("seating.rules.times")}</Label>
+        <NativeSelect id={`${id}-times`} disabled={locked} value={rules?.otherTimes ?? "any"} onChange={(event) => setTimes(event.target.value === "later")}>
+          <option value="any">{t("seating.rules.times.any")}</option>
+          <option value="later">{t("seating.rules.times.later")}</option>
         </NativeSelect>
       </div>
     </div>

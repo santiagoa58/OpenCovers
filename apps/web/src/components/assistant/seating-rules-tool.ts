@@ -6,6 +6,7 @@ export interface RulesInput {
   date: string;
   shareUpTo?: number | "any" | null;
   firstFrom?: number;
+  otherTimes?: "any" | "later";
   mayShare?: string[][];
   keepApart?: [string, string][];
   forget?: [string, string][];
@@ -25,10 +26,16 @@ export function withRules(plan: Plan, input: RulesInput, rows: PlanRow[]): Plan 
   const unknown = named.find((ref) => !known.has(ref));
   if (unknown) throw new UnknownParty(unknown);
   let next = setRules(plan, (rules) => {
-    const { shareUpTo: _share, firstFrom: _first, ...others } = rules;
+    const { shareUpTo: _share, firstFrom: _first, otherTimes: _times, ...others } = rules;
     const share = input.shareUpTo === undefined ? rules.shareUpTo : (input.shareUpTo ?? undefined);
     const first = input.firstFrom ?? rules.firstFrom;
-    return { ...others, ...(share === undefined ? {} : { shareUpTo: share }), ...(first === undefined ? {} : { firstFrom: first }) };
+    const later = input.otherTimes === undefined ? rules.otherTimes === "later" : input.otherTimes === "later";
+    return {
+      ...others,
+      ...(share === undefined ? {} : { shareUpTo: share }),
+      ...(first === undefined ? {} : { firstFrom: first }),
+      ...(later ? { otherTimes: "later" as const } : {}),
+    };
   });
   for (const [a, b] of input.forget ?? []) next = unpairParties(next, a, b);
   for (const set of input.mayShare ?? []) {

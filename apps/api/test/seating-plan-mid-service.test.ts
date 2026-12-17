@@ -154,3 +154,63 @@ describe("a plan made during service", () => {
     expect(times).toEqual(["21:00"]);
   });
 });
+
+describe("the person's instructions and the clock", () => {
+  it("lets a party that sits past its time keep its table until now, and moves a later party off it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    clock("12:00");
+    const v = await seatingVenue("over", [{ id: "t1", seats: 4 }, { id: "t2", seats: 4 }]);
+    const seated = await v.book({ date: DATE, time: "19:00", partySize: 4, tables: ["t1"] });
+    const next = await v.book({ date: DATE, time: "21:15", partySize: 4, tables: ["t1"] });
+    clock("21:40");
+    await setStatus(v, seated.id, "seated");
+    const answer = (await v.check({ date: DATE, mode: "suggest", parties: [] })).body;
+    const of = (id: string) => answer.parties.find((party) => party.id === id);
+    // Its stay is still its own; it only holds T1 longer, so the party after it goes to T2.
+    expect(of(seated.id)).toMatchObject({ tables: ["t1"], durationMinutes: 120, moved: false });
+    expect(of(next.id)).toMatchObject({ tables: ["t2"], time: "21:15", moved: true });
+    // A new party at T1 while it still sits is the one that gives way.
+    const walkIn = { clientId: "w", time: "21:30", partySize: 2, durationMinutes: 60, tables: ["t1"] };
+    const { problems } = (await v.check({ date: DATE, parties: [walkIn] })).body;
+    expect(problems).toMatchObject([{ kind: "table_clash", parties: [{ clientId: "w" }, { id: seated.id }] }]);
+  });
+
+  it("never joins a booked party whose time has passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    clock("12:00");
+    const v = await seatingVenue("late", [{ id: "t1", seats: 2 }, { id: "t2", seats: 2 }]);
+    const one = await v.book({ date: DATE, time: "20:00", partySize: 1, tables: ["t1"] });
+    const other = await v.book({ date: DATE, time: "20:00", partySize: 1, tables: ["t2"] });
+    // A party of two at 20:00 fits only if the two people coming alone share a table.
+    const plan = { date: DATE, mode: "suggest", rules: { shareUpTo: 1 }, parties: [{ clientId: "pair", time: "20:00", partySize: 2, durationMinutes: 120 }] };
+    const joined = async () => (await v.check(plan)).body.parties.filter((party) => party.joined).map((party) => party.id);
+    clock("19:30");
+    expect((await joined()).sort()).toEqual([one.id, other.id].sort());
+    clock("20:30");
+    expect(await joined()).toEqual([]);
+  });
+
+  it("never shortens the stay of a party kept at its table for the sake of another", async () => {
+    const v = await seatingVenue("pin", [{ id: "t1", seats: 4 }]);
+    const kept = await v.book({ date: DATE, time: "19:00", partySize: 4, tables: ["t1"] });
+    const late = { clientId: "n", time: "20:30", partySize: 4, durationMinutes: 120, tables: ["t1"] };
+    const cuts = async (pinned: boolean) => {
+      const { problems } = (await v.check({ date: DATE, parties: [late, { id: kept.id, expectedVersion: 1, pinned }] })).body;
+      return problems.flatMap((problem) => problem.fixes.flatMap((fix) => fix.edits)).filter((edit) => edit.id === kept.id);
+    };
+    expect(await cuts(false)).toEqual([{ id: kept.id, durationMinutes: 90 }]);
+    expect(await cuts(true)).toEqual([]);
+  });
+
+  it("offers only later times when the rules say so", async () => {
+    const v = await seatingVenue("later", [{ id: "t1", seats: 4 }]);
+    await v.book({ date: DATE, time: "20:00", partySize: 4, tables: ["t1"] });
+    const party = { clientId: "n", time: "20:30", partySize: 4, durationMinutes: 60, tables: [] };
+    const times = async (rules: Record<string, unknown>) => {
+      const { problems } = (await v.check({ date: DATE, rules, parties: [party] })).body;
+      return problems.flatMap((problem) => problem.fixes.filter((fix) => fix.kind === "time").flatMap((fix) => fix.edits.map((edit) => edit.time)));
+    };
+    expect(await times({})).toEqual(["19:00", "22:00"]);
+    expect(await times({ otherTimes: "later" })).toEqual(["22:00"]);
+  });
+});

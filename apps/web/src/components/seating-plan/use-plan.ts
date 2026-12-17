@@ -5,7 +5,7 @@ import { useVenueConfig } from "@/hooks/use-venue-config";
 import { t } from "@/i18n";
 import { api, ApiError, type PlanApply, type Reservation, type SeatFirst } from "@/lib/api";
 import { shiftIso } from "@/lib/date";
-import { changedRows, checkRequest, inverseRequest, applyRequest, leftDay, mailedRows, planRows, refOf, replacedBy, type Plan, type PlanRow } from "@/lib/seating-draft";
+import { changedRows, checkRequest, inverseRequest, applyRequest, keptAfterSave, leftDay, mailedRows, planRows, refOf, replacedBy, type Plan, type PlanRow } from "@/lib/seating-draft";
 import { toast } from "@/lib/toast";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { readUrlParam, setUrlParams } from "@/lib/url-state";
@@ -161,7 +161,7 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
   const [failure, setFailure] = useState<unknown>(null);
   // The day as it was when the plan was sent: what Undo goes back to. A plan sent before a reload has none.
   const before = useRef<{ rows: PlanRow[]; replaced: Reservation[] } | null>(null);
-  const { setSent, discard, showSaved } = useSeatingStore.getState();
+  const { setSent, keep, showSaved } = useSeatingStore.getState();
 
   async function send(sent: SentPlan) {
     setSending(true);
@@ -174,7 +174,8 @@ export function useApplyPlan(venueId: string, date: string, state: PlanState) {
         body: inverseRequest(was.rows, date, applied, was.replaced),
         emails: mailedRows(was.rows, state.sendsEmail).map((row) => row.name || row.contact),
       };
-      discard(state.key);
+      // The instructions of the day stay for the next time the plan is opened.
+      keep(state.key, keptAfterSave(useSeatingStore.getState().entries[state.key]?.plan ?? state.entry.plan, applied));
       void queryClient.invalidateQueries();
       showSaved({ date, ...countsOf(sent.body), emails: undo ? undo.emails.length : null, undo });
       // Unless another day was opened meanwhile, the screen behind shows the day that was saved.

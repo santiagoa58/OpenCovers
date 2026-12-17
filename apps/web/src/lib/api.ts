@@ -359,6 +359,8 @@ export interface PlanRules {
   shareSets?: PlanPartyRef[][];
   keepApart?: [PlanPartyRef, PlanPartyRef][];
   firstFrom?: number;
+  /** Which other arrival times the ways out may offer: `later` only times after the party's own. */
+  otherTimes?: "any" | "later";
 }
 
 /** Why the engine left a party without a table. */

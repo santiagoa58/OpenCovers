@@ -669,7 +669,8 @@ paths:
         Reads only (C83, docs/adr/0031-seating-plan.md). It takes the edits of
         one day and answers with what stops the plan from being applied and
         what would settle each problem. Every `booked` or `seated` reservation
-        of the date that is not listed counts as it is stored. With `mode`
+        of the date that is not listed counts as it is stored; a `seated` one
+        holds its tables at least until the moment of the check. With `mode`
         `suggest` each party's `tables` is where the engine would seat it.
 
         It needs no `Idempotency-Key`. It is refused for the `read` role,
@@ -3940,7 +3941,7 @@ components:
         among parties that arrive at the same time and are allowed to sit together, and never two kept apart: parties the
         plan adds without `ownTable`, and `booked` reservations. It marks them `joined`: the plan then makes them one
         party, a single new reservation with all their guests that keeps who it is made of in `joined`, and names the
-        reservations it replaces in `cancel`. A seated party is never joined. It never joins tables or shortens a visit for that.
+        reservations it replaces in `cancel`. A seated party is never joined, nor a `booked` one whose time has passed. It never joins tables or shortens a visit for that.
       properties:
         shareUpTo:
           description: Parties of at most this many guests may be seated together; 1 is people coming alone, `any` every party.
@@ -3963,6 +3964,11 @@ components:
           maximum: 1000
           default: 3
           description: When not everyone fits, parties of this many guests or more get tables first; `seatFirst` decides among the rest.
+        otherTimes:
+          type: string
+          enum: [any, later]
+          default: any
+          description: Which other arrival times the fixes may offer a party; `later` only times after its own.
     SeatingPlanParty:
       type: object
       description: A party of the plan, by `id` for a reservation and by `clientId` for a new one.
@@ -4019,7 +4025,7 @@ components:
               until: { type: string, nullable: true, description: "`table_unavailable`: the time the floor layout ends, or null when nobody has said or it is not that day." }
               fixes:
                 type: array
-                description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time. Another time is never one that has already passed."
+                description: "The least disturbing first: another table, joined tables, moving one other party, a shorter stay, another time. Another time is never one that has already passed, nor earlier than the party's own with `rules.otherTimes` `later`. A shorter stay never cuts a pinned or seated party for another."
                 items:
                   type: object
                   required: [kind, edits]

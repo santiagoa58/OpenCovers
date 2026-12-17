@@ -23,6 +23,8 @@ export const seatingRulesSchema = z.strictObject({
   keepApart: z.array(z.tuple([partyRef, partyRef])).max(PLAN_PARTIES).optional(),
   /** Parties of this many guests or more get tables first when there are not enough. */
   firstFrom: z.number().int().min(2).max(SHARE_ANY).default(3),
+  /** The other arrival times a way out may offer a party: `later` only times after its own. Left out, earlier or later. */
+  otherTimes: z.enum(["any", "later"]).optional(),
 });
 export type SeatingRulesInput = z.infer<typeof seatingRulesSchema>;
 
