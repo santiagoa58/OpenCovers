@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport, type FileUIPart, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport, type FileUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
 import { useNavigation } from "@/components/layout/navigation";
 import { assistantChatPath } from "@/lib/assistant-api";
 import { useUiStore } from "@/stores/ui-store";
@@ -66,8 +66,11 @@ function latestFiles(messages: AssistantChat["messages"]): FileUIPart[] {
   return [];
 }
 
-/** The conversation with the assistant, and the tools of it that run on this device. */
-export function useAssistantChat(venueId: string, refs: ChatRefs, showPanel: (open: boolean) => void): AssistantChat {
+/**
+ * The conversation with the assistant, and the tools of it that run on this device. `kept` is the conversation as it was
+ * left, and goes on from there. Nothing is sent for it: what it was waiting for was ended when it was kept.
+ */
+export function useAssistantChat(venueId: string, kept: { id: string; messages: UIMessage[] }, refs: ChatRefs, showPanel: (open: boolean) => void): AssistantChat {
   const queryClient = useQueryClient();
   const beside = useBeside();
   const besideRef = useRef(beside);
@@ -97,6 +100,8 @@ export function useAssistantChat(venueId: string, refs: ChatRefs, showPanel: (op
   const messages = useRef<AssistantChat["messages"]>([]);
   const attachments = () => ({ files: latestFiles(messages.current), model: requestSettings.current.model });
   const chat = useChat({
+    id: kept.id,
+    messages: kept.messages,
     transport,
     // Once every change of a step is approved or dismissed, the answers go to the server, which applies the approved ones.
     // The same goes for what was done here: the answer goes on once each has its result.

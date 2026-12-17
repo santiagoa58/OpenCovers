@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { isFileNote } from "./kept-messages";
 
 /** How much of a long conversation goes back to the server with each message (it reads at most 60). */
 const SENT_MESSAGES = 40;
@@ -32,6 +33,18 @@ function overHistoryBudget(messages: UIMessage[], maxAttachmentBytes: number): b
   return attachmentBytes > maxAttachmentBytes || JSON.stringify(textHistory).length > SENT_CHARACTERS;
 }
 
+/** What the model is told of a file that was sent in an earlier visit and is not kept. Not shown to the person. */
+const FILE_NOT_KEPT = "A file was attached here. It is no longer available:"; // i18n-ok
+
+/** A note of a file that is not kept goes as words: a message of nothing else would be empty. */
+function noteAsText(message: UIMessage): UIMessage {
+  if (!message.parts.some(isFileNote)) return message;
+  const parts = message.parts.map((part) =>
+    isFileNote(part) ? { type: "text" as const, text: `${FILE_NOT_KEPT} ${part.data.name ?? part.data.mediaType} (${part.data.mediaType})` } : part,
+  );
+  return { ...message, parts };
+}
+
 /** The most recent part of the conversation, within what the server reads. */
 export function recent(messages: UIMessage[], maxAttachmentBytes = 0): UIMessage[] {
   let kept = messages.length > SENT_MESSAGES ? fromTurn(messages, messages.length - SENT_MESSAGES) : messages;
@@ -40,5 +53,5 @@ export function recent(messages: UIMessage[], maxAttachmentBytes = 0): UIMessage
     if (shorter === kept) break;
     kept = shorter;
   }
-  return kept;
+  return kept.some((message) => message.parts.some(isFileNote)) ? kept.map(noteAsText) : kept;
 }

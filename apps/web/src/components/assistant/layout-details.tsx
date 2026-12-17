@@ -50,7 +50,7 @@ export function LayoutDetails({ outcome, tables }: { outcome: LayoutOutcome; tab
 export function FindTables({ days }: { days: Layouts["needTable"] }) {
   const t = useT();
   const beside = useBeside();
-  const setOpen = useAssistantStore((state) => state.setOpen);
+  const setCollapsed = useAssistantStore((state) => state.setCollapsed);
   return (
     <InlineAlert
       quiet
@@ -63,7 +63,7 @@ export function FindTables({ days }: { days: Layouts["needTable"] }) {
           onClick={() => {
             openPlan(days[0].date);
             // On a phone or a tablet the panel covers the seating plan.
-            if (!beside) setOpen(false);
+            if (!beside) setCollapsed(true);
           }}
         >
           <SearchIcon aria-hidden="true" />

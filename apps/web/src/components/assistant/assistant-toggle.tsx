@@ -11,7 +11,8 @@ export function AssistantToggle() {
   const t = useT();
   const venueId = useUiStore((state) => state.venueId);
   const role = useVenues().data?.venues.find((venue) => venue.id === venueId)?.role;
-  const open = useAssistantStore((state) => state.open);
+  // A panel that is out of the way is not open to look at: the button brings it back.
+  const open = useAssistantStore((state) => state.open && !state.collapsed);
   const toggle = useAssistantStore((state) => state.toggle);
   if (role !== "write" && role !== "admin") return null;
 
