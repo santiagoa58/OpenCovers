@@ -5,37 +5,29 @@ import * as m from "motion/react-m";
 import { Dialog } from "radix-ui";
 import { useT } from "@/i18n";
 import { DURATION, EASE } from "@/lib/motion";
-import { AssistantBar } from "./assistant-bar";
 import { PanelActions, type PanelActionsProps } from "./assistant-panel-actions";
 import { ASSISTANT_PANEL_ID, ASSISTANT_TOGGLE_ID } from "./panel-ids";
 import { useBeside } from "./use-beside";
 
 /**
  * The frame of the assistant. On a wide screen it is a column on the right that leaves the floor plan and the agenda
- * in view and in use (it is not a dialog); on a phone it is a full-height sheet that can be put away as a bar.
+ * in view and in use (it is not a dialog); on a phone it is a full-height sheet that is put away whole, leaving the screen free.
  */
 export function AssistantPanel({
   open,
   collapsed,
-  working,
-  waiting,
   onClose,
   onCollapse,
-  onExpand,
   onNewChat,
   earlier,
   children,
 }: {
   /** Closed, it leaves the way it came: the sheet slides down or out, the column slides back to the right. */
   open: boolean;
-  /** Where it covers the screen it can be put away as a bar instead of being closed. A column beside the screen is never. */
+  /** Where it covers the screen it is put away instead of closed, so the chat goes on. A column beside the screen is never. */
   collapsed: boolean;
-  /** Whether it is answering, and how many changes wait for the person: what the bar says. */
-  working: boolean;
-  waiting: number;
   onClose: () => void;
   onCollapse: () => void;
-  onExpand: () => void;
   /** Absent while there is nothing to start over from. */
   onNewChat?: () => void;
   /** Absent while there are no earlier chats. */
@@ -62,16 +54,14 @@ export function AssistantPanel({
     if (event.key === "Escape" && !event.defaultPrevented) close();
   };
 
-  const actions = <PanelActions beside={beside} onNewChat={onNewChat} earlier={earlier} onCollapse={onCollapse} onClose={close} closeButton={closeButton} />;
+  const actions = <PanelActions beside={beside} onNewChat={onNewChat} earlier={earlier} onClose={close} closeButton={closeButton} />;
 
   if (!beside) {
     return (
-      <>
-        <AssistantSheet open={open && !collapsed} onClose={onClose} title={t("assistant.title")} actions={actions}>
-          {children}
-        </AssistantSheet>
-        {open && collapsed && <AssistantBar working={working} waiting={waiting} onExpand={onExpand} onClose={onClose} />}
-      </>
+      // Closing the sheet puts the chat away and covers nothing: it goes on, and the button in the top bar brings it back.
+      <AssistantSheet open={open && !collapsed} onClose={onCollapse} title={t("assistant.title")} actions={actions}>
+        {children}
+      </AssistantSheet>
     );
   }
 

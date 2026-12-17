@@ -96,6 +96,7 @@ function SaveButtons({ screen }: { screen: PlanScreen }) {
 
 /** Above the bottom bar of a phone, so the state of the plan and the way out are always in reach. */
 export function PlanStatusBar({ screen, barRef }: { screen: PlanScreen; barRef?: Ref<HTMLDivElement> }) {
+  const idle = screen.state.changed.length === 0 && !screen.locked;
   return (
     <div
       ref={barRef}
@@ -104,7 +105,8 @@ export function PlanStatusBar({ screen, barRef }: { screen: PlanScreen; barRef?:
     >
       <PlanStatus screen={screen} />
       <History screen={screen} />
-      <div className="flex items-center gap-2 max-sm:basis-full max-sm:*:flex-1">
+      {/* With nothing to save, a phone keeps the room: the line above already says so. */}
+      <div className={cn("flex items-center gap-2 max-sm:basis-full max-sm:*:flex-1", idle && "max-sm:hidden")}>
         <SaveButtons screen={screen} />
       </div>
     </div>

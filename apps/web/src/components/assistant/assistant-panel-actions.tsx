@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { ChevronDownIcon, HistoryIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { HistoryIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -11,13 +11,11 @@ export interface PanelActionsProps {
   onNewChat?: () => void;
   /** Absent while there are no earlier chats. `listing`: the list is what the panel shows. */
   earlier?: { listing: boolean; onToggle: () => void };
-  /** Only where the panel covers the screen. */
-  onCollapse: () => void;
   onClose: () => void;
   closeButton: Ref<HTMLButtonElement>;
 }
 
-export function PanelActions({ beside, onNewChat, earlier, onCollapse, onClose, closeButton }: PanelActionsProps) {
+export function PanelActions({ beside, onNewChat, earlier, onClose, closeButton }: PanelActionsProps) {
   const t = useT();
   return (
     <div className="flex items-center gap-1">
@@ -36,11 +34,6 @@ export function PanelActions({ beside, onNewChat, earlier, onCollapse, onClose, 
           onClick={earlier.onToggle}
         >
           <HistoryIcon className="size-5" />
-        </Button>
-      )}
-      {!beside && (
-        <Button variant="ghost" size="icon" aria-label={t("assistant.collapse")} onClick={onCollapse}>
-          <ChevronDownIcon className="size-5" />
         </Button>
       )}
       {beside ? (

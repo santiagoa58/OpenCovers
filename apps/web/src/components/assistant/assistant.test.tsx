@@ -1200,9 +1200,8 @@ describe("a change of the floor layouts", () => {
     await user.click(apply);
     await user.click(await screen.findByRole("button", { name: "Find tables" }));
     expect(new URLSearchParams(window.location.search).get("plan")).toBe("2030-06-01");
-    // Put away, not closed: the bar stays where the person can see the chat is there.
+    // Put away, not closed: the chat goes on and its button brings it back.
     expect(useAssistantStore.getState()).toMatchObject({ open: true, collapsed: true });
-    expect(screen.getByTestId("assistant-bar")).toBeInTheDocument();
   });
 
   it("cannot be applied once someone else changed the layouts, and says who and what to do", async () => {

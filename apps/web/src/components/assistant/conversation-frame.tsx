@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from "react";
 import { InlineAlert } from "@/components/inline-alert";
 import { useT } from "@/i18n";
 import type { SavedChat } from "@/lib/assistant-chat-storage";
@@ -55,6 +55,8 @@ export function ConversationFrame({
   const collapsed = useAssistantStore((state) => state.collapsed);
   const setOpen = useAssistantStore((state) => state.setOpen);
   const setCollapsed = useAssistantStore((state) => state.setCollapsed);
+  const setActivity = useAssistantStore((state) => state.setActivity);
+  useEffect(() => setActivity(working, waiting), [setActivity, working, waiting]);
   const earlierChats = useEarlierChats(venueId, chatId);
   const [listing, setListing] = useState(false);
   const showList = listing && earlierChats.length > 0;
@@ -63,11 +65,8 @@ export function ConversationFrame({
     <AssistantPanel
       open={open}
       collapsed={collapsed}
-      working={working}
-      waiting={waiting}
       onClose={() => setOpen(false)}
       onCollapse={() => setCollapsed(true)}
-      onExpand={() => setCollapsed(false)}
       onNewChat={started ? () => useChatsStore.getState().start(venueId) : undefined}
       earlier={earlierChats.length > 0 ? { listing: showList, onToggle: () => setListing(!showList) } : undefined}
     >

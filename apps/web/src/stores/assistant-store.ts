@@ -6,6 +6,10 @@ interface AssistantState {
   collapsed: boolean;
   setOpen: (open: boolean) => void;
   setCollapsed: (collapsed: boolean) => void;
+  /** Whether it is answering, and how many changes wait for the person: what its button says while it is put away. */
+  working: boolean;
+  waiting: number;
+  setActivity: (working: boolean, waiting: number) => void;
   /** Opens or closes; a collapsed panel is shown again instead. */
   toggle: () => void;
   /** The model picked last, for the chat and for reading a list. Undefined: the server's default. */
@@ -29,6 +33,9 @@ export const useAssistantStore = create<AssistantState>()((set) => ({
   collapsed: false,
   setOpen: (open) => set({ open, collapsed: false }),
   setCollapsed: (collapsed) => set({ collapsed }),
+  working: false,
+  waiting: 0,
+  setActivity: (working, waiting) => set({ working, waiting }),
   toggle: () => set((state) => (state.open && state.collapsed ? { collapsed: false } : { open: !state.open, collapsed: false })),
   model: undefined,
   setModel: (model) => set({ model }),

@@ -7,6 +7,7 @@ import { useChatsStore } from "@/stores/assistant-chats-store";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { AssistantToggle } from "./assistant-toggle";
 import { AssistantDock } from "./assistant-dock";
 import { keptMessages } from "./kept-messages";
 
@@ -290,68 +291,42 @@ describe("earlier chats", () => {
 describe("the assistant on a narrow screen", () => {
   beforeEach(narrow);
 
-  it("is put away as a bar and brought back, with the screen behind it in use meanwhile", async () => {
+  it("is put away whole when closed, covers nothing, and comes back with the chat as it was", async () => {
     mockServer();
     renderWithApp(
       <>
+        <AssistantToggle />
         <button type="button">Behind</button>
         <AssistantDock />
       </>,
     );
-    const user = userEvent.setup();
+    const user = await ask("who is arriving?");
+    await user.click(await screen.findByRole("button", { name: "Close the assistant" }));
 
-    await user.click(await screen.findByRole("button", { name: "Collapse the assistant" }));
-
-    const bar = await screen.findByTestId("assistant-bar");
-    expect(within(bar).getByText("Assistant")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    // Nothing covers the page, and nothing blocks a tap on it.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(useAssistantStore.getState()).toMatchObject({ open: true, collapsed: true });
+    // Nothing of it is left over the page, and nothing blocks a tap on it.
     expect(document.body.style.pointerEvents).not.toBe("none");
     await user.click(screen.getByRole("button", { name: "Behind" }));
 
-    await user.click(within(bar).getByRole("button", { name: /Show the chat/ }));
+    await user.click(screen.getByRole("button", { name: /^Assistant/ }));
     expect(await screen.findByRole("textbox", { name: "Message to the assistant" })).toBeInTheDocument();
-    expect(screen.queryByTestId("assistant-bar")).not.toBeInTheDocument();
+    expect(screen.getByText("who is arriving?")).toBeInTheDocument();
   });
 
-  it("says in the bar that it is still answering, and goes back to waiting when it is done", async () => {
+  it("says on its button that it is still answering while it is put away, and stops when it is done", async () => {
     const server = mockServer({ hang: true });
-    renderWithApp(<AssistantDock />);
+    renderWithApp(
+      <>
+        <AssistantToggle />
+        <AssistantDock />
+      </>,
+    );
     const user = await ask("who is arriving?");
+    await user.click(await screen.findByRole("button", { name: "Close the assistant" }));
 
-    await user.click(await screen.findByRole("button", { name: "Collapse the assistant" }));
-
-    expect(await within(await screen.findByTestId("assistant-bar")).findByText("Answering…")).toBeInTheDocument();
+    expect(await within(await screen.findByTestId("assistant-activity")).findByText("Answering…")).toBeInTheDocument();
     await act(async () => server.finish());
-    expect(await within(screen.getByTestId("assistant-bar")).findByText("Tap to go back to the chat")).toBeInTheDocument();
-  });
-
-  it("still closes from the bar", async () => {
-    mockServer();
-    renderWithApp(<AssistantDock />);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Collapse the assistant" }));
-
-    await user.click(within(await screen.findByTestId("assistant-bar")).getByRole("button", { name: "Close the assistant" }));
-
-    expect(screen.queryByTestId("assistant-bar")).not.toBeInTheDocument();
-    expect(useAssistantStore.getState()).toMatchObject({ open: false, collapsed: false });
-  });
-
-  it("sits above the seating plan's bar when there is one", async () => {
-    mockServer();
-    const bar = document.createElement("div");
-    bar.dataset.testid = "plan-bar";
-    // 100 px of the window, from the bottom, are the plan's bar's.
-    bar.getBoundingClientRect = () => ({ top: window.innerHeight - 100 }) as DOMRect;
-    document.body.append(bar);
-    renderWithApp(<AssistantDock />);
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole("button", { name: "Collapse the assistant" }));
-
-    expect((await screen.findByTestId("assistant-bar")).style.getPropertyValue("--seating-bar")).toBe("100px");
-    bar.remove();
+    await waitFor(() => expect(screen.queryByTestId("assistant-activity")).not.toBeInTheDocument());
   });
 });
