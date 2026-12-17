@@ -131,7 +131,7 @@ describe("ReservationTraceDialog", () => {
     const user = userEvent.setup();
     renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
 
-    expect(screen.getByRole("status", { name: "Loading the history" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the history…" })).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("This reservation no longer exists.");
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
