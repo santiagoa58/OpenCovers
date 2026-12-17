@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_PLAN, type NewParty, planRows } from "./seating-draft";
-import { joinableWith, joinParties, separateParty } from "./seating-join";
+import { joinableWith, joinParties, separateParty, separateShared } from "./seating-join";
 
 const party = (clientId: string, name: string, partySize: number, extra: Partial<NewParty> = {}): NewParty => ({
   clientId,
@@ -42,6 +42,18 @@ describe("joining parties into one", () => {
     const three = joinParties(two, ["joined-a", "m"], ["t1"]);
     expect(three.added[0]?.members?.map((member) => member.clientId)).toEqual(["a", "l", "m"]);
     expect(separateParty(three, "joined-a").added).toEqual([ana, luis, marta]);
+  });
+
+  it("takes apart what the plan joined when the seating rules change, and keeps what the person joined", () => {
+    const pedro = party("p", "Pedro T.", 1);
+    const start = { ...EMPTY_PLAN, added: [ana, marta, luis, pedro] };
+    const plan = joinParties(joinParties(start, ["a", "m"], ["t1"]), ["l", "p"], ["t2"], true);
+    const after = separateShared(plan);
+    expect(after.added.map((one) => one.clientId)).toEqual(["a", "m", "joined-l"]);
+    expect(after.added.slice(0, 2)).toEqual([ana, marta]);
+    // One more joined by the plan to a party the person made stays with it.
+    const grown = joinParties({ ...after, added: [...after.added] }, ["joined-l", "a"], ["t2"]);
+    expect(separateShared(grown).added.map((one) => one.clientId)).toEqual(["joined-l", "m"]);
   });
 
   it("joins only new parties of one time", () => {

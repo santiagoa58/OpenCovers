@@ -97,7 +97,7 @@ it("seats the list at once, and keeps a table in the room from the plan without 
   // The tables are given at once, and what is left is said in one line with the ways out.
   const done = await screen.findByText("1 party has no table yet");
   const line = within(done.closest("[role=status], [role=alert], div") as HTMLElement);
-  expect(screen.getByText("1 party got a table of its own. Nobody's time or visit changed.")).toBeInTheDocument();
+  expect(screen.getByText("1 party got a table. Nobody's time or visit changed.")).toBeInTheDocument();
   expect(screen.getByTestId("plan-status")).toHaveTextContent("2 changes not saved");
 
   await user.click(line.getByRole("button", { name: "Add tables" }));

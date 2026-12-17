@@ -93,8 +93,8 @@ export default defineMessages({
     "seating.suggestion.doneAll": "Every party has a table",
     "seating.suggestion.doneLeft": { one: "{count} party has no table yet", other: "{count} parties have no table yet" },
     "seating.suggestion.doneGiven": {
-      one: "{count} party got a table of its own. Nobody's time or visit changed.",
-      other: "{count} parties got a table of their own. Nobody's time or visit changed.",
+      one: "{count} party got a table. Nobody's time or visit changed.",
+      other: "{count} parties got a table. Nobody's time or visit changed.",
     },
     "seating.suggestion.doneGivenVisits": {
       one: "{count} party got a table with {time} visits.",
@@ -367,8 +367,8 @@ export default defineMessages({
     "seating.suggestion.doneAll": "Todos los grupos tienen mesa",
     "seating.suggestion.doneLeft": { one: "{count} grupo aún no tiene mesa", other: "{count} grupos aún no tienen mesa" },
     "seating.suggestion.doneGiven": {
-      one: "{count} grupo tiene ya su propia mesa. No ha cambiado la hora ni la visita de nadie.",
-      other: "{count} grupos tienen ya su propia mesa. No ha cambiado la hora ni la visita de nadie.",
+      one: "{count} grupo tiene ya mesa. No ha cambiado la hora ni la visita de nadie.",
+      other: "{count} grupos tienen ya mesa. No ha cambiado la hora ni la visita de nadie.",
     },
     "seating.suggestion.doneGivenVisits": {
       one: "{count} grupo tiene ya mesa con visitas de {time}.",
