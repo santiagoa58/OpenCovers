@@ -63,6 +63,6 @@ describe("a photo for the assistant", () => {
     expect((await attach([file("list.jpg", "image/jpeg"), file("menu.pdf", "application/pdf", MB)], MB)).attachments).toEqual([]);
     const draft = await attach([file("menu.pdf", "application/pdf", 2 * MB)], MB);
     expect(draft.attachments).toEqual([]);
-    expect(draft.error).toBe("Attach up to 1 MB in total, with no empty files.");
+    expect(draft.error).toBe("Attach up to 1\u00a0MB in total, with no empty files.");
   });
 });
