@@ -244,6 +244,23 @@ describe("the layouts in Settings", () => {
     expect(real(api)[0].body).toMatchObject({ layouts: [], schedules: [] });
   });
 
+  it("asks before a schedule is removed, and keeps it when asked to", async () => {
+    const schedule = { id: "s1", layoutId: "rain", from: null, until: null, days: [1], start: null, end: null };
+    const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, {
+      view: { ...VIEW, schedules: [schedule] },
+      routes: { [PUT]: { body: VIEW } },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Change when Rain/ }));
+    await user.click(await screen.findByRole("button", { name: "Remove schedule" }));
+    const asked = within(await screen.findByRole("dialog", { name: "Remove this schedule?" }));
+    expect(real(api)).toEqual([]);
+    await user.click(asked.getByRole("button", { name: "Keep schedule" }));
+    expect(real(api)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Remove schedule" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove this schedule?" })).getByRole("button", { name: "Remove schedule" }));
+    await waitFor(() => expect(real(api)[0].body).toMatchObject({ schedules: [] }));
+  });
+
   it("sets a single date whatever days were picked before", async () => {
     const { api, user } = open(<LayoutList venueId="v1" readOnly={false} />, { routes: { [PUT]: { body: VIEW } } });
     await user.click(await screen.findByRole("button", { name: "More for Rain" }));
