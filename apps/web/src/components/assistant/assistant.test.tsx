@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setUndoWindow } from "@/lib/deferred";
 import { signOut } from "@/lib/forget";
 import { toast } from "@/lib/toast";
+import { useChatsStore } from "@/stores/assistant-chats-store";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useUiStore } from "@/stores/ui-store";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
@@ -174,6 +175,12 @@ async function ask(question: string) {
   return user;
 }
 
+/** The conversations are kept in the browser: none may outlive its test, and a later visit starts without one. */
+function forgetChats() {
+  localStorage.clear();
+  useChatsStore.setState({ chats: {}, open: {}, unsaved: false });
+}
+
 beforeEach(() => {
   useUiStore.setState({ venueId: VENUE, timeFormat: "24h" });
   useAssistantStore.setState({ open: true, model: undefined });
@@ -181,7 +188,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetApiMocks();
-  useAssistantStore.setState({ open: false, model: undefined });
+  useAssistantStore.setState({ open: false, collapsed: false, model: undefined });
+  forgetChats();
 });
 
 describe("the assistant panel", () => {
@@ -1179,7 +1187,7 @@ describe("a change of the floor layouts", () => {
     expect(screen.queryByRole("button", { name: "Find tables" })).not.toBeInTheDocument();
   });
 
-  it("opens the seating plan of the first day that needs one, and on a phone gets out of its way", async () => {
+  it("opens the seating plan of the first day that needs one, and on a phone puts the chat away as a bar", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     mockServer({
       routes: { [PREVIEW]: proposed, "GET /layouts": view },
@@ -1192,7 +1200,9 @@ describe("a change of the floor layouts", () => {
     await user.click(apply);
     await user.click(await screen.findByRole("button", { name: "Find tables" }));
     expect(new URLSearchParams(window.location.search).get("plan")).toBe("2030-06-01");
-    expect(useAssistantStore.getState().open).toBe(false);
+    // Put away, not closed: the bar stays where the person can see the chat is there.
+    expect(useAssistantStore.getState()).toMatchObject({ open: true, collapsed: true });
+    expect(screen.getByTestId("assistant-bar")).toBeInTheDocument();
   });
 
   it("cannot be applied once someone else changed the layouts, and says who and what to do", async () => {
@@ -1221,6 +1231,7 @@ describe("a change of the floor layouts", () => {
     await press();
     expect(await screen.findByText("Luis changed the layouts in the meantime, so nothing was applied. Check what's there now, then ask again.")).toBeInTheDocument();
     first.unmount();
+    forgetChats();
 
     mockServer({
       routes: { [PREVIEW]: proposed, "GET /layouts": view, "POST /layouts/undo": conflict("Luis") },

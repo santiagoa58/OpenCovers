@@ -11,6 +11,7 @@ import { lookupWords } from "./activity-words";
 import { AttachmentIcon } from "./assistant-composer";
 import { ChangeCard } from "./change-card";
 import { isWrite, toToolCall, type ToolCall } from "./changes";
+import { isFileNote, type FileNote } from "./kept-messages";
 import { isPlanTool } from "./plan-tools";
 import { useAssistantSession } from "./session";
 import { messageText } from "./thread-text";
@@ -20,18 +21,35 @@ import { useBeside } from "./use-beside";
  * Something the person said. `waiting` is a message that will be sent once a held cancellation has been applied.
  * `fresh`: it was just said, so it arrives rather than being there.
  */
-export function Said({ text: value, files = [], waiting = false, fresh = false }: { text: string; files?: FileUIPart[]; waiting?: boolean; fresh?: boolean }) {
+export function Said({
+  text: value,
+  files = [],
+  notes = [],
+  waiting = false,
+  fresh = false,
+}: {
+  text: string;
+  files?: FileUIPart[];
+  /** Files sent in an earlier visit: only their names and kinds are kept. */
+  notes?: FileNote[];
+  waiting?: boolean;
+  fresh?: boolean;
+}) {
   const t = useT();
+  const sent = files.length + notes.length;
   return (
     <div className={cn("flex flex-col items-end gap-1", fresh && "animate-enter")}>
-      {files.length > 0 && (
+      {sent > 0 && (
         <ul className={cn("flex max-w-[85%] flex-wrap justify-end gap-1.5", waiting && "opacity-70")}>
           {files.map((file) => (
-            <SentFile key={file.url} file={file} />
+            <SentFile key={file.url} name={file.filename} mediaType={file.mediaType} url={file.url} />
+          ))}
+          {notes.map((note) => (
+            <SentFile key={note.id} name={note.data.name} mediaType={note.data.mediaType} />
           ))}
         </ul>
       )}
-      {(value || files.length === 0) && (
+      {(value || sent === 0) && (
         <p
           className={cn(
             "max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground",
@@ -47,21 +65,21 @@ export function Said({ text: value, files = [], waiting = false, fresh = false }
   );
 }
 
-/** A file the person sent: a photo as a small picture of itself, any other file as its mark and name. */
-function SentFile({ file }: { file: FileUIPart }) {
+/** A file the person sent: a photo as a small picture of itself, any other file (or one no longer kept) as its mark and name. */
+function SentFile({ name: given, mediaType, url }: { name?: string; mediaType: string; url?: string }) {
   const t = useT();
-  const name = file.filename ?? t("assistant.attachment.unnamed");
+  const name = given ?? t("assistant.attachment.unnamed");
   const said = t("assistant.attachment.sent", { name });
-  if (attachmentKind(file.mediaType) === "image" && file.url) {
+  if (attachmentKind(mediaType) === "image" && url) {
     return (
       <li>
-        <img src={file.url} alt={said} className="block max-h-40 max-w-full rounded-xl border object-contain" />
+        <img src={url} alt={said} className="block max-h-40 max-w-full rounded-xl border object-contain" />
       </li>
     );
   }
   return (
     <li className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2.5 py-1.5 text-xs">
-      <AttachmentIcon mediaType={file.mediaType} className="text-muted-foreground" />
+      <AttachmentIcon mediaType={mediaType} className="text-muted-foreground" />
       <span className="sr-only">{said}</span>
       <span aria-hidden="true" className="min-w-0 truncate" title={name}>
         {name}
@@ -147,8 +165,11 @@ function blocksOf(message: UIMessage, live: boolean): ReactNode[] {
 export function Message({ message, live, fresh = false }: { message: UIMessage; live: boolean; fresh?: boolean }) {
   const t = useT();
   const beside = useBeside();
-  const setOpen = useAssistantStore((state) => state.setOpen);
-  if (message.role === "user") return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} fresh={fresh} />;
+  const setCollapsed = useAssistantStore((state) => state.setCollapsed);
+  if (message.role === "user") {
+    const notes = message.parts.filter(isFileNote);
+    return <Said text={messageText(message)} files={message.parts.filter((part) => part.type === "file")} notes={notes} fresh={fresh} />;
+  }
   if (message.role !== "assistant") return null;
 
   const blocks = blocksOf(message, live);
@@ -156,7 +177,7 @@ export function Message({ message, live, fresh = false }: { message: UIMessage; 
   // The worksheet is behind the panel on a phone or a tablet, so the answer about it carries the way there.
   if (planned && !live && !beside && readUrlParam("plan")) {
     blocks.push(
-      <Button key="plan" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setOpen(false)}>
+      <Button key="plan" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setCollapsed(true)}>
         {t("assistant.showPlan")}
       </Button>,
     );
