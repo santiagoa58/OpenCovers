@@ -7,6 +7,8 @@ export interface PlanState {
   arranging: boolean;
   /** A locked editor's plan where each table is a button that picks it. */
   picking: boolean;
+  /** A table can be dragged to another place: while arranging, and on a plan where a tap picks and a drag moves. */
+  draggable: boolean;
   /** A party is being moved: free tables are the targets, everything else steps back. */
   moving: boolean;
 }

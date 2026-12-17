@@ -134,10 +134,10 @@ export function PlanTable({
         style={{ left: place.x, top: place.y, width: NODE, height: NODE }}
         className={cn(
           "group absolute select-none outline-none",
-          plan.arranging
+          plan.draggable
             ? "cursor-move touch-none transition-[opacity,scale,filter] motion-reduce:transition-none"
             : "transition-opacity",
-          facts.tappable && "cursor-pointer",
+          facts.tappable && !plan.draggable && "cursor-pointer",
           held && HELD,
           plan.moving && table.occupied && "pointer-events-none opacity-40",
         )}

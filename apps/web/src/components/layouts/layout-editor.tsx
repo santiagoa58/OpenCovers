@@ -81,6 +81,7 @@ function EditorRoom({ editor }: { editor: EditorState }) {
         mode="edit"
         itemsFixed
         locked={!moving}
+        dragToMove
         onPick={picking.pick}
         picked={moving ? [] : chosen}
         selected={moving && last ? nodeKey("table", last) : null}
@@ -88,7 +89,11 @@ function EditorRoom({ editor }: { editor: EditorState }) {
           const next = shown.find(({ id }) => nodeKey("table", id) === key);
           if (next) picking.selectOnly(next.id);
         }}
-        onTableUpdate={(id, to, keys) => editor.editing.moves.place(id, to, keys ? `nudge ${id}` : null)}
+        onTableUpdate={(id, to, keys) => {
+          // A closed table stays where it is: nothing can be done with it but open it.
+          if (shown.find((table) => table.id === id)?.closed) return;
+          editor.editing.moves.place(id, to, keys ? `nudge ${id}` : null);
+        }}
       />
     </div>
   );

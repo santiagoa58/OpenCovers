@@ -20,14 +20,19 @@ export const tableChanges = {
   separate: tableRefs.optional().describe("Joined tables to use on their own again: naming one takes its join apart"),
   add: z
     .array(
-      z.object({
-        name: z.string().trim().min(1).max(100),
-        seats,
-        zone: z.string().trim().max(100).optional().describe("Area of the restaurant"),
-        shape: z.enum(["round", "oval", "square", "rectangle", "long"]).optional(),
-        x: z.number().int().optional().describe("Place on the floor plan, as in listTables. Default: a free place"),
-        y: z.number().int().optional(),
-      }),
+      z
+        .object({
+          name: z.string().trim().min(1).max(100),
+          seats,
+          zone: z.string().trim().max(100).optional().describe("Area of the restaurant"),
+          shape: z.enum(["round", "oval", "square", "rectangle", "long"]).optional(),
+          x: z.number().int().optional().describe("Place on the floor plan, as in listTables. Default: a free place"),
+          y: z.number().int().optional(),
+          at: tableRef
+            .optional()
+            .describe("Stands where this table stands, or to the right of the tables already there: tables added at the same table stand side by side. Instead of `x` and `y`"),
+        })
+        .refine((table) => table.at === undefined || (table.x === undefined && table.y === undefined), "Send `at`, or `x` and `y`, not both"),
     )
     .min(1)
     .optional()
@@ -36,7 +41,7 @@ export const tableChanges = {
     .array(z.object({ table: tableRef, x: z.number().int(), y: z.number().int(), rotation: z.number().int().optional().describe("Degrees") }))
     .min(1)
     .optional()
-    .describe("Tables that stand somewhere else on the floor plan, by the x and y of listTables"),
+    .describe("Tables that stand somewhere else on the floor plan, by the x and y of listTables. An extra table is moved itself"),
 };
 export type TableChanges = z.infer<z.ZodObject<typeof tableChanges>>;
 export const changesTables = (input: TableChanges) => (Object.keys(tableChanges) as (keyof TableChanges)[]).some((key) => input[key] !== undefined);

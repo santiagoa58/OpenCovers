@@ -17,11 +17,14 @@ export interface PointerHandlers {
  */
 export function usePlanGestures({
   arranging,
+  draggable,
   canvasRef,
   select,
   sendLayout,
 }: {
   arranging: boolean;
+  /** Tables can be dragged: while arranging, and on a plan where a tap picks a table and a drag moves it. */
+  draggable: boolean;
   canvasRef: RefObject<HTMLDivElement | null>;
   select: (key: string | null) => void;
   sendLayout: (kind: NodeKind, id: string, layout: NodeLayout) => void;
@@ -51,15 +54,16 @@ export function usePlanGestures({
 
   // A gesture that was under way when arranging stopped (a save started) is dropped, not sent.
   useEffect(() => {
-    if (arranging) return;
+    if (draggable) return;
     cancelAll();
-  }, [arranging, cancelAll]);
+  }, [draggable, cancelAll]);
 
   const dragHandlers = (node: DragNode, scale: number): PointerHandlers => ({
     onPointerDown: (e) => {
-      if (!arranging || e.button > 0 || !drag.start(e, node, scale)) return;
+      if (!(node.kind === "table" ? draggable : arranging) || e.button > 0 || !drag.start(e, node, scale)) return;
       hold(nodeKey(node.kind, node.id), scale);
-      select(nodeKey(node.kind, node.id));
+      // Where a tap picks, the plan's owner says what a drag leaves picked.
+      if (arranging) select(nodeKey(node.kind, node.id));
     },
     onPointerMove: drag.move,
     onPointerUp: () => finish(drag, true),
@@ -79,7 +83,7 @@ export function usePlanGestures({
     onPointerCancel: () => finish(resize, false),
   });
 
-  return { held, heldScale, posOf: drag.posOf, sizeOf: resize.sizeOf, dragHandlers, resizeHandlers };
+  return { held, heldScale, consumeDrag: drag.consumeMoved, posOf: drag.posOf, sizeOf: resize.sizeOf, dragHandlers, resizeHandlers };
 }
 
 /** What is held now, so it is drawn lifted off the floor, and the scale the plan had when it was taken. */

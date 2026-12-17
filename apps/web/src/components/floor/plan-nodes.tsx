@@ -13,6 +13,8 @@ export interface NodeContext {
   selected: string | null;
   select: (key: string | null) => void;
   held: string | null;
+  /** The gesture that just ended was a drag: the click after it is not a tap. Asked once. */
+  consumeDrag: () => boolean;
   posOf: (kind: NodeKind, id: string, x: number, y: number) => Point;
   sizeOf: (id: string, w: number, h: number) => Size;
   scale: number;
@@ -107,7 +109,9 @@ function tableActions(table: CanvasTable, ctx: NodeContext, calls: TableCallback
     select: () => ctx.select(key),
     step: stepper(ctx, { kind: "table", id: table.id, x: table.posX, y: table.posY }),
     rotate: () => ctx.sendLayout("table", table.id, { rotation: nextRotation(table.rotation ?? 0) }),
-    pick: () => calls.onPick?.(table.id),
+    pick: () => {
+      if (!ctx.consumeDrag()) calls.onPick?.(table.id);
+    },
     seat: () => calls.onSeat?.(table.id),
     move: (reservationId) => calls.onMove?.(reservationId, table.id),
     tap: calls.onTap ? () => calls.onTap?.(table.id) : undefined,
