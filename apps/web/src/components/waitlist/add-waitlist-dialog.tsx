@@ -63,7 +63,7 @@ export function AddWaitlistDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" pending={submitting} pendingLabel={t("waitlist.add.adding")} disabled={!validParty}>
+            <Button type="submit" pending={submitting} pendingLabel={t("waitlist.add.adding")}>
               {submitLabel(t, validParty, partySize)}
             </Button>
           </DialogFooter>

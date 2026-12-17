@@ -266,7 +266,10 @@ describe("the layouts in Settings", () => {
     await user.click(await screen.findByRole("button", { name: "More for Rain" }));
     await user.click(await screen.findByRole("menuitem", { name: "Set when it's on" }));
     for (const box of await screen.findAllByRole("checkbox")) await user.click(box);
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    // With no day picked Save still answers: it saves nothing and leaves the message where it stands.
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(real(api)).toEqual([]);
+    expect(screen.getByText("Pick at least one day.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Some dates" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(real(api)[0].body).toMatchObject({ schedules: [{ layoutId: "rain", days: [1, 2, 3, 4, 5, 6, 7] }] }));

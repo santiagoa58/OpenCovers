@@ -74,7 +74,7 @@ function readLabel(list: ReadList, t: Translate): string {
 function ListForm({ list, byHand, onClose, className }: { list: ReadList; byHand: React.ReactNode; onClose: () => void; className?: string }) {
   const t = useT();
   const id = useId();
-  const { draft, failure, reading, ready, read } = list;
+  const { draft, failure, reading, busy, nothingGiven, read } = list;
   return (
     <form noValidate onSubmit={(event) => void read(event)} className={cn("space-y-4", className)}>
       <ListFiles list={list} />
@@ -85,9 +85,12 @@ function ListForm({ list, byHand, onClose, className }: { list: ReadList; byHand
           rows={5}
           className="max-h-64"
           disabled={reading}
+          aria-invalid={nothingGiven || undefined}
+          aria-describedby={nothingGiven ? `${id}-text-error` : undefined}
           value={draft.text}
           onChange={(event) => draft.setText(event.target.value)}
         />
+        {nothingGiven && <FieldMessage id={`${id}-text-error`}>{t("seating.list.nothing")}</FieldMessage>}
       </div>
       <p className="text-sm text-muted-foreground">{t("seating.list.privacy")}</p>
       {failure != null && (
@@ -99,7 +102,7 @@ function ListForm({ list, byHand, onClose, className }: { list: ReadList; byHand
         <Button type="button" variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" disabled={!ready}>
+        <Button type="submit" disabled={busy}>
           {readLabel(list, t)}
         </Button>
       </StickyFooter>

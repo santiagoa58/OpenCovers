@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
+import { focusFirstError } from "@/lib/focus-first-error";
 import { MAX_PARTY, announceAdded, knownEntryIds } from "./waitlist-add";
 
 /** What is typed into the form; it starts over each time the dialog opens. */
@@ -40,7 +41,8 @@ export function useAddWaitlist(venueId: string, open: boolean, fields: Fields, o
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (submitting || !fields.validParty) return;
+    if (submitting) return;
+    if (!fields.validParty) return focusFirstError(event.currentTarget as HTMLElement);
     setSubmitting(true);
     setFailure(null);
     const known = knownEntryIds(queryClient, venueId);

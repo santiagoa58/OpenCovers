@@ -25,6 +25,10 @@ export function useEditReservation(venueId: string, reservation: Reservation | n
 
   async function save(values: EditValues) {
     if (!reservation) return;
+    if (tables.needed && tables.selected.length === 0) {
+      setError("root", { message: t("reservation.edit.noTable") }); // i18n-ok: "root" is the form's own name for its error
+      return;
+    }
     try {
       await api.modifyReservation(venueId, reservation.id, {
         date: values.date,

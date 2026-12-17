@@ -152,11 +152,12 @@ export function CheckListDialog({
             ))}
           </ul>
           {list.skipped && list.skipped.length > 0 && <SkippedLines lines={list.skipped} />}
+          {tried && chosen.length === 0 && <FieldMessage>{t("seating.list.noneChosen")}</FieldMessage>}
           <StickyFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={chosen.length === 0}>
+            <Button type="submit">
               {t("seating.list.submit", { count: chosen.length })}
             </Button>
           </StickyFooter>

@@ -66,7 +66,7 @@ export function EditReservationDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" pending={isSubmitting} disabled={tables.needed && tables.selected.length === 0} pendingLabel={t("common.saving")} className="sm:min-w-36">
+            <Button type="submit" pending={isSubmitting} pendingLabel={t("common.saving")} className="sm:min-w-36">
               {t("common.save")}
             </Button>
           </StickyFooter>

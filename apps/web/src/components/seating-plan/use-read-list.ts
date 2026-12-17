@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { readAttachment, useAssistantDraft } from "@/components/assistant/assistant-draft";
+import { focusFirstError } from "@/lib/focus-first-error";
 import { api } from "@/lib/api";
 import { getAssistantCatalog } from "@/lib/assistant-api";
 import type { GuestList } from "@/lib/guest-list";
@@ -28,11 +29,11 @@ export function useReadList(venueId: string, onRead: (list: GuestList) => void) 
   const [reading, setReading] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const ready = !reading && !draft.reading && (draft.attachments.length > 0 || draft.text.trim() !== "");
+  const [tried, setTried] = useState(false);
+  const busy = reading || draft.reading;
+  const empty = draft.attachments.length === 0 && draft.text.trim() === "";
 
-  async function read(event: React.FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
+  async function send() {
     setReading(true);
     setFailure(null);
     const abort = new AbortController();
@@ -51,7 +52,15 @@ export function useReadList(venueId: string, onRead: (list: GuestList) => void) 
     }
   }
 
-  return { catalog, draft, model, maxBytes, failure, setFailure, reading, ready, read };
+  async function read(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!empty) return send();
+    setTried(true);
+    focusFirstError(event.currentTarget as HTMLElement);
+  }
+
+  return { catalog, draft, model, maxBytes, failure, setFailure, reading, busy, nothingGiven: tried && empty, read };
 }
 
 export type ReadList = ReturnType<typeof useReadList>;
