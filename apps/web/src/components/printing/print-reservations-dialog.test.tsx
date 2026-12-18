@@ -81,6 +81,27 @@ describe("PrintReservationsDialog", () => {
     expect(document.body).not.toHaveClass("reservation-print-active");
   });
 
+  it("counts only the reservations of the day, and says how many cancelled or no-show ones are also listed", async () => {
+    mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [
+        reservation({ id: "a", partySize: 2 }),
+        reservation({ id: "b", time: "20:00", status: "attended", partySize: 4 }),
+        reservation({ id: "c", time: "21:00", status: "cancelled", partySize: 5 }),
+        reservation({ id: "d", time: "21:30", status: "no_show", partySize: 3 }),
+      ] } },
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+    });
+    renderWithApp(<PrintReservationsDialog venueId="v1" date="2026-11-20" onClose={() => {}} />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Print list" })).toBeEnabled());
+    expect(printable()).toHaveTextContent("2 reservations · 6 guests");
+    expect(printable()).not.toHaveTextContent("also listed");
+
+    await user.click(screen.getByRole("checkbox", { name: "Include cancelled and no-show reservations" }));
+    expect(printable()).toHaveTextContent("2 reservations · 6 guests · 2 cancelled or no-show also listed");
+    expect(screen.getByRole("dialog")).toHaveTextContent("2 reservations · 6 guests · 2 cancelled or no-show also listed");
+  });
+
   it("loads exactly the chosen time snapshot and prior-day bookings holding tables", async () => {
     const api = mockApi({
       "GET /v1/venues/v1/agenda": { body: { reservations: [

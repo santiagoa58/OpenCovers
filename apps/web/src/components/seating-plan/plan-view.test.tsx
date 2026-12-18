@@ -300,6 +300,23 @@ describe("SeatingPlanView", () => {
     expect(screen.queryByRole("button", { name: "Discard changes", hidden: true })).not.toBeInTheDocument();
   });
 
+  it("discards the changes and the seating rules with one confirmation and closes the plan", async () => {
+    window.history.replaceState(null, "", `/?plan=${DATE}`);
+    useSeatingStore.getState().edit(KEY, (plan) => ({
+      ...plan,
+      edits: { lee: { version: 1, tables: ["T3"] } },
+      rules: { keepApart: [["lee", "ruiz"]], otherTimes: "later" },
+    }));
+    const { user } = setup();
+    await waitFor(() => expect(status()).toHaveTextContent("Everything fits"));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    const dialog = screen.getByRole("dialog", { name: "Discard 1 change?" });
+    await user.click(within(dialog).getByRole("button", { name: "Discard changes" }));
+    expect(useSeatingStore.getState().entries[KEY]).toBeUndefined();
+    expect(new URLSearchParams(window.location.search).get("plan")).toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("names the guests who get an email when their time changes", async () => {
     useSeatingStore.getState().edit(KEY, (plan) => ({ ...plan, edits: { lee: { version: 1, time: "20:00" } } }));
     const { user } = setup();
