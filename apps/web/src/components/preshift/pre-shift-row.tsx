@@ -7,7 +7,7 @@ import { ReservationAnnotations } from "@/components/reservation/reservation-ann
 import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
 import type { PreShiftRow } from "@/lib/pre-shift";
-import { useTimeDisplay } from "@/lib/time-format";
+import { useTimeDisplay, useTwelveHour } from "@/lib/time-format";
 import { ReconfirmationPill } from "./reconfirmation-pill";
 
 /**
@@ -28,11 +28,14 @@ export function PreShiftRowView({
   const t = useT();
   const { reservation, tableNames, large, commentary } = row;
   const displayTime = useTimeDisplay();
+  const twelveHour = useTwelveHour();
   return (
     <AnimatedRow
       data-slot="preshift-row"
       className={cn(
-        "relative grid min-h-11 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:col-span-full md:grid-cols-subgrid md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
+        "relative grid min-h-11 gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:col-span-full md:grid-cols-subgrid md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
+        // The time stays on one line: "12:30 PM" needs more room than "18:30". From a tablet up the list sets the columns.
+        twelveHour ? "grid-cols-[5.5rem_minmax(0,1fr)]" : "grid-cols-[3.5rem_minmax(0,1fr)]",
         large && "border-l-warning",
         // The button on the name covers the row: the row answers the pointer, the press and the keyboard for it.
         onOpen &&
@@ -40,7 +43,7 @@ export function PreShiftRowView({
       )}
     >
       <div>
-        <div className="font-display text-xl tabular-nums">{displayTime(reservation.time)}</div>
+        <div className="font-display text-xl whitespace-nowrap tabular-nums">{displayTime(reservation.time)}</div>
         {reservation.date !== selectedDate && (
           <p className="text-xs text-muted-foreground">{longDate(reservation.date)}</p>
         )}
@@ -66,7 +69,7 @@ export function PreShiftRowView({
           <div className="truncate text-xs text-muted-foreground">{reservation.guest.contact}</div>
         )}
       </div>
-      <div className="col-span-2 col-start-1 flex flex-wrap items-center gap-x-4 gap-y-2 pl-[calc(3.5rem+0.75rem)] md:contents">
+      <div className={cn("col-span-2 col-start-1 flex flex-wrap items-center gap-x-4 gap-y-2 md:contents", twelveHour ? "pl-[calc(5.5rem+0.75rem)]" : "pl-[calc(3.5rem+0.75rem)]")}>
         <div>
           {large ? (
             <Pill tone="warning" className="tabular-nums">

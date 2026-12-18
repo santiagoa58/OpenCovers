@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { guestInitials } from "@/lib/format";
 import { parseReservationCommentary } from "@/lib/reservation-commentary";
-import { useTimeDisplay } from "@/lib/time-format";
+import { useTimeDisplay, useTwelveHour } from "@/lib/time-format";
 import { canAssignTables, canEditReservation, quickAction, rowActions, type RowAction } from "./reservation-row-actions";
 import { StatusBadge } from "./status-badge";
 
@@ -149,8 +150,10 @@ export function RowDetails({
   readOnly: boolean;
   onAssign: () => void;
 }) {
+  // Under the guest's name, which starts after the column of times.
+  const twelveHour = useTwelveHour();
   return (
-    <div className="col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-[calc(3.5rem+0.75rem)] max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents">
+    <div className={cn("col-span-3 col-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 max-xs:col-span-2 max-xs:row-start-3 max-xs:pl-0 @4xl/agenda:contents", twelveHour ? "pl-[calc(5.5rem+0.75rem)]" : "pl-[calc(3.5rem+0.75rem)]")}>
       <PartySize count={reservation.partySize} className="gap-1.5 text-sm text-muted-foreground" />
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <ReservationTables reservation={reservation} guestLabel={guestLabel} tableNames={tableNames} />

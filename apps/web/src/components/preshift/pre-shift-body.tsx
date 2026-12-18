@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ClipboardListIcon } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
@@ -11,6 +11,7 @@ import { useT } from "@/i18n";
 import type { FloorTable } from "@/lib/api";
 import { LARGE_PARTY_MIN, totalCovers, type PreShiftRow } from "@/lib/pre-shift";
 import { parseReservationCommentary } from "@/lib/reservation-commentary";
+import { useTwelveHour } from "@/lib/time-format";
 import { PreShiftRowView } from "./pre-shift-row";
 import { usePreShiftRows } from "./use-pre-shift-rows";
 
@@ -32,11 +33,26 @@ function PreShiftSkeleton() {
 }
 
 /**
- * The list. From a tablet up the rows share its columns, so the widest party label sets its column and none is cut
- * off; the first column holds a row's left border and padding besides the time.
+ * The list of parties. From a tablet up the rows share its columns, so the widest party label sets its column and
+ * none is cut off; the first column holds a row's left border and padding besides the time, which needs more room
+ * as "12:30 PM" than as "18:30". `fade` is for a list that replaces another.
  */
-const LIST =
-  "divide-y overflow-hidden rounded-xl border bg-card md:grid md:grid-cols-[5.25rem_minmax(0,13rem)_max-content_8rem_minmax(0,1fr)] md:gap-x-4 print:rounded-none print:border-x-0";
+function PartyList({ fade, children }: { fade: boolean; children: ReactNode }) {
+  const twelveHour = useTwelveHour();
+  return (
+    <ul
+      className={cn(
+        "divide-y overflow-hidden rounded-xl border bg-card md:grid md:gap-x-4 print:rounded-none print:border-x-0",
+        twelveHour
+          ? "md:grid-cols-[6.75rem_minmax(0,13rem)_max-content_8rem_minmax(0,1fr)]"
+          : "md:grid-cols-[5.25rem_minmax(0,13rem)_max-content_8rem_minmax(0,1fr)]",
+        fade && "animate-fade",
+      )}
+    >
+      {children}
+    </ul>
+  );
+}
 
 /** What the list shows once there is something to show: the load state, or the parties and their totals. */
 export function PreShiftBody({
@@ -93,10 +109,7 @@ export function PreShiftBody({
         <LoadError what={t("preshift.loadWhat")} error={missingError.error} compact retrying={missingFetching} onRetry={retryMissing} />
       )}
       <PreShiftTotals rows={rows} />
-      <ul
-        key={list}
-        className={cn(LIST, list !== firstList && "animate-fade")}
-      >
+      <PartyList key={list} fade={list !== firstList}>
         <AnimatedRows>
           {rows.map((row) => (
             <PreShiftRowView
@@ -108,7 +121,7 @@ export function PreShiftBody({
             />
           ))}
         </AnimatedRows>
-      </ul>
+      </PartyList>
     </div>
   );
 }
