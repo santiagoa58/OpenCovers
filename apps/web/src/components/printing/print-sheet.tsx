@@ -1,8 +1,9 @@
 import { ReservationAnnotations } from "@/components/reservation/reservation-annotations";
 import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
-import { totalCovers, type PreShiftRow } from "@/lib/pre-shift";
+import type { PreShiftRow } from "@/lib/pre-shift";
 import { useTimeDisplay } from "@/lib/time-format";
+import { PrintCounts } from "./print-counts";
 import { RECONFIRMATION, STATUS_LABEL } from "./print-model";
 
 /** The list as it prints: a plain table in a body-level root, hidden on screen. */
@@ -24,7 +25,7 @@ export function ReservationPrintSheet({
         <h1 className="text-2xl font-bold">{t("preshift.print.reportTitle")}</h1>
         <p className="mt-1 text-sm">{longDate(date)} · {range}</p>
         <p className="mt-1 text-sm">
-          {t("preshift.reservations", { count: rows.length })} · {t("preshift.covers", { count: totalCovers(rows) })}
+          <PrintCounts rows={rows} />
         </p>
       </header>
       <table className="w-full border-collapse text-left text-sm">

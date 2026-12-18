@@ -1,7 +1,8 @@
 import { LoadError } from "@/components/load-error";
 import { useT } from "@/i18n";
 import { longDate } from "@/lib/date";
-import { totalCovers, type PreShiftRow } from "@/lib/pre-shift";
+import { PrintCounts } from "./print-counts";
+import type { PreShiftRow } from "@/lib/pre-shift";
 
 /** What the printout will hold: its range and counts, or why they are not known yet. */
 export function PrintPreview({
@@ -50,7 +51,7 @@ function PreviewCounts({
   if (rows.length === 0) return <p className="mt-1 text-muted-foreground">{t("preshift.print.noResults")}</p>;
   return (
     <p className="mt-1 tabular-nums">
-      {t("preshift.reservations", { count: rows.length })} · {t("preshift.covers", { count: totalCovers(rows) })}
+      <PrintCounts rows={rows} />
     </p>
   );
 }

@@ -11,9 +11,6 @@ export const SCOPE_LABEL: Record<PrintScope, MessageKey> = {
   time: "preshift.print.atTime",
 };
 
-/** The bookings that are off the list unless asked for. */
-export const EXCLUDED = new Set(["cancelled", "no_show"]);
-
 export const RECONFIRMATION: Partial<Record<Reconfirmation, MessageKey>> = {
   requested: "preshift.reconfirmation.requested",
   confirmed: "preshift.reconfirmation.confirmed",

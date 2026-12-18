@@ -3,7 +3,8 @@ import { useAgenda } from "@/hooks/use-agenda";
 import { useTables } from "@/hooks/use-tables";
 import { api, type FloorTable, type Reservation, type Table } from "@/lib/api";
 import { buildPreShift, buildReservationRows, rowsForFloorTime } from "@/lib/pre-shift";
-import { EXCLUDED, type PrintScope } from "./print-model";
+import { isGone } from "@/components/agenda/agenda-list";
+import type { PrintScope } from "./print-model";
 
 type PrintRowsOptions = {
   venueId: string;
@@ -78,7 +79,7 @@ function listedRows(
   }
   return buildReservationRows(
     reservations.agenda.filter(
-      (r) => (scope !== "service" || r.service === selectedService) && (includeInactive || !EXCLUDED.has(r.status)),
+      (r) => (scope !== "service" || r.service === selectedService) && (includeInactive || !isGone(r)),
     ),
     tables,
   );
