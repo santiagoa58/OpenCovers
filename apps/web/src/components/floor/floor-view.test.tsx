@@ -805,4 +805,36 @@ describe("FloorView", () => {
     expect(screen.queryByTestId("floor-peak-parties-warning")).not.toBeInTheDocument();
   });
 
+  describe("the way to edit the tables", () => {
+    function withRole(role: "admin" | "write") {
+      mockApi({
+        [FLOOR]: { body: { tables: [table()] } },
+        [ITEMS]: { body: { items: [] } },
+        "GET /v1/venues/v1/tables": { body: { tables: [] } },
+        "GET /v1/venues/v1/agenda": { body: { reservations: [] } },
+        "GET /v1/venues/v1/pacing": { body: { pacing: [] } },
+      });
+      const goTo = vi.fn();
+      renderWithApp(
+        <NavigationProvider value={{ goTo, role }}>
+          <FloorView venueId="v1" />
+        </NavigationProvider>,
+      );
+      return { goTo, user: userEvent.setup() };
+    }
+
+    it("takes an admin from the more-actions menu straight to the Tables of Settings", async () => {
+      const { goTo, user } = withRole("admin");
+      await user.click(await screen.findByRole("button", { name: "More actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Edit tables" }));
+      expect(goTo).toHaveBeenCalledExactlyOnceWith("setup", "tables");
+    });
+
+    it("offers it to nobody who may not edit the tables", async () => {
+      const { user } = withRole("write");
+      await user.click(await screen.findByRole("button", { name: "More actions" }));
+      await screen.findByRole("menuitem", { name: "Print" });
+      expect(screen.queryByRole("menuitem", { name: "Edit tables" })).not.toBeInTheDocument();
+    });
+  });
 });

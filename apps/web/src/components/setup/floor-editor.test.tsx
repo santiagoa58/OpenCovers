@@ -54,7 +54,7 @@ describe("FloorEditor", () => {
     const api = setup();
     renderWithApp(<FloorEditor venueId="v1" />);
     await screen.findByText("T1");
-    expect(screen.getByText(/Names and seats are edited above\./)).toBeInTheDocument();
+    expect(screen.getByText(/Tap a table to edit it\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add element" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Rotate/ })).not.toBeInTheDocument();
     expect(node("T1").className).not.toContain("touch-none");
@@ -62,6 +62,33 @@ describe("FloorEditor", () => {
     expect(node("T1").style.left).toBe("80px");
     expect(screen.queryByTestId("floor-arrange-bar")).not.toBeInTheDocument();
     expect(api.writes()).toEqual([]);
+  });
+
+  it("opens the Edit table dialog for the table tapped, while the floor is only a picture", async () => {
+    const api = setup();
+    renderWithApp(<FloorEditor venueId="v1" />);
+    await screen.findByText("T2");
+    await userEvent.click(node("T2"));
+    const dialog = await screen.findByRole("dialog", { name: "Edit table" });
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("T2");
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("does not open it for someone who may not arrange, who gets a plan to read", async () => {
+    setup();
+    renderWithApp(<FloorEditor venueId="v1" readOnly />);
+    await screen.findByText("T2");
+    await userEvent.click(node("T2"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Where each table stands in the room.")).toBeInTheDocument();
+  });
+
+  it("does not open it while arranging: a tap there only picks the table to move", async () => {
+    setup();
+    renderWithApp(<FloorEditor venueId="v1" />);
+    const user = await arrange();
+    await user.click(node("T2"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps every change in a draft while arranging: the bar counts them and nothing is sent", async () => {

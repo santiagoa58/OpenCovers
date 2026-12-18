@@ -1,4 +1,4 @@
-import { CalendarSearchIcon, ClockPlusIcon, EllipsisIcon, PlusIcon, PrinterIcon, RadioIcon, UserRoundCheckIcon, UsersIcon } from "lucide-react";
+import { ArmchairIcon, CalendarSearchIcon, ClockPlusIcon, EllipsisIcon, PlusIcon, PrinterIcon, RadioIcon, UserRoundCheckIcon, UsersIcon } from "lucide-react";
 import { DayNav } from "@/components/day-nav";
 import { LayoutBar } from "@/components/layouts/layout-bar";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
@@ -51,6 +51,12 @@ export function FloorHeader({ date, dialogs }: { date: string; dialogs: FloorDia
                 <DropdownMenuItem className="max-lg:hidden" onSelect={() => nav.openFreeTimes?.({ date })}>
                   <CalendarSearchIcon />
                   {t("layout.add.freeTimes")}
+                </DropdownMenuItem>
+              )}
+              {nav && canEditSetup(nav.role) && (
+                <DropdownMenuItem onSelect={() => nav.goTo("setup", "tables")}>
+                  <ArmchairIcon />
+                  {t("floor.editTables")}
                 </DropdownMenuItem>
               )}
               {canEditSetup(nav?.role) && (

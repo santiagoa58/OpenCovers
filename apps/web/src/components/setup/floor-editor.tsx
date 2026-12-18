@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { useState, type Ref } from "react";
 import { MoveIcon } from "lucide-react";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import type { FloorCanvasHandle } from "@/components/floor/canvas-model";
 import { FloorAddMenu } from "./floor-add-menu";
 import { FloorArrangeBar } from "./floor-arrange-bar";
 import { useFloorDraftStore } from "./floor-draft";
+import type { Table } from "@/lib/api";
+import { TableFormDialog } from "./table-form-dialog";
 import { useFloorData } from "./use-floor-data";
 import type { useFloorEdits } from "./use-floor-edits";
 import { useFloorArrange } from "./use-floor-arrange";
@@ -30,7 +32,7 @@ function FloorEditorHeader({ arranging, readOnly, ready, saving, addRef, startRe
     <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="min-w-0 space-y-1">
         <CardTitle>{t("setup.floor.title")}</CardTitle>
-        <CardDescription>{arranging ? t("floor.arrange.how") : t("floor.arrange.description")}</CardDescription>
+        <CardDescription>{arranging ? t("floor.arrange.how") : t(readOnly ? "floor.arrange.descriptionRead" : "floor.arrange.description")}</CardDescription>
       </div>
       {arranging && <FloorAddMenu buttonRef={addRef} disabled={!ready || saving} onAdd={onAdd} />}
       {!arranging && !readOnly && (
@@ -44,7 +46,7 @@ function FloorEditorHeader({ arranging, readOnly, ready, saving, addRef, startRe
 }
 
 /** The plan itself, or the error or placeholder that stands in for it until the tables and pieces have loaded. */
-function FloorPlanBody({ loadError, ready, canvasRef, shown, locked, selected, onSelect, edits }: {
+function FloorPlanBody({ loadError, ready, canvasRef, shown, locked, selected, onSelect, onPick, edits }: {
   loadError: ReturnType<typeof useFloorData>["loadError"];
   ready: boolean;
   canvasRef: Ref<FloorCanvasHandle>;
@@ -52,6 +54,7 @@ function FloorPlanBody({ loadError, ready, canvasRef, shown, locked, selected, o
   locked: boolean;
   selected: string | null;
   onSelect: (key: string | null) => void;
+  onPick?: (tableId: string) => void;
   edits: ReturnType<typeof useFloorEdits>;
 }) {
   const t = useT();
@@ -66,6 +69,7 @@ function FloorPlanBody({ loadError, ready, canvasRef, shown, locked, selected, o
       locked={locked}
       selected={selected}
       onSelect={onSelect}
+      onPick={onPick}
       onTableUpdate={edits.moveTable}
       onItemUpdate={edits.movePiece}
       onDeleteItem={edits.removePiece}
@@ -73,15 +77,28 @@ function FloorPlanBody({ loadError, ready, canvasRef, shown, locked, selected, o
   );
 }
 
+/** The table a tap on the plan opens in the Edit table dialog. The dialog keeps its table while it closes. */
+function useEditTable(tables: Table[] | undefined) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Table | null>(null);
+  const edit = (tableId: string) => {
+    setEditing(tables?.find((table) => table.id === tableId) ?? null);
+    setOpen(true);
+  };
+  return { edit, dialog: { open, onOpenChange: setOpen, initial: editing } };
+}
+
 /**
  * The floor plan in Settings. It is a picture until "Arrange the floor" is pressed. Arranging changes a draft,
  * never the venue: Save layout sends it, Cancel drops it. Read only, it stays a picture: only an admin may arrange.
+ * While it is a picture, a tap on a table of an admin's plan edits that table, as in the list of Tables.
  */
 export function FloorEditor({ venueId, readOnly = false }: { venueId: string; readOnly?: boolean }) {
   const t = useT();
   const plan = useFloorData(venueId, readOnly);
   const { ready, loadError, session, arranging, count, shown } = plan;
   const a = useFloorArrange(venueId, plan);
+  const editTable = useEditTable(plan.tables);
 
   return (
     <Card ref={a.refs.card} className="scroll-mt-4">
@@ -108,6 +125,7 @@ export function FloorEditor({ venueId, readOnly = false }: { venueId: string; re
           locked={!arranging || a.saving !== null}
           selected={a.selected}
           onSelect={a.setSelected}
+          onPick={arranging || readOnly ? undefined : editTable.edit}
           edits={a.edits}
         />
         {arranging && (
@@ -124,6 +142,7 @@ export function FloorEditor({ venueId, readOnly = false }: { venueId: string; re
           />
         )}
       </CardContent>
+      <TableFormDialog venueId={venueId} {...editTable.dialog} />
       <ConfirmDialog
         open={a.confirmDiscard}
         title={t("floor.arrange.discardTitle", { count })}

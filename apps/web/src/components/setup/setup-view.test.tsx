@@ -130,6 +130,14 @@ describe("SetupView", () => {
     expect(screen.getByRole("tabpanel", { name: "Restaurant" })).toBeVisible();
   });
 
+  it("opens at the Tables of the first tab when the address names the tables, as the Floor page's link does", async () => {
+    open("tables");
+    setup();
+    renderWithApp(<SetupView venueId="v1" role="admin" />);
+    expect(await screen.findByRole("tab", { name: "Tables & hours", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add table" })).toBeInTheDocument();
+  });
+
   it("falls back to Tables & hours for an unknown section", async () => {
     open("nonsense");
     setup();
