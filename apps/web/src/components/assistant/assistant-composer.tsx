@@ -8,7 +8,7 @@ import { attachmentAccept, attachmentKind, type AttachmentKind } from "@/lib/ass
 import type { AssistantDraft, AssistantSubmission } from "./assistant-draft";
 import { FieldMessage } from "@/components/form-parts";
 
-const MAX_TEXT = 4000;
+const MAX_TEXT = 20_000;
 
 const KIND_ICONS: Record<AttachmentKind, typeof ImageIcon> = { image: ImageIcon, sheet: FileSpreadsheetIcon, document: FileTextIcon };
 

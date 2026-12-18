@@ -25,7 +25,7 @@ import { readUrlParam, setUrlParams, validDate } from "@/lib/url-state";
 import { type AddedList, NO_ENTRY, planKey, useSeatingStore } from "@/stores/seating-store";
 import { useUiStore } from "@/stores/ui-store";
 import { tableId } from "./changes";
-import { leftToDecide, UnknownParty, withRules, type RulesInput } from "./seating-rules-tool";
+import { changedBy, leftToDecide, rulesInForce, UnknownParty, withRules, type RulesInput } from "./seating-rules-tool";
 
 /**
  * The assistant's hands on the seating plan. Each tool does what a button of the worksheet does, through the same
@@ -130,6 +130,9 @@ function problemList(problems: PlanAnswer["problems"], rows: PlanRow[], words: W
       detail: words.problem(problem) ?? undefined,
       waysOut: problem.fixes.map((fix) => ({
         does: words.fix(fix, refs[0] ?? ""),
+        ...(fix.edits.some((edit) => edit.time !== undefined && edit.time !== rows.find((row) => row.ref === refOf(edit))?.time)
+          ? { changesArrivalTime: true }
+          : {}),
         change: fix.edits.map((edit) => ({
           partyId: refOf(edit),
           tables: edit.tables?.map(tableName),
@@ -163,8 +166,6 @@ function partyList(rows: PlanRow[], tableName: TableName) {
 /** What the plan holds and what is left to settle, as the engine sees it now. */
 async function stateOf({ venueId }: Context, date: string, day: Day, parties: boolean) {
   const { plan, seatFirst } = entryOf(venueId, date);
-  // The person's instructions, by the same party ids as the list.
-  const { rules } = plan;
   const rows = day.rowsOf(plan);
   const answer = await api.checkSeatingPlan(venueId, checkRequest(plan, rows, date, "check", seatFirst));
   const words = wordsFor(rows, day.tables);
@@ -179,7 +180,8 @@ async function stateOf({ venueId }: Context, date: string, day: Day, parties: bo
     guests: present.reduce((sum, row) => sum + row.partySize, 0),
     changes: changedRows(rows).length,
     seatFirst,
-    ...(rules ? { rules } : {}),
+    // The person's instructions in force, by the same party ids as the list.
+    rules: rulesInForce(plan.rules, words.name),
     toSettle: problems.length + meanwhile.length,
     changedMeanwhile: meanwhile,
     problems: problemList(problems, rows, words, tableName),
@@ -313,7 +315,7 @@ async function editPlan(context: Context, input: unknown): Promise<object> {
   const asked = unlocked(venueId, date);
   const already = leftOut(input as EditInput, day.rowsOf(asked.plan));
   useSeatingStore.getState().edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
-  const state = await stateOf(context, date, day, false);
+  const state = { ...(await stateOf(context, date, day, false)), ...changedBy(day.rowsOf(asked.plan), day.rowsOf(entryOf(venueId, date).plan)) };
   return already.length > 0 ? { ...state, alreadyOnTheDayAndNotAddedAgain: already } : state;
 }
 
@@ -338,6 +340,7 @@ async function suggestPlan(context: Context, input: unknown, step?: string): Pro
   const words = wordsFor(rows, day.tables);
   return {
     ...(await stateOf(context, date, day, false)),
+    ...changedBy(rows, day.rowsOf(entryOf(venueId, date).plan)),
     moved,
     newlySeated: seated,
     moves: moves.map(({ row, tables }) => ({ name: words.name(row.ref), time: row.time, from: words.at(row.tables), to: words.at(tables) })),
@@ -350,14 +353,15 @@ async function setRulesPlan(context: Context, input: unknown): Promise<object> {
   const { venueId } = context;
   const date = planned(input);
   const day = await dayOf(context, date);
-  unlocked(venueId, date);
+  const before = day.rowsOf(unlocked(venueId, date).plan);
   try {
     useSeatingStore.getState().edit(planKey(venueId, date), (plan) => withRules(plan, input as RulesInput, day.rowsOf(plan)));
   } catch (error) {
     if (error instanceof UnknownParty) throw new Refused("party_not_found", error.ref);
     throw error;
   }
-  return suggestPlan(context, { date });
+  const seated = await suggestPlan(context, { date });
+  return { ...seated, ...changedBy(before, day.rowsOf(entryOf(venueId, date).plan)) };
 }
 
 /**

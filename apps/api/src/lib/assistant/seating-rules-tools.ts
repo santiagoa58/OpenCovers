@@ -14,9 +14,10 @@ const pair = z.tuple([partyId, partyId]);
 export const seatingRulesTools = {
   setSeatingRules: tool({
     description:
-      "Record the person's instructions for seating the open plan, which stay with that day's plan until it is thrown away, then find tables again with them as one step the person can undo, and answer like suggestSeatingPlan, with who still has no table, why, and the options left with what each would do. " +
-      "Parties of the plan are named by their partyId from the plan's tools. Only what the person said goes in: a field left out keeps what the plan has. " +
-      "Unless the person allows it, each party gets a table of its own. Parties allowed to sit together that the plan adds and that arrive at the same time may be seated at one table, and then become one party (one reservation with everyone's guests, named after all of them); a booked party, one with a contact, or two kept apart are never joined. Tables are never joined and visits never shortened by this tool.",
+      "Record the person's instructions for seating the open plan, then find tables again with them as one step the person can undo, and answer like suggestSeatingPlan. " +
+      "The instructions stay with that day's plan, saved or not, until it is thrown away, and every answer of the plan's tools shows those in force (`rules`): follow them without asking again. " +
+      "Only what the person said goes in, never a choice of yours: a value replaces the plan's, null takes it back, a field left out keeps it. Parties of the plan are named by their partyId from the plan's tools. " +
+      "Without an instruction every party keeps a table of its own and its time. Parties allowed to sit together that arrive at the same time may be seated at one table and then become one party (one reservation with everyone's guests, named after all of them), booked parties too: saving the plan replaces their reservations with it. Two parties kept apart are never joined. Tables are never joined and visits never shortened by this tool.",
     inputSchema: z.object({
       date: date.describe("The day of the plan. It has to be the one open on the screen"),
       shareUpTo: z
@@ -25,15 +26,15 @@ export const seatingRulesTools = {
         .describe("Parties of at most this many guests may be seated together: 1 is people coming alone, \"any\" is every party, null is nobody"),
       firstFrom: z.number().int().min(2).max(1000).optional().describe("Parties of this many guests or more get tables before smaller ones"),
       otherTimes: z
-        .enum(["any", "later"])
+        .union([z.enum(["any", "later"]), z.null()])
         .optional()
-        .describe("Which other arrival times the ways out may offer a party: any, or only later than its own"),
+        .describe("Whether arrival times may change to seat the day: any, earlier or later; later, only after the party's own; null, only when the person asks for a party"),
       mayShare: z
         .array(z.array(partyId).min(2).max(200))
         .max(200)
         .optional()
-        .describe("Groups of parties that may be seated together, whatever their size. Each group is added to those the plan has"),
-      keepApart: z.array(pair).max(200).optional().describe("Pairs of parties that must never sit at one table. Added to those the plan has"),
+        .describe("Groups of parties that may be seated together, whatever their size. Each group is added to those the plan has, and replaces keeping two of it apart"),
+      keepApart: z.array(pair).max(200).optional().describe("Pairs of parties that must never sit at one table. Added to those the plan has, and replaces letting the two sit together"),
       forget: z.array(pair).max(200).optional().describe("Pairs whose earlier instruction, to sit together or apart, no longer holds"),
     }),
   }),
