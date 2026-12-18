@@ -111,7 +111,7 @@ function TableArea({ zone, list, canEdit, onEdit, onRemove }: {
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent className="animate-reveal">
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 pt-1">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2 pt-1">
             {list.map((tb) => (
               <TableTile key={tb.id} table={tb} canEdit={canEdit} onEdit={() => onEdit(tb)} onRemove={() => onRemove(tb)} />
             ))}
