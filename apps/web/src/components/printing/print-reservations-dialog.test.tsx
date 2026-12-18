@@ -31,7 +31,6 @@ function printable(): HTMLElement {
 
 describe("PrintReservationsDialog", () => {
   afterEach(() => {
-    window.dispatchEvent(new Event("afterprint"));
     resetApiMocks();
     useUiStore.setState({ locale: "en", timeFormat: "24h" });
   });
@@ -77,7 +76,16 @@ describe("PrintReservationsDialog", () => {
     await user.click(button);
     expect(print).toHaveBeenCalledOnce();
     expect(document.body).toHaveClass("reservation-print-active");
+    // The browser may say it is done before it draws the page; the list is still what prints.
     window.dispatchEvent(new Event("afterprint"));
+    expect(document.body).toHaveClass("reservation-print-active");
+  });
+
+  it("prints the list, not the page behind it, however printing is started while it is open", async () => {
+    const view = renderWithApp(<PrintReservationsDialog venueId="v1" date="2026-11-20" onClose={() => {}} />);
+    await screen.findByRole("button", { name: "Print list" });
+    expect(document.body).toHaveClass("reservation-print-active");
+    view.unmount();
     expect(document.body).not.toHaveClass("reservation-print-active");
   });
 

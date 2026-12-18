@@ -8,7 +8,7 @@ import type { FloorTable } from "@/lib/api";
 import { nowTime } from "@/lib/date";
 import { useTimeDisplay } from "@/lib/time-format";
 import { PrintToggles, ScopePicker, ServicePicker, TimePicker } from "./print-options";
-import { exitPrintMode, startPrint, type PrintScope } from "./print-model";
+import { enterPrintMode, exitPrintMode, type PrintScope } from "./print-model";
 import { PrintPreview } from "./print-preview";
 import { ReservationPrintSheet } from "./print-sheet";
 import { usePrintRows } from "./use-print-rows";
@@ -40,7 +40,10 @@ export function PrintReservationsDialog({
   const [includeInactive, setIncludeInactive] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(true);
 
-  useEffect(() => () => exitPrintMode(), []);
+  useEffect(() => {
+    enterPrintMode();
+    return exitPrintMode;
+  }, []);
 
   const list = usePrintRows({ venueId, date, scope, time, service, includeInactive, initialTime, floorTables });
   const { rows } = list;
@@ -85,7 +88,7 @@ export function PrintReservationsDialog({
 
           <DialogFooter>
             <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-            <Button disabled={!ready} onClick={() => ready && startPrint()}>
+            <Button disabled={!ready} onClick={() => ready && window.print()}>
               <PrinterIcon className="size-4" />
               {t("preshift.print.printList")}
             </Button>
