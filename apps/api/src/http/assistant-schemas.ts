@@ -4,7 +4,7 @@ import { screenSchema } from "../lib/assistant/screen";
 /** A conversation longer than this is cut by the staff app before it is sent; the route refuses the rest. */
 export const ASSISTANT_MAX_MESSAGES = 60;
 /** The most text one message of the person may carry. */
-export const ASSISTANT_MAX_USER_TEXT = 4000;
+export const ASSISTANT_MAX_USER_TEXT = 20_000;
 
 /**
  * The body of the assistant chat. `messages` are AI SDK UI messages, checked part by part by the route with

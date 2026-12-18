@@ -2435,7 +2435,7 @@ paths:
 
         The body is strict. `messages` are UI messages of the Vercel AI SDK
         (`id`, `role` of `user` or `assistant`, and `parts`), at most 60. A
-        staff message holds up to 4000 characters of text and may include inline
+        staff message holds up to 20000 characters of text and may include inline
         `file` parts: an image of any `image/*` type and, when the selected
         model reads documents, a PDF, a Word, Excel or PowerPoint file, an
         OpenDocument text, RTF, JSON or any `text/*` type such as CSV. A file
