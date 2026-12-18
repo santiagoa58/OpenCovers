@@ -22,13 +22,13 @@ const shareText = (value: string, t: Translate) => {
   return value === "1" ? t("seating.rules.share.alone") : t("seating.rules.share.upTo", { count: Number(value) });
 };
 
-/** The instructions in one line, for when the section is shut. */
+/** The instructions in one line, for when the section is shut: who shares and whether times move always show. */
 function summary(rules: SeatingRules | undefined, t: Translate): string {
   const pairs = (rules?.shareSets?.length ?? 0) + (rules?.keepApart?.length ?? 0);
   return [
-    rules?.shareUpTo !== undefined ? shareText(String(rules.shareUpTo), t) : null,
+    rules?.shareUpTo !== undefined ? shareText(String(rules.shareUpTo), t) : t("seating.rules.shareShort.none"),
+    t(`seating.rules.timesShort.${rules?.otherTimes ?? "asked"}`),
     t("seating.rules.firstShort", { count: rules?.firstFrom ?? FIRST_FROM }),
-    rules?.otherTimes === "later" ? t("seating.rules.laterShort") : null,
     pairs ? t("seating.rules.pairs", { count: pairs }) : null,
   ]
     .filter(Boolean)
@@ -103,9 +103,9 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
     );
   const setFirst = (value: number) =>
     edits.changeAndSeat((plan) => setRules(plan, ({ firstFrom: _old, ...others }) => (value === FIRST_FROM ? others : { ...others, firstFrom: value })));
-  // Which other times the ways out offer: nobody is seated differently, so the plan only needs checking again.
-  const setTimes = (later: boolean) =>
-    edits.change((plan) => setRules(plan, ({ otherTimes: _old, ...others }) => (later ? { ...others, otherTimes: "later" } : others)));
+  // Whether times may move, and which: nobody is seated differently, so the plan only needs checking again.
+  const setTimes = (value: string) =>
+    edits.change((plan) => setRules(plan, ({ otherTimes: _old, ...others }) => (value === "any" || value === "later" ? { ...others, otherTimes: value } : others)));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
@@ -130,7 +130,8 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-times`}>{t("seating.rules.times")}</Label>
-        <NativeSelect id={`${id}-times`} disabled={locked} value={rules?.otherTimes ?? "any"} onChange={(event) => setTimes(event.target.value === "later")}>
+        <NativeSelect id={`${id}-times`} disabled={locked} value={rules?.otherTimes ?? ""} onChange={(event) => setTimes(event.target.value)}>
+          <option value="">{t("seating.rules.times.asked")}</option>
           <option value="any">{t("seating.rules.times.any")}</option>
           <option value="later">{t("seating.rules.times.later")}</option>
         </NativeSelect>
@@ -151,11 +152,11 @@ export function PlanRules({ screen }: { screen: PlanScreen }) {
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
       <section className="rounded-xl border bg-card">
-        {/* One line while closed: what is set reads beside the name, and the parties start sooner below. */}
+        {/* Short while closed: every rule in force reads beside the name, wrapping on a phone rather than cut off. */}
         <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 py-2 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 font-semibold">{t("seating.rules.title")}</span>
-            <span className="truncate text-muted-foreground">{[t(`seating.seatFirst.${entry.seatFirst}`), summary(rules, t)].join(" · ")}</span>
+            <span className="min-w-0 text-pretty text-muted-foreground">{[t(`seating.seatFirst.${entry.seatFirst}`), summary(rules, t)].join(" · ")}</span>
           </span>
           <ChevronDownIcon aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-base", open && "rotate-180")} />
         </CollapsibleTrigger>

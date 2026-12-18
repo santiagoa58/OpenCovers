@@ -88,6 +88,8 @@ a change of reservations, not of the no-overlap rule.
    own. A booked party whose time has passed is not joined.
 9. **The assistant records instructions with one app-run tool** (`setSeatingRules`), which changes the plan's
    instructions as one undoable step and seats again, answering who has no table, why, and each option with its effect.
+   Changed December 2026 by ADR-0038: the assistant joins parties or changes a time only under a person's word or rule,
+   sees the rules in force in every answer, and `otherTimes` left out means a time changes only when someone asks.
 
 ## Consequences
 

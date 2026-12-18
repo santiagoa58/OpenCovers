@@ -61,12 +61,12 @@ export const planTools = {
     inputSchema: z.object({ date }),
   }),
   readSeatingPlan: tool({
-    description: "Every party of the open seating plan, with its time, guests, tables and stay, and what does not fit yet with the ways out.",
+    description: "Every party of the open seating plan, with its time, guests, tables and stay, the seating rules in force, and what does not fit yet with the ways out.",
     inputSchema: z.object({ date: planDay }),
   }),
   editSeatingPlan: tool({
     description:
-      "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. A party already on the day with the same name, time and guests is not added twice, so asking again is safe. Change tables before times: a guest agreed to their time. Answers with what still does not fit, with the ways out.",
+      "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. A party already on the day with the same name, time and guests is not added twice, so asking again is safe. A guest agreed to their time: change it only when the person asked for it or the plan's rules allow it (`rules.otherTimes`). Answers with what still does not fit, with the ways out, and with the parties the call joined or whose time it changed.",
     inputSchema: z.object({
       date: planDay,
       add: z
@@ -102,7 +102,7 @@ export const planTools = {
   }),
   suggestSeatingPlan: tool({
     description:
-      "Let the restaurant's own calculation choose tables for the open plan and put them in the plan as one step. It moves as few parties as it can and leaves seated parties and parties kept at their table where they are. Answers with who moved and what still does not fit.",
+      "Let the restaurant's own calculation choose tables for the open plan and put them in the plan as one step. It moves as few parties as it can and leaves seated parties and parties kept at their table where they are. It changes tables only: it seats parties together only as the plan's rules allow and never changes a time. Answers with who moved, who it joined, what still does not fit, and the options left, which only the person chooses.",
     inputSchema: z.object({
       date: planDay,
       seatFirst: z

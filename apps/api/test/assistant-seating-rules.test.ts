@@ -35,7 +35,7 @@ describe("setSeatingRules", () => {
     const output = {
       ok: true,
       withoutTable: [{ partyId: "p3", name: "Cy", guests: 1, time: "19:00", reason: "kept_apart" }],
-      options: [{ option: "seat_small_parties_together", shareUpTo: 2, tablesTheyWouldUse: 2, tablesOtherwise: 5, stillWithoutTable: 0 }],
+      optionsForThePerson: [{ option: "seat_small_parties_together", shareUpTo: 2, tablesTheyWouldUse: 2, tablesOtherwise: 5, stillWithoutTable: 0 }],
     };
     const answer: UIMessage = {
       id: "a1",
@@ -45,6 +45,15 @@ describe("setSeatingRules", () => {
     await chat(admin, v.id, [userMessage("seat them together"), answer]);
     expect(sentToModel(model)).toContain('"reason":"kept_apart"');
     expect(sentToModel(model)).toContain('"tablesTheyWouldUse":2');
+  });
+
+  it("takes a rule back with null, so a new word of the person replaces the old one", async () => {
+    const v = await layoutVenue();
+    const admin = await v.staff("admin", "Owner");
+    const input = { date: DAY, shareUpTo: null, otherTimes: null };
+    setAssistantModel(scripted([{ tool: "setSeatingRules", input, id: "back" }], { text: "never asked" }));
+    const turn = await chat(admin, v.id, [userMessage("nobody shares a table, and keep everyone's time")]);
+    expect(toolParts(turn.assistant)[0]).toMatchObject({ type: "tool-setSeatingRules", state: "input-available", input });
   });
 
   it("refuses an instruction that is not one", async () => {
