@@ -195,8 +195,10 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
         keepLabel={t("seating.review.back")}
         onClose={() => view.setDialog(null)}
         onConfirm={() => {
+          // Nothing is left to do on a plan that was thrown away: the screen behind it is the one to be on.
           useSeatingStore.getState().discard(key);
           view.setDialog(null);
+          setUrlParams({ plan: null });
         }}
       />
     </>
