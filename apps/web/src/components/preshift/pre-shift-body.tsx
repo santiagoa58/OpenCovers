@@ -31,6 +31,13 @@ function PreShiftSkeleton() {
   );
 }
 
+/**
+ * The list. From a tablet up the rows share its columns, so the widest party label sets its column and none is cut
+ * off; the first column holds a row's left border and padding besides the time.
+ */
+const LIST =
+  "divide-y overflow-hidden rounded-xl border bg-card md:grid md:grid-cols-[5.25rem_minmax(0,13rem)_max-content_8rem_minmax(0,1fr)] md:gap-x-4 print:rounded-none print:border-x-0";
+
 /** What the list shows once there is something to show: the load state, or the parties and their totals. */
 export function PreShiftBody({
   venueId,
@@ -88,7 +95,7 @@ export function PreShiftBody({
       <PreShiftTotals rows={rows} />
       <ul
         key={list}
-        className={cn("divide-y overflow-hidden rounded-xl border bg-card print:rounded-none print:border-x-0", list !== firstList && "animate-fade")}
+        className={cn(LIST, list !== firstList && "animate-fade")}
       >
         <AnimatedRows>
           {rows.map((row) => (

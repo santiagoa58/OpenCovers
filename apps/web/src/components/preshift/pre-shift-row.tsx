@@ -32,7 +32,7 @@ export function PreShiftRowView({
     <AnimatedRow
       data-slot="preshift-row"
       className={cn(
-        "relative grid min-h-11 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:grid-cols-[4rem_minmax(0,13rem)_6rem_8rem_minmax(0,1fr)] md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
+        "relative grid min-h-11 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-l-4 border-l-transparent px-4 py-3 md:col-span-full md:grid-cols-subgrid md:items-start md:gap-x-4 print:break-inside-avoid print:py-2",
         large && "border-l-warning",
         // The button on the name covers the row: the row answers the pointer, the press and the keyboard for it.
         onOpen &&
