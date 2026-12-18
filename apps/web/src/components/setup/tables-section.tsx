@@ -26,17 +26,47 @@ function groupByArea(tables: TableInfo[]) {
   );
 }
 
-/** One table as a small tile, so many fit side by side; what can be done with it is behind its menu. */
+/** What opens a table: its name, whose ::after covers the whole tile so a tap anywhere on it edits the table. */
+function TableName({ table, canEdit, onEdit }: { table: TableInfo; canEdit: boolean; onEdit: () => void }) {
+  const t = useT();
+  const className = "block max-w-full text-left font-medium [overflow-wrap:anywhere]";
+  if (!canEdit) return <span className={className}>{table.name}</span>;
+  return (
+    <button
+      type="button"
+      data-row-open=""
+      onClick={onEdit}
+      aria-label={t("setup.row.edit", { name: table.name })}
+      className={cn(className, "outline-none after:absolute after:inset-0 after:content-['']")}
+    >
+      {table.name}
+    </button>
+  );
+}
+
+/**
+ * One table as a small tile, so many fit side by side: its name, which wraps rather than being cut, and under it the
+ * seats. With `canEdit` the whole tile opens the table; Remove and Edit are also behind its menu.
+ */
 function TableTile({ table, canEdit, onEdit, onRemove }: { table: TableInfo; canEdit: boolean; onEdit: () => void; onRemove: () => void }) {
   const t = useT();
   return (
-    <li className={cn("flex min-w-0 items-center gap-2 rounded-lg border bg-background pl-3", canEdit ? "py-1 pr-1" : "py-2 pr-3")}>
-      <span className="min-w-0 truncate font-medium">{table.name}</span>
-      <Seats count={table.seats} className="shrink-0 text-sm text-muted-foreground" />
+    <li
+      className={cn(
+        "relative flex min-w-0 items-start gap-1 rounded-lg border bg-background py-2 pl-3",
+        canEdit &&
+          "pr-1 transition-colors hover:bg-muted/40 has-[[data-row-open]:active]:bg-muted has-[[data-row-open]:focus-visible]:bg-accent/60 has-[[data-row-open]:focus-visible]:ring-[3px] has-[[data-row-open]:focus-visible]:ring-ring/50",
+        !canEdit && "pr-3",
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <TableName table={table} canEdit={canEdit} onEdit={onEdit} />
+        <Seats count={table.seats} className="flex text-sm text-muted-foreground" />
+      </div>
       {canEdit && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="ml-auto shrink-0" aria-label={t("setup.row.more", { name: table.name })}>
+            <Button variant="ghost" size="icon" className="-my-1 shrink-0" aria-label={t("setup.row.more", { name: table.name })}>
               <EllipsisIcon aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
