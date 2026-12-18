@@ -7,7 +7,7 @@ import { AnimatedRow } from "@/components/ui/motion-list";
 import { useT, type Translate } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
 import type { PlanRow } from "@/lib/seating-draft";
-import { useTimeDisplay } from "@/lib/time-format";
+import { useTimeDisplay, useTwelveHour } from "@/lib/time-format";
 import type { PlanMark } from "./plan-problems";
 import { WAY } from "./way-class";
 import { Told, WaysOut } from "./ways-out";
@@ -180,6 +180,7 @@ export function PartyRow({
   onAddTable?: () => void;
 }) {
   const displayTime = useTimeDisplay();
+  const twelveHour = useTwelveHour();
   return (
     <AnimatedRow id={`plan-party-${row.ref}`} tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <button
@@ -187,14 +188,16 @@ export function PartyRow({
         disabled={disabled}
         onClick={onOpen}
         className={cn(
-          "grid w-full grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 active:bg-accent focus-visible:bg-accent disabled:opacity-60",
+          "grid w-full items-start gap-x-3 px-4 py-3 text-left transition-colors outline-none hover:bg-accent/60 active:bg-accent focus-visible:bg-accent disabled:opacity-60",
+          // The time stays on one line: "12:30 PM" needs more room than "18:30".
+          twelveHour ? "grid-cols-[4.5rem_minmax(0,1fr)_auto]" : "grid-cols-[3.75rem_minmax(0,1fr)_auto]",
           // The plan's own work is told apart at a glance by an edge in the colour of its pill: what saving would write.
           (!row.stored || row.changed.length > 0) && "shadow-[inset_3px_0_0_var(--info)]",
           mark === "waiting" && "shadow-[inset_3px_0_0_var(--warning)]",
           mark === "conflict" && "bg-danger-soft/50 shadow-[inset_3px_0_0_var(--destructive)]",
         )}
       >
-        <span className="pt-px text-sm font-semibold tabular-nums">{displayTime(row.time)}</span>
+        <span className="pt-px text-sm font-semibold whitespace-nowrap tabular-nums">{displayTime(row.time)}</span>
         <PartyFacts row={row} mark={mark} words={words} overbooking={overbooking} />
         <PartyFlags row={row} mark={mark} />
       </button>

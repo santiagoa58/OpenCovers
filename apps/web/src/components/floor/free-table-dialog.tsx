@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { CalendarPlusIcon, UserRoundCheckIcon } from "lucide-react";
 import { PartySize } from "@/components/form-parts";
 import { Pill } from "@/components/pill";
@@ -12,7 +13,7 @@ import {
 import { useT } from "@/i18n";
 import type { FloorTable, Reservation } from "@/lib/api";
 import { seatsWith, tablesWith } from "@/lib/layouts";
-import { useTimeDisplay } from "@/lib/time-format";
+import { useTimeDisplay, useTwelveHour } from "@/lib/time-format";
 
 /**
  * What to do with a free table during service: sit a walk-in at it, sit a booked party at it (which also gives that
@@ -44,6 +45,7 @@ export function FreeTableDialog({
 }) {
   const t = useT();
   const displayTime = useTimeDisplay();
+  const twelveHour = useTwelveHour();
   const seats = table ? seatsWith(table) : 0;
   const ids = table ? tablesWith(table) : [];
   const name = ids.length > 1 ? ids.map((id) => tableNames.get(id) ?? id).join(" + ") : (table?.name ?? "");
@@ -90,7 +92,7 @@ export function FreeTableDialog({
                       aria-label={t("floor.freeTable.seatNamed", { name: guest, table: name })}
                       onClick={() => onSeatHere(r)}
                     >
-                      <span className="w-12 shrink-0 font-semibold tabular-nums">{displayTime(r.time)}</span>
+                      <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", twelveHour ? "w-[4.5rem]" : "w-12")}>{displayTime(r.time)}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{guest}</span>
                         <span className="flex flex-wrap items-center gap-x-2 text-xs font-normal text-muted-foreground">

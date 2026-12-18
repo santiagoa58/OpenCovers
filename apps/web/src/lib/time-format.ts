@@ -20,6 +20,11 @@ export function useTimeDisplay(): (time: string) => string {
   return (time: string) => formatClockTime(time, format);
 }
 
+/** Whether times show as "6:30 PM". They are wider than "18:30", so a column of times needs more room for them. */
+export function useTwelveHour(): boolean {
+  return useUiStore((state) => state.timeFormat) === "12h";
+}
+
 /** Formats timestamps using the same time preference as clock labels. */
 export function useDateTimeDisplay(): (iso: string, options?: Intl.DateTimeFormatOptions) => string {
   const format = useUiStore((state) => state.timeFormat);

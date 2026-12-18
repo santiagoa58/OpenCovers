@@ -7,6 +7,7 @@ import { ChoiceButton } from "@/components/ui/choice-button";
 import { useT } from "@/i18n";
 import type { PlanFix, PlanProblem } from "@/lib/api";
 import { refOf, type PlanRow } from "@/lib/seating-draft";
+import { useTwelveHour } from "@/lib/time-format";
 import { isWaiting } from "./plan-problems";
 import { WAY } from "./way-class";
 import type { PlanWords } from "./words";
@@ -20,8 +21,10 @@ function toneOf(conflict: boolean, waiting: boolean): string {
 
 /** What is wrong, when the row does not already say it, and what can be done about it. */
 export function Told({ text, conflict = false, waiting = false, children }: { text: string | null; conflict?: boolean; waiting?: boolean; children: React.ReactNode }) {
+  // Under the party's name, which starts after the column of times: wider when they are written "6:30 PM".
+  const twelveHour = useTwelveHour();
   return (
-    <div className={cn("space-y-2 px-4 pb-3 sm:pl-[5.5rem]", conflict && "bg-danger-soft/50")}>
+    <div className={cn("space-y-2 px-4 pb-3", twelveHour ? "sm:pl-[6.25rem]" : "sm:pl-[5.5rem]", conflict && "bg-danger-soft/50")}>
       {text && <p className={cn("text-sm", toneOf(conflict, waiting))}>{text}</p>}
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
