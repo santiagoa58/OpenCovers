@@ -38,7 +38,7 @@ export default defineMessages({
     "preshift.stat.notes": "Staff notes",
     "preshift.reservations": { one: "{count} reservation", other: "{count} reservations" },
     "preshift.covers": { one: "{count} guest", other: "{count} guests" },
-    "preshift.print.alsoListed": { one: "{count} cancelled or no-show also listed", other: "{count} cancelled or no-shows also listed" },
+    "preshift.print.alsoListed": "{count} cancelled or no-show also listed",
     "preshift.largeCount": "Parties of {min}+: {count}",
     "preshift.large": "Large party of {count}",
     "preshift.unassigned": "No table",

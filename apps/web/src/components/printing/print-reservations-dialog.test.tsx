@@ -98,8 +98,8 @@ describe("PrintReservationsDialog", () => {
     expect(printable()).not.toHaveTextContent("also listed");
 
     await user.click(screen.getByRole("checkbox", { name: "Include cancelled and no-show reservations" }));
-    expect(printable()).toHaveTextContent("2 reservations · 6 guests · 2 cancelled or no-shows also listed");
-    expect(screen.getByRole("dialog")).toHaveTextContent("2 reservations · 6 guests · 2 cancelled or no-shows also listed");
+    expect(printable()).toHaveTextContent("2 reservations · 6 guests · 2 cancelled or no-show also listed");
+    expect(screen.getByRole("dialog")).toHaveTextContent("2 reservations · 6 guests · 2 cancelled or no-show also listed");
   });
 
   it("loads exactly the chosen time snapshot and prior-day bookings holding tables", async () => {
