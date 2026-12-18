@@ -65,8 +65,12 @@ const rulesSchema = z.strictObject({
   keepApart: z.array(z.tuple([z.string(), z.string()])).optional(),
   /** Parties of this many guests or more get tables first. Left out, the restaurant's usual 3. */
   firstFrom: z.number().int().min(2).max(1000).optional(),
-  /** Another time offered as a way out is only ever later than the party's own. Left out, earlier or later. */
-  otherTimes: z.literal("later").optional(),
+  /**
+   * Whether arrival times may be changed to seat the day, and to which: `any` earlier or later, `later` only after the
+   * party's own. Left out, nobody's time changes unless a person asks for it; the worksheet still offers earlier and
+   * later times as ways out, for the person to choose.
+   */
+  otherTimes: z.enum(["any", "later"]).optional(),
 });
 
 export const planSchema = z.strictObject({

@@ -151,6 +151,27 @@ describe("the assistant's seating plan tools", () => {
     });
   });
 
+  it("marks the ways out that move an arrival, and says whose time a call changed", async () => {
+    const { call } = setup(() => ({
+      problems: [
+        {
+          kind: "no_table",
+          parties: [{ id: "lee" }],
+          fixes: [
+            { kind: "table", edits: [{ id: "lee", tables: ["c"] }] },
+            { kind: "time", edits: [{ id: "lee", time: "21:00", tables: ["c"] }] },
+          ],
+        },
+      ],
+    }));
+    const opened = (await call("openSeatingPlan", { date: DATE })) as { problems: { waysOut: { changesArrivalTime?: true }[] }[] };
+    expect(opened.problems[0]?.waysOut.map((way) => way.changesArrivalTime ?? false)).toEqual([false, true]);
+    expect(await call("editSeatingPlan", { change: [{ partyId: "lee", tables: ["T3"] }] })).toMatchObject({ arrivalTimesChanged: [], joinedIntoOneParty: [] });
+    expect(await call("editSeatingPlan", { change: [{ partyId: "lee", time: "21:00" }] })).toMatchObject({
+      arrivalTimesChanged: [{ partyId: "lee", name: "Lee", from: "19:00", to: "21:00" }],
+    });
+  });
+
   it("puts the engine's suggestion in the plan as one step, with the order the person chose", async () => {
     const asked: PlanCheck[] = [];
     const { call } = setup((check) => {

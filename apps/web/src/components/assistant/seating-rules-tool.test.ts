@@ -77,7 +77,7 @@ describe("the assistant's seating instructions", () => {
       newlySeated: 2,
       seatedTogether: { parties: 2, tables: ["b"] },
       withoutTable: [{ partyId: "cy", name: "Cy", reason: "kept_apart" }],
-      options: [{ option: "add_tables_from_the_plan" }],
+      optionsForThePerson: [{ option: "add_tables_from_the_plan" }],
     });
     expect(plan()?.edits.al).toMatchObject({ tables: ["b"] });
     // The instructions and the tables they gave are two steps: the tables go first.
@@ -92,7 +92,7 @@ describe("the assistant's seating instructions", () => {
         : {},
     );
     expect(await call({ firstFrom: 4 })).toMatchObject({
-      options: [{ option: "seat_small_parties_together", shareUpTo: 1, tablesTheyWouldUse: 1, tablesOtherwise: 3, stillWithoutTable: 0 }, { option: "add_tables_from_the_plan" }],
+      optionsForThePerson: [{ option: "seat_small_parties_together", shareUpTo: 1, tablesTheyWouldUse: 1, tablesOtherwise: 3, stillWithoutTable: 0 }, { option: "add_tables_from_the_plan" }],
     });
     await call({ shareUpTo: 1 });
     expect(plan()?.rules).toEqual({ shareUpTo: 1, firstFrom: 4 });
@@ -100,15 +100,58 @@ describe("the assistant's seating instructions", () => {
     expect(plan()?.rules).toEqual({ firstFrom: 4 });
   });
 
-  it("keeps to later times when told, sends it with each question, and takes it back when told any time", async () => {
+  it("keeps the times the person allows, sends them with each question, and a new choice replaces the old", async () => {
     const { asked, call } = setup(() => ({}));
     await call({ otherTimes: "later" });
     expect(plan()?.rules).toEqual({ otherTimes: "later" });
     expect(asked.at(-1)?.rules).toEqual({ firstFrom: 3, otherTimes: "later" });
     await call({ firstFrom: 4 });
     expect(plan()?.rules).toEqual({ firstFrom: 4, otherTimes: "later" });
-    await call({ otherTimes: "any" });
+    expect(await call({ otherTimes: "any" })).toMatchObject({ rules: { otherTimes: "any", firstFrom: 4 } });
+    expect(plan()?.rules).toEqual({ firstFrom: 4, otherTimes: "any" });
+    await call({ otherTimes: null });
     expect(plan()?.rules).toEqual({ firstFrom: 4 });
+  });
+
+  it("reports every rule in force by name, and what holds when nobody set one", async () => {
+    const { call } = setup(() => ({}));
+    const read = () => runPlanTool("readSeatingPlan", { date: DATE }, { venueId: "v1", queryClient: new QueryClient() });
+    expect(await read()).toMatchObject({
+      rules: { seatTogether: "nobody", mayShare: [], keepApart: [], firstFrom: 3, otherTimes: "only_when_asked" },
+    });
+    await call({ mayShare: [["al", "bo"]], keepApart: [["lee", "cy"]] });
+    // Another conversation reads the plan later: the rules are still there, without being told again.
+    expect(await read()).toMatchObject({
+      rules: {
+        seatTogether: "nobody",
+        mayShare: [[{ partyId: "al", name: "Al" }, { partyId: "bo", name: "Bo" }]],
+        keepApart: [[{ partyId: "lee", name: "Lee" }, { partyId: "cy", name: "Cy" }]],
+      },
+    });
+  });
+
+  it("replaces the instruction two parties had with the new one, either way", async () => {
+    const { call } = setup(() => ({}));
+    await call({ mayShare: [["al", "bo", "cy"]] });
+    await call({ keepApart: [["al", "bo"]] });
+    expect(plan()?.rules).toEqual({ shareSets: [["bo", "cy"], ["al", "cy"]], keepApart: [["al", "bo"]] });
+    await call({ mayShare: [["al", "bo"]] });
+    expect(plan()?.rules).toEqual({ shareSets: [["bo", "cy"], ["al", "cy"], ["al", "bo"]] });
+  });
+
+  it("joins nobody without a rule, and says whom a rule joined; a new rule takes apart what the old one joined", async () => {
+    const together = { ...at("al", ["b"]), joined: true };
+    const { call } = setup((check) =>
+      check.mode === "suggest" && check.rules?.shareUpTo === 1 ? { parties: [together, { ...at("bo", ["b"]), joined: true }, at("cy", [])] } : { parties: [at("al", ["b"]), at("bo", []), at("cy", [])] },
+    );
+    expect(await call({ firstFrom: 4 })).toMatchObject({ joinedIntoOneParty: [], arrivalTimesChanged: [], rules: { seatTogether: "nobody" } });
+    expect(plan()?.added).toEqual([]);
+    expect(await call({ shareUpTo: 1 })).toMatchObject({ joinedIntoOneParty: [{ names: ["Al", "Bo"], guests: 2, time: "19:00" }], arrivalTimesChanged: [] });
+    expect(plan()?.added).toHaveLength(1);
+    await call({ shareUpTo: null });
+    // Al and Bo are booked: taken apart, each is its own reservation again.
+    expect(plan()?.added).toEqual([]);
+    expect(plan()?.split).toBeUndefined();
   });
 
   it("changes nothing when it names a party the plan does not have", async () => {

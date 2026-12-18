@@ -260,15 +260,21 @@ describe("SeatingPlanView", () => {
     expect(useSeatingStore.getState().entries[KEY]).toBeUndefined();
   });
 
-  it("offers only later times when the person says so, and says it in the rules' line", async () => {
+  it("says who shares and whether times move even when nobody set them, and keeps what the person chooses for times", async () => {
     const { api, user } = setup();
     await waitFor(() => expect(status()).toHaveTextContent("No changes"));
-    await user.click(screen.getByRole("button", { name: /Seating rules/ }));
-    await user.selectOptions(screen.getByLabelText("Other times to offer"), "Only later");
-    expect(screen.getByRole("button", { name: /Seating rules/ })).toHaveTextContent("Only later times");
+    const line = () => screen.getByRole("button", { name: /Seating rules/ });
+    expect(line()).toHaveTextContent("One party per table");
+    expect(line()).toHaveTextContent("Times kept");
+    await user.click(line());
+    expect(screen.getByLabelText("Change arrival times")).toHaveValue("");
+    await user.selectOptions(screen.getByLabelText("Change arrival times"), "Only later");
+    expect(line()).toHaveTextContent("Only later times");
     const lastRules = () => (api.calls("POST", "/v1/venues/v1/seating-plan/check").at(-1)?.body as PlanCheck | undefined)?.rules;
     await waitFor(() => expect(lastRules()?.otherTimes).toBe("later"));
-    await user.selectOptions(screen.getByLabelText("Other times to offer"), "Earlier or later");
+    await user.selectOptions(screen.getByLabelText("Change arrival times"), "Earlier or later");
+    expect(useSeatingStore.getState().entries[KEY]?.plan.rules).toEqual({ otherTimes: "any" });
+    await user.selectOptions(screen.getByLabelText("Change arrival times"), "Only when someone asks");
     expect(useSeatingStore.getState().entries[KEY]?.plan.rules).toBeUndefined();
   });
 

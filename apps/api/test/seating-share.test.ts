@@ -71,6 +71,18 @@ describe("seating instructions in a suggestion", () => {
     expect(answer.suggestion?.shareOption).toEqual({ upTo: 1, parties: 3, guests: 3, tables: 1, unseated: 0 });
   });
 
+  it("without an instruction joins nobody and moves nobody's time, booked parties included, even on a full day", async () => {
+    const v = await venue([{ id: "t1", seats: 4 }]);
+    const booked = await v.apply({ date: DATE, create: [{ ...party("family", 3), tables: [], guest: { name: "Family Doe" } }] });
+    const family = must(booked.body.created[0]).id;
+    const parties = [party("alone", 1), party("pair", 2)];
+    const answer = (await v.check({ date: DATE, mode: "suggest", parties })).body;
+    expect(joined(answer)).toEqual([]);
+    expect(answer.suggestion?.sharing).toBeNull();
+    expect(answer.parties.map((p) => [p.clientId ?? p.id, p.time]).sort()).toEqual([["alone", "20:00"], [family, "20:00"], ["pair", "20:00"]].sort());
+    expect(Object.values(tablesOf(answer)).filter((seats) => seats.length === 1)).toHaveLength(1);
+  });
+
   it("lets people coming alone share when told, says where, and never shares more than it has to", async () => {
     const v = await venue([{ id: "t1", seats: 4 }, { id: "t2", seats: 2 }]);
     const parties = [party("a", 1), party("b", 1), party("c", 1), party("big", 2)];
