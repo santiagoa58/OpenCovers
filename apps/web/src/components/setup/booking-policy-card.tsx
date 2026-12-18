@@ -107,6 +107,8 @@ function useSavePolicy(venueId: string) {
   return useMutation({
     mutationFn: (policy: Extract<ReturnType<typeof parseForm>, { ok: true }>["policy"]) =>
       api.setConfig(venueId, policy),
+    // TODO(setup): A blocked date or a shorter booking horizon is saved but "availability" is not read again, so the
+    // free times screen keeps offering those days for up to 30 seconds. Invalidate availability and table-availability.
     onSuccess: (saved) => {
       queryClient.setQueryData(["config", venueId], saved);
       toast.success(t("setup.policy.saved"));

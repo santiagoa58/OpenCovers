@@ -5,6 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 function useInvalidateReservations(venueId: string) {
   const queryClient = useQueryClient();
   return useCallback(() => {
+    // TODO(agenda): "reserved-days" (the calendar dots) and "days-to-plan" are not read again. Cancelling the last
+    // booking of a day leaves its dot and its plan entry for up to 30 seconds. Add both keys here.
     for (const key of ["agenda", "floor", "availability", "table-availability", "preshift", "reservation", "pacing", "waitlist", "layouts"]) {
       void queryClient.invalidateQueries({ queryKey: [key, venueId] });
     }

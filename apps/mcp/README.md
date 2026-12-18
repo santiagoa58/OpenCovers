@@ -68,6 +68,7 @@ Or from a clone of the repository:
 
 ## Tools
 
+<!-- TODO(mcp-docs): The list leaves out reservation.walk_in, reservation.delete and the four waitlist tools (19 tools in all). It also never says where a venueId comes from: venue.list needs a staff session and refuses a key, so no tool lists venues and a model given only a key cannot find the id. Add both. -->
 See [docs/contract/mcp.md](../../docs/contract/mcp.md) for the full catalog: availability, agenda, list, search, get, create, modify, cancel, status, events, erasure (admin key only), and venue config.
 
 Every write that books, changes a booking or touches the waitlist takes an optional `idempotencyKey`. To retry after a timeout or an error, send the same key as the first call, and the engine returns the first result instead of writing twice. Without a key each call is a new write.

@@ -33,6 +33,10 @@ import { changedBy, leftToDecide, rulesInForce, UnknownParty, withRules, type Ru
  * not fit is always the engine's answer. Nothing here applies a plan, and no answer carries a guest's contact.
  */
 
+// TODO(assistant): there is no tool to join parties or take a joined party apart; the model has only rules plus
+// search. "Seat these two together" has no direct way, so it sets a sharing rule for the whole day (which re-
+// searches everything) or says it cannot. Add join and separate tools that call joinParties and separateParty as one
+// step.
 export const PLAN_TOOLS = ["openSeatingPlan", "readSeatingPlan", "editSeatingPlan", "suggestSeatingPlan", "reportGuestList", "discardSeatingPlan", "setSeatingRules"] as const;
 export type PlanTool = (typeof PLAN_TOOLS)[number];
 export const isPlanTool = (name: string): name is PlanTool => (PLAN_TOOLS as readonly string[]).includes(name);
@@ -218,6 +222,10 @@ function partyPatch(change: NonNullable<EditInput["change"]>[number], row: PlanR
   if (row.elsewhere) throw new Refused("changed_by_a_colleague", row.name);
   if (row.seated && time !== undefined && time !== row.time) throw new Refused("seated_party_keeps_its_time", row.name);
   return {
+    // TODO(assistant): a table set here is not kept unless keepAtTable is true, while choosing a table in the party
+    // sheet always keeps it (pinned: tables.length > 0). A party the person pinned at T2 and the assistant moves
+    // comes out unpinned, so the next Suggest moves it again, against the header's "does what a button does".
+    // Default to keeping when a person asked for that table.
     ...(tables ? { tables: tableIds(tables, day.tables), pinned: keepAtTable ?? false } : {}),
     ...(!tables && keepAtTable !== undefined ? { pinned: keepAtTable } : {}),
     ...(time ? { time } : {}),
@@ -242,6 +250,10 @@ function newParty({ name, guests, time, note, tables, stayMinutes, keepAtTable }
 }
 
 /** The whole call as one step, or none of it. */
+// TODO(assistant): one refused item undoes the whole call and the answer is only { ok: false, code, about }. Twelve
+// changes with one unknown table leave the plan as it was, but the model is not told that nothing was applied nor
+// which entry failed, so it retries everything or reports a partial change. Say nothing was changed, name the
+// failing entry, and let the model send the rest.
 function edited(plan: Plan, input: EditInput, day: Day): Plan {
   let next = plan;
   const rowOf = (ref: string) => {
@@ -315,6 +327,9 @@ async function editPlan(context: Context, input: unknown): Promise<object> {
   const asked = unlocked(venueId, date);
   const already = leftOut(input as EditInput, day.rowsOf(asked.plan));
   useSeatingStore.getState().edit(planKey(venueId, date), (plan) => edited(plan, input as EditInput, day));
+  // TODO(assistant): the "after" rows of changedBy are read after the awaited engine check (the same in
+  // suggestPlan), so a join or time change the person makes while it answers is told to the model as the assistant's
+  // own. Read the rows right after the edit, before awaiting.
   const state = { ...(await stateOf(context, date, day, false)), ...changedBy(day.rowsOf(asked.plan), day.rowsOf(entryOf(venueId, date).plan)) };
   return already.length > 0 ? { ...state, alreadyOnTheDayAndNotAddedAgain: already } : state;
 }
@@ -360,6 +375,10 @@ async function setRulesPlan(context: Context, input: unknown): Promise<object> {
     if (error instanceof UnknownParty) throw new Refused("party_not_found", error.ref);
     throw error;
   }
+  // TODO(assistant): the rules are already in the plan here. If this search refuses or fails
+  // (plan_changed_meanwhile, an ApiError) the model is told ok: false for a call that did change the plan; and the
+  // rules and the search are two undo steps (no shared step id), against "one call is one step". Answer that the
+  // rules were recorded, and share one step.
   const seated = await suggestPlan(context, { date });
   return { ...seated, ...changedBy(before, day.rowsOf(entryOf(venueId, date).plan)) };
 }
@@ -417,6 +436,9 @@ function discardPlan({ venueId }: Context, input: unknown): object {
     .filter((key) => key.startsWith(ofVenue))
     .map((key) => key.slice(ofVenue.length))
     .filter((day) => (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo));
+  // TODO(assistant): no confirmation and no undo. With no dates it throws away every unsaved day of the restaurant,
+  // including a plan waiting on an unknown save (see `discard` in seating-store.ts), and the person cannot take it
+  // back. Skip days that are sent, and say which days were kept.
   for (const day of days) store.discard(planKey(venueId, day));
   return { ok: true, discarded: days.sort() };
 }
@@ -446,6 +468,9 @@ export async function runPlanTool(name: PlanTool, input: unknown, context: Conte
     return await run(name, input, context);
   } catch (error) {
     if (error instanceof Refused) return { ok: false, code: error.code, about: error.about };
+    // TODO(assistant): any other error (a bug in a tool, a store or parse failure) is answered as "transient" and
+    // logged nowhere, so the model retries what will never work and nobody sees the cause. Log it and answer a code
+    // that says the tool itself failed.
     return { ok: false, code: error instanceof ApiError ? error.code : "transient" };
   }
 }

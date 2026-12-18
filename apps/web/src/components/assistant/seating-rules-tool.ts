@@ -23,6 +23,10 @@ export class UnknownParty extends Error {
 function checkKnown(input: RulesInput, rows: PlanRow[]) {
   const known = new Set(rows.filter((row) => row.elsewhere !== "gone").map((row) => row.ref));
   const named = [...(input.mayShare ?? []).flat(), ...(input.keepApart ?? []).flat(), ...(input.forget ?? []).flat()];
+  // TODO(assistant): known refs are the rows' own refs, so a member of a hand-joined party counts as unknown. A pair
+  // that still names such a member (kept in the rules and listed by rulesInForce) cannot be taken back with
+  // `forget`: the call is refused as party_not_found, and the stale pair stays. Accept refs that are in plan.rules
+  // or are members of a joined party.
   const unknown = named.find((ref) => !known.has(ref));
   if (unknown) throw new UnknownParty(unknown);
 }
@@ -31,6 +35,9 @@ function checkKnown(input: RulesInput, rows: PlanRow[]) {
 function dayRules(rules: SeatingRules, input: RulesInput): SeatingRules {
   const { shareUpTo: _share, firstFrom: _first, otherTimes: _times, ...others } = rules;
   const share = input.shareUpTo === undefined ? rules.shareUpTo : (input.shareUpTo ?? undefined);
+  // TODO(assistant): firstFrom cannot be taken back (no null, unlike shareUpTo and otherTimes). Once the assistant
+  // sets 6 it can only set another number, never return to the usual 3, though the worksheet can. Allow null here
+  // and in the server schema.
   const first = input.firstFrom ?? rules.firstFrom;
   const times = input.otherTimes === undefined ? rules.otherTimes : (input.otherTimes ?? undefined);
   return {
@@ -60,6 +67,10 @@ const mayShare = (plan: Plan, set: string[]): Plan =>
  */
 export function withRules(plan: Plan, input: RulesInput, rows: PlanRow[]): Plan {
   checkKnown(input, rows);
+  // TODO(assistant): changesSharing is true for any mayShare, keepApart, forget or shareUpTo in the call, even a
+  // rule already in force, and separateShared then takes apart every party not joined by hand (ADR-0038 item 4 wants
+  // the rules in force followed, not groups a person settled or saved joined reservations undone). Keeping two
+  // parties apart splits a seated group of three. Take apart only what the new rule contradicts.
   let next = setRules(changesSharing(input) ? separateShared(plan, rows) : plan, (rules) => dayRules(rules, input));
   for (const [a, b] of input.forget ?? []) next = unpairParties(next, a, b);
   for (const set of input.mayShare ?? []) {
@@ -103,6 +114,10 @@ export function changedBy(before: PlanRow[], after: PlanRow[]) {
 export function leftToDecide(read: Suggestion, name: (ref: string) => string) {
   return {
     seatedTogether: read.sharing,
+    // TODO(assistant): each party left out gets its guests and arrival time but not its stay or the time it would
+    // leave, so the model cannot tell the person what each needs (guests and time span) to be seated. Parties in
+    // read.without with no reason in leftOut are missing too. Add stayMinutes and the end time, and list every party
+    // without a table.
     withoutTable: read.leftOut.map(({ row, reason }) => ({ partyId: row.ref, name: name(row.ref), guests: row.partySize, time: row.time, reason })),
     // Each of these changes who sits together, a visit or the room: the person chooses, never the assistant.
     optionsForThePerson: [

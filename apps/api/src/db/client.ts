@@ -10,4 +10,6 @@ const pool = new Pool({
   connectionTimeoutMillis: Number(process.env.DATABASE_CONNECTION_TIMEOUT_MS ?? 10_000),
 });
 
+// TODO(db): the pool has no 'error' listener, so a dropped idle connection (database restart) emits an unhandled event that crashes the
+// process, and there is no statement timeout. Add pool.on("error", ...) and a statement_timeout.
 export const db = drizzle(pool, { schema });

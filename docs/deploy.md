@@ -1,5 +1,6 @@
 # Deployment
 
+<!-- TODO(deploy-docs): The page documents only Docker Compose. What this repository runs on every push to main is Cloud Run with a Neon database (deploy/cloudrun, .github/workflows/ci.yml), and only its assistant secret is described here. Missing: the variables deploy.sh sets and replaces, the 120 s request limit, the migrate job, the health check and how to roll back. Add a Cloud Run section. -->
 OpenCovers does not depend on a hosting vendor. The engine needs PostgreSQL and a Node.js process. Whoever forks it for a venue chooses where the database and the processes live.
 
 ## What you run
@@ -31,10 +32,12 @@ openssl rand -base64 32   # paste into BETTER_AUTH_SECRET
 docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
 ```
 
+<!-- TODO(deploy-docs): compose.prod.yaml also refuses to start without BLOCKLIST_KEY (the ":?" check), which this step does not mention. Add it (openssl rand -base64 32, a different value from BETTER_AUTH_SECRET). The compose file is right. -->
 Set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env.prod`. The stack refuses to start without them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
 
 To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https://app.example.com`. Caddy then gets a certificate on its own. Ports 80 and 443 must reach the machine. Use `HTTP_PORT` and `HTTPS_PORT` to publish other ports.
 
+<!-- TODO(deploy-docs): False. apps/api/src/index.ts never migrates, the image CMD is pnpm start, and compose.prod.yaml has no migrate step (Cloud Run uses a separate job, deploy/cloudrun/migrate.sh). A new stack starts with no tables. Say to run pnpm db:migrate, or fix compose (see the TODO there). -->
 The API image applies migrations on boot. PostgreSQL is not published to the host.
 
 The API image installs production dependencies only (`pnpm install --prod`), so the test runner, the bundler, `drizzle-kit` and `typescript` are not in it. The image still runs the API from source with `tsx`, which is why `tsx` is a production dependency of `apps/api`. We chose that over compiling the API to JavaScript because it is a smaller change and the one remaining `esbuild` is `tsx`'s own. Compiling would also drop `tsx` and `esbuild`, at the cost of a build stage and a compiled migrate script. `.pnpmfile.cjs` removes `drizzle-kit` and `vitest` from `better-auth`'s optional peer dependencies, because pnpm otherwise links them into the image through `better-auth`.
@@ -104,6 +107,7 @@ Upgrading an existing stack:
 
 - An instance that already has accounts is closed under `first-user` with no extra step.
 - The default for `compose.prod.yaml` changed from open to `first-user`. If you relied on open sign-up, set `SIGNUP=open` in `.env.prod`.
+<!-- TODO(deploy-docs): "The API applies the migration on boot" is false for the same reason as the Quick start: nothing migrates at startup. An upgrade without pnpm db:migrate runs new code on the old schema. -->
 - The release adds a column and an index to the `user` table. The API applies the migration on boot.
 
 ### Adding staff

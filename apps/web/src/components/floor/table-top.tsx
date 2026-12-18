@@ -20,6 +20,8 @@ function nameSize(name: string): string {
   return "text-[11px]";
 }
 
+// TODO(phone): Table names are 9px, 10px or 11px by length (nameSize) and the people count is 10px, on the screen staff
+// read at a glance during service. Under the 12px floor on a 390px phone; a long name is also cut to two lines.
 /** A table seen from above, turned as it stands: its chairs, its top, and its name and people on the top. */
 export function TableTop({
   table,

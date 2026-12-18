@@ -23,6 +23,8 @@ function ClockMark({ tone }: { tone: TableTone }) {
   );
 }
 
+// TODO(phone): The guest name tag is 11px and its time 10px; the layout tag below (closed, joined) is 10px. This is who
+// holds a table and until when, and it is under the 12px floor on a phone.
 /** Who holds the table and until when, in words, under the table where there is room to read it. */
 function NameTag({ table, facts }: { table: CanvasTable; facts: TableFacts }) {
   const tr = useT();

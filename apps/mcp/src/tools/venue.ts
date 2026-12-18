@@ -24,6 +24,8 @@ function registerVenueGetConfig(server: McpServer) {
   );
 }
 
+// TODO(mcp): PUT /config also accepts turnTimes (venue-settings-schemas.ts, openapi.yaml) and getConfig returns it, but this schema has no such field and docs/contract/mcp.md does not list it, so an agent can read turn times and never set them.
+// Add the field, or state in mcp.md that it is staff app only.
 const setConfigSchema = z.object({
   venueId: z.string(),
   enabled: z.boolean().optional(),
@@ -82,6 +84,8 @@ function registerVenueSetConfig(server: McpServer) {
     {
       title: "Set venue config",
       description:
+        // TODO(mcp): The description does not say the route is admin only. A write key gets forbidden (docs/contract/mcp.md), but a model reading this tool cannot know that and may retry; reservation.delete and reservation.erasure do say it.
+        // Start with "Needs an admin key, a write key gets forbidden." The schema also takes resendApiKey, a secret, which the user would have to paste into the chat and so send to the model provider.
         "Set the venue configuration. enabled lets requests made with an API key, this server included, add reservations: off, their create, walk-in and waitlist seat are refused. Staff and the venue's own booking page are not affected. Turning it on requires a notice address. Takes no idempotency key. A retry with the same values sets the same configuration.",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: setConfigSchema,

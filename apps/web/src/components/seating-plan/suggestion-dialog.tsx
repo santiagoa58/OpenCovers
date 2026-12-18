@@ -53,6 +53,9 @@ export function SuggestionDialog({
             ))}
           </ul>
         )}
+        {/* TODO(seating-plan): names only. A party left without a table is not given its guests or its arrival
+            and leaving time here, so the person cannot weigh who to shorten or move. When nothing moves the
+            dialog never opens (told in the plan), so there it is the same gap (see done-line.tsx). */}
         {without.length > 0 && moves.length > 0 && (
           <p className="text-sm font-medium text-warning">
             {t("seating.suggestion.withoutNames", { count: without.length, names: without.map((row) => words.name(row.ref)).join(", ") })}

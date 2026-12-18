@@ -282,6 +282,10 @@ export function patchParty(plan: Plan, row: PlanRow, patch: PartyPatch): Plan {
   const seats = patch.tables ?? row.tables;
   // Nothing to keep when there is no table.
   const keep = pinned && seats.length > 0 ? { pinned: true as const } : {};
+  // TODO(seating-plan): guests, time and stay of a joined party change only the party, never its members (new:
+  // patchAdded; saved: stored.joined.members). Change 4 guests to 5 and press Separate and the members come back
+  // adding up to 4, at their old times, so a person's correction is lost. Rescale or update the members, or say that
+  // Separate restores what was joined.
   if (!row.stored) return patchAdded(plan, row, patch, seats, keep);
   return patchStored(plan, row, row.stored, patch, seats, keep);
 }
@@ -380,6 +384,10 @@ export function applyEdits(plan: Plan, rows: PlanRow[], edits: PlanFix["edits"])
 /** The instructions as the engine reads them, about the parties still on the plan. */
 function rulesRequest(rules: SeatingRules | undefined, rows: PlanRow[]): NonNullable<PlanCheck["rules"]> {
   const byRef = new Map(rows.filter((row) => row.elsewhere !== "gone").map((row) => [row.ref, row]));
+  // TODO(seating-plan): a rule that names a member of a joined party is dropped from the request without a word,
+  // because only the joined party's own ref (joined-<ref>) is a row. Keep Ana apart from Marta, then join Ana with
+  // Luis by hand: the rule no longer reaches the engine (and joinableWith checks the joined ref), yet the worksheet
+  // still lists it. Map a member's ref to the party that holds it.
   const named = (refs: readonly string[]): PlanPartyRef[] =>
     refs.flatMap((ref) => {
       const row = byRef.get(ref);
@@ -521,6 +529,10 @@ export function keptAfterSave(plan: Plan, saved: SavedAnswer): Plan {
   const versions = new Map(saved.changed.map((party) => [party.id, party.version]));
   const added = new Set(plan.added.map((party) => party.clientId));
   // A new party is now its reservation; a replaced reservation, or a new party that was not saved, is no longer there.
+  // TODO(draft): refs of members of a new joined party are neither created, gone nor added, so they stay in the kept
+  // rules as dead refs after the save. The day keeps a pair of nobody (shown as "No name", counted in the rules
+  // line) and the plan never counts as empty, so it lingers a week. Drop refs of parties that were saved as part of
+  // a joined party.
   const idOf = (ref: string): string[] => {
     const made = created.get(ref);
     if (made) return [made.id];

@@ -51,6 +51,8 @@ const create = z.strictObject({
   guest: z.strictObject({ name: z.string().max(200).optional(), contact: z.string().max(320).optional() }).optional(),
   commentary: z.string().trim().max(COMMENTARY_MAX_LENGTH).optional(),
   /** The parties it was joined from, kept so the plan can take it apart again (ADR-0035). */
+  // TODO(reservations): nothing checks that the member sizes add up to `partySize`. A create of 4 guests with members
+  // of 1 and 1 is stored, and taking it apart later restores the wrong party. Refuse a mismatch here.
   joined: joinedSchema.optional(),
 });
 
@@ -311,6 +313,8 @@ const placeChanged = (row: ReservationRow, zone: string, endsAt: Date) => zone !
 async function editOf(p: Placing, c: SortedChange, row: ReservationRow, before: string[]): Promise<Edit> {
   const { venue } = p;
   const seats = c.tables ?? before;
+  // TODO(reservations): a changed party size is written without touching `row.joined`, so a joined reservation edited by a
+  // plan keeps member sizes that no longer sum to it. Update the members or refuse the change.
   const partySize = c.partySize ?? row.partySize;
   const time = c.time;
   const timeChanged = time !== undefined && time !== formatTime(row.startsAt, venue.timezone);
@@ -384,6 +388,8 @@ async function writePlan({ tx, venueId, cancels, cancelled }: Placing, writes: E
       .where(and(eq(tableAllocations.venueId, venueId), inArray(tableAllocations.reservationId, cleared)));
   }
   for (const { id, version } of cancelled) {
+    // TODO(reservations): `replaced` only decides the email (in the route); the row is plainly `cancelled`. Lists and
+    // printouts show a party a join superseded as a real cancellation. Store that it was replaced and by which party.
     await tx.update(reservations).set({ status: "cancelled", version }).where(eq(reservations.id, id));
     await tx.insert(tombstones).values({ reservationId: id, venueId, hash: await sha256Hex(id) }).onConflictDoNothing();
   }

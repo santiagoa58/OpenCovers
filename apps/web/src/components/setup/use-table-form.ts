@@ -35,6 +35,8 @@ async function saveTable(venueId: string, values: TableFormValues, initial: Tabl
   if (editing) return;
   const others = (saved.tables ?? existing).filter((table) => table.id !== id && !table.layoutOnly);
   const cell = freeTableCell(others);
+  // TODO(setup): A failed placement is swallowed. The table is saved and the form says "added", but it has no place on
+  // the plan and may sit under another table. Report it, or tell the person to arrange the floor.
   await api.updateTableLayout(venueId, id, { x: cell.x, y: cell.y, rotation: 0 }).catch(() => undefined);
 }
 
@@ -123,6 +125,8 @@ export function useTableForm({ venueId, open, initial, onOpenChange, onlyOn }: {
   async function onSubmit(values: TableFormValues) {
     if (onlyOn && !editing && scope === "date") return addForDay(values, onlyOn);
     const run = await saveRun(venueId, values, initial, existing);
+    // TODO(setup): Only tables and availability are read again. A new or resized table leaves the Floor plan, the
+    // table choices, pacing capacity and layouts stale for up to 30 seconds. Invalidate floor, table-availability, pacing, layouts.
     await queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
     await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
     if (run.error === undefined) {

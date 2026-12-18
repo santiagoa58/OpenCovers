@@ -192,6 +192,8 @@ export function TablesSection({ venueId, canEdit }: { venueId: string; canEdit: 
         onConfirm={() => removing && remove.mutate(removing)}
         onClose={() => setRemoving(null)}
       />
+      {/* TODO(setup): No `onlyOn` is passed, so a table added or renamed for one event joins the normal floor plan on
+          every day, and the form never offers "only that day". Say here that layouts are the tool for a one-off table. */}
       <TableFormDialog venueId={venueId} open={open} onOpenChange={setOpen} initial={editing} />
     </Card>
   );

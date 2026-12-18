@@ -64,6 +64,8 @@ function Figure({ label, value, className }: { label: string; value: string | nu
   );
 }
 
+// TODO(phone): The summary labels (parties, guests, longest wait) are text-xs (12px) and so is this legend, which is the
+// only place that says what the amber and red wait colours mean. Use 14px.
 export function WaitlistLegend() {
   const t = useT();
   return (

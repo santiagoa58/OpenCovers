@@ -4,6 +4,7 @@
 - Date: 2026-11-19
 - Deciders: David Cabeza
 
+<!-- TODO(adr): Status "Proposed" and "Nothing in this record is built" are false. Stages 1 to 11 are done (day strip, zones, summary step and privacy link in apps/widget; the waitlist API and C63 to C78 in conformance-status.md); only stage 12, the widget waitlist join, is open. Set the status to Accepted and say what remains. -->
 Nothing in this record is built. It proposes the next widget features so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow, in that order. It extends [ADR-0017](0017-booking-widget-and-self-service-link.md) and changes some of its rules, listed under Consequences. Open questions for the owner are marked `Q1` to `Q11`.
 
 ## Decisions at a glance

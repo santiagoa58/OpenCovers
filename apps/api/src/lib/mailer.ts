@@ -90,6 +90,7 @@ export async function sendEmail(
     return;
   }
   const post = (withAttachments: boolean) =>
+    // TODO(email): no timeout on this request, so a stalled Resend connection holds the booking request that awaits it. Add an AbortSignal timeout.
     fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {

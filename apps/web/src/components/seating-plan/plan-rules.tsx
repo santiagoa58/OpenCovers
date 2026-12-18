@@ -63,6 +63,9 @@ function PairList({ screen }: { screen: PlanScreen }) {
   const sets = rules?.shareSets ?? [];
   const apart = rules?.keepApart ?? [];
   if (sets.length + apart.length === 0) return <p className="text-sm text-muted-foreground">{t("seating.rules.pairsHint")}</p>;
+  // TODO(seating-plan): a pair that names a party no longer on the plan (a member of a joined party, a removed new
+  // party) reads "No name" here, so the person cannot tell which pair to remove. Show the name the party had, or
+  // drop pairs that name nobody still on the plan.
   const names = (refs: string[]) => listText(refs.map(words.name));
   return (
     <ul className="space-y-1">
@@ -97,6 +100,9 @@ function DayChoices({ screen }: { screen: PlanScreen }) {
   const first = rules?.firstFrom ?? FIRST_FROM;
   const firsts = FIRST_CHOICES.includes(first) ? FIRST_CHOICES : [...FIRST_CHOICES, first].sort((a, b) => a - b);
   const setShare = (value: string) =>
+    // TODO(seating-plan): changing who may share takes apart every party not joined by hand (separateShared) and
+    // searches the whole day again, so groups the person had settled are split. The same happens when a pair is
+    // removed above and in the assistant's setSeatingRules. Only take apart what the new setting contradicts.
     // Who shares is worked out again from the parties as they were added.
     edits.changeAndSeat((plan) =>
       setRules(separateShared(plan, state.rows), ({ shareUpTo: _old, ...others }) => (value === "" ? others : { ...others, shareUpTo: value === "any" ? "any" : Number(value) })),

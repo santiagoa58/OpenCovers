@@ -125,6 +125,8 @@ export function FloorEditor({ venueId, readOnly = false }: { venueId: string; re
           locked={!arranging || a.saving !== null}
           selected={a.selected}
           onSelect={a.setSelected}
+          // TODO(setup): A table can be edited (name, seats, area, shape) only while not arranging. While arranging, a
+          // tap only selects it, so a wrong seat count seen then needs Cancel, which drops the moves. Offer Edit on the selection.
           onPick={arranging || readOnly ? undefined : editTable.edit}
           edits={a.edits}
         />

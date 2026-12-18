@@ -127,6 +127,8 @@ function suggestAs(room: DayRoom, entries: Entry[], taken: Taken[], seatFirst: S
   const units = new Map<string, Unit>();
   const parties = entries.map((entry) => ({
     ...entry,
+    // TODO(seating): `fixed` removes seated and pinned parties from every circle, so they are never joined by the search
+    // (see seating-share.ts). Joining a kept party with another needs its own direct operation.
     fixed: entry.seated || entry.pinned,
     anywhere: room.zoneShrinks(entry),
     units: room.layout.unitsDuring(new Date(entry.start), new Date(entry.end)).map((unit) => {
@@ -146,6 +148,8 @@ export function suggestionOf(found: DaySuggestion, entries: Entry[]) {
   return {
     shorterVisits: found.shorterVisits,
     sharing: shared.length ? { parties: shared.length, guests: shared.reduce((sum, entry) => sum + entry.size, 0), tables } : null,
+    // TODO(seating): a party left out as `full` carries only its reason. Nothing says what it needs (guests and the time
+    // span it would hold), so the person cannot tell what to free or add. Return `partySize`, start and end with it.
     leftOut: entries.flatMap((entry) => {
       const reason: LeftOut | undefined = found.why.get(entry.ref);
       return reason ? [{ ...entry.key, reason }] : [];

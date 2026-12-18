@@ -77,6 +77,9 @@ function listedRows(
     const booked = [...reservations.agenda, ...reservations.missing];
     return rowsForFloorTime(buildPreShift(booked, tables, null), time, snapshot.tables, snapshot.pacing.data?.pacing ?? []);
   }
+  // TODO(print): With "include cancelled and no-show" on, the day is sorted by time only, so cancelled and no-show rows
+  // sit between the real ones, and every original replaced by a joined party is listed as "Cancelled" beside the join.
+  // Put the cancelled rows after the live ones, and leave out (or name) the parties a join replaced.
   return buildReservationRows(
     reservations.agenda.filter(
       (r) => (scope !== "service" || r.service === selectedService) && (includeInactive || !isGone(r)),

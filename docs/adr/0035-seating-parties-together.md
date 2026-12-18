@@ -29,6 +29,7 @@ a change of reservations, not of the no-overlap rule.
    added). Undo, and "Separate" in the party's sheet, give each one back as it was added. Saving creates the one
    reservation through the existing seating plan write (one transaction, idempotency key, `created` event); the draft
    and its members go when the plan is saved or discarded. After that it is an ordinary reservation.
+   <!-- TODO(adr): False now. reservations.joined (jsonb, apps/api/src/db/schema.ts, lib/joined.ts, migration 0051) stores the members, with their names and contacts, on the server, and decision 3 below says so. Rewrite decision 2 and this storage choice to say the members are stored with the reservation. The code is right. -->
    **Storage choice: none on the server.** The members live only in the draft, which already holds names and contacts of
    new parties until they are saved. A members column would store more guest data for a step the owner does not want
    (taking one person out of a saved party), and a joined reservation of guests would need erasure and retention rules
@@ -93,8 +94,10 @@ a change of reservations, not of the no-overlap rule.
 
 ## Consequences
 
+<!-- TODO(adr): The joined column needed migration 0051, and decision 3 adds erasure and retention rules for it. Remove "No migration" and name the migration. -->
 - No migration, no change to the exclusion constraint, the event feed or idempotency: a joined party is one created
   reservation, written like any other new party of a plan.
+<!-- TODO(adr): Contradicts decision 3: after a save the plan can take a joined reservation apart again (joined.members is stored) and Undo books the replaced reservations again. The bullet below says people with a contact are not joined, but decision 3 joins them. Rewrite both bullets to match decision 3. -->
 - Undo and Separate work only while the plan is a draft. Once saved, a joined party can be changed like any reservation,
   not taken apart.
 - A joined party has no contact, so nobody of it gets the plan's emails. People with a contact are not joined.

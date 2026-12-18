@@ -42,6 +42,8 @@ export function SlotColumn({
           />
         )}
       </div>
+      {/* TODO(phone): The time is 12px and the covers count under it 11px (text-[0.6875rem]), the figure that says how
+          busy a slot is. Under the 12px floor on a phone. */}
       <div className={cn("whitespace-nowrap text-xs leading-4 font-semibold tabular-nums", selected ? "text-foreground" : "text-muted-foreground")}>
         {displayTime(slot.time)}
       </div>

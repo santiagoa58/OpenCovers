@@ -12,6 +12,8 @@ const partyId = z.string().min(1).max(100);
 const pair = z.tuple([partyId, partyId]);
 
 export const seatingRulesTools = {
+  // TODO(assistant): every call searches the whole day again, and the description does not say what a change of who may share does to
+  // parties already joined (saving replaces their reservations). Say so in the description.
   setSeatingRules: tool({
     description:
       "Record the person's instructions for seating the open plan, then find tables again with them as one step the person can undo, and answer like suggestSeatingPlan. " +

@@ -110,6 +110,8 @@ function TraceBody({
   );
 }
 
+// TODO(a11y): The "Technical details" trigger is min-h-6 (24px), far under the 44px tap target on a phone, and the
+// time of each event is text-xs (12px). Raise the trigger to 44px on phones and the event time to 14px.
 function TraceItem({ entry }: { entry: TraceEntry }) {
   const t = useT();
   const timeFormat = useUiStore((s) => s.timeFormat);

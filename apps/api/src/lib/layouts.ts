@@ -211,6 +211,8 @@ async function namesOf(exec: Exec, emails: string[]): Promise<(email: string) =>
   return (email) => names.get(email) || email;
 }
 
+// TODO(layouts): layoutsView loads choices only if they end after `now`, but `moment` may be earlier. Asked about a past
+// time, a choice that has since ended is missing and the answer says the normal plan was on. Load from the earlier of the two.
 /** `moment` is the venue-local date and time to tell the layout of. Left out, it is now. */
 export async function layoutsView(
   exec: Exec,

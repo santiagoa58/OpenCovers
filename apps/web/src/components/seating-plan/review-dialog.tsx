@@ -30,6 +30,10 @@ export function ReviewDialog({
   // A party that only waits for a table is saved without one; anything else is settled first.
   const problemCount = left;
   const without = state.rows.filter((row) => state.marks.get(row.ref) === "waiting" && row.tables.length === 0);
+  // TODO(seating-plan): saved parties joined into one are cancelled as replaced and nobody is told: mailedRows sees
+  // only the joined row, which has no contact, so this says no emails while each member with an address finds their
+  // confirmation link cancelled (ADR-0035 item 3, still open). Name here the replaced guests who have a contact so
+  // the person can write to them.
   const emails = mailedRows(changed, state.sendsEmail);
   // Saved reservations the plan replaces are said, since saving cancels them: those a joined party takes the place
   // of, and the joined parties it takes apart.

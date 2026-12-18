@@ -75,6 +75,8 @@ export function ServiceGroup({ service, ...list }: RowListProps & { service: str
 export function GoneGroup({ open, onToggle, ...list }: RowListProps & { open: boolean; onToggle: () => void }) {
   const t = useT();
   const canDelete = useCanDelete() && !list.readOnly;
+  // TODO(agenda): "Delete all" takes every cancelled row, including originals a joined party replaced. An admin who
+  // clears the day's cancellations also deletes the history the join keeps to take the party apart again.
   const rows = list.items.filter(deletable);
   return (
     <Collapsible asChild open={open} onOpenChange={onToggle}>

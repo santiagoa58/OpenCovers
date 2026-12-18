@@ -29,6 +29,8 @@ async function writeTable(api: VenueApi, { all, current, input, toolCallId }: { 
   const next = { id, ...pick(current, SETTABLE), ...pick(input, SETTABLE) };
   const answer = await api.post("/tables", toolCallId, next);
   if (!answer.ok) return fail(answer.code);
+  // TODO(assistant): the answer of this patch is not checked, so a refused placement leaves the new table at the default place while the
+  // call reports success. Check the answer and report it.
   if (!current) await api.patch(`/tables/${segment(id)}`, toolCallId, { ...freePlace(all), rotation: 0 });
   const saved = list(record(answer.data).tables).find((row) => record(row).id === id);
   return changeOf(current ? pick(current, tableFields) : null, pick(saved, tableFields));

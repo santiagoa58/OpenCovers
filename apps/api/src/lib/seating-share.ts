@@ -33,6 +33,9 @@ function unitsFor(units: SuggestTable[], party: SuggestParty): SuggestTable[] {
  * Whether a party left without a table had a place at a table a party it is kept apart from shares: that party sits at
  * a unit it may take, of a circle it is in, arriving with it, and the guests there and the party fit the unit.
  */
+// TODO(seating): `rules.circles(other.ref)` is non-empty for a pinned booked party (`joinable` ignores `pinned`), yet the
+// model never lets a fixed party share. A party left out only because a pinned party it is kept apart from holds the
+// table is reported `kept_apart`; relaxing that rule changes nothing. Ignore fixed parties here.
 function keptOut(party: SuggestParty, parties: SuggestParty[], units: SuggestTable[], found: Suggestion, rules: SeatingRules): boolean {
   const circles = rules.circles(party.ref);
   return parties.some((other) => {
@@ -62,6 +65,9 @@ function reasons(parties: SuggestParty[], units: SuggestTable[], found: Suggesti
  */
 export function suggestWithRules(parties: SuggestParty[], units: SuggestTable[], taken: Taken[], seatFirst: SeatFirst, rules: SeatingRules): RuledSuggestion {
   // A seated or pinned party stays where it is, at a table of its own.
+  // TODO(seating): a seated or pinned (kept) party gets no circles, so the search never joins another party with it. A
+  // person who decides to seat a kept party with another gets no join (see `fixed` in seating-day-suggest.ts). Make the
+  // join a direct operation on the two parties, not a result of the search.
   const circled = parties.map((party) => (party.fixed ? party : { ...party, circles: rules.circles(party.ref) }));
   const found = suggestTables(circled, units, taken, seatFirst, rules.firstFrom, rules);
   return { ...found, why: reasons(circled, units, found, rules) };

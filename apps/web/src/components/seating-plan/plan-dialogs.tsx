@@ -21,6 +21,9 @@ import type { Suggesting } from "./use-suggesting";
 /** Everything the plan can change about the party that was opened. */
 function PartySheetOf({ screen }: { screen: PlanScreen }) {
   const { state, view, edits, words, venueId, date } = screen;
+  // TODO(seating-plan): the sheet follows `openRef` only through the row it finds. When the party leaves the plan
+  // (the assistant removes or joins it, Undo, a colleague cancels it) the sheet closes without a word, and openRef
+  // stays set, so Redo or Undo reopens it later by itself. Clear openRef when the row is gone and say why it closed.
   const openRow = state.rows.find((row) => row.ref === view.openRef && row.elsewhere !== "gone") ?? null;
   return (
     <PartySheet
@@ -33,6 +36,8 @@ function PartySheetOf({ screen }: { screen: PlanScreen }) {
       onJoin={(other) => {
         if (!openRow) return;
         // At the table either of them has: the check says when it is too small for everyone.
+        // TODO(seating-plan): only one table survives a join. If both parties hold a table (one kept by hand), the
+        // other's table and its pin are dropped silently. Offer the choice, or keep the pinned table.
         const tables = openRow.tables.length ? openRow.tables : (state.rows.find((row) => row.ref === other)?.tables ?? []);
         edits.change((plan) => joinParties(plan, state.rows, [openRow.ref, other], tables, true));
         view.setOpenRef(joinedRef([openRow.ref, other]));
@@ -194,6 +199,12 @@ function DecisionDialogs({ screen }: { screen: PlanScreen }) {
         confirmLabel={t(changed.length > 0 ? "seating.discard" : "seating.clearRules")}
         keepLabel={t("seating.review.back")}
         onClose={() => view.setDialog(null)}
+        // TODO(seating-plan): a user reported that on a phone the first tap on Discard only closed the plan and the
+        // draft was still there; not reproduced. Check: (1) the assistant sheet, a modal dialog on a phone that
+        // returnToChat reopens after a tool, stacking over this one so the first tap lands on its layer; (2) an in-
+        // flight auto suggestion or assistant call writing the entry again after discard (the store starts from
+        // NO_ENTRY); (3) closing the plan through the URL while this dialog animates out. Test with both open and
+        // one tap.
         onConfirm={() => {
           // Nothing is left to do on a plan that was thrown away: the screen behind it is the one to be on.
           useSeatingStore.getState().discard(key);

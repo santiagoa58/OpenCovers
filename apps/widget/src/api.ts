@@ -24,6 +24,8 @@ export interface PublicConfig {
   weekdays: number[];
   leadTimeMinutes: number;
   maxAdvanceDays: number | null;
+  // TODO(widget): ADR-0017 says the widget shows one unticked consent box when askConsent is on, and the API reads input.consent, but BookingFields has no consent and no screen asks. A venue that turns askConsent on through PUT online-booking believes it collects consent, yet every guest is stored as unknown.
+  // Build the box (waits on the legal wording, stage 11) or make the API refuse askConsent until it exists.
   askConsent: boolean;
   /** The venue's own privacy notice, an `https` URL or null (C64). Read through `noticeHref`, never rendered raw. */
   privacyNoticeUrl?: string | null;
@@ -119,6 +121,8 @@ export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 async function call<T>(fetcher: Fetch, path: string, init: RequestInit = {}): Promise<Result<T>> {
   let res: Response;
   try {
+    // TODO(widget): No call has a timeout or abort. On a stalled mobile connection the create never settles, the Book button stays disabled under "sending", and the guest sees no error and cannot retry.
+    // Add AbortSignal.timeout (about 30 s) and treat it as kind "network": the retry already reuses the same Idempotency-Key, so it cannot book twice.
     res = await fetcher(path, {
       ...init,
       credentials: "omit",

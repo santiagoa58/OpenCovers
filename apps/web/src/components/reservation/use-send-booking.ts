@@ -17,6 +17,8 @@ async function createBooking(queryClient: QueryClient, venueId: string, draft: B
     guest: { name: values.name || undefined, contact: values.contact || undefined },
     commentary: values.commentary.trim() || undefined,
   });
+  // TODO(floor): Pacing, preshift, layouts and the calendar days are not read again, so the busy-times strip and the
+  // pre-shift list stay without the new booking for up to 30 seconds. Use the same keys as useRunAction.
   for (const key of ["agenda", "availability", "table-availability", "floor"]) {
     await queryClient.invalidateQueries({ queryKey: [key, venueId] });
   }

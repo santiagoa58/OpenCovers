@@ -31,6 +31,9 @@ export async function pruneEvents(db: Db, venueId: string, cutoff: Date): Promis
     .from(events)
     .where(and(eq(events.venueId, venueId), lt(events.occurredAt, cutoff)));
   if (pruned.length === 0) return;
+  // TODO(events): `Math.max(...)` over every pruned id throws a RangeError once a venue has a large backlog (a few
+  // hundred thousand), so retention never prunes it. Also, the select, delete and watermark update are not one
+  // transaction: a crash between them leaves events gone with the watermark unmoved. Use one transaction and `max()` in SQL.
   const maxId = Math.max(...pruned.map((e) => e.id));
   await db
     .delete(events)

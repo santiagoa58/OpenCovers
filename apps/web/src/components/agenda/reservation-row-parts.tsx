@@ -31,6 +31,8 @@ export type RowHandlers = {
   onDelete?: () => void;
 };
 
+// TODO(phone): The guest contact is hidden below the sm width (max-sm:hidden) and 12px above it, so on a phone the
+// number to call is only in the reservation panel. The party members line is also 12px. Show the contact at 14px.
 export function RowGuest({ reservation, guestLabel, onOpen }: { reservation: Reservation; guestLabel: string; onOpen: () => void }) {
   const t = useT();
   const displayTime = useTimeDisplay();

@@ -38,6 +38,8 @@ roomRoutes.patch("/v1/venues/:venueId/floor-items/:itemId", adminOnly, async (c)
   const itemId = c.req.param("itemId");
   const parsed = floorItemLayoutSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success || Object.keys(parsed.data).length === 0) return sendError(c, "invalid_request");
+  // TODO(floor): an unknown item id, or one of another venue, changes nothing and still answers 200 with the list. A
+  // request for something not in this venue should return not found (same for the delete above and the table patch).
   await updateFloorItemLayout(db, venueId, itemId, parsed.data);
   const items = await listFloorItems(db, venueId);
   return c.json({ items });

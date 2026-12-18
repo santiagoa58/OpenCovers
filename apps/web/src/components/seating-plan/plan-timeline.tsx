@@ -110,6 +110,9 @@ function TimelineBlock({ block, lineId, span, mark, selected, words, disabled, d
       }}
     >
       {problem && <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+      {/* TODO(a11y): the name is cut with truncate and the block has no title, so on a short visit or a narrow
+          phone screen the guest count is all that shows and the name is only in the button's aria-label. Give the
+          block a title with the name, or show the name outside it. */}
       <span className="min-w-0 truncate font-medium">{words.name(row.ref)}</span>
       <span className="shrink-0 tabular-nums">{row.partySize}</span>
       {row.pinned && <PinIcon aria-hidden="true" className="size-3.5 shrink-0" />}

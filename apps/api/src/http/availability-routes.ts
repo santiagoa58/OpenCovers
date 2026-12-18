@@ -12,6 +12,8 @@ availabilityRoutes.get("/v1/venues/:venueId/availability", async (c) => {
   const date = c.req.query("date");
   const partySizeRaw = c.req.query("partySize");
   if (!date || !isCalendarDate(date) || !partySizeRaw) return sendError(c, "invalid_request");
+  // TODO(availability): `parseInt` accepts `0`, `-3` and `3abc`, unlike the explain route's strict `^[1-9]\d*$`. A party
+  // of 0 or a negative size is judged as if valid and answers slots as available. Use the same check as explain.
   const partySize = parseInt(partySizeRaw, 10);
   if (Number.isNaN(partySize)) return sendError(c, "invalid_request");
   const availability = await getAvailability(db, venueId, date, partySize);

@@ -9,6 +9,7 @@ Status legend:
 - **GAP** — specified in the contract but not implemented.
 - **BLOCKED** — depends on email or another external piece that is not yet decided.
 
+<!-- TODO(contract): Rows C66 and C68 cite ADR-0022 and "the demo template", but there is no docs/adr/0022 file (numbering jumps from 0021 to 0023) and apps/api/src/demo was removed in the November 2026 refactor (CLAUDE.md). Remove those sentences, or restore the ADR if it still matters. The code is right: no demo template exists. -->
 | Case | Status | Evidence / note |
 | --- | --- | --- |
 | C1 One transaction | **PASS** | GiST exclusion constraint inside the create transaction. Tests: overlap rejected; a new concurrency test asserts two parallel creates yield one booking and one `slot_taken`. Explicit tables must be distinct tables of the venue, else `invalid_request` on create, walk-in and modify (`apps/api/test/known-tables-seat-key.test.ts`). |

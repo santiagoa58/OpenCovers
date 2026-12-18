@@ -2,6 +2,7 @@
 
 The MCP server implements this catalog. It wraps the HTTP API and is scoped per agent key.
 
+<!-- TODO(contract): The row for venue.setConfig says kind "write", but PUT /config is adminOnly (venue-settings-routes.ts) and the text below says it needs an admin key, as for reservation.delete and reservation.erasure, which are kind "admin". Set it to "admin". Also say that reservation.list returns only reservations made with the calling key; the table and the MCP tool both read as if it listed the venue. -->
 | Tool id | HTTP operation | Kind | Idempotency key |
 | --- | --- | --- | --- |
 | `reservation.availability` | GET /venues/{venueId}/availability | read | none |

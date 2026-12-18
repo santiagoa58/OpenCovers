@@ -10,6 +10,8 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 const isScalar = (value: unknown) => value === null || typeof value !== "object";
 
 /** A single value in words: data stays as it is, and only the app's own words are translated. */
+// TODO(assistant): ids in values (tables: ["..."], tableId) come out as the raw id, see partWords. Show the table's
+// name.
 function valueWords(value: unknown, t: Translate): string {
   if (value === null || value === "") return t("assistant.value.empty");
   if (typeof value === "boolean") return t(value ? "assistant.value.yes" : "assistant.value.no");
@@ -55,6 +57,10 @@ export function nameWords(name: string): string {
 }
 
 /** A part of a path: a name of the app in words, and the id of one thing (it holds a digit) as it is. */
+// TODO(assistant): a part with a digit is shown as it is, so "Change in the app" reads "Tables › 3f9a..." with the
+// table's internal id, and a body value that is a table id is shown raw by valueWords. The person approving cannot
+// tell which table. Look ids up in the tables and reservations the app holds and show the name; an id with no digit
+// is also run through nameWords, which mangles it.
 const partWords = (part: string): string => (/\d/.test(part) ? part : nameWords(part));
 
 /** What a change acts on, from its path: each part of it, in order. */

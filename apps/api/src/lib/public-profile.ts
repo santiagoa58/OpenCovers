@@ -132,6 +132,8 @@ export async function getProfile(db: Db, venueId: string): Promise<PublicProfile
   return v ? profileOf(v) : null;
 }
 
+// TODO(db): reads the venue row, merges, then writes every profile column with no lock (setConfig locks for this reason), so two
+// partial PUTs at once lose one change. Take the row with FOR NO KEY UPDATE in a transaction.
 export async function setProfile(db: Db, venueId: string, input: ProfileInput): Promise<ProfileResult> {
   const v = (await db.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
   if (!v) return { ok: false, code: "venue_not_found" };

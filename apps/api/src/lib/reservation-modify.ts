@@ -196,6 +196,8 @@ function changedColumns({ input, placement, details, commentary }: Modification,
   const { schedule } = placement;
   return {
     version,
+    // TODO(reservations): the party size changes but `joined.members` sizes do not. A joined reservation changed from 4 to
+    // 3 still holds members summing to 4, and taking it apart restores stale sizes. Update or refuse when it has `joined`.
     ...(placement.partyChanged ? { partySize: placement.partySize } : {}),
     ...(details.name && input.guestName !== undefined ? { guestName: input.guestName.trim() } : {}),
     ...(schedule.changed ? {

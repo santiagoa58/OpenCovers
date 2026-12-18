@@ -50,6 +50,8 @@ export function BusyStrip({ moment, className }: { moment: PlanMoment; className
           style={{ left: half, right: half, width: `calc(100% - 2 * ${half})` }}
         />
       </div>
+      {/* TODO(a11y): the hour labels are 11px (text-[11px]); text on the phone layout should be at least 12px
+          (text-xs). */}
       <div aria-hidden="true" className="relative mt-1 h-4 text-[11px] text-muted-foreground tabular-nums">
         {range.hours.map((hour, i) => (
           <span

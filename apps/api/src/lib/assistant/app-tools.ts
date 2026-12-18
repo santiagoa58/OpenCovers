@@ -107,6 +107,8 @@ export function changeAppTool(api: VenueApi) {
       requests: z.array(request).min(1).max(MAX_ROWS),
       summary: z.string().trim().min(1).max(300).describe("What the change does as a whole, in one plain sentence for the person, in their language"),
     }),
+    // TODO(assistant): the card shows paths and bodies as the model sent them, so a table shows by its internal id (a slug such as t5) and
+    // not by name. Resolve table ids to names in the preview before the person sees it.
     execute: async ({ requests }, { toolCallId }) => {
       // A path that may not be sent refuses the whole change before anything is written: such a call was never shown to the person.
       const barred = requests.map((one) => appPath(one.path)).find((target) => !target.ok);

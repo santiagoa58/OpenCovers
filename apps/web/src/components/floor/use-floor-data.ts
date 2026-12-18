@@ -22,6 +22,9 @@ export function useFloorData(venueId: string, { date, time, live }: { date: stri
   });
 
   const tables = floor.data?.tables ?? [];
+  // TODO(floor): The guest list is the agenda of one calendar date. A service that runs past midnight belongs to the date
+  // it opened on, so after midnight a party seated at 23:00 still holds its table on the plan but is gone from the
+  // Seated list (no End visit button), and the party due at 00:30 is not listed before midnight. Include the previous date's seated parties.
   const reservations = agenda.data?.reservations ?? [];
   const bookability = new Map((bookingAvailability.data?.tables ?? []).map((table) => [table.id, table.available]));
   const now = minutes(time);

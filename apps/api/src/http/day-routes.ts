@@ -26,6 +26,8 @@ dayRoutes.get("/v1/venues/:venueId/events", async (c) => {
     afterId = parseInt(cursor.slice(prefix.length), 10);
     if (Number.isNaN(afterId)) return sendError(c, "invalid_request");
   }
+  // TODO(events): `limit` is not validated. `limit=abc` is NaN and fails in SQL (a 500), `-1` fails too, and a huge value
+  // reads the whole feed; a cursor such as `venue:-5` or `venue:12abc` is accepted. Require positive integers and cap the limit.
   const limit = parseInt(c.req.query("limit") ?? "100", 10);
   const watermark = await getEventsWatermark(db, venueId);
   if (afterId > 0 && watermark > 0 && afterId < watermark) {

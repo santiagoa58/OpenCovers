@@ -304,6 +304,9 @@ function groupRows(parties: Seatable[], columns: Column[], holders: Holder[]): R
     const { shared } = parties[p].choices[c];
     if (!shared) continue;
     const { tables } = parties[p].choices[c];
+    // TODO(seating): the group key holds the exact start, so parties are joined only when they arrive at the same minute.
+    // Two parties of one circle arriving at 19:00 and 19:15 never share a table and one is left out although the table
+    // is free. Allow different arrivals (needs a per-member time, see joined.ts).
     const key = JSON.stringify([tables, parties[p].start, shared.circle]);
     const group = groups.get(key) ?? { tables, start: parties[p].start, seats: shared.seats, open: shared.open, members: [] };
     group.members.push(j);

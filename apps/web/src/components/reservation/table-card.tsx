@@ -73,6 +73,8 @@ export function TableCard({
   );
 }
 
+// TODO(phone): The table status ("Taken until 21:30", "Free") in the card above is text-xs (12px), and it is the reason a
+// booking will be refused. The hold-window summary in new-reservation-table.tsx is 12px too. Use 14px.
 /** A chosen table that another party holds keeps saying so: that is why the booking will be refused. */
 function cardStatus(
   table: TableChoice,

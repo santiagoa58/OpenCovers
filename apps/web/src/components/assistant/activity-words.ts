@@ -30,6 +30,9 @@ const ACTIVITY: Record<string, MessageKey> = {
 
 /** What a failed lookup says. */
 function failedKey(call: ToolCall): MessageKey {
+  // TODO(assistant): a refused plan call (code and `about` in its output, such as table_not_found or
+  // changed_by_a_colleague) always reads "Couldn't do that in the seating plan", so the person cannot see which
+  // party or table was the problem unless the model explains it. Show the reason from the output.
   if (isPlanTool(call.name)) return "assistant.activity.planFailed";
   return call.name === "openScreen" ? "assistant.activity.screenFailed" : "assistant.activity.failed";
 }

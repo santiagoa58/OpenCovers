@@ -24,6 +24,8 @@ export function BookingForm(props: {
 }) {
   const { api, t, locale, config, onDone } = props;
   const ids = useId();
+  // TODO(widget): "today" is the guest's own clock, but bookings run on the venue's time zone and the public config carries none. A guest in another zone near midnight gets a date picker minimum, a strip start and a horizon (maxDate) that are a day off from the venue's.
+  // Wrong outcome: the venue's real today is not offered, or a date the venue refuses is. Publish the venue's current date in PublicConfig and use it here.
   const today = todayLocal();
   const maxDate = config.maxAdvanceDays === null ? undefined : addDays(today, config.maxAdvanceDays);
   const { step, moved, setStep } = useBookingStep();

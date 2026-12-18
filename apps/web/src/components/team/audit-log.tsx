@@ -69,6 +69,9 @@ function Reference({ id }: { id: string | null }) {
   return id ? <code className="text-xs">{shortId(id)}</code> : null;
 }
 
+// TODO(phone): Six columns in a table that scrolls sideways, so at 390px the date, the one thing needed to find an
+// entry, is off screen. The Reference column shows the first 8 characters of an id, which means nothing to staff.
+// Show a stacked row per entry with the date first, and drop or name the reference.
 function AuditTable({ entries, members }: { entries: AuditEntry[]; members: Map<string, Member> }) {
   const t = useT();
   const displayDateTime = useDateTimeDisplay();

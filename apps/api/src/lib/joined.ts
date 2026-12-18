@@ -13,6 +13,8 @@ export const joinedSchema = z.strictObject({
         contact: z.string().max(320).optional(),
         partySize: z.number().int().positive(),
         commentary: z.string().max(COMMENTARY_MAX_LENGTH).optional(),
+        // TODO(reservations): a member stores no arrival time, only the joined party's one time. Members who arrived at
+        // different times are shown with one time, and taking the party apart cannot restore each member's own time.
         durationMinutes: z.number().int().positive().max(1440).optional(),
       }),
     )

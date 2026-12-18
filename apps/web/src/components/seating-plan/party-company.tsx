@@ -59,6 +59,9 @@ function Members({ row, onSeparate }: { row: PlanRow; onSeparate: () => void }) 
       <ul className="divide-y rounded-lg border text-sm">
         {row.members.map((member) => (
           <li key={member.clientId} className="px-3 py-2">
+            {/* TODO(seating-plan): members show name, guests and note only. Their own arrival time and stay are
+                not shown, so after a join the person cannot see who comes when. Show them once members keep their
+                own times. */}
             <span className="font-medium">{member.name || t("seating.noName")}</span>
             {` · ${t("common.guests", { count: member.partySize })}`}
             {member.note && <span className="block text-muted-foreground">{member.note}</span>}
@@ -115,6 +118,9 @@ export function PartyCompany(props: CompanyProps) {
   const t = useT();
   return (
     <FormSection title={t("seating.party.company")}>
+      {/* TODO(seating-plan): a joined party shows Members and no SeatWith, so a third party cannot be added to a
+          joined pair without Separate first, although every other party's list offers the joined one and
+          joinParties accepts it. Show SeatWith under Members too. */}
       {props.row.members.length > 0 ? <Members row={props.row} onSeparate={props.onSeparate} /> : <SeatWith {...props} />}
       <Apart {...props} />
     </FormSection>

@@ -59,6 +59,9 @@ function Worksheet({ screen }: { screen: PlanScreen }) {
       </div>
       {/* A day with no party and no step made has nothing to save or take back. */}
       {(state.rows.length > 0 || state.entry.past.length + state.entry.future.length > 0) && <PlanStatusBar screen={screen} barRef={barRef} />}
+      {/* TODO(draft): Discard stays offered while the plan waits on an unknown save (entry.sent). Confirming
+          drops the idempotency key (see `discard` in seating-store.ts), and the text does not say the plan may
+          already be saved. Hide it then, or warn. */}
       {!isEmptyPlan(state.entry.plan) && !applying.sending && (
         <Button variant="ghost" className="text-muted-foreground" onClick={() => view.setDialog("discard")}>
           {/* With nothing changed, what is left to take back is the day's seating rules and the parties kept at their table. */}

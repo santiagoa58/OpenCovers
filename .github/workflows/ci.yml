@@ -30,6 +30,8 @@ jobs:
       - name: Biome lint
         run: biome lint --error-on-warnings apps
 
+  # TODO(ci): No job runs pnpm build, pnpm format:check, scripts/check-caddy-widget.sh or pnpm check:publication. A Vite build error in apps/web or apps/widget, or a broken Caddyfile, first shows up in the deploy job's Docker build after the merge, not on the pull request.
+  # Add a build job (pnpm build) and run the two scripts; format:check is a root script that nothing calls.
   # Run type checks independently of tests so the slow database suite does not
   # block quick feedback about TypeScript errors.
   typecheck:
@@ -91,6 +93,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @opencovers/api exec vitest run --shard=${{ matrix.shard }}/3
 
+  # TODO(ci): Every push to main that passes the tests migrates the production database and ships, with no approval step. The only gate is the repository variable OPENCOVERS_CLOUD_RUN_ENABLED, and the job has no `environment:` with required reviewers.
+  # A bad merge reaches guests within minutes. Add `environment: production` with a reviewer, or deploy from a tag or a manual run.
   deploy-cloud-run:
     name: Deploy OpenCovers to Cloud Run
     needs: [lint, typecheck, test, test-api]
@@ -164,6 +168,8 @@ jobs:
           cache-from: type=gha,scope=opencovers-web
           cache-to: type=gha,mode=max,scope=opencovers-web
 
+      # TODO(ci): The migration runs on production before the new revision exists and with no restore point. The old revision keeps serving on the new schema until the deploy ends, and a failed deploy or health check leaves the database ahead of the running code with no automatic way back.
+      # Take a Neon branch or backup first, keep migrations backward compatible (add first, remove in a later release) and write that rule in docs/deploy.md.
       - name: Migrate Neon database before deployment
         run: bash deploy/cloudrun/migrate.sh
 
@@ -172,6 +178,8 @@ jobs:
           REQUIRE_ASSISTANT: "1"
         run: bash deploy/cloudrun/deploy.sh
 
+      # TODO(ci): This runs after traffic has moved, and a failure only turns the job red: nothing rolls back to the previous revision. It also cannot see a broken database: /health returns a constant {ok:true} (app.ts) without a query, and "/" is the static staff app.
+      # Deploy with --no-traffic, check the new revision with a call that reads the database (or make /health run SELECT 1), then move traffic, and roll back with gcloud run services update-traffic on failure.
       - name: Verify deployed health
         shell: bash
         run: |

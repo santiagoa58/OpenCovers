@@ -103,6 +103,8 @@ function ServiceColumn({
   );
 }
 
+// TODO(phone): The peak line of each service (covers, capacity, time) and the legend hints (50% to 79%) are text-xs
+// (12px), and the peak line is truncated. Use 14px for what staff must read.
 function PacingLegend() {
   const t = useT();
   return (

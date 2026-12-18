@@ -2,6 +2,8 @@
 	encode gzip
 
 	# Keep proxy limits above the API's JSON errors. Only the staff chat POST carries inline attachments.
+	# TODO(deploy): Only POST .../assistant/chat gets the 13MiB cap. The API gives POST .../assistant/guest-list the same large limit (app.ts, assistant-routes.ts) because it reads photos and PDFs, but here it falls under @standardBody at 1MiB.
+	# A list photo or PDF over 1MiB gets a Caddy 413 before the API sees it. Match (chat|guest-list) in both matchers and update docs/deploy.md, Request size.
 	@assistantChat {
 		method POST
 		path_regexp ^/v1/venues/[^/]+/assistant/chat$

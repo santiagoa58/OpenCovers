@@ -8,6 +8,9 @@ const layoutFields = {
   rotation: layoutCoordinate.optional(),
 };
 
+// TODO(floor): width and height accept 0, negative and huge numbers, and `type` and `label` have no limit. An item of
+// width -40 or 1e12 is stored and breaks the floor drawing. Require positive, bounded sizes and bounded strings (also in
+// floorItemLayoutSchema below).
 export const floorItemSchema = z.strictObject({
   type: z.string().min(1),
   label: z.string().optional(),

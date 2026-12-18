@@ -64,6 +64,9 @@ export const planTools = {
     description: "Every party of the open seating plan, with its time, guests, tables and stay, the seating rules in force, and what does not fit yet with the ways out.",
     inputSchema: z.object({ date: planDay }),
   }),
+  // TODO(assistant): no operation seats named parties together or takes a joined party apart. The only route is setSeatingRules plus a
+  // table search, which cannot join kept-apart parties or parties with different times. Also one refused item fails the whole call
+  // without saying which item, so the model cannot fix one line. Add join/split operations and name the refused item.
   editSeatingPlan: tool({
     description:
       "Change the open seating plan: add parties, change parties, or take out parties that the plan itself added. One call is one step the person can undo, so put changes that belong together in one call. It changes the plan only, never a reservation. A party already on the day with the same name, time and guests is not added twice, so asking again is safe. A guest agreed to their time: change it only when the person asked for it or the plan's rules allow it (`rules.otherTimes`). Answers with what still does not fit, with the ways out, and with the parties the call joined or whose time it changed.",

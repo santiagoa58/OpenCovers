@@ -37,6 +37,9 @@ export function PrintReservationsDialog({
   const [scope, setScope] = useState<PrintScope>(initialScope);
   const [time, setTime] = useState(initialTime ?? nowTime);
   const [service, setService] = useState("");
+  // TODO(print): The "include cancelled and no-show" choice stays on when the scope changes and is easy to leave on by
+  // mistake. The printout then mixes cancelled rows in time order with real ones and nothing on paper marks them as
+  // dead except one word in the last column. Reset it when the scope changes and set the dead rows apart on the sheet.
   const [includeInactive, setIncludeInactive] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(true);
 

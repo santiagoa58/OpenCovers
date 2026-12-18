@@ -14,6 +14,8 @@ import { ReconfirmationPill } from "./reconfirmation-pill";
  * One party of the selected time. With `onOpen` the whole row opens the reservation, so it can be seated, moved or
  * edited from this list as it can from a table of the plan; without it (a printed list) the row is only read.
  */
+// TODO(phone): The guest contact (the phone number to call), the arrival note and the date are text-xs (12px) and the
+// name and contact are truncated, with no way to see the rest short of opening the reservation. Use 14px and let them wrap.
 export function PreShiftRowView({
   row,
   selectedDate,

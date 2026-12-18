@@ -93,6 +93,8 @@ export async function notifyReservation(
     if (!to) return;
 
     if (await alreadySent(db, venueId, reservationId, kind, version)) return;
+    // TODO(email): the claim row is written before the send, so a failed send (Resend down) still uses one of the three guest-modify mails
+    // and blocks a retry of this version. Delete the claim when the send fails.
     if (guestModify && !(await claimGuestModify(db, venueId, reservationId, version))) return;
 
     const { subject, text, html, attachments } = await composeEmail(db, venue, reservation, kind, version);

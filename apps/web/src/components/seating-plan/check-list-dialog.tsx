@@ -317,6 +317,9 @@ function RowExtras({ id, row, state, more, onSet }: Pick<RowFieldsProps, "id" | 
   );
 }
 
+// TODO(a11y): the include checkbox sits in a label of size-9 (36px) with a negative margin, so the touch target on a
+// phone is under the 44px the rest of the app uses (size-11), and a list of 40 parties is ticked one by one. Make it
+// size-11 on phones.
 function ReadRow(props: RowFieldsProps) {
   const { row, tried, onSet } = props;
   const t = useT();

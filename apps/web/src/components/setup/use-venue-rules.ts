@@ -18,6 +18,8 @@ export function useVenueRules(venueId: string, config: VenueConfig) {
 
   const save = useMutation({
     mutationFn: async () => api.setConfig(venueId, rulesToConfig(form)),
+    // TODO(setup): Only the config is updated. Booking rules change what is free, but "availability" and
+    // "table-availability" are not read again, so free times stay as before for up to 30 seconds after saving.
     onSuccess: (saved) => {
       queryClient.setQueryData(["config", venueId], saved);
       toast.success(t("setup.venue.saved"));

@@ -136,6 +136,8 @@ function RowTables({ reservation: r, name, tableNames }: { reservation: Reservat
   return <TableTags names={tables.map((id) => tableNames.get(id) ?? id)} />;
 }
 
+// TODO(phone): Party size, tables and "until" time of each row are text-xs (12px), and the guest name is truncate with no
+// title, so a long name loses its end at 390px beside the Seat button. Use 14px for the details and let the name wrap.
 function Row({
   reservation: r,
   tableNames,

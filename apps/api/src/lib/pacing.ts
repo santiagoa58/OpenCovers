@@ -41,6 +41,9 @@ export async function getPacing(
     .where(
       and(
         eq(reservations.venueId, venueId),
+        // TODO(availability): only reservations dated `date` count, but a service that crosses midnight has slots after it
+        // (m >= 1440). A party booked at 00:30 is dated the next day, so those slots show capacity and `covers` 0. No test
+        // checks covers past midnight. Also read the next day's reservations that fall inside the service.
         eq(reservations.date, date),
         inArray(reservations.status, ACTIVE_STATUSES),
       ),

@@ -67,6 +67,8 @@ export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venue
   const venue = await venueOf(app, c, venueId);
   if (!venue) return sendError(c, "venue_not_found");
 
+  // TODO(assistant): `id` is optional, and without it the idempotency key of a write is only person plus tool call id, so two chats
+  // that reuse a tool call id replay the first outcome and apply nothing. Require `id` in assistantChatSchema.
   const api = venueApi(app, c, venueId, parsed.data.id ?? "");
   const layouts = layoutProposals({ api, timezone: venue.timezone });
   const today = localDateTime(new Date(), venue.timezone).date;
@@ -86,6 +88,8 @@ export async function assistantChat(app: Hono<AppEnv>, c: Context<AppEnv>, venue
 async function streamChat(run: ChatRun) {
   const { c, venue, choice, tools, layouts, changes, messages } = run;
   // A photo, a PDF or a spreadsheet is read first, in one call each, and the assistant works on what it says (ADR-0034).
+  // TODO(assistant): nothing is written to the response while files are read (one model call each), and the answer below can run 12 steps
+  // with no timeout or keepalive, so a request limit at the proxy (two minutes) cuts a long answer. Stream early or send heartbeats.
   const sent = await withFilesAsText(withTextFilesInline(messages), {
     model: assistantModel(choice.id),
     providerOptions: fileOptions(messages),

@@ -85,6 +85,10 @@ export function DoneLine({ screen, done }: { screen: PlanScreen; done: Done }) {
   const given = done.seated + done.moved;
   const givenText =
     done.visits === undefined ? t("seating.suggestion.doneGiven", { count: given }) : t("seating.suggestion.doneGivenVisits", { count: given, time: stayText(done.visits, t) });
+  // TODO(seating-plan): when the room is full the line only counts who is left ("2 parties have no table"); it does
+  // not say what each needs (guests, arrival and until when), and KeptApart names only parties kept apart. Choosing
+  // between more tables, a shared table or a shorter visit means reading the list below. Name each left-out party
+  // with guests and time span.
   const left = done.without.length;
   const title = left === 0 ? t("seating.suggestion.doneAll") : t("seating.suggestion.doneLeft", { count: left });
   return (

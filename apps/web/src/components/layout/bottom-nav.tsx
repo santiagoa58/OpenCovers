@@ -16,6 +16,8 @@ const TABS: { id: ViewId; labelKey: MessageKey; icon: typeof CalendarDaysIcon }[
 // Written out, so the style sheet sees every class. With the + there are five places, so it stands in the middle.
 const COLUMNS: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5" };
 
+// TODO(phone): The labels of the main navigation are 11px (text-[0.6875rem]), and below the narrowest width they become
+// screen-reader only, leaving five icons with no visible names. Use 12px or more and keep a visible label.
 const TAB =
   "group relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium text-muted-foreground outline-none pill-ink focus-visible:ring-[3px] focus-visible:ring-ring/50";
 // The capsule around the icon of the screen that is open; it slides to the next one.

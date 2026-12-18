@@ -29,6 +29,8 @@ export interface ReservationTrace {
 }
 
 // The write kind that stores the idempotency key behind each event type. `erased` has none.
+// TODO(events): a seating plan stores one key of kind `seating-plan:<digest>:<outcome>`, on its first reservation only, so
+// events it wrote (created, modified, cancelled) show `idempotencyKey: null` in the trace. Map plan keys to their events.
 const KEY_KIND: Record<string, string> = {
   created: "create",
   modified: "modify",

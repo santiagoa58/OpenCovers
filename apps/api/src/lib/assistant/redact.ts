@@ -49,6 +49,8 @@ function privateValues(value: unknown, found: Set<string>): Set<string> {
   return found;
 }
 
+// TODO(assistant): any string that contains a short private value is dropped, so a principal such as "widget" removes every
+// `bookedVia: "widget"` and similar text and the answer reports it as private. Match whole values, not substrings.
 function strip(value: unknown, hidden: Set<string>, removed: Set<string>): unknown {
   if (Array.isArray(value)) return value.map((item) => strip(item, hidden, removed));
   if (typeof value === "string") return [...hidden].some((secret) => value.includes(secret)) ? undefined : value;

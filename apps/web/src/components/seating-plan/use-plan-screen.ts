@@ -51,6 +51,9 @@ function useSuggestAfterSeatingChange(state: ReturnType<typeof usePlan>, suggest
   const ready = state.rows.length > 0 && state.entry.sent === null;
   useEffect(() => {
     if (changes === seen.current) return;
+    // TODO(assistant): the change is marked seen before `ready` is checked. A tables, layouts or visits change by
+    // the assistant while the plan is loading, empty or waiting on an unknown save is never followed by a search, so
+    // parties keep waiting for tables the change made possible. Keep the change unseen until the plan is ready.
     seen.current = changes;
     if (ready) suggesting.suggestNext();
   }, [changes, ready, suggesting]);

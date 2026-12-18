@@ -23,6 +23,9 @@ function joinedText(parts: string[], max: number): string {
 /** A new party as one of the members of a joined one. */
 function memberOf(party: NewParty): Member[] {
   if (party.members) return party.members;
+  // TODO(seating-plan): a new party's "keep at this table" pin is stripped here and the joined party gets none. A
+  // party the person kept at T3 and then seated with another loses the pin, so the next Suggest can move the pair.
+  // Carry the pin to the joined party when any member has one.
   const { tables: _tables, pinned: _pinned, members: _members, byHand: _byHand, ...member } = party;
   return [member];
 }
@@ -58,8 +61,15 @@ function joinedParty(clientId: string, members: Member[], tables: string[]): New
       members.map((member) => member.name),
       NAME_MAX,
     ),
+    // TODO(seating-plan): a joined party has one arrival time (the first member's). Members' own times are neither
+    // kept nor shown, and only parties of one time can be joined at all (joinParties returns the plan unchanged
+    // otherwise), so a group arriving 19:00 and 19:30 cannot be seated together. Nothing derives the stay from first
+    // arrival to last leaving. Keep each member's time and make the stay cover them.
     time: members[0]?.time ?? "",
     partySize: members.reduce((sum, member) => sum + member.partySize, 0),
+    // TODO(seating-plan): only members with an explicit stay count; a member on the usual stay for its size is
+    // ignored. A party on the usual stay (say 120 minutes) joined with one set to 60 gets 60 minutes for everybody.
+    // Take the longest of every member's effective stay.
     ...(stays.length ? { stay: Math.max(...stays) } : {}),
     ...(note ? { note } : {}),
     tables,
@@ -89,6 +99,9 @@ export function joinParties(plan: Plan, rows: PlanRow[], refs: string[], tables:
   const rest = plan.added.filter((party) => !refs.includes(party.clientId));
   const at = first < 0 ? rest.length : first;
   // A saved party that is replaced holds no edit of its own any more.
+  // TODO(seating-plan): this drops the saved parties' edits including pinned, and savedMember keeps no pin. A booked
+  // party the person kept at its table and then joined comes out unpinned, and Separate does not give the pin back.
+  // Keep the pin on the joined party and on its members.
   const edits = Object.fromEntries(Object.entries(plan.edits).filter(([id]) => !refs.includes(id)));
   return { ...plan, ...taken(plan, split), edits, added: [...rest.slice(0, at), joined, ...rest.slice(at)] };
 }
@@ -121,6 +134,10 @@ export function separateParty(plan: Plan, rows: PlanRow[], ref: string): Plan {
  * Every party the plan joined to share a table, back as its members without a table: the seating rules changed, so who
  * shares is worked out again. What the person joined themselves stays together.
  */
+// TODO(seating-plan): this takes apart every party not joined by hand, so any change of the sharing rules (Share
+// select, removing a pair, the assistant's setSeatingRules) re-searches the whole day. A group a person had settled,
+// or a saved joined reservation, is split again: keeping two unrelated parties apart splits an old group of three.
+// Only take apart what the changed rule contradicts, or ask first.
 export const separateShared = (plan: Plan, rows: PlanRow[]): Plan =>
   rows.filter((row) => row.members.length > 0 && !row.byHand).reduce((next, row) => separateParty(next, rows, row.ref), plan);
 
@@ -130,6 +147,10 @@ export function joinable(row: PlanRow): boolean {
 }
 
 /** The parties `row` may be joined with by hand: of the same time, and not kept apart from it. */
+// TODO(seating-plan): "Seat with" lists only parties with the same arrival time (other.time === row.time), and
+// SeatWith (party-company.tsx) shows nothing when the list is empty, so a person with parties 15 minutes apart sees
+// no option and no reason. Offer near times (the joined party then needs the members' times, see joinedParty) or say
+// why the list is empty.
 export function joinableWith(row: PlanRow, rows: PlanRow[], apart: (a: string, b: string) => boolean): PlanRow[] {
   if (!joinable(row)) return [];
   return rows.filter((other) => other.ref !== row.ref && joinable(other) && other.time === row.time && !apart(row.ref, other.ref));

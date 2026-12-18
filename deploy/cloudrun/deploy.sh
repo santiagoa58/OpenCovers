@@ -146,6 +146,15 @@ fi
 # IMPORTANT: global flags must precede --container; later flags are
 # container-scoped. Wait for the API startup probe before starting Caddy,
 # avoiding transient /api and /health proxy failures on cold starts.
+# TODO(deploy): --cpu-throttling with --min-instances=0 gives the API CPU only while a request is in flight and scales it to zero when idle. apps/api/src/index.ts delivers webhooks every 5 s and runs retention every hour with setInterval, so on a quiet site webhooks wait for the next visitor and retention can go days without running.
+# Use --no-cpu-throttling and --min-instances=1 for the api container, or move both jobs to Cloud Run Jobs or Scheduler.
+#
+# TODO(deploy): --timeout=120 caps every request, streaming answers included, at 2 minutes. The assistant chat streams up to 12 model steps after reading attached files (assistant-chat.ts), and neither Caddy nor the API sets a limit of its own, so Cloud Run is the only cut. A long answer is closed mid-stream and the staff app shows a broken reply.
+# Raise it (Cloud Run allows up to 60 minutes) or end the turn cleanly in the API before 120 s.
+#
+# TODO(deploy): --set-env-vars and --set-secrets replace the whole environment on every deploy. RESEND_API_KEY, RESEND_FROM_EMAIL, WIDGET_ADDRESS, MCP_REMOTE, PUBLIC_CHALLENGE_SECRET and ASSISTANT_MODEL are never set here, so anything added by hand in the console is lost on the next push, and this deployment has no confirmation emails and no booking widget (a production API without WIDGET_ADDRESS serves none).
+# Pass them through (secrets from Secret Manager), or document that this deployment has neither.
+#
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT_ID" --region "$REGION" --platform=managed \
   --execution-environment=gen2 --min-instances=0 --max-instances=1 \

@@ -59,6 +59,8 @@ function registerReservationList(server: McpServer) {
     "reservation.list",
     {
       title: "List reservations",
+      // TODO(mcp): The description says all reservations of the venue, but the API (listByPrincipal) returns only the ones made with this key, and openapi.yaml says "of the authenticated guest".
+      // A model asked for the venue's bookings gets a partial list and reports it as complete. The code is wrong: say "reservations made with this key" and point to reservation.agenda or reservation.search for the venue.
       description: "List all reservations for a venue.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({ venueId: z.string() }),

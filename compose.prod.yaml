@@ -14,6 +14,8 @@ services:
       timeout: 5s
       retries: 10
 
+  # TODO(deploy): Nothing here applies migrations. The api service only runs pnpm start and the image CMD does not migrate (apps/api/src/index.ts), so a fresh stack has an empty database and every request that reads a table fails. docs/deploy.md says the image applies migrations on boot, which is false.
+  # Add a one-shot migrate service (pnpm db:migrate) that api waits for, or document the manual step. The code is right that startup does not migrate.
   api:
     build:
       context: .

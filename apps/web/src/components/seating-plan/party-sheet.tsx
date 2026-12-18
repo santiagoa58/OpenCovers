@@ -229,6 +229,9 @@ function PartyFields({
           />
         </FormSection>
 
+        {/* TODO(seating-plan): "Seat with" sits below Stay and Guests, far down the sheet on a phone, and is
+            hidden when nobody has the same time, so people do not find it. Move it up next to the table, and say
+            why it is empty. */}
         <PartyCompany
           {...{ row, words, onJoin, onSeparate, onPair, onUnpair }}
           rows={state.rows}

@@ -47,6 +47,9 @@ function useWalkInState(open: boolean) {
   return { form, partySize, changeParty, tried, setTried, refusal, setRefusal, anyTable, setAnyTable };
 }
 
+// TODO(floor): after a walk-in is seated only agenda, availability and floor are read again, not table-availability, pacing
+// and preshift, so the table picker and the busy strip can still show the seated walk-in's table as free for up to 30
+// seconds. Use the same keys as useRunAction.
 /** The walk-in form: the party, the table, what the engine refused and the ways out of it. */
 export function useWalkIn({ venueId, open, onOpenChange, tableId, tableName, joined }: WalkInOptions) {
   const t = useT();

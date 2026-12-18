@@ -234,6 +234,8 @@ export async function redeemInvitation(
   });
 }
 
+// TODO(auth): the invitation is marked redeemed here, in the user-create `before` hook, outside the transaction that inserts the user.
+// If the insert then fails, the invitation stays redeemed with no user and cannot be used again. Claim and create in one step, or undo it.
 export async function claimForSignup(db: Db, token: string, email: string): Promise<boolean> {
   const id = await verifiedId(db, token);
   if (!id) return false;

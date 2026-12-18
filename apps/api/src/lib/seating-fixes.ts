@@ -68,6 +68,9 @@ export class DayRoom {
   }
 
   /** Where every table of the floor stands, so a table between two others keeps them apart. */
+  // TODO(seating): these boxes are the normal plan's, but the units a fix joins come from `unitsDuring`, whose boxes are
+  // other objects when a layout is on. `standTogether` skips the two tables by identity, so it counts each as lying
+  // between them and a join of tables that stand a little apart is never offered. Compare by table, not by object.
   get boxes() {
     return this.layout.unitsWith(NO_CHANGES).flatMap((unit) => unit.boxes ?? []);
   }

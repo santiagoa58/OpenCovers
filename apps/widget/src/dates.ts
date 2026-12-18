@@ -36,6 +36,8 @@ export function formatDay(date: string, locale: string): string {
  * An instant, such as `changeableUntil`, on the guest's own clock. The hour is written on the 24-hour clock, like
  * every other time of the page: "20:00" beside "8:00 PM" reads as two different conventions.
  */
+// TODO(widget): The change cutoff (changeableUntil) is written on the guest's own clock with no zone name, next to a booking time that is the venue's local time. A guest who opens the link while travelling reads "until 18:00" beside a "20:00" table and can misjudge the real cutoff by hours.
+// Show it in the venue's zone (PublicReservation needs the zone) or add the zone name.
 export function formatInstant(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     weekday: "long",

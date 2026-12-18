@@ -203,6 +203,10 @@ function expiredKeys(entries: Record<string, PlanEntry>, venueId: string, today:
     .map(([key]) => key);
 }
 
+// TODO(draft): `discard` also drops `sent`, the exact request of a plan whose answer never came. If that save did
+// reach the server, nothing says so afterwards and entering the plan again gets a new key and books everybody
+// twice. Do not discard while `sent` is set, or tell the person first (the banner, the worksheet button and the
+// assistant tool all reach this).
 export const useSeatingStore = create<SeatingState>()((set, get) => {
   const put = (key: string, change: (entry: PlanEntry) => PlanEntry) => {
     const before = get().entries[key] ?? NO_ENTRY;

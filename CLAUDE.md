@@ -52,6 +52,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - The staff app is phone-first: check a new screen at 390 px wide, in the light and the dark palette, before it ships.
 
 ## External services
+<!-- TODO(claude-md): CI is described as typecheck and tests, but ci.yml also lints and, on push to main with OPENCOVERS_CLOUD_RUN_ENABLED set, deploys to Cloud Run (migrate job, Neon database, Secret Manager). That deploy path and its secrets are not listed under External services. Add them. -->
 - GitHub: source of truth and CI (`.github/workflows/ci.yml`: typecheck + tests against a Postgres service).
 - The public website (opencovers.dev) and the hosted demo are no longer in this repository: the refactor of November 2026 removed `apps/site`, its deploy workflow and `apps/api/src/demo`. The legal values of the site's privacy page (tax id, address) are still never written in this repository.
 - Resend sends confirmation emails (optional; off until `RESEND_API_KEY` is set).

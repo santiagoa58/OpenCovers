@@ -109,6 +109,7 @@ export function AssistantComposer({ working, blocked, draft, maxBytes, documents
           )}
         </div>
       </div>
+      {/* TODO(a11y): the disclaimer is 11px (text-[0.6875rem]); phone text should be at least 12px (text-xs). */}
       <p className="mt-2 text-center text-[0.6875rem] leading-4 text-balance text-muted-foreground">{t("assistant.disclaimer")}</p>
     </form>
   );
