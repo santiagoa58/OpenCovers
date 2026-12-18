@@ -26,19 +26,11 @@ export const STATUS_LABEL: Record<string, MessageKey> = {
   no_show: "common.status.noShow",
 };
 
-export function exitPrintMode() {
-  document.body.classList.remove("reservation-print-active");
-  window.removeEventListener("afterprint", exitPrintMode);
+/** While the list is being prepared, paper gets the list and nothing else, however printing is started. */
+export function enterPrintMode() {
+  document.body.classList.add("reservation-print-active");
 }
 
-/** Turns the page into its print layout, and back once the browser is done printing. */
-export function startPrint() {
-  document.body.classList.add("reservation-print-active");
-  window.addEventListener("afterprint", exitPrintMode, { once: true });
-  try {
-    window.print();
-  } catch (error) {
-    exitPrintMode();
-    throw error;
-  }
+export function exitPrintMode() {
+  document.body.classList.remove("reservation-print-active");
 }
